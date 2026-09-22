@@ -47,7 +47,7 @@ ab_glyph = "0.2"   # Font loading (compatible with imageproc)
 opendrive = "0.1"
 vec1 = "1.8"
 uom = { version = "0.32", features = ["f64"] }
-openscenario-rs = { version = "0.4.0", features = ["builder"] }
+openscenario-rs = { path = "../../Workspace_OpenScenario-rs/main", features = ["builder"] }
 
 
 [dev-dependencies]
