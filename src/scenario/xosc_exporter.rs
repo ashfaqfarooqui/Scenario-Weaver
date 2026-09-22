@@ -10,12 +10,11 @@ use crate::scenario::model::{Scenario, State};
 use crate::scenario::xodr_exporter::compute_road_geometry;
 use openscenario_rs::builder::actions::trajectory::TrajectoryBuilder;
 use openscenario_rs::builder::init::InitActionBuilder;
-use openscenario_rs::builder::positions::{LanePositionBuilder, PositionBuilder};
 use openscenario_rs::builder::StoryboardBuilder;
-use openscenario_rs::types::basic::Double;
+use openscenario_rs::types::basic::{Double, OSString, Value};
 use openscenario_rs::types::catalogs::locations::CatalogLocations;
 use openscenario_rs::types::enums::ReferenceContext;
-use openscenario_rs::types::positions::{Orientation, Position};
+use openscenario_rs::types::positions::{LanePosition, Orientation, Position};
 use openscenario_rs::types::road::RoadNetwork;
 use openscenario_rs::ScenarioBuilder;
 
@@ -154,14 +153,26 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
             })?;
 
         // Attach maneuver to act
-        maneuver.attach_to_detached(&mut act);
+        maneuver.attach_to_detached(&mut act).map_err(|e| {
+            crate::error::ScenarioGenError::XoscExport(format!(
+                "Failed to attach maneuver to act: {}",
+                e
+            ))
+        })?;
 
         // Attach act to story
-        act.attach_to(&mut story_builder);
+        act.attach_to(&mut story_builder).map_err(|e| {
+            crate::error::ScenarioGenError::XoscExport(format!(
+                "Failed to attach act to story: {}",
+                e
+            ))
+        })?;
     }
 
     // Finish the story to add it to the storyboard
-    story_builder.finish();
+    story_builder.finish().map_err(|e| {
+        crate::error::ScenarioGenError::XoscExport(format!("Failed to finish story: {}", e))
+    })?;
 
     // Add stop trigger based on scenario duration
     let storyboard_builder = storyboard_builder
@@ -211,7 +222,7 @@ fn build_trajectory(
             state.position().y,
             heading,
             road_start_x,
-        )?;
+        );
 
         polyline_builder = polyline_builder
             .add_vertex()
@@ -227,9 +238,15 @@ fn build_trajectory(
     }
 
     // Finish polyline and build trajectory
-    let trajectory = polyline_builder.finish().build().map_err(|e| {
-        crate::error::ScenarioGenError::XoscExport(format!("Failed to build trajectory: {}", e))
-    })?;
+    let trajectory = polyline_builder
+        .finish()
+        .map_err(|e| {
+            crate::error::ScenarioGenError::XoscExport(format!("Failed to build trajectory: {}", e))
+        })?
+        .build()
+        .map_err(|e| {
+            crate::error::ScenarioGenError::XoscExport(format!("Failed to build trajectory: {}", e))
+        })?;
 
     Ok(trajectory)
 }
@@ -252,6 +269,10 @@ fn build_trajectory(
 /// `z` is never emitted: the exported road never carries an elevation
 /// profile (`xodr_exporter::export_to_xodr` always sets
 /// `elevation_profile: None`), so there is no elevation to encode.
+///
+/// Infallible: every `LanePosition` field is built directly from its
+/// arguments rather than through a validating builder (see the comment
+/// inside), so there is nothing here that can fail.
 fn lane_position(
     road: &RoadSpec,
     lane: usize,
@@ -259,34 +280,30 @@ fn lane_position(
     y: f64,
     heading: f64,
     road_start_x: f64,
-) -> Result<Position> {
+) -> Position {
     let xodr_lane_id = lane_index_to_xodr_id(road, lane);
     let lane_center = lane as f64 * road.lane_width + road.lane_width / 2.0;
     let offset = y - lane_center;
 
-    let mut position = LanePositionBuilder::new()
-        .road(XODR_ROAD_ID)
-        .lane(&xodr_lane_id.to_string())
-        .s(x - road_start_x)
-        .offset(offset)
-        .finish()
-        .map_err(|e| {
-            crate::error::ScenarioGenError::XoscExport(format!(
-                "Failed to build lane position: {}",
-                e
-            ))
-        })?;
-
-    if let Some(lane_position) = position.lane_position.as_mut() {
-        lane_position.orientation = Some(Orientation {
+    // Built directly rather than via `LanePositionBuilder`: every field is
+    // already known here, and the builder has no orientation setter (it
+    // always hardcodes `orientation: None`), so going through it would just
+    // mean mutating the result afterward -- which is no longer possible
+    // since `Position` only exposes `lane_position()` as a read accessor.
+    let lane_position = LanePosition {
+        road_id: OSString::literal(XODR_ROAD_ID.to_string()),
+        lane_id: OSString::literal(xodr_lane_id.to_string()),
+        s: Double::literal(x - road_start_x),
+        offset: Some(Double::literal(offset)),
+        orientation: Some(Orientation {
             h: Some(Double::literal(heading)),
             p: None,
             r: None,
-            reference_context: Some(ReferenceContext::Absolute),
-        });
-    }
+            reference_context: Some(Value::Literal(ReferenceContext::Absolute)),
+        }),
+    };
 
-    Ok(position)
+    Position::lane(lane_position)
 }
 
 /// Build a detailed scenario description with trajectory summary
@@ -352,7 +369,7 @@ fn build_init_actions(
             initial_state.position().y,
             heading,
             road_start_x,
-        )?;
+        );
 
         // Add speed action first, then teleport (to match reference format)
         init_builder = init_builder
@@ -583,10 +600,9 @@ mod tests {
         // reported, for both the point exactly at the pulled-back road start
         // and one 5 m past it.
         let heading = 0.0;
-        let at_start = lane_position(&road, 0, road_start_x, 1.75, heading, road_start_x)
-            .expect("lane_position should succeed");
+        let at_start = lane_position(&road, 0, road_start_x, 1.75, heading, road_start_x);
         let s_at_start = at_start
-            .lane_position
+            .lane_position()
             .as_ref()
             .and_then(|lp| lp.s.as_literal())
             .copied()
@@ -596,10 +612,9 @@ mod tests {
             "world x == road_start_x must map to s=0, got {s_at_start}"
         );
 
-        let past_start = lane_position(&road, 0, road_start_x + 5.0, 1.75, heading, road_start_x)
-            .expect("lane_position should succeed");
+        let past_start = lane_position(&road, 0, road_start_x + 5.0, 1.75, heading, road_start_x);
         let s_past_start = past_start
-            .lane_position
+            .lane_position()
             .as_ref()
             .and_then(|lp| lp.s.as_literal())
             .copied()
