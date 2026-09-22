@@ -48,6 +48,9 @@ use std::collections::HashMap;
 use uom::si::length::meter;
 
 use common::artifacts::validate_against_xsd;
+use openscenario_rs::types::actions::movement::RoutingActionChoice;
+use openscenario_rs::types::geometry::shapes::ShapeChoice;
+use openscenario_rs::types::scenario::story::{StoryActionChoice, StoryPrivateActionChoice};
 use scenario_weaver::scenario::model::Scenario;
 use scenario_weaver::{export_scenario_to_svg, export_scenario_to_xodr, export_scenario_to_xosc};
 
@@ -132,15 +135,20 @@ fn xosc_trajectory_vertex_counts(
                 for maneuver in &group.maneuvers {
                     for event in &maneuver.events {
                         for action in &event.actions {
-                            if let Some(vertices) = action
-                                .private_action
-                                .as_ref()
-                                .and_then(|pa| pa.routing_action.as_ref())
-                                .and_then(|ra| ra.follow_trajectory_action.as_ref())
-                                .and_then(|fta| fta.trajectory.as_ref())
-                                .and_then(|traj| traj.shape.polyline.as_ref())
-                            {
-                                vertex_count += vertices.vertices.len();
+                            if let StoryActionChoice::PrivateAction(pa) = &action.action {
+                                if let StoryPrivateActionChoice::RoutingAction(ra) = &pa.action {
+                                    if let RoutingActionChoice::FollowTrajectoryAction(fta) =
+                                        &ra.routing_choice
+                                    {
+                                        if let Some(traj) = fta.trajectory.as_ref() {
+                                            if let ShapeChoice::Polyline(vertices) =
+                                                &traj.shape.choice
+                                            {
+                                                vertex_count += vertices.vertices.len();
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
