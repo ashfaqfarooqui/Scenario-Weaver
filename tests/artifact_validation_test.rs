@@ -48,7 +48,7 @@ use std::collections::HashMap;
 use uom::si::length::meter;
 
 use common::artifacts::validate_against_xsd;
-use openscenario_rs::types::actions::movement::RoutingActionChoice;
+use openscenario_rs::types::actions::movement::{RoutingActionChoice, TrajectoryRefChoice};
 use openscenario_rs::types::geometry::shapes::ShapeChoice;
 use openscenario_rs::types::scenario::story::{StoryActionChoice, StoryPrivateActionChoice};
 use scenario_weaver::scenario::model::Scenario;
@@ -111,6 +111,13 @@ fn every_example_xosc_passes_xsd_validation() {
 /// with a single-entity ManeuverGroup (`actors.entity_refs[0]`), so the
 /// first (and only) entity ref on a maneuver group identifies which actor
 /// that act's trajectory belongs to.
+///
+/// The trajectory itself is read from wherever this `openscenario-rs`
+/// version serializes it: `TrajectoryRef` (the XSD-required spot, which
+/// 0.6.0's builder emits — `<TrajectoryRef><Trajectory>...`) with the
+/// deprecated direct `<Trajectory>` child (0.5.x's spot) kept as a
+/// fallback, so the walk does not silently count 0 again on the next
+/// relocation.
 fn xosc_trajectory_vertex_counts(
     doc: &openscenario_rs::types::scenario::storyboard::OpenScenario,
 ) -> HashMap<String, usize> {
@@ -140,7 +147,19 @@ fn xosc_trajectory_vertex_counts(
                                     if let RoutingActionChoice::FollowTrajectoryAction(fta) =
                                         &ra.routing_choice
                                     {
-                                        if let Some(traj) = fta.trajectory.as_ref() {
+                                        let traj = fta.trajectory.as_ref().or_else(|| {
+                                            fta.trajectory_ref.as_ref().and_then(|tr| {
+                                                match &tr.trajectory_ref {
+                                                    TrajectoryRefChoice::Trajectory(t) => {
+                                                        Some(t.as_ref())
+                                                    }
+                                                    TrajectoryRefChoice::CatalogReference(_) => {
+                                                        None
+                                                    }
+                                                }
+                                            })
+                                        });
+                                        if let Some(traj) = traj {
                                             if let ShapeChoice::Polyline(vertices) =
                                                 &traj.shape.choice
                                             {
