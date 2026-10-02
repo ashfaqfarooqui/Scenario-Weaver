@@ -1646,9 +1646,9 @@ dependencies = [
 
 [[package]]
 name = "openscenario-rs"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b539e7a34dc877d4d6fab382bc20b93318e25be679b45048ee2018491fb09920"
+checksum = "6b25e428559daf78bf1ba18ce455efaf2f51e6be8ca693419667c45fe75db124"
 dependencies = [
  "chrono",
  "clap",

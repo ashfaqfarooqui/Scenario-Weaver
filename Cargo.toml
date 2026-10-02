@@ -47,11 +47,11 @@ ab_glyph = "0.2"   # Font loading (compatible with imageproc)
 opendrive = "0.1"
 vec1 = "1.8"
 uom = { version = "0.32", features = ["f64"] }
-openscenario-rs = { version = "0.5.0", features = ["builder"] }
+openscenario-rs = { version = "0.6.0", features = ["builder"] }
 
 
 [dev-dependencies]
-tempfile = "3.8"          # Temporary files for testing
+tempfile = "3.8" # Temporary files for testing
 # SW-05: XSD-validate emitted .xosc against the bundled OpenSCENARIO schema.
 # Already resolved transitively (openscenario-rs depends on it unconditionally),
 # so this adds no new native build.
