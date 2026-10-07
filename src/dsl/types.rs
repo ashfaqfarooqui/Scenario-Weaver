@@ -1568,22 +1568,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_value_or_range_fixed() {
-        let val = ValueOrRange::Value(10.0);
-        assert_eq!(val.min(), 10.0);
-        assert_eq!(val.max(), 10.0);
-        assert!(val.is_fixed());
-    }
-
-    #[test]
-    fn test_value_or_range_range() {
-        let val = ValueOrRange::Range([5.0, 15.0]);
-        assert_eq!(val.min(), 5.0);
-        assert_eq!(val.max(), 15.0);
-        assert!(!val.is_fixed());
-    }
-
-    #[test]
     fn test_num_time_steps() {
         let spec = create_test_spec();
         assert_eq!(spec.num_time_steps(), 20); // 10.0 / 0.5 = 20
@@ -1818,6 +1802,416 @@ mod tests {
         );
     }
 
+    /// A `ScenarioSpec` mutation and the message substring `validate()` must
+    /// answer it with.
+    type SpecRow = (&'static str, fn(&mut ScenarioSpec), &'static str);
+
+    /// Every rejection branch of `ScenarioSpec::validate` that has no test of
+    /// its own above. Each row starts from `create_valid_spec()`, breaks one
+    /// thing and names the substring of the message the user sees. The
+    /// substring names the check, so a reorder of the checks that lets another
+    /// check reject the spec first fails the row.
+    #[test]
+    fn test_validate_rejects_each_broken_spec_with_its_own_message() {
+        let rows: &[SpecRow] = &[
+            (
+                "no road",
+                |s| s.road = None,
+                "road specification is required",
+            ),
+            (
+                "zero time_step",
+                |s| s.time_step = 0.0,
+                "time_step must be positive",
+            ),
+            (
+                "zero duration",
+                |s| s.duration = 0.0,
+                "duration must be positive",
+            ),
+            (
+                "duration below time_step",
+                |s| s.duration = 0.25,
+                "duration must be >= time_step",
+            ),
+            (
+                "duration above the cap",
+                |s| s.duration = MAX_DURATION + 1.0,
+                "duration must be at most",
+            ),
+            (
+                "too many time steps",
+                |s| {
+                    s.duration = MAX_DURATION;
+                    s.time_step = 0.01;
+                },
+                "time steps, above the",
+            ),
+            (
+                "zero min_ttc",
+                |s| s.min_ttc = 0.0,
+                "min_ttc must be positive",
+            ),
+            (
+                "zero min_distance",
+                |s| s.min_distance = 0.0,
+                "min_distance must be positive",
+            ),
+            (
+                "negative min_velocity",
+                |s| s.min_velocity = Some(-1.0),
+                "min_velocity must be non-negative",
+            ),
+            (
+                "min_velocity above max_velocity",
+                |s| {
+                    s.min_velocity = Some(20.0);
+                    s.max_velocity = Some(10.0);
+                },
+                "min_velocity 20 exceeds max_velocity 10",
+            ),
+            (
+                "zero max_lateral_acceleration",
+                |s| s.max_lateral_acceleration = 0.0,
+                "max_lateral_acceleration must be positive",
+            ),
+            (
+                "zero num_scenarios",
+                |s| s.num_scenarios = 0,
+                "num_scenarios must be at least 1",
+            ),
+            (
+                "no ego",
+                |s| s.actors[0].role = ActorRole::Npc,
+                "Expected exactly 1 ego actor, found 0",
+            ),
+            (
+                "two egos",
+                |s| s.actors[1].role = ActorRole::Ego,
+                "Expected exactly 1 ego actor, found 2",
+            ),
+            (
+                "no npc",
+                |s| {
+                    s.actors.truncate(1);
+                },
+                "At least one NPC or pedestrian actor required",
+            ),
+            (
+                "duplicate actor id",
+                |s| s.actors[1].id = "ego".to_string(),
+                "Duplicate actor ID: ego",
+            ),
+            (
+                "negative speed",
+                |s| s.actors[1].speed = ValueOrRange::Value(-1.0),
+                "npc speed must be non-negative",
+            ),
+            (
+                "inverted acceleration range",
+                |s| s.actors[1].acceleration = ValueOrRange::Range([3.0, -8.0]),
+                "npc acceleration range invalid",
+            ),
+            (
+                "inverted position range",
+                |s| s.actors[1].position = ValueOrRange::Range([80.0, 60.0]),
+                "npc position range invalid",
+            ),
+            (
+                "inverted speed range",
+                |s| s.actors[1].speed = ValueOrRange::Range([14.0, 12.0]),
+                "npc speed range invalid",
+            ),
+            (
+                "lane past the road",
+                |s| s.actors[1].lane = 5,
+                "lane 5 exceeds num_lanes 2",
+            ),
+            (
+                "direction not +1 or -1",
+                |s| s.actors[1].direction = 2,
+                "direction must be +1 (forward) or -1 (backward), got 2",
+            ),
+            (
+                "direction against the lane",
+                |s| s.actors[1].direction = -1,
+                "declares direction -1 but is in lane 0",
+            ),
+            (
+                "unknown behavior key",
+                |s| {
+                    s.actors[1]
+                        .behavior
+                        .insert("walking_moad".to_string(), serde_json::json!("run"));
+                },
+                "unknown behavior key 'walking_moad'",
+            ),
+            (
+                "speed_retention on a pedestrian",
+                |s| {
+                    s.actors[1].role = ActorRole::Pedestrian;
+                    s.actors[1]
+                        .behavior
+                        .insert("speed_retention".to_string(), serde_json::json!(0.8));
+                },
+                "speed_retention is not supported for pedestrians",
+            ),
+            (
+                "speed_retention with zero speed",
+                |s| {
+                    s.actors[1].speed = ValueOrRange::Range([0.0, 14.0]);
+                    s.actors[1]
+                        .behavior
+                        .insert("speed_retention".to_string(), serde_json::json!(0.8));
+                },
+                "speed_retention requires a positive speed.min()",
+            ),
+            (
+                "inverted lane change start_time range",
+                |s| s.actors[1].lane_changes[0].start_time = ValueOrRange::Range([7.5, 2.5]),
+                "Lane change start_time range is invalid",
+            ),
+            (
+                "inverted lane change duration range",
+                |s| s.actors[1].lane_changes[0].duration = ValueOrRange::Range([4.0, 3.0]),
+                "Lane change duration range is invalid",
+            ),
+            (
+                "negative lane change start_time",
+                |s| s.actors[1].lane_changes[0].start_time = ValueOrRange::Value(-1.0),
+                "lane change start_time must be non-negative",
+            ),
+            (
+                "lane change shorter than time_step",
+                |s| s.actors[1].lane_changes[0].duration = ValueOrRange::Value(0.25),
+                "is shorter than time_step",
+            ),
+            (
+                "cut-in that never reaches the ego lane",
+                |s| s.actors[0].lane = 0,
+                "never share a lane",
+            ),
+            (
+                "zero max_acceleration",
+                |s| s.max_acceleration = Some(0.0),
+                "max_acceleration must be positive",
+            ),
+            (
+                "zero max_deceleration",
+                |s| s.max_deceleration = Some(0.0),
+                "max_deceleration must be negative",
+            ),
+            (
+                "bicycle system without any bicycle_params",
+                |s| s.coordinate_system = CoordinateSystem::Bicycle,
+                "Actor ego requires bicycle_params when coordinate_system is bicycle",
+            ),
+            (
+                "bicycle_config without the bicycle system",
+                |s| s.bicycle_config = Some(valid_bicycle_config()),
+                "bicycle_config can only be used with coordinate_system: bicycle",
+            ),
+            (
+                "bicycle_params without the bicycle system",
+                |s| s.actors[1].bicycle_params = Some(valid_bicycle_params()),
+                "Actor npc has bicycle_params but coordinate_system is not bicycle",
+            ),
+            (
+                "invalid bicycle_config under the bicycle system",
+                |s| {
+                    s.coordinate_system = CoordinateSystem::Bicycle;
+                    s.bicycle_config = Some(BicycleConfig {
+                        default_wheelbase: 0.0,
+                        ..valid_bicycle_config()
+                    });
+                },
+                "default_wheelbase must be positive",
+            ),
+            (
+                "invalid actor bicycle_params under the bicycle system",
+                |s| {
+                    s.coordinate_system = CoordinateSystem::Bicycle;
+                    s.bicycle_config = Some(valid_bicycle_config());
+                    s.actors[1].bicycle_params = Some(BicycleParams {
+                        wheelbase: 0.0,
+                        ..valid_bicycle_params()
+                    });
+                },
+                "wheelbase must be positive",
+            ),
+        ];
+
+        for (name, apply, expected) in rows {
+            let mut spec = create_valid_spec();
+            apply(&mut spec);
+            let err = spec
+                .validate()
+                .expect_err(&format!("row '{name}' must be rejected"));
+            assert!(
+                err.contains(expected),
+                "row '{name}': expected a message containing {expected:?}, got: {err}"
+            );
+        }
+    }
+
+    fn valid_bicycle_params() -> BicycleParams {
+        BicycleParams {
+            wheelbase: 2.7,
+            max_steering_angle: 0.6,
+            max_steering_rate: 0.5,
+        }
+    }
+
+    fn valid_bicycle_config() -> BicycleConfig {
+        BicycleConfig {
+            default_wheelbase: 2.7,
+            default_max_steering_angle: 0.6,
+            default_max_steering_rate: 0.5,
+        }
+    }
+
+    /// `RoadSpec::validate`: each rejection names its own check.
+    #[test]
+    fn test_road_spec_rejects_each_broken_road_with_its_own_message() {
+        let rows: &[(&str, fn(&mut RoadSpec), &str)] = &[
+            (
+                "lane_directions shorter than num_lanes",
+                |r| r.lane_directions = vec![1, 1, -1],
+                "lane_directions length (3) must equal num_lanes (4)",
+            ),
+            (
+                "lane direction 2",
+                |r| r.lane_directions = vec![1, 2, -1, -1],
+                "lane_directions[1] = 2 must be +1 or -1",
+            ),
+            // [1,-1,1,-1] would place scenario lane 1 (y centre 5.25) at xodr's
+            // left lane +1 (y in [7.0, 10.5]), a full lane-width off.
+            (
+                "interleaved directions",
+                |r| r.lane_directions = vec![1, -1, 1, -1],
+                "forward-then-backward",
+            ),
+            // Backward-first also breaks the exporter's right=forward,
+            // left=backward split (see the comment on `RoadSpec::validate`).
+            (
+                "backward lanes first",
+                |r| r.lane_directions = vec![-1, -1, 1, 1],
+                "forward-then-backward",
+            ),
+            (
+                "no lanes",
+                |r| {
+                    r.num_lanes = 0;
+                    r.lane_directions = vec![];
+                },
+                "num_lanes must be at least 1",
+            ),
+            (
+                "zero lane_width",
+                |r| r.lane_width = 0.0,
+                "lane_width must be positive",
+            ),
+            (
+                "negative road_length",
+                |r| r.road_length = Some(-1.0),
+                "road_length must be positive",
+            ),
+        ];
+
+        for (name, apply, expected) in rows {
+            let mut road = RoadSpec {
+                num_lanes: 4,
+                lane_width: 3.5,
+                lane_directions: vec![1, 1, -1, -1],
+                road_length: None,
+            };
+            road.validate().expect("the base road is valid");
+            apply(&mut road);
+            let err = road
+                .validate()
+                .expect_err(&format!("row '{name}' must be rejected"));
+            assert!(
+                err.contains(expected),
+                "row '{name}': expected a message containing {expected:?}, got: {err}"
+            );
+        }
+    }
+
+    /// `BicycleParams::validate` and `BicycleConfig::validate` share their
+    /// four checks and differ only in the `default_` prefix of the field name.
+    /// `tan` is singular at pi/2, so the steering lock has to stay below it.
+    #[test]
+    fn test_bicycle_validate_rejects_each_broken_field_with_its_own_message() {
+        let right_angle = std::f64::consts::FRAC_PI_2;
+        // (wheelbase, max_steering_angle, max_steering_rate, message core)
+        let rows: &[(f64, f64, f64, &str)] = &[
+            (0.0, 0.6, 0.5, "wheelbase must be positive"),
+            (2.7, 0.0, 0.5, "max_steering_angle must be positive"),
+            (
+                2.7,
+                right_angle,
+                0.5,
+                "max_steering_angle must be below pi/2",
+            ),
+            (2.7, 2.0, 0.5, "max_steering_angle must be below pi/2"),
+            (2.7, 0.6, 0.0, "max_steering_rate must be positive"),
+        ];
+
+        for &(wheelbase, angle, rate, core) in rows {
+            let params = BicycleParams {
+                wheelbase,
+                max_steering_angle: angle,
+                max_steering_rate: rate,
+            };
+            let err = params.validate().expect_err(core);
+            assert!(err.contains(core), "params: expected {core:?}, got: {err}");
+
+            let config = BicycleConfig {
+                default_wheelbase: wheelbase,
+                default_max_steering_angle: angle,
+                default_max_steering_rate: rate,
+            };
+            let err = config.validate().expect_err(core);
+            let prefixed = format!("default_{core}");
+            assert!(
+                err.contains(&prefixed),
+                "config: expected {prefixed:?}, got: {err}"
+            );
+        }
+    }
+
+    /// A `ValueOrRange` is a number or a two-element `[min, max]` array.
+    /// Every other array length is a parse error that names the expected
+    /// shape.
+    #[test]
+    fn test_value_or_range_deserializes_a_number_or_a_pair_only() {
+        let accepted: &[(&str, f64, f64, bool)] = &[
+            ("5", 5.0, 5.0, true),
+            ("2.5", 2.5, 2.5, true),
+            ("[5.0, 15.0]", 5.0, 15.0, false),
+        ];
+        for &(yaml, min, max, fixed) in accepted {
+            let v: ValueOrRange =
+                serde_yml::from_str(yaml).unwrap_or_else(|e| panic!("{yaml:?} must parse: {e}"));
+            assert_eq!(
+                (v.min(), v.max(), v.is_fixed()),
+                (min, max, fixed),
+                "{yaml:?}"
+            );
+        }
+
+        for (yaml, length) in [("[]", 0), ("[1.0]", 1), ("[1.0, 2.0, 3.0]", 3)] {
+            let err = serde_yml::from_str::<ValueOrRange>(yaml)
+                .expect_err(yaml)
+                .to_string();
+            assert!(
+                err.contains(&format!("invalid length {length}"))
+                    && err.contains("two-element [min, max] array"),
+                "{yaml:?}: got: {err}"
+            );
+        }
+    }
+
     fn create_test_spec() -> ScenarioSpec {
         use std::collections::HashMap;
 
@@ -1872,65 +2266,6 @@ mod tests {
             coordinate_system: CoordinateSystem::Cartesian,
             bicycle_config: None,
         }
-    }
-
-    #[test]
-    fn test_road_spec_validation() {
-        let valid_road = RoadSpec {
-            num_lanes: 4,
-            lane_width: 3.5,
-            lane_directions: vec![1, 1, -1, -1],
-            road_length: None,
-        };
-        assert!(valid_road.validate().is_ok());
-
-        let invalid_road = RoadSpec {
-            num_lanes: 4,
-            lane_width: 3.5,
-            lane_directions: vec![1, 1, -1], // Wrong length
-            road_length: None,
-        };
-        assert!(invalid_road.validate().is_err());
-    }
-
-    #[test]
-    fn test_road_spec_invalid_direction() {
-        let road = RoadSpec {
-            num_lanes: 4,
-            lane_width: 3.5,
-            lane_directions: vec![1, 2, -1, -1], // 2 is invalid
-            road_length: None,
-        };
-        assert!(road.validate().is_err());
-    }
-
-    #[test]
-    fn test_road_spec_rejects_interleaved_directions() {
-        // [1,-1,1,-1] would place scenario lane 1 (y centre 5.25) at
-        // xodr's left lane +1 (y in [7.0, 10.5]) — a full lane-width off.
-        let interleaved = RoadSpec {
-            num_lanes: 4,
-            lane_width: 3.5,
-            lane_directions: vec![1, -1, 1, -1],
-            road_length: None,
-        };
-        let err = interleaved
-            .validate()
-            .expect_err("interleaved must be rejected");
-        assert!(err.contains("forward-then-backward"), "{err}");
-    }
-
-    #[test]
-    fn test_road_spec_rejects_backward_first() {
-        // Backward-first also breaks the exporter's right=forward/left=backward split
-        // (see the comment on RoadSpec::validate), even though it is not "interleaved".
-        let backward_first = RoadSpec {
-            num_lanes: 4,
-            lane_width: 3.5,
-            lane_directions: vec![-1, -1, 1, 1],
-            road_length: None,
-        };
-        assert!(backward_first.validate().is_err());
     }
 
     #[test]
@@ -2061,24 +2396,6 @@ num_scenarios: 1
         assert!((params.min_turn_radius() - 3.9466).abs() < 1e-4);
         // 14 % apart, which is the error the docs advertised.
         assert!(((small_angle / params.min_turn_radius()) - 1.140).abs() < 1e-3);
-    }
-
-    /// `tan` is singular at pi/2, so the steering lock has to stay below it.
-    #[test]
-    fn test_steering_angle_must_be_below_a_right_angle() {
-        let params = BicycleParams {
-            wheelbase: 2.7,
-            max_steering_angle: std::f64::consts::FRAC_PI_2,
-            max_steering_rate: 0.5,
-        };
-        assert!(params.validate().is_err());
-
-        let cfg = BicycleConfig {
-            default_wheelbase: 2.7,
-            default_max_steering_angle: 2.0,
-            default_max_steering_rate: 0.5,
-        };
-        assert!(cfg.validate().is_err());
     }
 
     #[test]
