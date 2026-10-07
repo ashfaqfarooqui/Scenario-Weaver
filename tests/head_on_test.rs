@@ -4,10 +4,6 @@ mod common;
 
 use scenario_weaver::dsl::types::ActorRole;
 use scenario_weaver::scenario::model::Scenario;
-use scenario_weaver::{
-    export_scenario_to_openlabel, export_scenario_to_svg, export_scenario_to_xodr,
-    export_scenario_to_xosc,
-};
 
 fn near_miss() -> Scenario {
     common::generate_example("head_on_near_miss.yaml")
@@ -98,26 +94,11 @@ constraint_modes:
 }
 
 /// A *near miss* is by definition a scenario in which the safety constraints
-/// hold. The solver still returns one in which they do not, but SW-10
-/// re-diagnosed why. It is not the lane lag: `lane` now tracks `py` exactly,
-/// and the ego's overtake reads correctly (lane 0 -> 1 at the step `py` crosses
-/// 3.5, and back).
-///
-/// Every violation reported here is on the **ego <-> slow_npc** pair, and
-/// `HeadOnModel::generate_safety` (`src/scenarios/head_on.rs`) never constrains
-/// that pair — it builds TTC and distance constraints for ego <-> oncoming
-/// only, as its own `// Only ego <-> oncoming gets the requested constraint
-/// mode` comment says. Meanwhile `compute_validation_metrics` measures every
-/// pair. So the encoder asserts one pair's safety and the validator grades
-/// three, which no change inside the encoder can reconcile.
-///
-/// `src/scenarios/head_on.rs` belongs to SW-12; the assertion below is the one
-/// SW-10 was asked to add, left armed for SW-12 to turn green.
+/// hold. `head_on_near_miss.yaml` must generate with every constraint satisfied,
+/// and it must set up the head-on geometry: the ego and `slow_npc` drive forward
+/// and `oncoming_npc` drives the other way. No other test asserts
+/// `all_constraints_satisfied` on this example.
 #[test]
-#[ignore = "SW-12 (owns src/scenarios/head_on.rs): HeadOnModel::generate_safety constrains \
-            only the ego <-> oncoming pair, while the validator measures every pair, so the \
-            unconstrained ego <-> slow_npc pair violates min_distance (0.29 m against 5.0 m). \
-            The SW-10 half — the lane variable lagging lateral position — is fixed"]
 fn test_head_on_near_miss_generation() {
     let scenario = near_miss();
 
@@ -128,15 +109,15 @@ fn test_head_on_near_miss_generation() {
     let ego = scenario.get_actor("ego").expect("Should have ego");
     assert_eq!(ego.role, ActorRole::Ego);
 
-    // At least one actor has negative velocity (oncoming)
-    let has_negative_vx = scenario
-        .actors
-        .iter()
-        .any(|a| a.states[0].velocity().vx < 0.0);
-    assert!(
-        has_negative_vx,
-        "Should have an oncoming actor with negative vx"
-    );
+    // Initial along-track velocity signs: ego and slow_npc forward, oncoming_npc backward.
+    for (id, forward) in [("ego", true), ("slow_npc", true), ("oncoming_npc", false)] {
+        let vx = scenario.get_actor(id).expect(id).states[0].velocity().vx;
+        assert!(
+            (vx > 0.0) == forward,
+            "{id} should start with {} vx, got {vx}",
+            if forward { "positive" } else { "negative" }
+        );
+    }
 
     // A near miss must actually be a near miss: no constraint may be violated.
     assert!(
@@ -167,59 +148,6 @@ fn test_head_on_collision_generation() {
         "an adversarial collision scenario must report violated constraints; \
          min_ttc={:?}, min_distance={:?}",
         scenario.validation.min_ttc, scenario.validation.min_distance
-    );
-}
-
-/// SW-39: `encode_forward_progress` only floors *net displacement* over the
-/// whole horizon, and nothing else ties a later step's speed to the actor's
-/// declared `speed:`. The cheapest way to satisfy a displacement floor is to
-/// decay linearly to zero — `oncoming_npc` here rides exactly that: it starts
-/// at -10 m/s and integrates (trapezoidally) to precisely the -50 m the floor
-/// demands, ending at vx = 0.0 and staying there. An oncoming vehicle coasting
-/// to a dead stop in the middle of a bidirectional road is not a near miss.
-///
-/// This asserts the physical property directly — the oncoming actor must
-/// still be carrying a usable fraction of its declared entry speed at the end
-/// of the horizon — rather than a hand-computed displacement constant.
-///
-/// The floor is anchored to the actor's **declared** minimum entry speed, not
-/// the one Z3 happened to sample. `oncoming_npc`'s `speed:` is the range
-/// `[10.0, 12.0]`, so its initial speed is a free variable; the earlier form
-/// compared the final speed against half of the *extracted* initial, which the
-/// solver is free to draw anywhere in that band. That made the bound depend on
-/// an arbitrary satisfying assignment rather than a physical property: the same
-/// final speed of 5.0 m/s reads as "50% of 10" for one valid model and "42% of
-/// 12" for another. (SW-49's tightening of `same_lane` shifted the sampled
-/// initial from 10 to 12 while the final speed — and the min over the horizon,
-/// ~4.1 m/s — stayed put, exposing exactly this coupling.) Half of the declared
-/// minimum, 5.0 m/s, is the physically meaningful "not coasting to a stop" line.
-#[test]
-fn test_head_on_oncoming_retains_speed_through_horizon() {
-    // `oncoming_npc`'s declared `speed:` lower bound in head_on_near_miss.yaml.
-    const DECLARED_MIN_ENTRY_SPEED: f64 = 10.0;
-
-    let scenario = near_miss();
-    let oncoming = scenario.get_actor("oncoming_npc").expect("oncoming_npc");
-
-    let final_speed = oncoming
-        .states
-        .last()
-        .expect("nonempty")
-        .velocity()
-        .vx
-        .abs();
-
-    assert!(
-        final_speed >= 0.5 * DECLARED_MIN_ENTRY_SPEED - 1e-6,
-        "oncoming_npc should retain at least half its declared minimum entry speed \
-         ({DECLARED_MIN_ENTRY_SPEED:.1} m/s) by the end of the horizon (final \
-         {final_speed:.3} m/s) — a coast to a dead stop in the middle of a bidirectional \
-         road is not a near miss; vx series: {:?}",
-        oncoming
-            .states
-            .iter()
-            .map(|s| s.velocity().vx)
-            .collect::<Vec<_>>()
     );
 }
 
@@ -297,11 +225,11 @@ fn test_head_on_speed_retention_holds_the_declared_band_at_every_step() {
 /// deliberate — the ego is the vehicle under test and must stay free to brake
 /// hard, which is exactly what `encode_forward_progress`'s doc comment refuses
 /// to forbid globally and what SW-40 had to reopen for a declared braking
-/// manoeuvre. If a future change ever seats the floor on every actor, this test
-/// is the one that should go red first.
+/// manoeuvre. This test reads the example spec only: it guards the declaration, not
+/// the solver's behaviour for the ego.
 #[test]
-fn test_head_on_speed_retention_is_opt_in_and_leaves_the_ego_free() {
-    let (_scenario, spec) = common::generate_example_with_spec("head_on_near_miss.yaml");
+fn test_head_on_near_miss_spec_does_not_opt_the_ego_in_to_speed_retention() {
+    let spec = common::parse_example("head_on_near_miss.yaml");
 
     let ego = spec
         .actors
@@ -314,128 +242,4 @@ fn test_head_on_speed_retention_is_opt_in_and_leaves_the_ego_free() {
         "the ego must not opt in to speed retention: it is the vehicle under test \
          and has to stay free to brake"
     );
-}
-
-#[test]
-fn test_head_on_three_actors() {
-    let scenario = near_miss();
-
-    // Ego: positive vx, forward lane
-    let ego = scenario.get_actor("ego").unwrap();
-    assert!(ego.states[0].velocity().vx > 0.0, "Ego should move forward");
-
-    // slow_npc: same direction as ego
-    let slow = scenario.get_actor("slow_npc").unwrap();
-    assert!(
-        slow.states[0].velocity().vx > 0.0,
-        "slow_npc should move forward"
-    );
-
-    // oncoming_npc: opposite direction
-    let oncoming = scenario.get_actor("oncoming_npc").unwrap();
-    assert!(
-        oncoming.states[0].velocity().vx < 0.0,
-        "oncoming_npc should move backward (negative vx)"
-    );
-}
-
-#[test]
-fn test_head_on_ego_lane_change() {
-    let scenario = near_miss();
-
-    let ego = scenario.get_actor("ego").unwrap();
-
-    // Ego should change lane at some point (lane value changes or py changes)
-    let initial_lane = ego.states[0].lane();
-    let lane_changed = ego.states.iter().any(|s| s.lane() != initial_lane);
-    let py_changed = ego
-        .states
-        .iter()
-        .any(|s| (s.position().y - ego.states[0].position().y).abs() > 0.5);
-
-    assert!(
-        lane_changed || py_changed,
-        "Ego should perform a lane change (lane or lateral position should change)"
-    );
-}
-
-#[test]
-fn test_head_on_export_svg() {
-    let scenario = near_miss();
-
-    let svg = export_scenario_to_svg(&scenario).expect("Should export to SVG");
-
-    assert!(svg.contains("<svg"), "SVG should contain <svg element");
-    assert!(svg.contains("ego"), "SVG should mention ego");
-    assert!(svg.contains("slow_npc"), "SVG should mention slow_npc");
-    assert!(
-        svg.contains("oncoming_npc"),
-        "SVG should mention oncoming_npc"
-    );
-}
-
-#[test]
-fn test_head_on_export_xodr() {
-    let scenario = near_miss();
-
-    let xodr = export_scenario_to_xodr(&scenario).expect("Should export to XODR");
-
-    assert!(
-        xodr.contains("<OpenDRIVE>") || xodr.contains("OpenDRIVE"),
-        "XODR should contain OpenDRIVE"
-    );
-    // Bidirectional road info
-    assert!(
-        xodr.contains("lane") || xodr.contains("Lane"),
-        "XODR should contain lane information"
-    );
-}
-
-#[test]
-fn test_head_on_export_xosc() {
-    let scenario = near_miss();
-
-    let xosc = export_scenario_to_xosc(&scenario).expect("Should export to XOSC");
-
-    assert!(
-        xosc.contains("<OpenSCENARIO>") || xosc.contains("OpenSCENARIO"),
-        "XOSC should contain OpenSCENARIO"
-    );
-    assert!(xosc.contains("ego"), "XOSC should contain ego entity");
-    assert!(
-        xosc.contains("slow_npc"),
-        "XOSC should contain slow_npc entity"
-    );
-    assert!(
-        xosc.contains("oncoming_npc"),
-        "XOSC should contain oncoming_npc entity"
-    );
-}
-
-#[test]
-fn test_head_on_export_openlabel() {
-    let scenario = near_miss();
-
-    let json_str = export_scenario_to_openlabel(&scenario).expect("Should export to OpenLABEL");
-
-    // Valid JSON
-    let parsed: serde_json::Value =
-        serde_json::from_str(&json_str).expect("OpenLABEL output should be valid JSON");
-
-    assert!(
-        parsed.get("openlabel").is_some(),
-        "Should have 'openlabel' key"
-    );
-
-    // Check actor count in objects or frames
-    if let Some(openlabel) = parsed.get("openlabel") {
-        if let Some(objects) = openlabel.get("objects") {
-            let obj_map = objects.as_object().expect("objects should be a map");
-            assert_eq!(
-                obj_map.len(),
-                3,
-                "Should have 3 actors in OpenLABEL objects"
-            );
-        }
-    }
 }

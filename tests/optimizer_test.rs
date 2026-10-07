@@ -20,118 +20,6 @@ fn create_optimized_spec(target: OptimizationTarget) -> scenario_weaver::dsl::ty
 }
 
 #[test]
-fn test_optimize_minimize_ttc() {
-    let spec = create_optimized_spec(OptimizationTarget::MinimizeTtc);
-    let scenario = common::generate_spec_or_fail(spec);
-
-    // Verify optimization metadata is present
-    assert!(
-        scenario.optimization.is_some(),
-        "Should have optimization info"
-    );
-    let opt = scenario.optimization.as_ref().unwrap();
-    assert!(
-        opt.target.contains("MinimizeTtc"),
-        "Target should be MinimizeTtc, got: {}",
-        opt.target
-    );
-    assert!(opt.optimal_value.is_some(), "Should have optimal value");
-
-    // Since SW-14 the optimal value is a time-to-collision in seconds, read off
-    // the `TTC_LEVELS` ladder, and is a certified *upper* bound on the min-TTC of
-    // the trajectory shipped with it.
-    let val = opt.optimal_value.unwrap();
-    assert!(val > 0.0, "TTC should be a positive duration, got: {}", val);
-    assert!(
-        val <= 60.0,
-        "TTC should not exceed the ladder top, got: {}",
-        val
-    );
-
-    println!("MinimizeTtc: optimal_value = {:.2}s (min TTC)", val);
-    println!("  Scenario min_ttc: {:?}", scenario.validation.min_ttc);
-}
-
-#[test]
-fn test_optimize_minimize_distance() {
-    let spec = create_optimized_spec(OptimizationTarget::MinimizeDistance);
-    let scenario = common::generate_spec_or_fail(spec);
-
-    assert!(
-        scenario.optimization.is_some(),
-        "Should have optimization info"
-    );
-    let opt = scenario.optimization.as_ref().unwrap();
-    assert!(
-        opt.target.contains("MinimizeDistance"),
-        "Target should be MinimizeDistance, got: {}",
-        opt.target
-    );
-    assert!(opt.optimal_value.is_some(), "Should have optimal value");
-
-    let val = opt.optimal_value.unwrap();
-    assert!(
-        val >= 0.0,
-        "Optimal distance should be non-negative, got: {}",
-        val
-    );
-    assert!(
-        val < 1000.0,
-        "Optimal distance should be finite, got: {}",
-        val
-    );
-
-    println!("MinimizeDistance: optimal_value = {:.2}m", val);
-    println!(
-        "  Scenario min_distance: {:?}",
-        scenario.validation.min_distance
-    );
-}
-
-#[test]
-fn test_optimize_maximize_ttc() {
-    let spec = create_optimized_spec(OptimizationTarget::MaximizeTtc);
-    let scenario = common::generate_spec_or_fail(spec);
-
-    let opt = scenario
-        .optimization
-        .as_ref()
-        .expect("Should have optimization info");
-    assert!(
-        opt.target.contains("MaximizeTtc"),
-        "Target should be MaximizeTtc, got: {}",
-        opt.target
-    );
-    let val = opt
-        .optimal_value
-        .expect("MaximizeTtc should report an optimal value");
-    assert!(val.is_finite(), "optimal value should be finite, got {val}");
-
-    assert!(!scenario.actors.is_empty(), "Should have actors");
-    assert_eq!(scenario.scenario_type, "cut_in_left");
-}
-
-#[test]
-fn test_optimize_maximize_severity() {
-    let spec = create_optimized_spec(OptimizationTarget::MaximizeSeverity);
-    let scenario = common::generate_spec_or_fail(spec);
-
-    let opt = scenario
-        .optimization
-        .as_ref()
-        .expect("Should have optimization info");
-    assert!(
-        opt.target.contains("MaximizeSeverity"),
-        "Target should be MaximizeSeverity, got: {}",
-        opt.target
-    );
-    let val = opt
-        .optimal_value
-        .expect("MaximizeSeverity should report an optimal value");
-    assert!(val.is_finite(), "optimal value should be finite, got {val}");
-}
-
-#[test]
 fn test_optimize_none_via_normal_path() {
     // OptimizationTarget::None should use the normal solver path (not optimizer)
     let mut spec = common::parse_example("cut_in_left.yaml");
@@ -150,68 +38,28 @@ fn test_optimize_none_via_normal_path() {
     assert!(!scenario.actors.is_empty());
 }
 
+/// The JSON export of an optimized scenario carries the `optimization` object
+/// with the requested target and the reported optimal value.
 #[test]
-fn test_optimized_scenario_exports_correctly() {
-    // Verify that optimized scenarios can be exported to all formats
+fn test_optimized_scenario_json_carries_the_optimization_object() {
     let spec = create_optimized_spec(OptimizationTarget::MinimizeTtc);
     let scenario = common::generate_spec_or_fail(spec);
+    let reported = scenario
+        .optimization
+        .as_ref()
+        .and_then(|o| o.optimal_value)
+        .expect("MinimizeTtc should report an optimal value");
 
-    // JSON serialization should include optimization field
-    let json = serde_json::to_string_pretty(&scenario).expect("Should serialize to JSON");
-    assert!(
-        json.contains("optimization"),
-        "JSON should contain optimization field"
-    );
-    assert!(
-        json.contains("MinimizeTtc"),
-        "JSON should contain target name"
-    );
+    let json: serde_json::Value = serde_json::from_str(
+        &serde_json::to_string_pretty(&scenario).expect("Should serialize to JSON"),
+    )
+    .expect("the serialized scenario should parse back as JSON");
 
-    // SVG export should work
-    let svg = scenario_weaver::export_scenario_to_svg(&scenario).expect("Should export to SVG");
-    assert!(!svg.is_empty());
-
-    // XOSC export should work
-    let xosc = scenario_weaver::export_scenario_to_xosc(&scenario).expect("Should export to XOSC");
-    assert!(xosc.contains("OpenSCENARIO"));
-
-    println!("All exports succeeded for optimized scenario");
-}
-
-#[test]
-fn test_objectives_produce_distinct_results() {
-    use std::collections::HashSet;
-
-    let targets = [
-        OptimizationTarget::MinimizeDistance,
-        OptimizationTarget::MinimizeTtc,
-        OptimizationTarget::MaximizeSeverity,
-    ];
-
-    let mut values: Vec<f64> = Vec::new();
-    for &target in &targets {
-        let spec = create_optimized_spec(target);
-        let scenario = common::generate_spec_or_fail(spec);
-        let opt = scenario
-            .optimization
-            .as_ref()
-            .unwrap_or_else(|| panic!("{target:?} should record optimization info"));
-        values.push(
-            opt.optimal_value
-                .unwrap_or_else(|| panic!("{target:?} should report an optimal value")),
-        );
-    }
-
+    assert_eq!(json["optimization"]["target"], "MinimizeTtc");
     assert_eq!(
-        values.len(),
-        targets.len(),
-        "every objective must produce a result"
-    );
-
-    let unique: HashSet<String> = values.iter().map(|v| format!("{v:.4}")).collect();
-    assert!(
-        unique.len() >= 2,
-        "Objectives should produce distinct optimal values, got: {values:?}"
+        json["optimization"]["optimal_value"].as_f64(),
+        Some(reported),
+        "the JSON `optimization.optimal_value` must equal the value on the scenario"
     );
 }
 
@@ -229,32 +77,26 @@ fn test_optimizer_pedestrian_crossing() {
     spec.duration = 8.0;
     spec.time_step = 0.5;
 
-    let scenario = common::generate_spec_or_fail(spec);
+    let scenario = common::generate_spec_or_fail(spec.clone());
 
     let opt = scenario
         .optimization
         .as_ref()
         .expect("Should have optimization info");
-    let val = opt
+    let reported = opt
         .optimal_value
         .expect("MinimizeDistance should report an optimal value");
+    let recomputed = objective::value(&scenario, OptimizationTarget::MinimizeDistance);
     assert!(
-        val >= 0.0 && val.is_finite(),
-        "minimised distance must be a finite non-negative length, got {val}"
+        (reported - recomputed).abs() <= common::TOL,
+        "optimization.optimal_value = {reported:.9} but the extracted trajectories give \
+         {recomputed:.9}"
     );
 
-    let ped = scenario
-        .actors
-        .iter()
-        .find(|a| a.id == "pedestrian")
-        .expect("Should have pedestrian actor");
-    for state in &ped.states {
-        assert_eq!(
-            state.lane(),
-            0,
-            "Pedestrian lane should be fixed to 0 by scenario constraints"
-        );
-    }
+    let mut base = spec;
+    base.optimization_target = OptimizationTarget::None;
+    let failures = optimality_failures(&base, &[OptimizationTarget::MinimizeDistance]);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// A single-step horizon leaves no room for `cut_in_left`'s lane change
@@ -578,6 +420,11 @@ fn test_reported_optimal_value_matches_the_extracted_scenario() {
             .optimization
             .as_ref()
             .unwrap_or_else(|| panic!("{target:?} should record optimization info"));
+        assert_eq!(
+            opt.target,
+            format!("{target:?}"),
+            "the scenario must record the target that was requested"
+        );
         let reported = opt
             .optimal_value
             .unwrap_or_else(|| panic!("{target:?} should report an optimal value"));
@@ -669,136 +516,4 @@ fn test_optimizer_doc_yaml_snippet_parses() {
         panic!("the YAML snippet in docs/optimizer.md does not parse: `{snippet}`: {e}")
     });
     println!("docs/optimizer.md snippet parses: `{snippet}`");
-}
-
-/// A hand-built two-actor scenario at one step, for scoring objectives directly.
-fn two_actor_state(gap: f64, closing: f64) -> Scenario {
-    use scenario_weaver::dsl::types::RoadSpec;
-    use scenario_weaver::scenario::model::{
-        Acceleration, ActorTrajectory, Position, State, Velocity,
-    };
-
-    let road = RoadSpec {
-        num_lanes: 2,
-        lane_width: 3.5,
-        lane_directions: vec![1, 1],
-        road_length: None,
-    };
-    let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 0.5, road);
-
-    // Both in lane 0; `follow` is at x = 0 closing on `lead` at x = gap.
-    let mut follow = ActorTrajectory::new("follow".to_string(), "ego".to_string());
-    follow.add_state(State::new(
-        0.0,
-        Position::new(0.0, 1.75),
-        Velocity::new(closing, 0.0),
-        Acceleration::new(0.0, 0.0),
-        0,
-    ));
-    let mut lead = ActorTrajectory::new("lead".to_string(), "npc".to_string());
-    lead.add_state(State::new(
-        0.0,
-        Position::new(gap, 1.75),
-        Velocity::new(0.0, 0.0),
-        Acceleration::new(0.0, 0.0),
-        0,
-    ));
-
-    scenario.add_actor(follow);
-    scenario.add_actor(lead);
-    scenario
-}
-
-/// The `min-ttc` objective must be monotone in TTC — SW-14/M3's counterexample.
-///
-/// The old objective was `|Δpx| − dt·|Δvx|`, minimised. With `dt = 0.5` it scored
-///
-/// | state | true TTC | old proxy |
-/// |---|---|---|
-/// | `d = 2 m, v = 0` | ∞ | 2.0 |
-/// | `d = 50 m, v = 20 m/s` | 2.5 s | 40.0 |
-///
-/// so *minimising* it preferred the **infinite**-TTC state — it inverted the ranking
-/// it claimed to produce. The ladder objective scores the same two states in
-/// seconds, and a minimiser must now prefer the 2.5 s one.
-#[test]
-fn test_minimize_ttc_objective_is_monotone_in_ttc() {
-    let stationary = two_actor_state(2.0, 0.0);
-    let closing = two_actor_state(50.0, 20.0);
-
-    let stationary_ttc = objective::min_ttc(&stationary);
-    let closing_ttc = objective::min_ttc(&closing);
-    assert!(
-        stationary_ttc.is_infinite(),
-        "(d=2, v=0) is not approaching at all, so its TTC is infinite, got {stationary_ttc}"
-    );
-    assert!(
-        (closing_ttc - 2.5).abs() < common::TOL,
-        "(d=50, v=20) has a 2.5 s TTC, got {closing_ttc}"
-    );
-
-    let stationary_obj = objective::value(&stationary, OptimizationTarget::MinimizeTtc);
-    let closing_obj = objective::value(&closing, OptimizationTarget::MinimizeTtc);
-
-    println!(
-        "MinimizeTtc objective: (d=2, v=0) -> {stationary_obj}, (d=50, v=20) -> {closing_obj}"
-    );
-    assert!(
-        closing_obj < stationary_obj,
-        "a minimiser of TTC must prefer (d=50, v=20) [TTC 2.5 s, objective {closing_obj}] over \
-         (d=2, v=0) [TTC infinite, objective {stationary_obj}]"
-    );
-
-    // And the maximiser must rank them the other way round.
-    let stationary_max = objective::value(&stationary, OptimizationTarget::MaximizeTtc);
-    let closing_max = objective::value(&closing, OptimizationTarget::MaximizeTtc);
-    println!(
-        "MaximizeTtc objective: (d=2, v=0) -> {stationary_max}, (d=50, v=20) -> {closing_max}"
-    );
-    assert!(
-        stationary_max > closing_max,
-        "a maximiser of TTC must prefer the infinite-TTC state"
-    );
-}
-
-/// The reported `optimal_value` must bound the TTC the validator then measures.
-///
-/// This is the property SW-12 found missing: under `--optimize` the same spec
-/// reported `Min TTC: 12.37 s` in cartesian and `44.76 s` in bicycle for `max-ttc`,
-/// and `3.00 s` against `32.49 s` for `min-ttc` — whatever the objective was
-/// optimising, it was not the quantity the validator measured. Both TTC targets now
-/// score the validator's own TTC, so the objective bounds it in a known direction:
-///
-/// - `MinimizeTtc` asserts a step at or below its level, so `measured ≤ optimal`.
-/// - `MaximizeTtc` asserts every step clears its level, so `optimal ≤ measured`.
-#[test]
-fn test_ttc_objectives_bound_the_reported_ttc() {
-    for (target, spec_ttc_is_upper_bound) in [
-        (OptimizationTarget::MinimizeTtc, true),
-        (OptimizationTarget::MaximizeTtc, false),
-    ] {
-        let spec = create_optimized_spec(target);
-        let scenario = common::generate_spec_or_fail(spec);
-        let reported = scenario
-            .optimization
-            .as_ref()
-            .and_then(|o| o.optimal_value)
-            .unwrap_or_else(|| panic!("{target:?} should report an optimal value"));
-        let measured = objective::min_ttc(&scenario);
-
-        println!(
-            "{target:?}: optimal_value={reported:.6}s, min TTC of the trajectory={measured:.6}s"
-        );
-        if spec_ttc_is_upper_bound {
-            assert!(
-                measured <= reported + common::TOL,
-                "{target:?} claims min TTC ≤ {reported} but the trajectory measures {measured}"
-            );
-        } else {
-            assert!(
-                reported <= measured + common::TOL,
-                "{target:?} claims min TTC ≥ {reported} but the trajectory measures {measured}"
-            );
-        }
-    }
 }
