@@ -19,11 +19,11 @@ pub mod artifacts;
 pub mod invariants;
 
 pub use invariants::{
-    assert_all_scenario_invariants, assert_invariant, assert_scenario_invariants,
-    check_scenario_invariants, is_known_broken, Invariant, Violation, KNOWN_BROKEN_INVARIANTS, TOL,
+    assert_invariant, assert_scenario_invariants, check_scenario_invariants, Invariant, Violation,
+    TOL,
 };
 
-use scenario_weaver::dsl::types::{ConstraintMode, ScenarioSpec};
+use scenario_weaver::dsl::types::ScenarioSpec;
 use scenario_weaver::error::ScenarioGenError;
 use scenario_weaver::scenario::model::Scenario;
 
@@ -221,19 +221,24 @@ pub fn assert_invalid_spec(spec: ScenarioSpec, expected_substring: &str) {
     }
 }
 
-/// Run one spec against a committed [`Expect`], returning a one-line description
-/// of the outcome on success and an explanatory message on mismatch.
+/// Run one spec against a committed [`Expect`].
+///
+/// Returns the generated scenario when the spec is solvable as committed, and
+/// `None` when it is infeasible as committed. The invariants are not checked
+/// here: the caller runs [`check_scenario_invariants`] on the scenario, so that
+/// it can attribute each breach to its invariant.
 ///
 /// # Errors
 /// Returns a human-readable mismatch description when the outcome differs from
-/// `expect`, or when generation failed for a reason other than infeasibility.
+/// `expect`, when generation failed for a reason other than infeasibility, or
+/// when a solvable scenario is structurally empty.
 pub fn check_expectation(
     label: &str,
     spec: ScenarioSpec,
     expect: Expect,
-) -> Result<String, String> {
+) -> Result<Option<Scenario>, String> {
     match (
-        scenario_weaver::generate_single_scenario_from_spec(spec.clone()),
+        scenario_weaver::generate_single_scenario_from_spec(spec),
         expect,
     ) {
         (Ok(s), Expect::Solvable) => {
@@ -249,28 +254,14 @@ pub fn check_expectation(
             if s.actors.iter().any(|a| a.states.is_empty()) {
                 return Err(format!("{label}: an actor has no trajectory states"));
             }
-            let breaches: Vec<String> = invariants::check_scenario_invariants(&s, &spec)
-                .into_iter()
-                .filter(|v| !invariants::is_known_broken(v.invariant))
-                .map(|v| v.to_string())
-                .collect();
-            if !breaches.is_empty() {
-                return Err(format!("{label}: {}", breaches.join("; ")));
-            }
-            Ok(format!(
-                "{label}: solvable ({} actors, {} steps, min_ttc={:?}, min_distance={:?})",
-                s.actors.len(),
-                s.actors[0].states.len(),
-                s.validation.min_ttc,
-                s.validation.min_distance
-            ))
+            Ok(Some(s))
         }
         (Ok(s), Expect::Infeasible) => Err(format!(
             "{label}: expected no model to exist, but got one \
              (min_ttc={:?}, min_distance={:?})",
             s.validation.min_ttc, s.validation.min_distance
         )),
-        (Err(e), Expect::Infeasible) if is_infeasible(&e) => Ok(format!("{label}: infeasible")),
+        (Err(e), Expect::Infeasible) if is_infeasible(&e) => Ok(None),
         (Err(e), Expect::Infeasible) => Err(format!(
             "{label}: expected the solver's no-model verdict, got a different error: {e}"
         )),
@@ -285,8 +276,8 @@ pub fn check_expectation(
 /// Every `examples/*.yaml` and the outcome it is committed to produce.
 ///
 /// `examples_smoke_test::test_expectations_cover_every_example` asserts that
-/// this table plus [`KNOWN_BROKEN_EXAMPLES`] partitions the directory exactly,
-/// so a new example cannot be silently uncovered.
+/// this table covers the directory exactly, so a new example cannot be silently
+/// uncovered.
 pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("bicycle_lane_change.yaml", Expect::Solvable),
     ("cut_in_left.yaml", Expect::Solvable),
@@ -313,21 +304,6 @@ pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("with_import.yaml", Expect::Solvable),
 ];
 
-/// Examples that cannot currently be loaded at all, each with the issue that
-/// owns the fix. They are excluded from the corpus sweep and each has its own
-/// `#[ignore = "SW-NN"]` test that fails for the documented reason.
-///
-/// SW-21: this used to hold `with_import.yaml` (`imports: roads/...` resolved
-/// relative to the YAML's own directory, but `roads/` lives at the repo root,
-/// so the shipped example could not be loaded from `examples/` as its own
-/// header documented). SW-13 fixed the example's `imports:` path and wired
-/// `main.rs` through `parse_yaml_file`; verified here by moving the entry to
-/// `EXAMPLE_EXPECTATIONS` above instead of leaving a stale "still broken"
-/// claim in this list (the bidirectional-ratchet rule: an entry that no
-/// longer applies is removed in the same commit that discovers it, the same
-/// as `KNOWN_BROKEN_INVARIANTS`).
-pub const KNOWN_BROKEN_EXAMPLES: &[(&str, &str)] = &[];
-
 // ---------------------------------------------------------------------------
 // Corpus slices, derived from the expectation table
 // ---------------------------------------------------------------------------
@@ -342,23 +318,6 @@ pub fn solvable_examples() -> Vec<(&'static str, ScenarioSpec)> {
         .iter()
         .filter(|(_, expect)| *expect == Expect::Solvable)
         .map(|(name, _)| (*name, parse_example(name)))
-        .collect()
-}
-
-/// Every solvable example whose spec declares `mode` for the constraint picked
-/// out by `select`, paired with its parsed spec.
-///
-/// The same derive-don't-hardcode rule as [`solvable_examples`]: an example that
-/// changes its constraint modes, or a new one that declares `enforce`, is picked
-/// up without editing a list.
-#[must_use]
-pub fn examples_declaring(
-    select: fn(&ScenarioSpec) -> ConstraintMode,
-    mode: ConstraintMode,
-) -> Vec<(&'static str, ScenarioSpec)> {
-    solvable_examples()
-        .into_iter()
-        .filter(|(_, spec)| select(spec) == mode)
         .collect()
 }
 

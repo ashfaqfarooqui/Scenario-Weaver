@@ -52,8 +52,7 @@ pub const TOL: f64 = 1e-6;
 /// The seven properties a generated scenario is committed to.
 ///
 /// Named so a failure can be attributed to one property rather than to "the
-/// invariants failed", and so a test can assert one property in isolation while
-/// the rest are still known-broken.
+/// invariants failed".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Invariant {
     /// `p[i+1] = p[i] + v[i]·dt + ½·a[i]·dt²` and `v[i+1] = v[i] + a[i]·dt`,
@@ -107,97 +106,25 @@ impl std::fmt::Display for Violation {
 }
 
 // ---------------------------------------------------------------------------
-// The known-broken baseline
-// ---------------------------------------------------------------------------
-
-/// Invariants that no scenario in this repository satisfies today, each with
-/// the issue that owns the fix. **Empty since SW-22** — all seven now hold
-/// across the corpus (SW-42 added the seventh, [`Invariant::Liveness`],
-/// already holding on every example), and [`assert_scenario_invariants`]
-/// asserts all seven at every call site.
-///
-/// This is a **ratchet**, deliberately shaped like `scripts/check.sh`'s clippy
-/// baseline. [`assert_scenario_invariants`] is called from every test that
-/// generates a scenario; when all six were broken it would have failed on every
-/// one of them, so it would have had to be `#[ignore]`d everywhere and would
-/// have asserted nothing at all. Instead it asserts everything *except* the
-/// entries below, so each invariant becomes live the moment its entry goes.
-///
-/// The list is not an escape hatch:
-///
-/// - `test_known_broken_invariants_are_still_broken` fails if an entry stops
-///   being violated anywhere in the corpus, forcing it to be deleted rather
-///   than left to rot. That is how each of the five retirements below was
-///   found — the ratchet fired first, and the firing *is* the proof.
-/// - `test_all_scenario_invariants` (ignored) asserts all six at full strength,
-///   and its output is the standing record of what is broken.
-///
-/// Never add an entry to silence a new failure. An entry means "an open issue
-/// owns this and the fix is scheduled".
-///
-/// [`Invariant::ForwardProgress`] was retired by SW-12, [`Invariant::Kinematics`]
-/// by SW-09 and [`Invariant::Containment`] by SW-23.
-///
-/// [`Invariant::ConstraintModes`] was retired by SW-22 and the list is now
-/// **empty**: every invariant is asserted at every call site. Its two halves
-/// went separately. `violate`-at-equality was SW-12's (`DistanceGT` lowered
-/// strictly, so its negation was satisfied *at* the threshold the validator
-/// calls safe). `enforce`-on-an-unevaluated-metric was this one, and the entry
-/// text blamed the wrong thing: it said "the lane variable lags lateral
-/// position so no same-lane step exists", which SW-10 had already fixed. The
-/// real cause is that `Always(TTCGT(..))` is a guarded implication and nothing
-/// required a pair to converge, so `min_ttc` came back `None` — neither
-/// enforced nor violated — on every `cut_in_left` / `cut_in_right` example in
-/// the corpus. `scenarios::cut_in_conflict` supplies the missing antecedent.
-///
-/// Kept as an empty constant rather than deleted: it is the documented place a
-/// future agent would be tempted to add an entry, and the ratchet around it
-/// (`test_known_broken_invariants_are_still_broken`) is what makes adding one
-/// cost something.
-pub const KNOWN_BROKEN_INVARIANTS: &[(Invariant, &str)] = &[];
-
-/// True when `invariant` is on the known-broken baseline.
-#[must_use]
-pub fn is_known_broken(invariant: Invariant) -> bool {
-    KNOWN_BROKEN_INVARIANTS.iter().any(|(i, _)| *i == invariant)
-}
-
-// ---------------------------------------------------------------------------
 // Entry points
 // ---------------------------------------------------------------------------
 
-/// Assert every invariant that is not on the [`KNOWN_BROKEN_INVARIANTS`]
-/// baseline, panicking with all breaches at once.
+/// Assert every invariant, panicking with all breaches at once.
 ///
 /// This is the call that belongs in every test that generates a scenario; the
 /// shared generators in `tests/common/mod.rs` make it automatic. Breaches are
 /// collected before the panic so one broken property does not hide the others.
 ///
 /// # Panics
-/// If any invariant outside the baseline is violated.
-pub fn assert_scenario_invariants(scenario: &Scenario, spec: &ScenarioSpec) {
-    let found: Vec<Violation> = check_scenario_invariants(scenario, spec)
-        .into_iter()
-        .filter(|v| !is_known_broken(v.invariant))
-        .collect();
-    report(scenario, &found);
-}
-
-/// Assert all six invariants at full strength, baseline ignored.
-///
-/// Fails today. Its output is the record of what SW-08, SW-10 and SW-12 have
-/// left to fix.
-///
-/// # Panics
 /// If any invariant is violated.
-pub fn assert_all_scenario_invariants(scenario: &Scenario, spec: &ScenarioSpec) {
+pub fn assert_scenario_invariants(scenario: &Scenario, spec: &ScenarioSpec) {
     report(scenario, &check_scenario_invariants(scenario, spec));
 }
 
 /// Assert a single invariant in isolation.
 ///
-/// Used where the other properties are known-broken against an open issue: the
-/// property under test still gets asserted at full strength.
+/// Used where a test is about one property: the failure message then shows
+/// only the breaches of that property.
 ///
 /// # Panics
 /// If `invariant` is violated.
