@@ -3,42 +3,21 @@
 //!
 //! Every generation here has a committed expectation: either it must produce a
 //! model, or it must be proved to have none. Nothing is accepted "either way".
+//!
+//! The shared generators run `common::invariants`, and its `ConstraintModes`
+//! check reads all seven fields. So a test here that generates a `violate`
+//! spec does not measure the breach again; the invariant does.
 
 mod common;
 
-use scenario_weaver::dsl::types::{ConstraintMode, ConstraintModes, OptimizationTarget};
-use scenario_weaver::scenario::model::Scenario;
-
-/// Largest |v_a − v_b| over the shared timeline of two actors.
-fn max_relative_velocity(scenario: &Scenario, a: &str, b: &str) -> f64 {
-    let a = scenario.get_actor(a).expect("actor a");
-    let b = scenario.get_actor(b).expect("actor b");
-    a.states
-        .iter()
-        .zip(b.states.iter())
-        .map(|(sa, sb)| (sa.velocity().vx - sb.velocity().vx).abs())
-        .fold(0.0_f64, f64::max)
-}
-
-/// Smallest |y_a − y_b| over the shared timeline of two actors.
-fn min_lateral_separation(scenario: &Scenario, a: &str, b: &str) -> f64 {
-    let a = scenario.get_actor(a).expect("actor a");
-    let b = scenario.get_actor(b).expect("actor b");
-    a.states
-        .iter()
-        .zip(b.states.iter())
-        .map(|(sa, sb)| (sa.position().y - sb.position().y).abs())
-        .fold(f64::INFINITY, f64::min)
-}
-
-/// `cut_in_left.yaml` with the horizon shortened, for the tests that only need
-/// to exercise a constraint mode rather than the full manoeuvre.
-fn short_cut_in_left() -> scenario_weaver::dsl::types::ScenarioSpec {
-    let mut spec = common::parse_example("cut_in_left.yaml");
-    spec.duration = 5.0;
-    spec.time_step = 0.5;
-    spec
-}
+use common::invariants::{
+    PEDESTRIAN_BOX_BREACH, PEDESTRIAN_BREACH_MESSAGES, PEDESTRIAN_LATERAL_BREACH,
+    PEDESTRIAN_TTC_BREACH, PEDESTRIAN_TUNNELLING_BREACH,
+};
+use common::Expect;
+use scenario_weaver::dsl::types::{
+    Constraint, ConstraintMode, ConstraintModes, OptimizationTarget, ScenarioSpec,
+};
 
 // ---------------------------------------------------------------------------
 // Adversarial examples: the named constraint must actually end up violated
@@ -64,102 +43,45 @@ fn test_adversarial_all_from_file() {
     );
 }
 
+/// Each adversarial example that violates one optional field: the validator
+/// must report that breach.
+///
+/// The breach itself is the `ConstraintModes` invariant's job, and
+/// `generate_example` runs it. This test owns the other half: the report.
+///
+/// SW-31: `compute_validation_metrics` did not measure `VelocityLT`
+/// (`max_velocity`), `RelativeVelocityGT` (`max_relative_velocity`) or
+/// `LateralDistanceGT` (`min_lateral_distance`). These three examples are
+/// built to violate exactly those fields, and each one reported
+/// `all_constraints_satisfied: true` with no violations recorded. Verified
+/// pre-fix: `all_ok=true violations=[]` on `speed_limit_violation.yaml` and
+/// `unsafe_following.yaml`.
 #[test]
-fn test_adversarial_ttc_only_from_file() {
-    let scenario = common::generate_example("cut_in_left_adversarial_ttc.yaml");
+fn test_each_adversarial_example_is_reported_by_the_validator() {
+    let rows = [
+        ("speed_limit_violation.yaml", "Velocity violation"),
+        ("unsafe_following.yaml", "Relative velocity violation"),
+        ("multi_lane_safety.yaml", "Lateral distance violation"),
+    ];
 
-    assert_eq!(scenario.scenario_type, "cut_in_left");
-    assert!(
-        scenario.validation.min_ttc.is_some_and(|ttc| ttc < 3.0),
-        "TTC should be violated (< 3.0), got {:?}",
-        scenario.validation.min_ttc
-    );
-}
-
-#[test]
-fn test_speed_limit_violation() {
-    let scenario = common::generate_example("speed_limit_violation.yaml");
-
-    assert_eq!(scenario.scenario_type, "cut_in_left");
-    let max_speed: f64 = scenario
-        .actors
-        .iter()
-        .flat_map(|a| a.states.iter().map(|s| s.velocity().vx.abs()))
-        .fold(0.0_f64, f64::max);
-    assert!(
-        max_speed > 22.0,
-        "some actor should exceed the 22 m/s speed limit, got max {max_speed:.4}"
-    );
-
-    // SW-31: `compute_validation_metrics` did not measure `VelocityLT`
-    // (`max_velocity`) at all, so this adversarial example — built
-    // specifically to exceed the speed limit — used to report
-    // `all_constraints_satisfied: true` with an empty `safety_violations`.
-    // Verified pre-fix: `all_ok=true violations=[]` on this exact file.
-    assert!(
-        !scenario.validation.all_constraints_satisfied,
-        "max_velocity: violate should now be reflected in all_constraints_satisfied"
-    );
-    assert!(
-        scenario
-            .validation
-            .safety_violations
-            .iter()
-            .any(|v| v.contains("Velocity violation")),
-        "expected a velocity violation in {:?}",
-        scenario.validation.safety_violations
-    );
-}
-
-#[test]
-fn test_unsafe_following() {
-    // The example puts `max_relative_velocity: 10.0` in violate mode, so the
-    // produced trajectory must actually exceed that difference somewhere.
-    let scenario = common::generate_example("unsafe_following.yaml");
-
-    assert_eq!(scenario.scenario_type, "cut_in_left");
-    assert_eq!(scenario.actors.len(), 2);
-
-    let max_rel = max_relative_velocity(&scenario, "ego", "npc");
-    assert!(
-        max_rel > 10.0,
-        "violate mode on max_relative_velocity should exceed 10.0 m/s, got {max_rel:.4}"
-    );
-
-    // SW-31: `RelativeVelocityGT` (`max_relative_velocity`) was unmeasured
-    // anywhere in the tool, not even in `tests/common/invariants.rs`. This
-    // adversarial example — built specifically to violate it — used to
-    // report `all_constraints_satisfied: true` with no violations recorded.
-    // Verified pre-fix: `all_ok=true violations=[]` on this exact file.
-    assert!(
-        !scenario.validation.all_constraints_satisfied,
-        "max_relative_velocity: violate should now be reflected in all_constraints_satisfied"
-    );
-    assert!(
-        scenario
-            .validation
-            .safety_violations
-            .iter()
-            .any(|v| v.contains("Relative velocity violation")),
-        "expected a relative-velocity violation in {:?}",
-        scenario.validation.safety_violations
-    );
-}
-
-#[test]
-fn test_multi_lane_lateral_distance() {
-    // The example puts `min_lateral_distance: 1.5` in violate mode, so the two
-    // vehicles must actually come closer than that laterally.
-    let scenario = common::generate_example("multi_lane_safety.yaml");
-
-    assert_eq!(scenario.scenario_type, "cut_in_left");
-    assert_eq!(scenario.actors.len(), 2);
-
-    let min_lat = min_lateral_separation(&scenario, "ego", "npc");
-    assert!(
-        min_lat < 1.5,
-        "violate mode on min_lateral_distance should breach 1.5 m, got {min_lat:.4}"
-    );
+    let mut wrong = Vec::new();
+    for (example, message) in rows {
+        let scenario = common::generate_example(example);
+        let validation = &scenario.validation;
+        if validation.all_constraints_satisfied
+            || !validation
+                .safety_violations
+                .iter()
+                .any(|v| v.contains(message))
+        {
+            wrong.push(format!(
+                "{example}: expected all_constraints_satisfied = false and a {message:?}, \
+                 got all_constraints_satisfied = {} and {:?}",
+                validation.all_constraints_satisfied, validation.safety_violations
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 // ---------------------------------------------------------------------------
@@ -171,7 +93,7 @@ fn test_multi_lane_lateral_distance() {
 /// The horizon matters and is not free to shorten: the npc's lane change is
 /// scheduled at the midpoint of `start_time: [2.5, 7.5]`, i.e. t = 5.0 s, so
 /// 10 s at 0.5 s steps puts the whole window (steps 10..17) inside the
-/// trajectory. See `test_cut_in_right_truncated_to_its_start_step_is_rejected_by_validation`
+/// trajectory. See `test_a_lane_change_past_the_horizon_is_rejected_by_validation`
 /// for the truncated variant this test used to carry.
 #[test]
 fn test_optimizer_minimize_ttc_cut_in_right() {
@@ -208,44 +130,11 @@ fn test_optimizer_minimize_ttc_cut_in_right() {
     );
 }
 
-/// Truncating `cut_in_right` to 5 s puts the npc's lane change at step 10 of a
-/// 10-step horizon — it would begin at the final state and so span no simulated
-/// step at all. The cut-in can therefore not happen.
-///
-/// This spec used to reach the solver and produce a model, and a wrong one
-/// (SW-25): the transition encoder discarded the window while
-/// `encode_lane_coupling_with_lane_changes` skipped it as a lane change, so
-/// step 10 was left with *no* lateral constraint — the npc sat at `py = 5.00`
-/// (inside lane 1) with `lane = 0`, and `MinimizeTtc` chose that lane
-/// precisely because a free `lane` let it claim to be sharing the ego's.
-///
-/// SW-25's fix made the encoding total, so this spec then had to prove
-/// infeasible through the solver instead (`assert_infeasible`). SW-29 wires
-/// `ScenarioSpec::validate` into the generation path, and this is exactly the
-/// spec that check exists to catch: it now names the field before ever
-/// reaching the solver, which is why this asserts a validation rejection
-/// (`assert_invalid_spec`) rather than a solver UNSAT — a clearer error for
-/// the same "no model" fact. `optimization_target` is set anyway to keep this
-/// as close as possible to the optimizer test above it; validation rejects
-/// before the optimizer ever runs, so it has no bearing on the outcome here.
-#[test]
-fn test_cut_in_right_truncated_to_its_start_step_is_rejected_by_validation() {
-    let mut spec = common::parse_example("cut_in_right.yaml");
-    spec.optimization_target = OptimizationTarget::MinimizeTtc;
-    spec.duration = 5.0;
-    spec.time_step = 0.5;
-
-    common::assert_invalid_spec(
-        spec,
-        "lane change starts at step 10 (t = 5.000 s), at or past the scenario horizon",
-    );
-}
-
 #[test]
 fn test_optimizer_minimize_distance_overtake() {
     // The full 12 s horizon is required: overtake_left's second lane change
     // starts at t ∈ [7.0, 8.0], so a shortened horizon is genuinely infeasible
-    // (see test_overtake_left_is_rejected_by_validation_below_its_manoeuvre_horizon).
+    // (see test_a_lane_change_past_the_horizon_is_rejected_by_validation).
     let mut spec = common::parse_example("overtake_left.yaml");
     spec.optimization_target = OptimizationTarget::MinimizeDistance;
 
@@ -280,190 +169,402 @@ fn test_optimizer_minimize_distance_overtake() {
     );
 }
 
-/// Truncating `overtake_left` to 5 s removes the window its second lane change
-/// needs (`start_time: [7.0, 8.0]`), so no model can exist. This used to be
-/// swallowed by an `Err(_) => println!` arm, then (before SW-29) proved
-/// infeasible only by asking the solver.
-///
-/// SW-29 wires `ScenarioSpec::validate` into the generation path, and a lane
-/// change scheduled past the horizon is exactly what that check rejects, so
-/// this spec is now invalid before it ever reaches the solver. What this test
-/// was actually proving — that the second lane change's window doesn't fit —
-/// still holds: the rejection message names the same fact (step 15 at 7.5 s
-/// is at or past the 10-step / 5 s horizon), just earlier and more precisely
-/// than a solver UNSAT would have.
-#[test]
-fn test_overtake_left_is_rejected_by_validation_below_its_manoeuvre_horizon() {
-    let mut spec = common::parse_example("overtake_left.yaml");
-    spec.duration = 5.0;
-    spec.time_step = 0.5;
+// ---------------------------------------------------------------------------
+// Horizons too short for the manoeuvre: rejected by validation
+// ---------------------------------------------------------------------------
 
-    common::assert_invalid_spec(
-        spec,
-        "lane change starts at step 15 (t = 7.500 s), at or past the scenario horizon",
-    );
+/// A lane change that starts at or after the last step cannot happen, and
+/// `ScenarioSpec::validate` names it before the solver runs.
+///
+/// - `cut_in_right` truncated to 5 s puts the npc's lane change at step 10 of
+///   a 10-step horizon. This spec used to reach the solver and produce a wrong
+///   model (SW-25): step 10 had *no* lateral constraint, so the npc sat at
+///   `py = 5.00` (inside lane 1) with `lane = 0`, and `MinimizeTtc` chose that
+///   lane because a free `lane` let it claim to share the ego's. After SW-25
+///   the solver proved it infeasible. `optimization_target` stays set, as in
+///   the optimizer test above; validation rejects first, so it has no effect.
+/// - `overtake_left` truncated to 5 s removes the window of its second lane
+///   change (`start_time: [7.0, 8.0]`). This used to be swallowed by an
+///   `Err(_) => println!` arm, then was proved infeasible by the solver.
+///
+/// SW-29 put `ScenarioSpec::validate` on the generation path. The message now
+/// names the step and the time, which a solver UNSAT does not.
+#[test]
+fn test_a_lane_change_past_the_horizon_is_rejected_by_validation() {
+    let rows: [(&str, Option<OptimizationTarget>, &str); 2] = [
+        (
+            "cut_in_right.yaml",
+            Some(OptimizationTarget::MinimizeTtc),
+            "lane change starts at step 10 (t = 5.000 s), at or past the scenario horizon",
+        ),
+        (
+            "overtake_left.yaml",
+            None,
+            "lane change starts at step 15 (t = 7.500 s), at or past the scenario horizon",
+        ),
+    ];
+
+    for (example, target, message) in rows {
+        let mut spec = common::parse_example(example);
+        if let Some(target) = target {
+            spec.optimization_target = target;
+        }
+        spec.duration = 5.0;
+        spec.time_step = 0.5;
+        common::assert_invalid_spec(spec, message);
+    }
 }
 
 // ---------------------------------------------------------------------------
-// enforce / violate / ignore
+// enforce / violate / ignore, for each of the seven fields (SWT-02, F4)
 // ---------------------------------------------------------------------------
 
-#[test]
-fn test_ignore_mode_generates_with_fewer_constraints() {
-    let mut spec = short_cut_in_left();
+/// A `cut_in_left` in which no longitudinal value is free.
+///
+/// Every speed and acceleration is fixed, so `vx` is 20 m/s for the ego and
+/// 15 m/s for the npc at every step, and the gap is `40 − 5·t` m. The npc
+/// merges into the ego's lane from t = 1 s to t = 5 s, so at t = 6 s the pair
+/// shares a lane with a 10 m gap, closing at 5 m/s: a TTC of 2 s. The
+/// lateral path of the npc is the only thing the solver chooses.
+///
+/// Every mode starts as `ignore`; each row then sets one field.
+const PINNED_CUT_IN: &str = r"
+scenario_type: cut_in_left
+time_step: 0.5
+duration: 6.0
+num_scenarios: 1
+road:
+  num_lanes: 2
+  lane_width: 3.5
+  lane_directions: [1, 1]
+actors:
+  - id: ego
+    role: ego
+    lane: 1
+    position: 0.0
+    speed: 20.0
+    direction: 1
+    acceleration: 0.0
+  - id: npc
+    role: npc
+    lane: 0
+    position: 40.0
+    speed: 15.0
+    direction: 1
+    acceleration: 0.0
+    lane_changes:
+      - direction: right
+        start_time: [1.0, 1.0]
+        duration: [4.0, 4.0]
+min_ttc: 1.0
+min_distance: 1.0
+constraint_modes: ignore_all
+";
+
+/// One field of the T3 table: a bound that the pinned trajectory breaks.
+struct ModeRow {
+    field: Constraint,
+    /// Why no model exists when the field is `enforce`d.
+    why_unsat: &'static str,
+    /// Set the bound (and anything else the row needs) on the base spec.
+    set_bound: fn(&mut ScenarioSpec),
+}
+
+fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode) {
+    let ConstraintModes::Detailed {
+        min_ttc,
+        min_distance,
+        max_acceleration,
+        max_velocity,
+        min_velocity,
+        min_lateral_distance,
+        max_relative_velocity,
+    } = modes
+    else {
+        unreachable!("pinned_spec gives a Detailed mapping")
+    };
+    *match field {
+        Constraint::MinTtc => min_ttc,
+        Constraint::MinDistance => min_distance,
+        Constraint::MaxAcceleration => max_acceleration,
+        Constraint::MaxVelocity => max_velocity,
+        Constraint::MinVelocity => min_velocity,
+        Constraint::MinLateralDistance => min_lateral_distance,
+        Constraint::MaxRelativeVelocity => max_relative_velocity,
+    } = mode;
+}
+
+fn pinned_spec() -> ScenarioSpec {
+    let mut spec = scenario_weaver::dsl::parser::parse_yaml(PINNED_CUT_IN)
+        .unwrap_or_else(|e| panic!("cannot parse PINNED_CUT_IN: {e}"));
     spec.constraint_modes = ConstraintModes::Detailed {
         min_ttc: ConstraintMode::Ignore,
-        min_distance: ConstraintMode::Enforce,
-        max_acceleration: ConstraintMode::Enforce,
-        max_velocity: ConstraintMode::Enforce,
+        min_distance: ConstraintMode::Ignore,
+        max_acceleration: ConstraintMode::Ignore,
+        max_velocity: ConstraintMode::Ignore,
         min_velocity: ConstraintMode::Ignore,
         min_lateral_distance: ConstraintMode::Ignore,
         max_relative_velocity: ConstraintMode::Ignore,
     };
+    spec
+}
 
-    let scenario = common::generate_spec_or_fail(spec);
+/// For each row and each mode, the committed outcome:
+///
+/// - `enforce`: no model (the bound cannot hold on the pinned trajectory);
+/// - `ignore`: a model, so `ignore` removed the constraint that made
+///   `enforce` UNSAT;
+/// - `violate`: a model, the `ConstraintModes` invariant finds the strict
+///   breach, and the validator reports the scenario as not satisfied.
+///
+/// Every failure of every row is collected before the assertion.
+fn assert_each_mode_does_what_it_promises(rows: &[ModeRow]) {
+    let mut wrong = Vec::new();
+    for row in rows {
+        for mode in [
+            ConstraintMode::Enforce,
+            ConstraintMode::Ignore,
+            ConstraintMode::Violate,
+        ] {
+            let mut spec = pinned_spec();
+            (row.set_bound)(&mut spec);
+            set_mode(&mut spec.constraint_modes, row.field, mode);
+            let label = format!("{:?} = {mode:?}", row.field);
+            let expect = if mode == ConstraintMode::Enforce {
+                Expect::Infeasible
+            } else {
+                Expect::Solvable
+            };
 
-    assert_eq!(scenario.scenario_type, "cut_in_left");
-    assert_eq!(scenario.actors.len(), 2);
-    // min_distance is still enforced, so it must hold even in ignore-TTC mode.
+            match common::check_expectation(&label, spec.clone(), expect) {
+                Err(e) if mode == ConstraintMode::Enforce => {
+                    wrong.push(format!("{e} (expected UNSAT because {})", row.why_unsat));
+                }
+                Err(e) => wrong.push(e),
+                Ok(None) => {}
+                Ok(Some(scenario)) => {
+                    for v in common::check_scenario_invariants(&scenario, &spec) {
+                        wrong.push(format!("{label}: {v}"));
+                    }
+                    if mode == ConstraintMode::Violate
+                        && scenario.validation.all_constraints_satisfied
+                    {
+                        wrong.push(format!(
+                            "{label}: the validator reports all_constraints_satisfied = true"
+                        ));
+                    }
+                }
+            }
+        }
+    }
     assert!(
-        scenario.validation.min_distance.is_some_and(|d| d >= 5.0),
-        "min_distance stayed in enforce mode, got {:?}",
-        scenario.validation.min_distance
+        wrong.is_empty(),
+        "{} mode outcome(s) wrong:\n  {}",
+        wrong.len(),
+        wrong.join("\n  ")
     );
 }
 
-/// `Violate` must *negate* the constraint, not satisfy it at the boundary.
+/// T3: `enforce` adds the bound, `ignore` removes it, `violate` breaks it, for
+/// the six fields that the encoder lowers.
 ///
-/// Observed with `min_distance: violate` against a 5.0 m threshold:
-/// `min_distance = 5.0000` — exactly on the boundary, i.e. the constraint still
-/// holds. The old assertion used `<=`, which accepted that. The correct
-/// assertion is a strict `<`.
-///
-/// Fixed by SW-12. `DistanceGT` lowered to a *strict* `|dx| > d`, so the
-/// negation `Violate` asserts is `|dx| <= d` — satisfied by `d` exactly. The
-/// validator, meanwhile, calls `distance < min_distance` a breach, so the
-/// solver's answer was a distance the validator reported as *safe* for a
-/// constraint the spec asked to have violated. The lowering is non-strict now
-/// (`|dx| >= d`, which is the validator's own definition of safe), and the
-/// negation is therefore `|dx| < d`, strictly.
+/// In the two velocity rows, both actors break the bound. When only one actor
+/// breaks it, `violate` is UNSAT; see
+/// `test_violate_of_a_speed_bound_needs_one_actor_to_break_it`. The seventh
+/// field, `max_acceleration`, is in
+/// `test_max_acceleration_mode_does_what_it_promises`.
 #[test]
-fn test_violate_mode_negates_constraint() {
-    let mut spec = short_cut_in_left();
-    let threshold = spec.min_distance;
-    spec.constraint_modes = ConstraintModes::Detailed {
-        min_ttc: ConstraintMode::Enforce,
-        min_distance: ConstraintMode::Violate,
-        max_acceleration: ConstraintMode::Enforce,
-        max_velocity: ConstraintMode::Enforce,
-        min_velocity: ConstraintMode::Ignore,
-        min_lateral_distance: ConstraintMode::Ignore,
-        max_relative_velocity: ConstraintMode::Ignore,
+fn test_each_mode_does_what_it_promises_for_each_field() {
+    assert_each_mode_does_what_it_promises(&[
+        ModeRow {
+            field: Constraint::MinTtc,
+            why_unsat: "the pair shares a lane at t = 6 s with a TTC of 10 m / 5 m/s = 2 s",
+            set_bound: |s| s.min_ttc = 3.0,
+        },
+        ModeRow {
+            field: Constraint::MinDistance,
+            why_unsat: "the pair shares a lane at t = 6 s with a 10 m gap",
+            set_bound: |s| s.min_distance = 12.0,
+        },
+        ModeRow {
+            field: Constraint::MaxVelocity,
+            why_unsat: "both actors drive faster than 14 m/s at every step",
+            set_bound: |s| s.max_velocity = Some(14.0),
+        },
+        ModeRow {
+            field: Constraint::MinVelocity,
+            why_unsat: "both actors drive slower than 21 m/s at every step",
+            set_bound: |s| s.min_velocity = Some(21.0),
+        },
+        ModeRow {
+            field: Constraint::MinLateralDistance,
+            why_unsat: "after its lane change the npc is in the ego's lane, |dy| = 0",
+            set_bound: |s| s.min_lateral_distance = Some(1.0),
+        },
+        ModeRow {
+            field: Constraint::MaxRelativeVelocity,
+            why_unsat: "|vx_ego − vx_npc| = 5 m/s at every step",
+            set_bound: |s| s.max_relative_velocity = Some(4.0),
+        },
+    ]);
+}
+
+/// T3 for a speed bound that only one of the two actors breaks.
+///
+/// `generate_default_safety` (`src/scenarios/mod.rs`) calls `push_constraint`
+/// once per actor, so `max_velocity: violate` lowers to
+/// `F(|vx_ego| > v) ∧ F(|vx_npc| > v)`: each actor must speed. The docs promise
+/// `F(¬safe)` for the scene, "the condition fails at some time step"
+/// (`docs/adversarial-generation.md`). Here the ego breaks each bound at every
+/// step and the npc never does, so `violate` is UNSAT. `enforce` and `ignore`
+/// do what they promise. The pairwise fields have the same shape (one `F` per
+/// pair); `head_on.rs` already limits its `Violate` to one pair for this
+/// reason.
+#[test]
+#[ignore = "SWT-NN: violate of a per-actor bound requires every actor to break it"]
+fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
+    assert_each_mode_does_what_it_promises(&[
+        ModeRow {
+            field: Constraint::MaxVelocity,
+            why_unsat: "the ego drives at 20 m/s at every step",
+            set_bound: |s| s.max_velocity = Some(18.0),
+        },
+        ModeRow {
+            field: Constraint::MinVelocity,
+            why_unsat: "the npc drives at 15 m/s at every step",
+            set_bound: |s| s.min_velocity = Some(17.0),
+        },
+    ]);
+}
+
+/// T3 for `max_acceleration`. No scenario type lowers the field, so the mode
+/// changes nothing: `enforce` gives a model that breaks the bound. (`violate`
+/// asserts nothing either, but the pinned ego breaks the bound anyway, so that
+/// leg passes.)
+///
+/// `docs/adversarial-generation.md` lists `max_acceleration` as one of the
+/// seven fields that take a mode, with `enforce → G(safe)`.
+/// `docs/yaml-reference.md` calls the top-level `max_acceleration` field
+/// report-only. The two documents disagree, and the code follows the second.
+#[test]
+#[ignore = "SWT-NN: max_acceleration mode is not lowered; enforce does not bound ax"]
+fn test_max_acceleration_mode_does_what_it_promises() {
+    assert_each_mode_does_what_it_promises(&[ModeRow {
+        field: Constraint::MaxAcceleration,
+        why_unsat: "the ego accelerates at 0.2 m/s² at every step",
+        set_bound: |s| {
+            s.max_acceleration = Some(0.1);
+            let ego = s.actors.iter_mut().find(|a| a.id == "ego").unwrap();
+            ego.acceleration = scenario_weaver::dsl::types::ValueOrRange::Value(0.2);
+        },
+    }]);
+}
+
+// ---------------------------------------------------------------------------
+// The validator messages the pedestrian constraint-mode check reads (T10, F5)
+// ---------------------------------------------------------------------------
+
+/// A 20 m/s ego on a single-lane road, sampled every 0.5 s: 10 m of travel per
+/// step. With `min_distance: 6.0` the lateral half-box is 4.0 m and the far
+/// kerb is 3.75 m from the ego's lane centre, so with the box `ignore`d the
+/// ego passes the pedestrian with no lateral clearance, between two steps.
+/// The same spec as `pedestrian_box_tunnelling_test.rs`.
+const TUNNELLING_CROSSING: &str = r"
+scenario_type: pedestrian_crossing
+time_step: 0.5
+duration: 8.0
+road:
+  num_lanes: 1
+  lane_width: 3.5
+  lane_directions: [1]
+actors:
+  - id: ego
+    role: ego
+    lane: 0
+    position: 0.0
+    speed: 20.0
+    direction: 1
+    acceleration: [-1.0, 1.0]
+  - id: pedestrian
+    role: pedestrian
+    lane: 0
+    position: [70.0, 90.0]
+    speed: [0.8, 1.5]
+    direction: 1
+    acceleration: [-1.0, 1.0]
+    behavior:
+      walking_mode: walk
+      direction: left_to_right
+constraint_modes:
+  min_ttc: ignore
+  min_distance: ignore
+min_ttc: 2.0
+min_distance: 6.0
+num_scenarios: 1
+";
+
+/// T10: each message `check_pedestrian_constraint_modes` reads appears on a
+/// known breach.
+///
+/// That check decides `Enforce` from the absence of these messages (F5). If
+/// `metrics.rs` renames one, every `Enforce` check of that field passes with
+/// no check, and only this test fails.
+#[test]
+fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
+    let violated = |example: &str, field: Constraint| -> ScenarioSpec {
+        let mut spec = common::parse_example(example);
+        spec.constraint_modes = ConstraintModes::Detailed {
+            min_ttc: ConstraintMode::Ignore,
+            min_distance: ConstraintMode::Ignore,
+            max_acceleration: ConstraintMode::Ignore,
+            max_velocity: ConstraintMode::Ignore,
+            min_velocity: ConstraintMode::Ignore,
+            min_lateral_distance: ConstraintMode::Ignore,
+            max_relative_velocity: ConstraintMode::Ignore,
+        };
+        set_mode(&mut spec.constraint_modes, field, ConstraintMode::Violate);
+        spec
     };
+    let rows = [
+        (
+            PEDESTRIAN_BOX_BREACH,
+            violated("pedestrian_crossing.yaml", Constraint::MinDistance),
+        ),
+        (
+            PEDESTRIAN_TUNNELLING_BREACH,
+            scenario_weaver::dsl::parser::parse_yaml(TUNNELLING_CROSSING)
+                .unwrap_or_else(|e| panic!("cannot parse TUNNELLING_CROSSING: {e}")),
+        ),
+        (
+            PEDESTRIAN_TTC_BREACH,
+            violated("pedestrian_crossing.yaml", Constraint::MinTtc),
+        ),
+        (
+            PEDESTRIAN_LATERAL_BREACH,
+            violated("pedestrian_wide_road.yaml", Constraint::MinLateralDistance),
+        ),
+    ];
 
-    let scenario = common::generate_spec_or_fail(spec);
-
-    println!(
-        "SW-12 violate mode: min_distance = {:?} against threshold {threshold:.2}",
-        scenario.validation.min_distance
-    );
-    assert!(
-        scenario
-            .validation
-            .min_distance
-            .is_some_and(|d| d < threshold),
-        "violate mode must strictly negate min_distance (< {threshold:.2}), got {:?} \
-         — equality means the constraint was satisfied, not violated",
-        scenario.validation.min_distance
-    );
-}
-
-/// `Enforce` must hold against a value that was actually measured.
-///
-/// The metrics are `Option<f64>`: `None` means "never evaluated". The `expect`s
-/// below are the guard that used to be `< 999.0` — if a metric is not computed,
-/// this test fails, rather than passing vacuously on a sentinel that satisfies
-/// any `>=` threshold.
-///
-/// The fixture is `head_on_near_miss.yaml`: it declares both modes as
-/// `enforce` and both metrics are measured (TTC 4.85 s against a 2.0 s
-/// threshold, distance 23.31 m against 5.0 m).
-///
-/// It is the *fourth* fixture this test has had to move to, and — SW-22 — it
-/// should be the last. `simple_bidirectional.yaml` stopped producing a measured
-/// TTC when SW-12 added the forward-progress bound and Z3 moved to a different,
-/// equally valid model — as, in the same change, did `cut_in_right.yaml`, which
-/// was briefly its replacement; that had replaced
-/// `speed_limit_violation.yaml`, which stopped when SW-10 reconciled the
-/// encoder's and the validator's same-lane predicates; that had replaced
-/// `unsafe_following.yaml`, which stopped when SW-09 chained `vy` to `ay`; and
-/// that had replaced `overtake_with_opposite.yaml`, which stopped when SW-08
-/// corrected the lane centres and the position integration. Every time, the
-/// mechanism was the same: nothing in the encoding *required* the two actors to
-/// be closing on each other, so whether a TTC existed to measure was decided by
-/// which satisfying model Z3 happened to return.
-///
-/// **A conflict is now required rather than hoped for.** Every one of those five
-/// rotated-away fixtures is a `cut_in_left` or `cut_in_right` spec, and
-/// `scenarios::cut_in_conflict` (SW-22) makes the NPC merge in front of an ego
-/// that is gaining — an implication guarded by a lane membership the template
-/// already forces, not the `F(some pair is closing)` disjunction SW-12 measured
-/// at over 500 s on `cut_in_left`. All five report a measured TTC again:
-/// `simple_bidirectional` 3.00 s, `speed_limit_violation` 3.00 s,
-/// `unsafe_following` 3.00 s, `overtake_with_opposite` 3.00 s, `cut_in_right`
-/// 3.00 s (the smallest of its five scenarios). The corpus-wide form of this
-/// test, `examples_smoke_test::test_enforce_min_ttc_examples_produce_a_measured_ttc`,
-/// is no longer `#[ignore]`d and now covers all of them at once, so the next
-/// fixture rotation would be a test failure rather than a quiet edit here.
-///
-/// `head_on_near_miss.yaml` stays as the fixture for the one thing that has
-/// survived every previous rotation: its closing pair is **structural**. The ego
-/// and the oncoming actor travel in opposite directions down the same road, so
-/// they approach each other in every model there is — no encoding choice can
-/// make that pair stop closing without making the example unsolvable. Its
-/// margins are comfortable too (TTC 4.85 s against 2.0 s, distance 23.31 m
-/// against 5.0 m), where several of the alternatives sit on their thresholds
-/// exactly and are one rounding step from a spurious failure.
-#[test]
-fn test_enforce_mode_respects_constraint() {
-    // Declares `min_ttc: enforce` and `min_distance: enforce`.
-    let spec = common::parse_example("head_on_near_miss.yaml");
-    assert_eq!(spec.constraint_modes.min_ttc(), ConstraintMode::Enforce);
+    let mut covered: Vec<&str> = rows.iter().map(|(message, _)| *message).collect();
+    covered.sort_unstable();
+    let mut read = PEDESTRIAN_BREACH_MESSAGES.to_vec();
+    read.sort_unstable();
     assert_eq!(
-        spec.constraint_modes.min_distance(),
-        ConstraintMode::Enforce
-    );
-    let min_ttc_threshold = spec.min_ttc;
-    let min_dist_threshold = spec.min_distance;
-
-    let scenario = common::generate_spec_or_fail(spec);
-
-    let min_ttc = scenario
-        .validation
-        .min_ttc
-        .expect("min_ttc must be a measured value, not left unevaluated");
-    // The `- 1e-6` is the tolerance documented in `src/scenario/metrics.rs`
-    // (search 1e-6 there) and already carried by `tests/integration_test.rs`.
-    // The encoder asserts these bounds non-strictly, Z3 answers exactly on the
-    // boundary in rationals, and recovering the value through two rounded
-    // `f64`s lands a ULP either side of it -- 1.9999999999999998 here against a
-    // threshold of 2. Which side it lands on is not stable: before the
-    // speed-retention band this same example measured 2.0000000000000004.
-    // Comparing without the slack tests the rational->double recovery, not the
-    // constraint.
-    assert!(
-        min_ttc >= min_ttc_threshold - 1e-6,
-        "enforced min_ttc should be >= {min_ttc_threshold:.1}, got {min_ttc:.4}"
+        covered, read,
+        "every message the invariant reads needs a row here"
     );
 
-    let min_distance = scenario
-        .validation
-        .min_distance
-        .expect("min_distance must be a measured value, not left unevaluated");
-    assert!(
-        min_distance >= min_dist_threshold - 1e-6,
-        "enforced min_distance should be >= {min_dist_threshold:.1}, got {min_distance:.4}"
-    );
+    let mut wrong = Vec::new();
+    for (message, spec) in rows {
+        let scenario = common::generate_spec_or_fail(spec);
+        let violations = &scenario.validation.safety_violations;
+        if !violations.iter().any(|v| v.starts_with(message)) {
+            wrong.push(format!(
+                "no message starts with {message:?}: {violations:?}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 // ---------------------------------------------------------------------------

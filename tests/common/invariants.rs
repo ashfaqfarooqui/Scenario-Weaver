@@ -30,16 +30,17 @@
 //!
 //! # Constraint modes
 //!
-//! A bound is only checked when its [`ConstraintMode`] is `Enforce`. Under
-//! `Violate` the scenario is *supposed* to breach it, and under `Ignore`
-//! nothing was asserted at all, so a check would be testing the solver's
-//! arbitrary choice rather than the specification.
+//! A bound that has a [`ConstraintMode`] belongs to [`Invariant::ConstraintModes`]
+//! only. That check reads the mode: `Enforce` means the bound holds at every
+//! step, `Violate` means it fails at one step at least, and `Ignore` means
+//! nothing was asserted, so no check applies. [`Invariant::Envelope`] checks
+//! only the bounds that have no mode.
 
 use scenario_weaver::dsl::types::{
-    ActorRole, ActorSpec, ConstraintMode, ScenarioSpec, PEDESTRIAN_MAX_ACCELERATION,
+    ActorRole, ActorSpec, ConstraintMode, ScenarioSpec, ScenarioType, PEDESTRIAN_MAX_ACCELERATION,
     PEDESTRIAN_MAX_DECELERATION, PEDESTRIAN_RUN_MAX_SPEED, PEDESTRIAN_WALK_MAX_SPEED,
 };
-use scenario_weaver::scenario::model::{ActorTrajectory, Scenario};
+use scenario_weaver::scenario::model::{ActorTrajectory, Scenario, State};
 use scenario_weaver::solver::encoder::SIDEWALK_WIDTH;
 use scenario_weaver::solver::encoder_utils::same_lane_f64;
 
@@ -58,10 +59,12 @@ pub enum Invariant {
     /// `p[i+1] = p[i] + v[i]·dt + ½·a[i]·dt²` and `v[i+1] = v[i] + a[i]·dt`,
     /// longitudinally *and* laterally, for every actor at every step.
     Kinematics,
-    /// Speed, acceleration and lateral-acceleration bounds, sourced from the spec.
+    /// The bounds that have no constraint mode: the pedestrian speed and
+    /// acceleration ceilings, and `max_lateral_acceleration`.
     Envelope,
-    /// `Enforce ⟹ metric ≥ threshold`, `Violate ⟹ metric < threshold` strictly,
-    /// `Ignore ⟹ nothing asserted`.
+    /// For each of the seven constraint-mode fields: `Enforce ⟹` the bound
+    /// holds at every step, `Violate ⟹` it fails strictly at one step at least,
+    /// `Ignore ⟹` nothing asserted.
     ConstraintModes,
     /// Lateral position inside the road surface, and `lane` consistent with `y`.
     Containment,
@@ -268,10 +271,10 @@ fn pedestrian_max_speed(actor: &ActorSpec) -> f64 {
 }
 
 /// Every bound here is read from the spec (or from the pedestrian constants the
-/// encoder itself uses), and each is checked only in `Enforce` mode.
+/// encoder itself uses). None of them has a constraint mode, so each holds
+/// unconditionally. `max_velocity`, `min_velocity` and `max_acceleration` have
+/// a mode; [`check_constraint_modes`] owns them.
 fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
-    let modes = &spec.constraint_modes;
-
     for traj in &scenario.actors {
         let Some(actor) = spec_actor(spec, traj) else {
             continue;
@@ -316,58 +319,6 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
                 continue;
             }
 
-            if let (Some(vmax), ConstraintMode::Enforce) = (spec.max_velocity, modes.max_velocity())
-            {
-                if v.vx.abs() > vmax + TOL {
-                    push(
-                        out,
-                        Invariant::Envelope,
-                        format!(
-                            "{at}: |vx| = {:.9} exceeds spec.max_velocity {vmax} \
-                             (declared max_velocity: enforce)",
-                            v.vx.abs()
-                        ),
-                    );
-                }
-            }
-            if let (Some(vmin), ConstraintMode::Enforce) = (spec.min_velocity, modes.min_velocity())
-            {
-                if v.vx.abs() < vmin - TOL {
-                    push(
-                        out,
-                        Invariant::Envelope,
-                        format!(
-                            "{at}: |vx| = {:.9} below spec.min_velocity {vmin} \
-                             (declared min_velocity: enforce)",
-                            v.vx.abs()
-                        ),
-                    );
-                }
-            }
-            if modes.max_acceleration() == ConstraintMode::Enforce {
-                if let Some(amax) = spec.max_acceleration {
-                    if a.ax > amax + TOL {
-                        push(
-                            out,
-                            Invariant::Envelope,
-                            format!(
-                                "{at}: ax = {:.9} exceeds spec.max_acceleration {amax}",
-                                a.ax
-                            ),
-                        );
-                    }
-                }
-                if let Some(amin) = spec.max_deceleration {
-                    if a.ax < amin - TOL {
-                        push(
-                            out,
-                            Invariant::Envelope,
-                            format!("{at}: ax = {:.9} below spec.max_deceleration {amin}", a.ax),
-                        );
-                    }
-                }
-            }
-
             // `max_lateral_acceleration` has no ConstraintMode of its own: the
             // spec field is unconditional (`default_max_lateral_acceleration`),
             // so it is a hard envelope for every vehicle at every step.
@@ -390,10 +341,53 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 // 3. Constraint-mode semantics
 // ---------------------------------------------------------------------------
 
-/// The property `ConstraintMode` exists to express, and which nothing tested.
+/// The property `ConstraintMode` exists to express, for all seven fields.
 ///
-/// `Violate` is checked **strictly**: `metric < threshold`. Equality is the
-/// defect this catches — `cut_in_left_adversarial_*` reports
+/// # What each mode promises
+///
+/// `push_constraint` (`src/scenarios/mod.rs`) lowers every field the same way:
+/// `Enforce` asserts `G(safe)`, `Violate` asserts `F(¬safe)`, and `Ignore`
+/// asserts nothing (`docs/adversarial-generation.md`, *Constraint modes*). The
+/// fields differ only in the `safe` atom (`src/ltl/encode.rs`) and in what this
+/// check measures to decide it:
+///
+/// | Field | `safe` atom, per step | Measured here |
+/// |---|---|---|
+/// | `min_ttc` | `TTCGT`: same lane ∧ closing ⟹ `gap ≥ min_ttc · closing` | `validation.min_ttc` |
+/// | `min_distance` | `DistanceGT`: same lane ⟹ `\|dx\| ≥ min_distance` | `validation.min_distance` |
+/// | `max_velocity` | `VelocityLT`, each actor: `\|vx\| ≤ max_velocity` | largest `\|vx\|` of any actor |
+/// | `min_velocity` | `VelocityGT`, each actor: `\|vx\| ≥ min_velocity` | smallest `\|vx\|` of any actor |
+/// | `min_lateral_distance` | `LateralDistanceGT`, each pair, no lane guard: `\|dy\| ≥ d` | smallest `\|dy\|` of any pair |
+/// | `max_relative_velocity` | `¬RelativeVelocityGT`, each pair: `\|vx1 − vx2\| ≤ v` | largest `\|vx1 − vx2\|` of any pair |
+/// | `max_acceleration` | none: no scenario type lowers it | every `ax` in `[max_deceleration, max_acceleration]` |
+///
+/// `max_velocity`, `min_velocity`, `min_lateral_distance` and
+/// `max_relative_velocity` are `Option`s. When the spec does not set the
+/// value, the mode is inert (`docs/yaml-reference.md`) and this check skips
+/// the field. `max_acceleration` is inert when the spec sets neither
+/// `max_acceleration` nor `max_deceleration`.
+///
+/// `generate_default_safety` calls `push_constraint` once per actor or once per
+/// pair, so its `Violate` requires a breach from *each* actor or pair. This
+/// check requires one breach in the scene, which is what the docs promise.
+/// `constraint_modes_test::test_violate_of_a_speed_bound_needs_one_actor_to_break_it`
+/// shows the difference.
+///
+/// The measurements for the five per-step fields are re-derived from the
+/// trajectories, as [`check_extraction_agreement`] does. `validation` has no
+/// scalar for them.
+///
+/// Two scenario types override the default lowering. `head_on` lowers only
+/// `min_ttc` and `min_distance`, and requires a `Violate` of the ego–oncoming
+/// pair only; the scalars are minimums over all pairs, so the check above still
+/// applies. `pedestrian_crossing` lowers `min_distance`, `min_ttc` and
+/// `min_lateral_distance` as different atoms; see
+/// [`check_pedestrian_constraint_modes`].
+///
+/// # Decision rule
+///
+/// `Violate` is checked **strictly**: the breach must be larger than [`TOL`].
+/// Equality is the defect this catches — `cut_in_left_adversarial_*` reports
 /// `min_distance == 5.0` against a threshold of exactly 5.0 and calls it a
 /// violation.
 ///
@@ -401,6 +395,8 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// and `Violate`: a constraint the validator never evaluates is neither
 /// enforced nor violated, whatever the YAML says.
 fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
+    check_per_step_constraint_modes(scenario, spec, out);
+
     // SW-44. A `pedestrian_crossing` spec is checked against the constraints it
     // was actually given, which are not the two scalars below.
     //
@@ -438,12 +434,12 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     // check than the one it replaces, not a weaker one: the scalar never looked
     // at the box, the lateral axis, the TTC guard or the between-steps guard,
     // and this looks at all four.
-    if spec.scenario_type == scenario_weaver::dsl::types::ScenarioType::PedestrianCrossing {
+    if spec.scenario_type == ScenarioType::PedestrianCrossing {
         check_pedestrian_constraint_modes(scenario, spec, out);
         return;
     }
 
-    let checks = [
+    for (name, mode, threshold, measured, unit) in [
         (
             "min_ttc",
             spec.constraint_modes.min_ttc(),
@@ -458,40 +454,234 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
             scenario.validation.min_distance,
             "m",
         ),
-    ];
-
-    for (name, mode, threshold, measured, unit) in checks {
-        match (mode, measured) {
-            (ConstraintMode::Ignore, _) => {}
-            (ConstraintMode::Enforce, Some(m)) if m >= threshold - TOL => {}
-            (ConstraintMode::Violate, Some(m)) if m < threshold - TOL => {}
-            (mode, Some(m)) => push(
-                out,
-                Invariant::ConstraintModes,
-                format!(
-                    "{name}: declared {mode:?} against threshold {threshold}{unit}, \
-                     measured {m:.9}{unit} — {}",
-                    match mode {
-                        ConstraintMode::Enforce => "enforce requires metric >= threshold",
-                        _ => "violate requires metric < threshold strictly",
-                    }
-                ),
-            ),
-            (mode, None) => push(
-                out,
-                Invariant::ConstraintModes,
-                format!(
-                    "{name}: declared {mode:?} against threshold {threshold}{unit}, but the \
-                     metric was never evaluated — a constraint the validator never evaluates \
-                     is neither enforced nor violated \
-                     (all_constraints_satisfied={}, safety_violations={:?})",
-                    scenario.validation.all_constraints_satisfied,
-                    scenario.validation.safety_violations
-                ),
-            ),
-        }
+    ] {
+        let worst = measured.map(|m| Worst {
+            slack: m - threshold,
+            at: format!("validation.{name} = {m:.9}{unit}"),
+        });
+        judge(
+            scenario,
+            out,
+            name,
+            mode,
+            &format!("{name} >= {threshold}{unit}"),
+            worst,
+        );
     }
 }
+
+/// The step at which a safe condition is nearest to failing, or most broken.
+///
+/// `slack` is how far the measured value is inside the bound: positive when
+/// safe, negative when breached.
+struct Worst {
+    slack: f64,
+    at: String,
+}
+
+/// The [`Worst`] of `samples`, or `None` when there is no sample.
+fn worst_of(samples: impl Iterator<Item = (f64, String)>) -> Option<Worst> {
+    samples
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(slack, at)| Worst { slack, at })
+}
+
+/// One sample per actor per step.
+fn per_actor(
+    scenario: &Scenario,
+    slack: impl Fn(&State) -> f64,
+    describe: impl Fn(&State) -> String,
+) -> Option<Worst> {
+    worst_of(scenario.actors.iter().flat_map(|traj| {
+        traj.states.iter().map(|st| {
+            (
+                slack(st),
+                format!("{} at t={:.2}s: {}", traj.id, st.time, describe(st)),
+            )
+        })
+    }))
+}
+
+/// One sample per actor pair per step.
+fn per_pair(
+    scenario: &Scenario,
+    slack: impl Fn(&State, &State) -> f64,
+    describe: impl Fn(&State, &State) -> String,
+) -> Option<Worst> {
+    let actors = &scenario.actors;
+    worst_of(actors.iter().enumerate().flat_map(|(i, a1)| {
+        let slack = &slack;
+        let describe = &describe;
+        actors.iter().skip(i + 1).flat_map(move |a2| {
+            a1.states.iter().zip(&a2.states).map(move |(s1, s2)| {
+                (
+                    slack(s1, s2),
+                    format!(
+                        "{}-{} at t={:.2}s: {}",
+                        a1.id,
+                        a2.id,
+                        s1.time,
+                        describe(s1, s2)
+                    ),
+                )
+            })
+        })
+    }))
+}
+
+/// The fields of the table on [`check_constraint_modes`] that this check
+/// re-derives from the trajectories, step by step.
+///
+/// `min_lateral_distance` is left to [`check_pedestrian_constraint_modes`] for
+/// a `pedestrian_crossing` spec, because that scenario type lowers it with a
+/// longitudinal guard.
+fn check_per_step_constraint_modes(
+    scenario: &Scenario,
+    spec: &ScenarioSpec,
+    out: &mut Vec<Violation>,
+) {
+    let modes = &spec.constraint_modes;
+    let vx = |s: &State| s.velocity().vx.abs();
+    let dvx = |s1: &State, s2: &State| (s1.velocity().vx - s2.velocity().vx).abs();
+    let dy = |s1: &State, s2: &State| (s1.position().y - s2.position().y).abs();
+
+    if let Some(vmax) = spec.max_velocity {
+        let worst = per_actor(
+            scenario,
+            |s| vmax - vx(s),
+            |s| format!("|vx| = {:.9}", vx(s)),
+        );
+        let bound = format!("|vx| <= {vmax} m/s");
+        judge(
+            scenario,
+            out,
+            "max_velocity",
+            modes.max_velocity(),
+            &bound,
+            worst,
+        );
+    }
+    if let Some(vmin) = spec.min_velocity {
+        let worst = per_actor(
+            scenario,
+            |s| vx(s) - vmin,
+            |s| format!("|vx| = {:.9}", vx(s)),
+        );
+        let bound = format!("|vx| >= {vmin} m/s");
+        judge(
+            scenario,
+            out,
+            "min_velocity",
+            modes.min_velocity(),
+            &bound,
+            worst,
+        );
+    }
+    if let Some(dvmax) = spec.max_relative_velocity {
+        let worst = per_pair(
+            scenario,
+            |s1, s2| dvmax - dvx(s1, s2),
+            |s1, s2| format!("|vx1 - vx2| = {:.9}", dvx(s1, s2)),
+        );
+        let bound = format!("|vx1 - vx2| <= {dvmax} m/s");
+        let mode = modes.max_relative_velocity();
+        judge(scenario, out, "max_relative_velocity", mode, &bound, worst);
+    }
+    if let Some(dmin) = spec.min_lateral_distance {
+        if spec.scenario_type != ScenarioType::PedestrianCrossing {
+            let worst = per_pair(
+                scenario,
+                |s1, s2| dy(s1, s2) - dmin,
+                |s1, s2| format!("|dy| = {:.9}", dy(s1, s2)),
+            );
+            let bound = format!("|dy| >= {dmin} m");
+            let mode = modes.min_lateral_distance();
+            judge(scenario, out, "min_lateral_distance", mode, &bound, worst);
+        }
+    }
+    if spec.max_acceleration.is_some() || spec.max_deceleration.is_some() {
+        let (amax, amin) = (
+            spec.max_acceleration.unwrap_or(f64::INFINITY),
+            spec.max_deceleration.unwrap_or(f64::NEG_INFINITY),
+        );
+        let ax = |s: &State| s.acceleration().ax;
+        let worst = per_actor(
+            scenario,
+            |s| (amax - ax(s)).min(ax(s) - amin),
+            |s| format!("ax = {:.9}", ax(s)),
+        );
+        let bound = format!("{amin} <= ax <= {amax} m/s²");
+        judge(
+            scenario,
+            out,
+            "max_acceleration",
+            modes.max_acceleration(),
+            &bound,
+            worst,
+        );
+    }
+}
+
+/// Apply the decision rule of [`check_constraint_modes`] to one field.
+fn judge(
+    scenario: &Scenario,
+    out: &mut Vec<Violation>,
+    name: &str,
+    mode: ConstraintMode,
+    bound: &str,
+    worst: Option<Worst>,
+) {
+    match (mode, worst) {
+        (ConstraintMode::Ignore, _) => {}
+        (ConstraintMode::Enforce, Some(w)) if w.slack >= -TOL => {}
+        (ConstraintMode::Violate, Some(w)) if w.slack < -TOL => {}
+        (mode, Some(w)) => push(
+            out,
+            Invariant::ConstraintModes,
+            format!(
+                "{name}: declared {mode:?} against {bound}; the worst step is {} \
+                 (slack {:.3e}) — {}",
+                w.at,
+                w.slack,
+                match mode {
+                    ConstraintMode::Enforce => "enforce requires the bound at every step",
+                    _ => "violate requires a strict breach at one step at least",
+                }
+            ),
+        ),
+        (mode, None) => push(
+            out,
+            Invariant::ConstraintModes,
+            format!(
+                "{name}: declared {mode:?} against {bound}, but the metric was never \
+                 evaluated — a constraint the validator never evaluates is neither enforced \
+                 nor violated (all_constraints_satisfied={}, safety_violations={:?})",
+                scenario.validation.all_constraints_satisfied,
+                scenario.validation.safety_violations
+            ),
+        ),
+    }
+}
+
+/// The start of the `metrics.rs` message for a breach of the pedestrian
+/// distance box (`min_distance`).
+pub const PEDESTRIAN_BOX_BREACH: &str = "Pedestrian distance-box violation";
+/// The start of the `metrics.rs` message for a pass through the pedestrian
+/// distance box between two steps (`min_distance`, SW-44).
+pub const PEDESTRIAN_TUNNELLING_BREACH: &str = "Pedestrian box tunnelling";
+/// The start of the `metrics.rs` message for a breach of the guarded
+/// pedestrian TTC (`min_ttc`).
+pub const PEDESTRIAN_TTC_BREACH: &str = "Pedestrian TTC violation";
+/// The start of the `metrics.rs` message for a breach of the guarded lateral
+/// distance (`min_lateral_distance`, SW-51).
+pub const PEDESTRIAN_LATERAL_BREACH: &str = "Lateral distance violation";
+/// Every message [`check_pedestrian_constraint_modes`] reads.
+pub const PEDESTRIAN_BREACH_MESSAGES: [&str; 4] = [
+    PEDESTRIAN_BOX_BREACH,
+    PEDESTRIAN_TUNNELLING_BREACH,
+    PEDESTRIAN_TTC_BREACH,
+    PEDESTRIAN_LATERAL_BREACH,
+];
 
 /// [`check_constraint_modes`] for `pedestrian_crossing`, against the
 /// propositions that scenario type actually lowers.
@@ -499,7 +689,13 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
 /// `Enforce` means `compute_validation_metrics` reported no violation of the
 /// field's own proposition; `Violate` means it reported at least one. The
 /// strings are the ones `metrics.rs`'s `pedestrian_pair` branch emits — the
-/// distance box, its SW-44 between-steps guard, and the guarded pedestrian TTC.
+/// distance box, its SW-44 between-steps guard, the guarded pedestrian TTC, and
+/// the guarded lateral distance. They are [`PEDESTRIAN_BREACH_MESSAGES`].
+///
+/// The expected value comes from the validator's own text (F5). If
+/// `metrics.rs` renames a message, every `Enforce` check here passes with no
+/// check. `constraint_modes_test::test_each_pedestrian_breach_message_appears_on_a_known_breach`
+/// guards that: each message in the list must appear on a known breach.
 fn check_pedestrian_constraint_modes(
     scenario: &Scenario,
     spec: &ScenarioSpec,
@@ -514,21 +710,27 @@ fn check_pedestrian_constraint_modes(
             .collect()
     };
 
-    for (name, mode, found) in [
+    let mut fields = vec![
         (
             "min_distance",
             spec.constraint_modes.min_distance(),
-            matching(&[
-                "Pedestrian distance-box violation",
-                "Pedestrian box tunnelling",
-            ]),
+            matching(&[PEDESTRIAN_BOX_BREACH, PEDESTRIAN_TUNNELLING_BREACH]),
         ),
         (
             "min_ttc",
             spec.constraint_modes.min_ttc(),
-            matching(&["Pedestrian TTC violation"]),
+            matching(&[PEDESTRIAN_TTC_BREACH]),
         ),
-    ] {
+    ];
+    if spec.min_lateral_distance.is_some() {
+        fields.push((
+            "min_lateral_distance",
+            spec.constraint_modes.min_lateral_distance(),
+            matching(&[PEDESTRIAN_LATERAL_BREACH]),
+        ));
+    }
+
+    for (name, mode, found) in fields {
         match mode {
             ConstraintMode::Ignore => {}
             ConstraintMode::Enforce if found.is_empty() => {}
@@ -915,8 +1117,6 @@ fn check_pedestrian_crossing_liveness(
     spec: &ScenarioSpec,
     out: &mut Vec<Violation>,
 ) {
-    use scenario_weaver::dsl::types::ScenarioType;
-
     if spec.scenario_type != ScenarioType::PedestrianCrossing {
         return;
     }
