@@ -409,79 +409,110 @@ mod tests {
         assert!(result.is_ok(), "Validation failed: {:?}", result.err());
     }
 
+    /// One row per rejection in `HeadOnModel::validate`. Each row changes one
+    /// field of a valid spec and names a substring of the message that only
+    /// the intended check produces.
     #[test]
-    fn test_head_on_validate_wrong_actor_count() {
-        let model = HeadOnModel;
-        let mut spec = create_test_spec();
-        spec.actors.pop(); // Remove one NPC
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_head_on_validate_no_ego_lane_changes() {
-        let model = HeadOnModel;
-        let mut spec = create_test_spec();
-        spec.actors[0].lane_changes = vec![];
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_head_on_validate_wrong_direction_order() {
-        let model = HeadOnModel;
-        let mut spec = create_test_spec();
-        // Swap: left then right (should be right then left)
-        spec.actors[0].lane_changes = vec![
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Left,
-                start_time: ValueOrRange::Range([2.0, 3.0]),
-                duration: ValueOrRange::Range([2.0, 3.0]),
-            },
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Range([6.0, 7.0]),
-                duration: ValueOrRange::Range([2.0, 3.0]),
-            },
+    fn test_head_on_validate_rejections() {
+        fn swap_directions(
+            s: &mut ScenarioSpec,
+            first: LaneChangeDirection,
+            second: LaneChangeDirection,
+        ) {
+            s.actors[0].lane_changes = vec![
+                LaneChangeConfig {
+                    direction: first,
+                    start_time: ValueOrRange::Range([2.0, 3.0]),
+                    duration: ValueOrRange::Range([2.0, 3.0]),
+                },
+                LaneChangeConfig {
+                    direction: second,
+                    start_time: ValueOrRange::Range([6.0, 7.0]),
+                    duration: ValueOrRange::Range([2.0, 3.0]),
+                },
+            ];
+        }
+        type Mutate<'a> = &'a dyn Fn(&mut ScenarioSpec);
+        let rows: Vec<(&str, Mutate, &str)> = vec![
+            (
+                "two actors",
+                &|s| {
+                    s.actors.pop();
+                },
+                "requires exactly 3 actors",
+            ),
+            (
+                "two egos, so one NPC",
+                &|s| s.actors[2].role = ActorRole::Ego,
+                "requires exactly 2 NPCs, found 1",
+            ),
+            (
+                "no ego lane changes",
+                &|s| s.actors[0].lane_changes = vec![],
+                "requires exactly 2 lane_changes on ego",
+            ),
+            (
+                "left then right",
+                &|s| swap_directions(s, LaneChangeDirection::Left, LaneChangeDirection::Right),
+                "first lane change must be 'right'",
+            ),
+            (
+                "right then right",
+                &|s| swap_directions(s, LaneChangeDirection::Right, LaneChangeDirection::Right),
+                "second lane change must be 'left'",
+            ),
+            (
+                "ego in the last lane",
+                &|s| s.actors[0].lane = 1,
+                "no lane to the right of ego (lane 1)",
+            ),
+            (
+                // Only the direction changes, so the lane check cannot fire.
+                "slow NPC drives the other way",
+                &|s| s.actors[1].direction = -1,
+                "one NPC must be in the same lane and direction as ego",
+            ),
+            (
+                "oncoming NPC drives the same way",
+                &|s| s.actors[2].direction = 1,
+                "(passing lane) with opposite direction",
+            ),
+            (
+                // First ends at max 3 + 3 = 6; second starts at min 5.
+                "overlapping lane changes",
+                &|s| {
+                    s.actors[0].lane_changes[1].start_time = ValueOrRange::Range([5.0, 6.0]);
+                },
+                "Ego lane changes must not overlap",
+            ),
         ];
-        assert!(model.validate(&spec).is_err());
+        for (name, mutate, needle) in rows {
+            let mut spec = create_test_spec();
+            mutate(&mut spec);
+            match HeadOnModel.validate(&spec) {
+                Err(ScenarioGenError::InvalidSpec(msg)) => {
+                    assert!(
+                        msg.contains(needle),
+                        "{name}: message {msg:?} lacks {needle:?}"
+                    )
+                }
+                other => {
+                    panic!("{name}: expected InvalidSpec containing {needle:?}, got {other:?}")
+                }
+            }
+        }
     }
 
     #[test]
-    fn test_head_on_validate_overlapping_lane_changes() {
-        let model = HeadOnModel;
+    fn test_head_on_generate_safety_requires_an_oncoming_actor() {
         let mut spec = create_test_spec();
-        // Overlapping: first ends at 6.0 max but second starts at 5.0 min
-        spec.actors[0].lane_changes = vec![
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Range([2.0, 3.0]),
-                duration: ValueOrRange::Range([2.0, 3.0]),
-            },
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Left,
-                start_time: ValueOrRange::Range([5.0, 6.0]),
-                duration: ValueOrRange::Range([2.0, 3.0]),
-            },
-        ];
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_head_on_validate_no_slow_npc() {
-        let model = HeadOnModel;
-        let mut spec = create_test_spec();
-        // Move the slow NPC to a different lane
-        spec.actors[1].lane = 1;
-        spec.actors[1].direction = -1;
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_head_on_validate_no_oncoming_npc() {
-        let model = HeadOnModel;
-        let mut spec = create_test_spec();
-        // Make the oncoming NPC same direction as ego
         spec.actors[2].direction = 1;
-        assert!(model.validate(&spec).is_err());
+        match HeadOnModel.generate_safety(&spec) {
+            Err(ScenarioGenError::InvalidSpec(msg)) => {
+                assert!(msg.contains("requires an oncoming actor"), "got {msg:?}")
+            }
+            other => panic!("expected InvalidSpec, got {other:?}"),
+        }
     }
 
     #[test]

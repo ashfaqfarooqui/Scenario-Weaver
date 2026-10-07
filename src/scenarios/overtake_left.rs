@@ -265,82 +265,97 @@ mod tests {
         assert!(model.validate(&spec).is_ok());
     }
 
+    /// One row per rejection in `OvertakeLeftModel::validate`. Each row changes
+    /// one field of a valid spec and names a substring of the message that
+    /// only the intended check produces.
     #[test]
-    fn test_overtake_left_validate_missing_lane_changes() {
-        let model = OvertakeLeftModel;
-        let mut spec = create_test_spec();
-        spec.actors[1].lane_changes = vec![]; // No lane changes
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_overtake_left_validate_single_lane_change() {
-        let model = OvertakeLeftModel;
-        let mut spec = create_test_spec();
-        // Only one lane change (should be two)
-        spec.actors[1].lane_changes = vec![LaneChangeConfig {
-            direction: LaneChangeDirection::Left,
-            start_time: ValueOrRange::Range([2.0, 3.0]),
-            duration: ValueOrRange::Range([1.5, 2.0]),
-        }];
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_overtake_left_validate_wrong_direction_order() {
-        let model = OvertakeLeftModel;
-        let mut spec = create_test_spec();
-        // Wrong order: right then left (should be left then right)
-        spec.actors[1].lane_changes = vec![
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Range([2.0, 3.0]),
-                duration: ValueOrRange::Range([1.5, 2.0]),
-            },
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Left,
-                start_time: ValueOrRange::Range([6.0, 7.0]),
-                duration: ValueOrRange::Range([1.5, 2.0]),
-            },
+    fn test_overtake_left_validate_rejections() {
+        fn set_directions(
+            s: &mut ScenarioSpec,
+            first: LaneChangeDirection,
+            second: LaneChangeDirection,
+        ) {
+            s.actors[1].lane_changes = vec![
+                LaneChangeConfig {
+                    direction: first,
+                    start_time: ValueOrRange::Range([2.0, 3.0]),
+                    duration: ValueOrRange::Range([1.5, 2.0]),
+                },
+                LaneChangeConfig {
+                    direction: second,
+                    start_time: ValueOrRange::Range([6.0, 7.0]),
+                    duration: ValueOrRange::Range([1.5, 2.0]),
+                },
+            ];
+        }
+        type Mutate<'a> = &'a dyn Fn(&mut ScenarioSpec);
+        let rows: Vec<(&str, Mutate, &str)> = vec![
+            (
+                "three actors",
+                &|s| {
+                    let extra = s.actors[1].clone();
+                    s.actors.push(extra);
+                },
+                "requires exactly 2 actors, found 3",
+            ),
+            (
+                "NPC in another lane",
+                &|s| s.actors[1].lane = 0,
+                "NPC to start in same lane as ego",
+            ),
+            (
+                // Both actors in lane 0, so the same-lane check passes.
+                "no lane to the left",
+                &|s| {
+                    s.actors[0].lane = 0;
+                    s.actors[1].lane = 0;
+                },
+                "Ego is in lane 0, no left lane available",
+            ),
+            (
+                "no lane changes",
+                &|s| s.actors[1].lane_changes = vec![],
+                "requires exactly 2 lane_changes for NPC (left, right), found 0",
+            ),
+            (
+                "one lane change",
+                &|s| s.actors[1].lane_changes.truncate(1),
+                "requires exactly 2 lane_changes for NPC (left, right), found 1",
+            ),
+            (
+                "right then left",
+                &|s| set_directions(s, LaneChangeDirection::Right, LaneChangeDirection::Left),
+                "first lane change must be 'left'",
+            ),
+            (
+                "left then left",
+                &|s| set_directions(s, LaneChangeDirection::Left, LaneChangeDirection::Left),
+                "second lane change must be 'right'",
+            ),
+            (
+                // First ends at max 3 + 2 = 5; second starts at min 4.
+                "overlapping lane changes",
+                &|s| {
+                    s.actors[1].lane_changes[1].start_time = ValueOrRange::Range([4.0, 5.0]);
+                },
+                "Lane changes must not overlap",
+            ),
         ];
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_overtake_left_validate_overlapping_lane_changes() {
-        let model = OvertakeLeftModel;
-        let mut spec = create_test_spec();
-        // Overlapping: first ends at 5.0 max but second starts at 4.0 min
-        spec.actors[1].lane_changes = vec![
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Left,
-                start_time: ValueOrRange::Range([2.0, 3.0]),
-                duration: ValueOrRange::Range([1.5, 2.0]),
-            },
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Range([4.0, 5.0]), // Overlaps with first
-                duration: ValueOrRange::Range([1.5, 2.0]),
-            },
-        ];
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_overtake_left_validate_wrong_lane() {
-        let model = OvertakeLeftModel;
-        let mut spec = create_test_spec();
-        spec.actors[1].lane = 0; // NPC in different lane than ego
-        assert!(model.validate(&spec).is_err());
-    }
-
-    #[test]
-    fn test_overtake_left_validate_no_left_lane() {
-        let model = OvertakeLeftModel;
-        let mut spec = create_test_spec();
-        spec.actors[0].lane = 0; // Ego in leftmost lane
-        spec.actors[1].lane = 0; // NPC also in leftmost lane
-        assert!(model.validate(&spec).is_err());
+        for (name, mutate, needle) in rows {
+            let mut spec = create_test_spec();
+            mutate(&mut spec);
+            match OvertakeLeftModel.validate(&spec) {
+                Err(ScenarioGenError::InvalidSpec(msg)) => {
+                    assert!(
+                        msg.contains(needle),
+                        "{name}: message {msg:?} lacks {needle:?}"
+                    )
+                }
+                other => {
+                    panic!("{name}: expected InvalidSpec containing {needle:?}, got {other:?}")
+                }
+            }
+        }
     }
 
     #[test]

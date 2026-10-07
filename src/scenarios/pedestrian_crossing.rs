@@ -695,12 +695,98 @@ mod tests {
         assert!(model.validate(&spec).is_ok());
     }
 
+    /// One row per rejection in `PedestrianCrossingModel::validate`.
     #[test]
-    fn test_pedestrian_validate_wrong_role() {
-        let model = PedestrianCrossingModel;
-        let mut spec = create_test_spec();
-        spec.actors[1].role = ActorRole::Npc; // Change pedestrian to NPC
-        assert!(model.validate(&spec).is_err());
+    fn test_pedestrian_validate_rejections() {
+        type Mutate<'a> = &'a dyn Fn(&mut ScenarioSpec);
+        let rows: Vec<(&str, Mutate, &str)> = vec![
+            (
+                "one actor",
+                &|s| {
+                    s.actors.pop();
+                },
+                "requires exactly 2 actors, found 1",
+            ),
+            (
+                "pedestrian is an NPC",
+                &|s| s.actors[1].role = ActorRole::Npc,
+                "Second actor must be pedestrian, found Npc",
+            ),
+            (
+                "no direction",
+                &|s| {
+                    s.actors[1].behavior.remove("direction");
+                },
+                "Pedestrian missing 'direction' in behavior",
+            ),
+            (
+                "direction is not a string",
+                &|s| {
+                    s.actors[1]
+                        .behavior
+                        .insert("direction".to_string(), serde_json::json!(3));
+                },
+                "Pedestrian missing 'direction' in behavior",
+            ),
+            (
+                "unknown direction",
+                &|s| {
+                    s.actors[1]
+                        .behavior
+                        .insert("direction".to_string(), serde_json::json!("diagonal"));
+                },
+                "Invalid direction 'diagonal'",
+            ),
+        ];
+        for (name, mutate, needle) in rows {
+            let mut spec = create_test_spec();
+            mutate(&mut spec);
+            match PedestrianCrossingModel.validate(&spec) {
+                Err(ScenarioGenError::InvalidSpec(msg)) => {
+                    assert!(
+                        msg.contains(needle),
+                        "{name}: message {msg:?} lacks {needle:?}"
+                    )
+                }
+                other => {
+                    panic!("{name}: expected InvalidSpec containing {needle:?}, got {other:?}")
+                }
+            }
+        }
+    }
+
+    /// `generate_ltl` repeats the `direction` lookup, so it has its own two
+    /// rejections.
+    #[test]
+    fn test_pedestrian_generate_ltl_direction_rejections() {
+        let rows = [
+            (None, "Pedestrian missing 'direction' in behavior"),
+            (Some("diagonal"), "Invalid direction 'diagonal'"),
+        ];
+        for (direction, needle) in rows {
+            let mut spec = create_test_spec();
+            match direction {
+                Some(d) => {
+                    spec.actors[1]
+                        .behavior
+                        .insert("direction".to_string(), serde_json::json!(d));
+                }
+                None => {
+                    spec.actors[1].behavior.remove("direction");
+                }
+            }
+            match PedestrianCrossingModel.generate_ltl(&spec) {
+                Err(ScenarioGenError::InvalidSpec(msg)) => {
+                    assert!(
+                        msg.contains(needle),
+                        "{direction:?}: message {msg:?} lacks {needle:?}"
+                    )
+                }
+                other => panic!(
+                    "{direction:?}: expected InvalidSpec containing {needle:?}, got {other:?}"
+                ),
+            }
+        }
     }
 
     #[test]

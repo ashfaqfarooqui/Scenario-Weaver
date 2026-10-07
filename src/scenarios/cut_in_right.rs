@@ -212,12 +212,47 @@ mod tests {
         assert!(model.validate(&spec).is_ok());
     }
 
+    /// One row per rejection in `CutInRightModel::validate`.
     #[test]
-    fn test_cut_in_right_validate_missing_lane_changes() {
-        let model = CutInRightModel;
-        let mut spec = create_test_spec();
-        spec.actors[1].lane_changes = vec![]; // Remove lane_changes
-        assert!(model.validate(&spec).is_err());
+    fn test_cut_in_right_validate_rejections() {
+        type Mutate<'a> = &'a dyn Fn(&mut ScenarioSpec);
+        let rows: Vec<(&str, Mutate, &str)> = vec![
+            (
+                "three actors",
+                &|s| {
+                    let extra = s.actors[1].clone();
+                    s.actors.push(extra);
+                },
+                "Cut-in-right requires exactly 2 actors, found 3",
+            ),
+            (
+                "one actor",
+                &|s| {
+                    s.actors.pop();
+                },
+                "Cut-in-right requires exactly 2 actors, found 1",
+            ),
+            (
+                "NPC without lane changes",
+                &|s| s.actors[1].lane_changes = vec![],
+                "Cut-in-right requires at least one lane_change",
+            ),
+        ];
+        for (name, mutate, needle) in rows {
+            let mut spec = create_test_spec();
+            mutate(&mut spec);
+            match CutInRightModel.validate(&spec) {
+                Err(ScenarioGenError::InvalidSpec(msg)) => {
+                    assert!(
+                        msg.contains(needle),
+                        "{name}: message {msg:?} lacks {needle:?}"
+                    )
+                }
+                other => {
+                    panic!("{name}: expected InvalidSpec containing {needle:?}, got {other:?}")
+                }
+            }
+        }
     }
 
     #[test]
