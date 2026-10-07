@@ -24,10 +24,6 @@ pub enum ScenarioGenError {
     #[error("Invalid DSL specification: {0}")]
     InvalidSpec(String),
 
-    /// A constraint could not be encoded into Z3 (e.g., unknown proposition type).
-    #[error("Z3 encoding failed: {0}")]
-    Z3Encoding(String),
-
     /// The Z3 model was SAT but trajectory extraction failed
     /// (e.g., a variable could not be evaluated).
     #[error("Scenario extraction failed: {0}")]
