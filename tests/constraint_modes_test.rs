@@ -421,7 +421,7 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
 /// pair); `head_on.rs` already limits its `Violate` to one pair for this
 /// reason.
 #[test]
-#[ignore = "SWT-NN: violate of a per-actor bound requires every actor to break it"]
+#[ignore = "SWT-26: violate of a per-actor bound requires every actor to break it"]
 fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
     assert_each_mode_does_what_it_promises(&[
         ModeRow {
@@ -447,7 +447,7 @@ fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
 /// `docs/yaml-reference.md` calls the top-level `max_acceleration` field
 /// report-only. The two documents disagree, and the code follows the second.
 #[test]
-#[ignore = "SWT-NN: max_acceleration mode is not lowered; enforce does not bound ax"]
+#[ignore = "SWT-25: max_acceleration mode is not lowered; enforce does not bound ax"]
 fn test_max_acceleration_mode_does_what_it_promises() {
     assert_each_mode_does_what_it_promises(&[ModeRow {
         field: Constraint::MaxAcceleration,
