@@ -67,33 +67,26 @@ fn generate_with_solver(
     let cfg = z3::Config::new();
     z3::with_z3_config(&cfg, || {
         let mut encoder = solver::Z3Encoder::new(spec);
+        solver::multi_solve::encode_standard_pipeline(&mut encoder, ltl_formula, scenario_model)?;
 
-        encoder.create_variables();
-        encoder.encode_initial_conditions();
-        encoder.encode_kinematics();
-        encoder.encode_velocity_constraints();
-        encoder.encode_acceleration_constraints();
-        encoder.encode_lane_velocity_constraints();
-        encoder.encode_lateral_velocity_bounds();
-        encoder.encode_ltl(ltl_formula);
-
-        // Safety constraints are encoded via LTL propositions inside encode_ltl();
-        // there is no separate encode_safety() call to avoid duplicate assertions.
-        encoder.encode_scenario_specific_constraints(scenario_model)?;
-
-        match encoder.check() {
-            SatResult::Sat => {
-                let model = encoder.get_model().ok_or_else(|| {
-                    ScenarioGenError::ExtractionFailed("Failed to get Z3 model".to_string())
-                })?;
-                encoder.extract_scenario(&model)
-            }
-            SatResult::Unsat => Err(ScenarioGenError::Unsatisfiable),
-            SatResult::Unknown => Err(ScenarioGenError::Z3Encoding(
-                "Z3 solver returned UNKNOWN".to_string(),
-            )),
-        }
+        require_sat(encoder.check())?;
+        let model = encoder.get_model().ok_or_else(|| {
+            ScenarioGenError::ExtractionFailed("Failed to get Z3 model".to_string())
+        })?;
+        encoder.extract_scenario(&model)
     })
+}
+
+/// Turn a solver verdict into `Ok(())` for SAT, or into the error that the caller sees.
+///
+/// `Unknown` (timeout or incompleteness) becomes [`ScenarioGenError::SolverUnknown`], as on
+/// the multi-scenario path: it is not an encoding error and not a proof of `Unsatisfiable`.
+fn require_sat(result: SatResult) -> Result<()> {
+    match result {
+        SatResult::Sat => Ok(()),
+        SatResult::Unsat => Err(ScenarioGenError::Unsatisfiable),
+        SatResult::Unknown => Err(ScenarioGenError::SolverUnknown),
+    }
 }
 
 /// Map a DSL optimization target to the solver-backend's target.
@@ -136,44 +129,25 @@ fn generate_with_optimizer(
         let backend = OptimizerBackend::new(backend_target);
         let mut encoder = solver::GenericEncoder::with_backend(spec, backend);
 
-        // Full encoding pipeline (same as solver path)
-        encoder.create_variables();
-        encoder.encode_initial_conditions();
-        encoder.encode_kinematics();
-        encoder.encode_velocity_constraints();
-        encoder.encode_acceleration_constraints();
-        encoder.encode_lane_velocity_constraints();
-        encoder.encode_lateral_velocity_bounds();
-        encoder.encode_ltl(ltl_formula);
-
-        // Apply scenario-specific Z3 constraints (works with any backend via EncoderAccessor)
-        encoder.encode_scenario_specific_constraints(scenario_model)?;
-
+        solver::multi_solve::encode_standard_pipeline(&mut encoder, ltl_formula, scenario_model)?;
         encoder.encode_objective();
 
-        match encoder.check() {
-            SatResult::Sat => {
-                let model = encoder.get_model().ok_or_else(|| {
-                    ScenarioGenError::ExtractionFailed("Failed to get Z3 model".to_string())
-                })?;
+        require_sat(encoder.check())?;
+        let model = encoder.get_model().ok_or_else(|| {
+            ScenarioGenError::ExtractionFailed("Failed to get Z3 model".to_string())
+        })?;
 
-                encoder.extract_optimal_value(&model);
-                let opt_val = encoder.get_optimal_value();
+        encoder.extract_optimal_value(&model);
+        let opt_val = encoder.get_optimal_value();
 
-                let mut scenario = encoder.extract_scenario(&model)?;
+        let mut scenario = encoder.extract_scenario(&model)?;
 
-                scenario.optimization = Some(scenario::model::OptimizationInfo {
-                    target: format!("{:?}", target),
-                    optimal_value: opt_val,
-                });
+        scenario.optimization = Some(scenario::model::OptimizationInfo {
+            target: format!("{:?}", target),
+            optimal_value: opt_val,
+        });
 
-                Ok(scenario)
-            }
-            SatResult::Unsat => Err(ScenarioGenError::Unsatisfiable),
-            SatResult::Unknown => Err(ScenarioGenError::Z3Encoding(
-                "Z3 optimizer returned UNKNOWN".to_string(),
-            )),
-        }
+        Ok(scenario)
     })
 }
 
@@ -377,3 +351,28 @@ pub fn export_scenario_to_openlabel(scenario: &Scenario) -> Result<String> {
 
 /// Re-export the Resolution type for GIF export configuration
 pub use scenario::Resolution;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T7 (F25): a solver `Unknown` on the single-scenario paths must reach the caller as
+    /// `SolverUnknown`, the same error as the multi-scenario path. It is not an encoding
+    /// error and not a proof that no scenario exists. Both `generate_with_solver` and
+    /// `generate_with_optimizer` send their verdict through `require_sat`. A real Z3
+    /// `unknown` needs an encoding outside decidable linear arithmetic, so the verdict is
+    /// given directly, as in `multi_solve`'s
+    /// `unknown_on_first_attempt_reports_solver_unknown_not_unsatisfiable`.
+    #[test]
+    fn require_sat_maps_each_verdict_to_its_error() {
+        assert!(matches!(require_sat(SatResult::Sat), Ok(())));
+        assert!(matches!(
+            require_sat(SatResult::Unsat),
+            Err(ScenarioGenError::Unsatisfiable)
+        ));
+        match require_sat(SatResult::Unknown) {
+            Err(ScenarioGenError::SolverUnknown) => {}
+            other => panic!("expected Err(SolverUnknown), got {other:?}"),
+        }
+    }
+}

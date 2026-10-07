@@ -36,7 +36,7 @@ enum SolveOutcome {
 /// Standard constraint-encoding pipeline shared by every solve attempt (both the SAT
 /// and optimizer backends, single- and multi-scenario). Centralised so the two
 /// backends cannot silently diverge in which constraints they encode.
-fn encode_standard_pipeline<B: Z3Backend + 'static>(
+pub(crate) fn encode_standard_pipeline<B: Z3Backend + 'static>(
     encoder: &mut GenericEncoder<B>,
     ltl_formula: &LTLFormula,
     scenario_model: &dyn ScenarioModel,
