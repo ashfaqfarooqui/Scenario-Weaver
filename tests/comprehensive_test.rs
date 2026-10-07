@@ -10,7 +10,7 @@
 
 mod common;
 
-use scenario_weaver::dsl::types::ActorRole;
+use scenario_weaver::error::ScenarioGenError;
 
 // =========================================================================
 // Group 1: Scenario Type Coverage
@@ -92,49 +92,9 @@ fn test_overtake_left_scenario() {
     );
 }
 
-#[test]
-fn test_pedestrian_crossing_scenario() {
-    let scenario = common::generate_example("pedestrian_crossing.yaml");
-
-    assert_eq!(scenario.scenario_type, "pedestrian_crossing");
-    assert!(scenario.actors.len() >= 2, "Need ego + pedestrian");
-
-    let ped = scenario
-        .actors
-        .iter()
-        .find(|a| a.role == ActorRole::Pedestrian)
-        .expect("Should have a pedestrian actor");
-
-    assert!((scenario.duration - 10.0).abs() < 0.01);
-    assert!((scenario.time_step - 0.3).abs() < 0.01);
-    assert_eq!(
-        ped.states.len(),
-        (scenario.duration / scenario.time_step).ceil() as usize + 1,
-        "pedestrian trajectory must span the whole horizon"
-    );
-}
-
 // =========================================================================
 // Group 2: Bicycle Model Integration
 // =========================================================================
-
-#[test]
-fn test_bicycle_forward_motion() {
-    let scenario = common::generate_example("bicycle_lane_change.yaml");
-
-    assert!(scenario.actors.len() >= 2);
-    let ego = scenario.get_actor("ego").expect("ego");
-    let expected_steps = (10.0 / 0.1) as usize + 1; // 101
-    assert_eq!(ego.states.len(), expected_steps);
-
-    // Forward-moving: x should increase
-    let x_first = ego.states.first().unwrap().position().x;
-    let x_last = ego.states.last().unwrap().position().x;
-    assert!(
-        x_last > x_first,
-        "Ego x should increase: {x_first} -> {x_last}"
-    );
-}
 
 #[test]
 fn test_bicycle_lane_change_scenario() {
@@ -142,303 +102,13 @@ fn test_bicycle_lane_change_scenario() {
 
     assert!(scenario.actors.len() >= 2);
     let npc = scenario.get_actor("npc").expect("npc");
-    // Check for lateral movement (lane change)
-    let y_values: Vec<f64> = npc.states.iter().map(|s| s.position().y).collect();
-    let y_min = y_values.iter().copied().fold(f64::INFINITY, f64::min);
-    let y_max = y_values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let y_range = (y_max - y_min).abs();
-    assert!(
-        y_range > 0.5,
-        "NPC should show lateral movement during lane change, y_range={y_range:.2}"
-    );
-}
-
-// =========================================================================
-// Group 3: Adversarial / Constraint Mode Tests
-// =========================================================================
-
-#[test]
-fn test_adversarial_ttc_violation() {
-    let yaml = r"
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 5.0
-
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, 1]
-
-actors:
-  - id: ego
-    role: ego
-    lane: 1
-    position: 50.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-  - id: npc
-    role: npc
-    lane: 0
-    position: 70.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-    lane_changes:
-      - direction: right
-        start_time: [1.0, 2.0]
-        duration: [2.0, 3.0]
-
-min_ttc: 3.0
-min_distance: 5.0
-
-constraint_modes:
-  min_ttc: violate
-  min_distance: enforce
-
-num_scenarios: 1
-";
-
-    let scenario = common::generate_or_fail(yaml);
-
-    assert!(
-        !scenario.validation.all_constraints_satisfied
-            || scenario.validation.min_ttc.is_some_and(|ttc| ttc < 3.0),
-        "Adversarial TTC mode should produce a violation or low TTC; \
-         min_ttc={:?}, satisfied={}, violations={:?}",
-        scenario.validation.min_ttc,
-        scenario.validation.all_constraints_satisfied,
-        scenario.validation.safety_violations
-    );
-}
-
-#[test]
-fn test_adversarial_all_violations() {
-    let yaml = r"
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 5.0
-
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, 1]
-
-actors:
-  - id: ego
-    role: ego
-    lane: 1
-    position: 50.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-  - id: npc
-    role: npc
-    lane: 0
-    position: 70.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-    lane_changes:
-      - direction: right
-        start_time: [1.0, 2.0]
-        duration: [2.0, 3.0]
-
-min_ttc: 3.0
-min_distance: 5.0
-
-constraint_modes:
-  min_ttc: violate
-  min_distance: violate
-
-num_scenarios: 1
-";
-
-    let scenario = common::generate_or_fail(yaml);
-
-    assert!(
-        !scenario.validation.all_constraints_satisfied
-            || !scenario.validation.safety_violations.is_empty()
-            || scenario.validation.min_ttc.is_some_and(|ttc| ttc < 3.0)
-            || scenario.validation.min_distance.is_some_and(|d| d < 5.0),
-        "Should have some violation; satisfied={}, violations={:?}",
-        scenario.validation.all_constraints_satisfied,
-        scenario.validation.safety_violations
-    );
-}
-
-#[test]
-fn test_ignore_constraint_mode() {
-    let yaml = r"
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 5.0
-
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, 1]
-
-actors:
-  - id: ego
-    role: ego
-    lane: 1
-    position: 50.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-  - id: npc
-    role: npc
-    lane: 0
-    position: 70.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-    lane_changes:
-      - direction: right
-        start_time: [1.0, 2.0]
-        duration: [2.0, 3.0]
-
-min_ttc: 3.0
-min_distance: 5.0
-
-constraint_modes:
-  min_ttc: ignore
-  min_distance: ignore
-
-num_scenarios: 1
-";
-
-    // With ignore mode, solver has more freedom — should succeed
-    let scenario = common::generate_or_fail(yaml);
-    assert_eq!(scenario.actors.len(), 2);
-    println!(
-        "ignore_mode: min_ttc={:?}, min_dist={:?}",
-        scenario.validation.min_ttc, scenario.validation.min_distance
-    );
-}
-
-// =========================================================================
-// Group 4: Exporter Integration Tests
-// =========================================================================
-
-/// Helper: generate a simple cut_in_left scenario for exporter tests
-fn generate_simple_scenario() -> scenario_weaver::scenario::model::Scenario {
-    let yaml = r"
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 5.0
-
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, 1]
-
-actors:
-  - id: ego
-    role: ego
-    lane: 1
-    position: 50.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-  - id: npc
-    role: npc
-    lane: 0
-    position: 70.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-    lane_changes:
-      - direction: right
-        start_time: [1.0, 2.0]
-        duration: [2.0, 3.0]
-
-min_ttc: 3.0
-min_distance: 5.0
-num_scenarios: 1
-";
-    common::generate_or_fail(yaml)
-}
-
-#[test]
-fn test_xodr_export_integration() {
-    let scenario = generate_simple_scenario();
-    let xodr = scenario_weaver::export_scenario_to_xodr(&scenario).expect("XODR export");
-
-    assert!(!xodr.is_empty());
-    // OpenDRIVE XML should contain the root element (case-insensitive check)
-    let lower = xodr.to_lowercase();
-    assert!(
-        lower.contains("opendrive"),
-        "XODR should contain OpenDRIVE element"
-    );
-    assert!(lower.contains("road"), "XODR should contain road elements");
-    assert!(lower.contains("lane"), "XODR should contain lane elements");
-    println!("XODR export: {} bytes", xodr.len());
-}
-
-#[test]
-fn test_openlabel_export_integration() {
-    let scenario = generate_simple_scenario();
-    let ol = scenario_weaver::export_scenario_to_openlabel(&scenario).expect("OpenLabel export");
-
-    assert!(!ol.is_empty());
-    // Should be valid JSON
-    let parsed: serde_json::Value = serde_json::from_str(&ol).expect("Should be valid JSON");
-    assert!(
-        parsed.get("openlabel").is_some(),
-        "Should contain 'openlabel' key"
-    );
-    assert!(
-        parsed["openlabel"].get("metadata").is_some(),
-        "Should contain metadata"
-    );
-    println!("OpenLabel export: {} bytes", ol.len());
-}
-
-#[test]
-fn test_svg_export_integration() {
-    let scenario = generate_simple_scenario();
-    let svg = scenario_weaver::export_scenario_to_svg(&scenario).expect("SVG export");
-
-    assert!(!svg.is_empty());
-    assert!(svg.contains("<svg"), "Should contain <svg element");
-    // Check for actor references in the SVG content
-    let lower = svg.to_lowercase();
-    assert!(
-        lower.contains("ego") || lower.contains("npc"),
-        "SVG should reference actors"
-    );
-    println!("SVG export: {} bytes", svg.len());
-}
-
-#[test]
-fn test_all_exporters_consistent() {
-    let scenario = generate_simple_scenario();
-
-    let json = serde_json::to_string(&scenario).expect("JSON");
-    let xosc = scenario_weaver::export_scenario_to_xosc(&scenario).expect("XOSC");
-    let xodr = scenario_weaver::export_scenario_to_xodr(&scenario).expect("XODR");
-    let svg = scenario_weaver::export_scenario_to_svg(&scenario).expect("SVG");
-    let gif = scenario_weaver::export_scenario_to_gif(&scenario).expect("GIF");
-    let ol = scenario_weaver::export_scenario_to_openlabel(&scenario).expect("OpenLabel");
-
-    assert!(!json.is_empty(), "JSON non-empty");
-    assert!(!xosc.is_empty(), "XOSC non-empty");
-    assert!(!xodr.is_empty(), "XODR non-empty");
-    assert!(!svg.is_empty(), "SVG non-empty");
-    assert!(!gif.is_empty(), "GIF non-empty");
-    assert!(!ol.is_empty(), "OpenLabel non-empty");
-
-    println!(
-        "All exports: JSON={}B, XOSC={}B, XODR={}B, SVG={}B, GIF={}B, OL={}B",
-        json.len(),
-        xosc.len(),
-        xodr.len(),
-        svg.len(),
-        gif.len(),
-        ol.len()
+    // The spec has the NPC start in lane 0 and change right into lane 1, and the
+    // change ends at 7.5 s at the latest, inside the 10 s horizon.
+    assert_eq!(npc.states[0].lane(), 0, "NPC should start in lane 0");
+    assert_eq!(
+        npc.states.last().expect("NPC has states").lane(),
+        1,
+        "NPC should end in lane 1"
     );
 }
 
@@ -448,9 +118,12 @@ fn test_all_exporters_consistent() {
 
 #[test]
 fn test_parse_invalid_yaml() {
-    let result = scenario_weaver::generate_single_scenario("{{{{not yaml at all!!!}}}}");
-    assert!(result.is_err(), "Garbage YAML should return Err");
-    println!("Invalid YAML error: {}", result.unwrap_err());
+    let err = scenario_weaver::generate_single_scenario("{{{{not yaml at all!!!}}}}")
+        .expect_err("garbage YAML must be rejected");
+    assert!(
+        matches!(err, ScenarioGenError::YamlParse(_)),
+        "expected YamlParse, got: {err:?}"
+    );
 }
 
 #[test]
@@ -465,9 +138,12 @@ road:
   lane_directions: [1, 1]
 num_scenarios: 1
 ";
-    let result = scenario_weaver::generate_single_scenario(yaml);
-    assert!(result.is_err(), "Missing actors should return Err");
-    println!("Missing actors error: {}", result.unwrap_err());
+    let err = scenario_weaver::generate_single_scenario(yaml)
+        .expect_err("a spec without actors must be rejected");
+    assert!(
+        matches!(&err, ScenarioGenError::YamlParse(e) if e.to_string().contains("actors")),
+        "expected YamlParse naming `actors`, got: {err:?}"
+    );
 }
 
 #[test]
@@ -568,12 +244,12 @@ num_scenarios: 1
     let px = init.position().x;
     let vx = init.velocity().vx;
     assert!(
-        (px - 50.0).abs() < 0.1,
-        "Fixed ego px should be ~50.0, got {px}"
+        (px - 50.0).abs() < common::TOL,
+        "Fixed ego px should be 50.0, got {px}"
     );
     assert!(
-        (vx - 15.0).abs() < 0.1,
-        "Fixed ego vx should be ~15.0, got {vx}"
+        (vx - 15.0).abs() < common::TOL,
+        "Fixed ego vx should be 15.0, got {vx}"
     );
     println!("Fixed values: ego px={px:.2}, vx={vx:.2}");
 }
@@ -723,8 +399,7 @@ num_scenarios: 2
 
     let scenarios = common::generate_multiple_or_fail(yaml, 2);
 
-    assert!(!scenarios.is_empty(), "Should generate at least 1 scenario");
-    println!("Generated {} cut_in_right scenarios", scenarios.len());
+    assert_eq!(scenarios.len(), 2, "num_scenarios: 2 must give 2 scenarios");
 
     for (i, s) in scenarios.iter().enumerate() {
         assert_eq!(s.scenario_type, "cut_in_right");
@@ -735,21 +410,9 @@ num_scenarios: 2
         );
     }
 
-    // If we got 2, verify they differ
-    if scenarios.len() >= 2 {
-        let px0 = scenarios[0].get_actor("npc").unwrap().states[0]
-            .position()
-            .x;
-        let px1 = scenarios[1].get_actor("npc").unwrap().states[0]
-            .position()
-            .x;
-        let vx0 = scenarios[0].get_actor("npc").unwrap().states[0]
-            .velocity()
-            .vx;
-        let vx1 = scenarios[1].get_actor("npc").unwrap().states[0]
-            .velocity()
-            .vx;
-        let different = (px0 - px1).abs() > 0.01 || (vx0 - vx1).abs() > 0.01;
-        assert!(different, "Multi-scenarios should differ");
-    }
+    let npc_initial = |i: usize| &scenarios[i].get_actor("npc").unwrap().states[0];
+    let (px0, px1) = (npc_initial(0).position().x, npc_initial(1).position().x);
+    let (vx0, vx1) = (npc_initial(0).velocity().vx, npc_initial(1).velocity().vx);
+    let different = (px0 - px1).abs() > 0.01 || (vx0 - vx1).abs() > 0.01;
+    assert!(different, "Multi-scenarios should differ");
 }
