@@ -16,30 +16,24 @@
 //! 4. Parses every `.svg` as XML and checks its `viewBox` contains every
 //!    actor marker drawn onto it.
 //!
-//! Driven by `common::solvable_examples()` — the example corpus discovered
-//! from disk via `common::example_paths()` — never a hand-written list, so a
-//! new example is swept in automatically. Artifacts are generated fresh into
-//! memory (nothing is read from or written to `output/`, which is stale and
-//! gitignored).
+//! Driven by the solvable examples from `tests/common/mod.rs` (derived from
+//! the example corpus on disk, never a hand-written list), so a new example is
+//! swept in automatically. Each example is generated once and all checks run
+//! on that one scenario. Artifacts are generated fresh into memory (nothing is
+//! read from or written to `output/`, which is stale and gitignored).
 //!
 //! ## Locating the XSD
 //!
-//! `openscenario-rs` bundles `Schema/OpenSCENARIO.xsd`, but that path lives
-//! at the sibling path dependency `../../Workspace_OpenScenario-rs/main`,
-//! which is explicitly not something a test here may hardcode (SW-01 is
-//! removing that path dependency; a test must not depend on its location).
-//! `OpenSCENARIO.xsd` is a single self-contained file (no `xsd:include`s —
-//! verified by grep), so it was copied byte-for-byte into
-//! `tests/schemas/OpenSCENARIO.xsd` alongside the ASAM `NOTICE` file that
-//! accompanies it. This makes the test independent of the sibling checkout
-//! and reproducible off this machine, at the cost of needing a manual
-//! re-copy if the schema is ever upgraded (there is no automated sync; the
-//! two schema copies can drift, and nothing currently detects that).
+//! `openscenario-rs` 0.6.0 comes from crates.io. The crate bundles its own
+//! `Schema/OpenSCENARIO.xsd`, but this test cannot name a path inside the
+//! cargo registry. `OpenSCENARIO.xsd` is a single self-contained file (no
+//! `xsd:include`s), so a copy sits byte for byte in
+//! `tests/schemas/OpenSCENARIO.xsd`, next to the ASAM `NOTICE` file that goes
+//! with it. A manual re-copy is needed if the schema is ever upgraded: no
+//! automated sync exists, so the two copies can drift without notice.
 //!
 //! `XSD_LOCK`, `xsd_path` and `validate_against_xsd` live in
-//! `tests/common/artifacts.rs` (SW-07 dedup) — this file was their original
-//! home before `export_coverage_test.rs` and `bicycle_export_test.rs` grew
-//! near-verbatim copies.
+//! `tests/common/artifacts.rs`.
 
 mod common;
 
@@ -63,47 +57,19 @@ use scenario_weaver::{export_scenario_to_svg, export_scenario_to_xodr, export_sc
 const EPS: f64 = 1e-6;
 
 // ---------------------------------------------------------------------------
-// .xosc: XSD validation
-// ---------------------------------------------------------------------------
-
-/// Every solvable example's `.xosc` output passes XSD validation against the
-/// real OpenSCENARIO schema.
-///
-/// Baseline before this test existed: the 40 committed (stale) artifacts
-/// under `output/` were independently confirmed to fail 40/40
-/// (`xmllint --noout --schema ... `, `Element 'RoadNetwork': This element is
-/// not expected`) — see FINDINGS.md T3. This test proves current source
-/// output is not in that state.
-#[test]
-fn every_example_xosc_passes_xsd_validation() {
-    let mut failures = Vec::new();
-    let mut ok_count = 0usize;
-
-    for (name, spec) in common::solvable_examples() {
-        let (scenario, _spec) = common::generate_spec_with_spec(spec);
-        let xosc = export_scenario_to_xosc(&scenario)
-            .unwrap_or_else(|e| panic!("{name}: xosc export failed: {e}"));
-
-        match validate_against_xsd(&xosc, name) {
-            Ok(()) => ok_count += 1,
-            Err(msg) => failures.push(msg),
-        }
-    }
-
-    assert!(
-        failures.is_empty(),
-        "{ok_count} passed, {} failed XSD validation:\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
-}
-
-// ---------------------------------------------------------------------------
 // .xosc: round-trip through openscenario_rs::parse_from_str
 // ---------------------------------------------------------------------------
 
-/// Total vertex count of every actor's trajectory in a parsed `.xosc`,
-/// keyed by actor id.
+/// One trajectory vertex as the `.xosc` stores it: the `LanePosition`
+/// `s` and `offset`, and the vertex `time`.
+struct XoscVertex {
+    s: f64,
+    offset: f64,
+    time: f64,
+}
+
+/// Every vertex of every actor's trajectory in a parsed `.xosc`, in file
+/// order, keyed by actor id.
 ///
 /// Walks `Storyboard -> Story -> Act -> ManeuverGroup -> Maneuver -> Event ->
 /// Action -> PrivateAction -> RoutingAction -> FollowTrajectoryAction`. The
@@ -118,9 +84,10 @@ fn every_example_xosc_passes_xsd_validation() {
 /// deprecated direct `<Trajectory>` child (0.5.x's spot) kept as a
 /// fallback, so the walk does not silently count 0 again on the next
 /// relocation.
-fn xosc_trajectory_vertex_counts(
+fn xosc_trajectory_vertices(
     doc: &openscenario_rs::types::scenario::storyboard::OpenScenario,
-) -> HashMap<String, usize> {
+    label: &str,
+) -> HashMap<String, Vec<XoscVertex>> {
     let mut out = HashMap::new();
     let Some(storyboard) = &doc.storyboard else {
         return out;
@@ -138,7 +105,7 @@ fn xosc_trajectory_vertex_counts(
                     continue;
                 };
 
-                let mut vertex_count = 0usize;
+                let mut vertices_out = Vec::new();
                 for maneuver in &group.maneuvers {
                     for event in &maneuver.events {
                         for action in &event.actions {
@@ -163,7 +130,39 @@ fn xosc_trajectory_vertex_counts(
                                             if let ShapeChoice::Polyline(vertices) =
                                                 &traj.shape.choice
                                             {
-                                                vertex_count += vertices.vertices.len();
+                                                for v in vertices.vertices.iter() {
+                                                    let lane = v
+                                                        .position
+                                                        .lane_position()
+                                                        .unwrap_or_else(|| {
+                                                            panic!(
+                                                                "{label}: actor '{actor_id}' vertex is not a LanePosition"
+                                                            )
+                                                        });
+                                                    let literal = |d: &openscenario_rs::types::basic::Double, what: &str| {
+                                                        *d.as_literal().unwrap_or_else(|| {
+                                                            panic!(
+                                                                "{label}: actor '{actor_id}' vertex {what} is not a literal"
+                                                            )
+                                                        })
+                                                    };
+                                                    vertices_out.push(XoscVertex {
+                                                        s: literal(&lane.s, "s"),
+                                                        offset: lane
+                                                            .offset
+                                                            .as_ref()
+                                                            .map_or(0.0, |o| literal(o, "offset")),
+                                                        time: v
+                                                            .time
+                                                            .as_ref()
+                                                            .map(|t| literal(t, "time"))
+                                                            .unwrap_or_else(|| {
+                                                                panic!(
+                                                                    "{label}: actor '{actor_id}' vertex has no time"
+                                                                )
+                                                            }),
+                                                    });
+                                                }
                                             }
                                         }
                                     }
@@ -172,7 +171,7 @@ fn xosc_trajectory_vertex_counts(
                         }
                     }
                 }
-                out.insert(actor_id.clone(), vertex_count);
+                out.insert(actor_id.clone(), vertices_out);
             }
         }
     }
@@ -180,59 +179,80 @@ fn xosc_trajectory_vertex_counts(
     out
 }
 
-/// Every solvable example's `.xosc` round-trips through
-/// `openscenario_rs::parse_from_str` with entity count, actor names, and
-/// per-actor trajectory vertex count preserved.
+/// The `.xosc` round-trips through `openscenario_rs::parse_from_str` with
+/// entity count, actor names, and every trajectory vertex preserved.
 ///
-/// This catches structural errors XSD validation alone misses: XSD checks
-/// "is this a legal document", not "does it say the same thing the
-/// `Scenario` we started from said".
-#[test]
-fn every_example_xosc_round_trips_with_structure_preserved() {
-    for (name, spec) in common::solvable_examples() {
-        let (scenario, _spec) = common::generate_spec_with_spec(spec);
-        let xosc = export_scenario_to_xosc(&scenario)
-            .unwrap_or_else(|e| panic!("{name}: xosc export failed: {e}"));
+/// This catches errors that XSD validation alone misses: XSD checks "is this
+/// a legal document", not "does it say the same thing the `Scenario` we
+/// started from said".
+///
+/// A vertex is a `LanePosition`. The exporter
+/// (`xosc_exporter::lane_position`) writes `s = x - road_start_x` and
+/// `offset = y - lane_center`, where `road_start_x` is the start of the
+/// `.xodr` reference line and `lane_center = lane * lane_width + lane_width / 2`.
+/// This check reads `road_start_x` from the exported `.xodr` and compares
+/// `x`, `y` and `time` of each vertex with the state at the same index.
+fn check_xosc_round_trip(
+    name: &str,
+    scenario: &Scenario,
+    xosc: &str,
+    xodr: &opendrive::core::OpenDrive,
+) {
+    let doc = openscenario_rs::parse_from_str(xosc)
+        .unwrap_or_else(|e| panic!("{name}: xosc did not round-trip through parse_from_str: {e}"));
 
-        let doc = openscenario_rs::parse_from_str(&xosc).unwrap_or_else(|e| {
-            panic!("{name}: xosc did not round-trip through parse_from_str: {e}")
+    let entities = doc
+        .entities
+        .as_ref()
+        .unwrap_or_else(|| panic!("{name}: round-tripped document has no <Entities>"));
+    assert_eq!(
+        entities.scenario_objects.len(),
+        scenario.actors.len(),
+        "{name}: entity count not preserved"
+    );
+
+    let mut parsed_names: Vec<&str> = entities
+        .scenario_objects
+        .iter()
+        .map(|so| so.name.as_literal().map_or("", String::as_str))
+        .collect();
+    parsed_names.sort_unstable();
+    let mut actor_ids: Vec<&str> = scenario.actors.iter().map(|a| a.id.as_str()).collect();
+    actor_ids.sort_unstable();
+    assert_eq!(parsed_names, actor_ids, "{name}: actor names not preserved");
+
+    let road_start_x = xodr.road[0].plan_view.geometry[0].x.get::<meter>();
+    let lane_width = scenario.road.lane_width;
+    let vertices = xosc_trajectory_vertices(&doc, name);
+    for actor in &scenario.actors {
+        let got = vertices.get(actor.id.as_str()).unwrap_or_else(|| {
+            panic!(
+                "{name}: no FollowTrajectoryAction found for actor '{}'",
+                actor.id
+            )
         });
-
-        let entities = doc
-            .entities
-            .as_ref()
-            .unwrap_or_else(|| panic!("{name}: round-tripped document has no <Entities>"));
         assert_eq!(
-            entities.scenario_objects.len(),
-            scenario.actors.len(),
-            "{name}: entity count not preserved"
+            got.len(),
+            actor.states.len(),
+            "{name}: actor '{}' trajectory vertex count not preserved ({} states in, {} vertices out)",
+            actor.id,
+            actor.states.len(),
+            got.len()
         );
-
-        let mut parsed_names: Vec<&str> = entities
-            .scenario_objects
-            .iter()
-            .map(|so| so.name.as_literal().map_or("", String::as_str))
-            .collect();
-        parsed_names.sort_unstable();
-        let mut actor_ids: Vec<&str> = scenario.actors.iter().map(|a| a.id.as_str()).collect();
-        actor_ids.sort_unstable();
-        assert_eq!(parsed_names, actor_ids, "{name}: actor names not preserved");
-
-        let vertex_counts = xosc_trajectory_vertex_counts(&doc);
-        for actor in &scenario.actors {
-            let got = *vertex_counts.get(actor.id.as_str()).unwrap_or_else(|| {
-                panic!(
-                    "{name}: no FollowTrajectoryAction found for actor '{}'",
-                    actor.id
-                )
-            });
-            assert_eq!(
-                got,
-                actor.states.len(),
-                "{name}: actor '{}' trajectory vertex count not preserved ({} states in, {} vertices out)",
+        for (i, (vertex, state)) in got.iter().zip(&actor.states).enumerate() {
+            let lane_center = state.lane() as f64 * lane_width + lane_width / 2.0;
+            let x = vertex.s + road_start_x;
+            let y = vertex.offset + lane_center;
+            assert!(
+                (x - state.position().x).abs() < EPS
+                    && (y - state.position().y).abs() < EPS
+                    && (vertex.time - state.time).abs() < EPS,
+                "{name}: actor '{}' vertex {i} is (x={x}, y={y}, t={}) but the state is (x={}, y={}, t={})",
                 actor.id,
-                actor.states.len(),
-                got
+                vertex.time,
+                state.position().x,
+                state.position().y,
+                state.time
             );
         }
     }
@@ -249,7 +269,7 @@ fn xodr_for(scenario: &Scenario, label: &str) -> opendrive::core::OpenDrive {
         .unwrap_or_else(|e| panic!("{label}: xodr did not parse: {e}"))
 }
 
-/// Every solvable example's `.xodr`: geometry continuity (`s + length` of
+/// The `.xodr`: geometry continuity (`s + length` of
 /// one `<geometry>` equals the next `s`), road `length` equal to the sum of
 /// its geometries' lengths, lane-section `s` values monotonic, and every
 /// `<laneSection>` has a `<center>`.
@@ -257,48 +277,42 @@ fn xodr_for(scenario: &Scenario, label: &str) -> opendrive::core::OpenDrive {
 /// The last point is enforced by the `opendrive` crate's own type
 /// (`LaneSection::center: Center`, not `Option<Center>`) rather than
 /// asserted here: a `<laneSection>` missing `<center>` would fail to parse
-/// at all, so the `xodr_for` call above already proves it for every example
-/// that reaches this point.
-#[test]
-fn every_example_xodr_structure_is_well_formed() {
-    for (name, spec) in common::solvable_examples() {
-        let (scenario, _spec) = common::generate_spec_with_spec(spec);
-        let doc = xodr_for(&scenario, name);
-
-        for road in &doc.road {
-            let geometries: Vec<_> = road.plan_view.geometry.iter().collect();
-            for pair in geometries.windows(2) {
-                let end = pair[0].s.get::<meter>() + pair[0].length.get::<meter>();
-                let next_s = pair[1].s.get::<meter>();
-                assert!(
+/// at all, so parsing the `.xodr` already proves it for every example that
+/// reaches this point.
+fn check_xodr_structure(name: &str, doc: &opendrive::core::OpenDrive) {
+    for road in &doc.road {
+        let geometries: Vec<_> = road.plan_view.geometry.iter().collect();
+        for pair in geometries.windows(2) {
+            let end = pair[0].s.get::<meter>() + pair[0].length.get::<meter>();
+            let next_s = pair[1].s.get::<meter>();
+            assert!(
                     (end - next_s).abs() < EPS,
                     "{name}: road '{}' geometry discontinuity: segment ends at s={end}, next starts at s={next_s}",
                     road.id
                 );
-            }
+        }
 
-            let sum_of_lengths: f64 = geometries.iter().map(|g| g.length.get::<meter>()).sum();
-            let road_length = road.length.get::<meter>();
-            assert!(
-                (sum_of_lengths - road_length).abs() < EPS,
-                "{name}: road '{}' length {road_length} != sum of geometry lengths {sum_of_lengths}",
-                road.id
-            );
+        let sum_of_lengths: f64 = geometries.iter().map(|g| g.length.get::<meter>()).sum();
+        let road_length = road.length.get::<meter>();
+        assert!(
+            (sum_of_lengths - road_length).abs() < EPS,
+            "{name}: road '{}' length {road_length} != sum of geometry lengths {sum_of_lengths}",
+            road.id
+        );
 
-            let mut prev_s: Option<f64> = None;
-            for section in &road.lanes.lane_section {
-                if let Some(prev) = prev_s {
-                    assert!(
-                        section.s + EPS >= prev,
-                        "{name}: road '{}' lane-section s not monotonic: {prev} then {}",
-                        road.id,
-                        section.s
-                    );
-                }
-                prev_s = Some(section.s);
-                // `center` is present by construction — see doc comment above.
-                let _ = &section.center;
+        let mut prev_s: Option<f64> = None;
+        for section in &road.lanes.lane_section {
+            if let Some(prev) = prev_s {
+                assert!(
+                    section.s + EPS >= prev,
+                    "{name}: road '{}' lane-section s not monotonic: {prev} then {}",
+                    road.id,
+                    section.s
+                );
             }
+            prev_s = Some(section.s);
+            // `center` is present by construction — see doc comment above.
+            let _ = &section.center;
         }
     }
 }
@@ -392,38 +406,36 @@ fn xodr_driving_lane_ids_match_lane_ids_helper() {
 /// Fixed by SW-16: `compute_road_geometry` now takes
 /// `max(spec_length, trajectory_extent * margin)` for the length, and pulls
 /// the geometry's start `x` back to cover the most negative observed `x`.
-#[test]
-fn every_example_xodr_road_length_covers_trajectories() {
-    let mut failures = Vec::new();
-    for (name, spec) in common::solvable_examples() {
-        let (scenario, _spec) = common::generate_spec_with_spec(spec);
-        let doc = xodr_for(&scenario, name);
-        let road = &doc.road[0];
-        let road_length = road.length.get::<meter>();
-        let start_x = road.plan_view.geometry[0].x.get::<meter>();
-        let end_x = start_x + road_length;
+fn check_xodr_road_length_covers_trajectories(
+    name: &str,
+    scenario: &Scenario,
+    doc: &opendrive::core::OpenDrive,
+    failures: &mut Vec<String>,
+) {
+    let road = &doc.road[0];
+    let road_length = road.length.get::<meter>();
+    let start_x = road.plan_view.geometry[0].x.get::<meter>();
+    let end_x = start_x + road_length;
 
-        let xs: Vec<f64> = scenario
-            .actors
-            .iter()
-            .flat_map(|a| a.states.iter())
-            .map(|s| s.position().x)
-            .collect();
-        let max_x = xs.iter().copied().fold(f64::MIN, f64::max);
-        let min_x = xs.iter().copied().fold(f64::MAX, f64::min);
+    let xs: Vec<f64> = scenario
+        .actors
+        .iter()
+        .flat_map(|a| a.states.iter())
+        .map(|s| s.position().x)
+        .collect();
+    let max_x = xs.iter().copied().fold(f64::MIN, f64::max);
+    let min_x = xs.iter().copied().fold(f64::MAX, f64::min);
 
-        if max_x > end_x + EPS {
-            failures.push(format!(
-                "{name}: road s-range ends at {end_x:.2}m < furthest actor x {max_x:.2}m"
-            ));
-        }
-        if min_x < start_x - EPS {
-            failures.push(format!(
-                "{name}: road s-range starts at {start_x:.2}m > nearest actor x {min_x:.2}m"
-            ));
-        }
+    if max_x > end_x + EPS {
+        failures.push(format!(
+            "{name}: road s-range ends at {end_x:.2}m < furthest actor x {max_x:.2}m"
+        ));
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    if min_x < start_x - EPS {
+        failures.push(format!(
+            "{name}: road s-range starts at {start_x:.2}m > nearest actor x {min_x:.2}m"
+        ));
+    }
 }
 
 /// Every actor position stays within the road surface the `.xodr` actually
@@ -443,60 +455,58 @@ fn every_example_xodr_road_length_covers_trajectories() {
 /// catch e.g. a *vehicle* actor drifting off the drivable surface, since a
 /// vehicle's lane coupling should never let it reach the sidewalk at all —
 /// passes unweakened.
-#[test]
-fn every_example_actors_stay_within_road_surface() {
-    let mut failures = Vec::new();
-    for (name, spec) in common::solvable_examples() {
-        let (scenario, _spec) = common::generate_spec_with_spec(spec);
-        let doc = xodr_for(&scenario, name);
-        let road = &doc.road[0];
-        let reference_y = road.plan_view.geometry[0].y.get::<meter>();
+fn check_actors_stay_within_road_surface(
+    name: &str,
+    scenario: &Scenario,
+    doc: &opendrive::core::OpenDrive,
+    failures: &mut Vec<String>,
+) {
+    let road = &doc.road[0];
+    let reference_y = road.plan_view.geometry[0].y.get::<meter>();
 
-        let right_extent: f64 = road
-            .lanes
-            .lane_section
-            .first()
-            .right
-            .iter()
-            .flat_map(|r| r.lane.iter())
-            .filter_map(|l| {
-                l.base.choice.iter().find_map(|c| match c {
-                    opendrive::lane::lane_choice::LaneChoice::Width(w) => Some(w.a),
-                    opendrive::lane::lane_choice::LaneChoice::Border(_) => None,
-                })
+    let right_extent: f64 = road
+        .lanes
+        .lane_section
+        .first()
+        .right
+        .iter()
+        .flat_map(|r| r.lane.iter())
+        .filter_map(|l| {
+            l.base.choice.iter().find_map(|c| match c {
+                opendrive::lane::lane_choice::LaneChoice::Width(w) => Some(w.a),
+                opendrive::lane::lane_choice::LaneChoice::Border(_) => None,
             })
-            .sum();
-        let left_extent: f64 = road
-            .lanes
-            .lane_section
-            .first()
-            .left
-            .iter()
-            .flat_map(|l| l.lane.iter())
-            .filter_map(|l| {
-                l.base.choice.iter().find_map(|c| match c {
-                    opendrive::lane::lane_choice::LaneChoice::Width(w) => Some(w.a),
-                    opendrive::lane::lane_choice::LaneChoice::Border(_) => None,
-                })
+        })
+        .sum();
+    let left_extent: f64 = road
+        .lanes
+        .lane_section
+        .first()
+        .left
+        .iter()
+        .flat_map(|l| l.lane.iter())
+        .filter_map(|l| {
+            l.base.choice.iter().find_map(|c| match c {
+                opendrive::lane::lane_choice::LaneChoice::Width(w) => Some(w.a),
+                opendrive::lane::lane_choice::LaneChoice::Border(_) => None,
             })
-            .sum();
+        })
+        .sum();
 
-        let y_min = reference_y - right_extent;
-        let y_max = reference_y + left_extent;
+    let y_min = reference_y - right_extent;
+    let y_max = reference_y + left_extent;
 
-        for actor in &scenario.actors {
-            for state in &actor.states {
-                let y = state.position().y;
-                if y < y_min - EPS || y > y_max + EPS {
-                    failures.push(format!(
-                        "{name}: actor '{}' y={y:.2} outside road surface [{y_min:.2}, {y_max:.2}]",
-                        actor.id,
-                    ));
-                }
+    for actor in &scenario.actors {
+        for state in &actor.states {
+            let y = state.position().y;
+            if y < y_min - EPS || y > y_max + EPS {
+                failures.push(format!(
+                    "{name}: actor '{}' y={y:.2} outside road surface [{y_min:.2}, {y_max:.2}]",
+                    actor.id,
+                ));
             }
         }
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 // ---------------------------------------------------------------------------
@@ -566,33 +576,62 @@ fn parse_svg_markers(svg: &str, label: &str) -> ((f64, f64, f64, f64), Vec<(f64,
     (view_box, circles)
 }
 
-/// Every solvable example's `.svg` parses as well-formed XML, and every
-/// actor/legend marker (`<circle cx cy>`) drawn onto it falls inside the
-/// declared `viewBox`.
+/// The `.svg` parses as well-formed XML, and every actor/legend marker
+/// (`<circle cx cy>`) drawn onto it falls inside the declared `viewBox`.
+fn check_svg_viewbox_contains_actor_markers(name: &str, svg: &str) {
+    let ((vb_x, vb_y, vb_w, vb_h), circles) = parse_svg_markers(svg, name);
+    assert!(
+        !circles.is_empty(),
+        "{name}: svg has no <circle> markers to check"
+    );
+
+    for (cx, cy) in circles {
+        assert!(
+            cx >= vb_x - EPS && cx <= vb_x + vb_w + EPS,
+            "{name}: marker cx={cx} outside viewBox x-range [{vb_x}, {}]",
+            vb_x + vb_w
+        );
+        assert!(
+            cy >= vb_y - EPS && cy <= vb_y + vb_h + EPS,
+            "{name}: marker cy={cy} outside viewBox y-range [{vb_y}, {}]",
+            vb_y + vb_h
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The corpus sweep: generate each example once, run every check on it
+// ---------------------------------------------------------------------------
+
+/// Every solvable example is generated once, exported to `.xosc`, `.xodr` and
+/// `.svg`, and each artifact passes its checks: `.xosc` XSD validation and
+/// round-trip with every trajectory vertex preserved; `.xodr` structure,
+/// road length and road surface; `.svg` markers inside the `viewBox`. Each
+/// failure message names the example and the check.
 #[test]
-fn every_example_svg_viewbox_contains_actor_markers() {
+fn every_example_exports_valid_artifacts() {
+    let mut failures = Vec::new();
     for (name, spec) in common::solvable_examples() {
         let (scenario, _spec) = common::generate_spec_with_spec(spec);
+        let xosc = export_scenario_to_xosc(&scenario)
+            .unwrap_or_else(|e| panic!("{name}: xosc export failed: {e}"));
         let svg = export_scenario_to_svg(&scenario)
             .unwrap_or_else(|e| panic!("{name}: svg export failed: {e}"));
+        let xodr = xodr_for(&scenario, name);
 
-        let ((vb_x, vb_y, vb_w, vb_h), circles) = parse_svg_markers(&svg, name);
-        assert!(
-            !circles.is_empty(),
-            "{name}: svg has no <circle> markers to check"
-        );
-
-        for (cx, cy) in circles {
-            assert!(
-                cx >= vb_x - EPS && cx <= vb_x + vb_w + EPS,
-                "{name}: marker cx={cx} outside viewBox x-range [{vb_x}, {}]",
-                vb_x + vb_w
-            );
-            assert!(
-                cy >= vb_y - EPS && cy <= vb_y + vb_h + EPS,
-                "{name}: marker cy={cy} outside viewBox y-range [{vb_y}, {}]",
-                vb_y + vb_h
-            );
+        if let Err(msg) = validate_against_xsd(&xosc, name) {
+            failures.push(format!("{name}: xosc XSD validation: {msg}"));
         }
+        check_xosc_round_trip(name, &scenario, &xosc, &xodr);
+        check_xodr_structure(name, &xodr);
+        check_xodr_road_length_covers_trajectories(name, &scenario, &xodr, &mut failures);
+        check_actors_stay_within_road_surface(name, &scenario, &xodr, &mut failures);
+        check_svg_viewbox_contains_actor_markers(name, &svg);
     }
+    assert!(
+        failures.is_empty(),
+        "{} check failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

@@ -9,12 +9,12 @@
 //!
 //! ## Why the schema is vendored
 //!
-//! `openscenario-rs` bundles `Schema/OpenSCENARIO.xsd`, but that path lives
-//! at the sibling path dependency `../../Workspace_OpenScenario-rs/main`,
-//! which a test here must not hardcode (SW-01 is removing that path
-//! dependency). `OpenSCENARIO.xsd` is a single self-contained file (no
-//! `xsd:include`s), so it was copied byte-for-byte into
-//! `tests/schemas/OpenSCENARIO.xsd`.
+//! `openscenario-rs` 0.6.0 comes from crates.io and bundles
+//! `Schema/OpenSCENARIO.xsd`, but a test here cannot name a path inside the
+//! cargo registry. `OpenSCENARIO.xsd` is a single self-contained file (no
+//! `xsd:include`s), so a copy sits byte for byte in
+//! `tests/schemas/OpenSCENARIO.xsd`. A manual re-copy is needed if the schema
+//! is ever upgraded.
 //!
 //! ## Why the mutex
 //!
