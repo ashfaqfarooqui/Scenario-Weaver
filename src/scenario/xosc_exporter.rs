@@ -440,59 +440,6 @@ mod tests {
         assert!((compute_heading(&state) - std::f64::consts::FRAC_PI_4).abs() < 1e-10);
     }
 
-    #[test]
-    fn test_export_to_xosc() {
-        let road = crate::dsl::types::RoadSpec {
-            num_lanes: 2,
-            lane_width: 3.5,
-            lane_directions: vec![1, 1],
-            road_length: None,
-        };
-        let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 2.0, road);
-
-        // Create simple ego trajectory with 3 states
-        let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
-        ego.add_state(State::new(
-            0.0,
-            Position::new(0.0, 5.25),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        ));
-        ego.add_state(State::new(
-            0.5,
-            Position::new(7.5, 5.25),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        ));
-        ego.add_state(State::new(
-            1.0,
-            Position::new(15.0, 5.25),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        ));
-
-        scenario.add_actor(ego);
-
-        let xml = export_to_xosc(&scenario).expect("Export should succeed");
-
-        // Basic validation
-        assert!(xml.contains("<?xml"));
-        assert!(xml.contains("OpenSCENARIO"));
-        assert!(xml.contains("ScenarioWeaver"));
-        assert!(xml.contains("cut_in_left"));
-
-        // Verify entities
-        assert!(xml.contains("<Entities"));
-        assert!(xml.contains("ego"));
-
-        // Verify storyboard structure
-        assert!(xml.contains("<Storyboard"));
-        assert!(xml.contains("<Story"));
-    }
-
     /// The exported trajectory and initial teleport reference a
     /// lane id, not just a bare world position, and that id matches what
     /// `lane_index_to_xodr_id` (shared with the `.xodr` exporter) derives

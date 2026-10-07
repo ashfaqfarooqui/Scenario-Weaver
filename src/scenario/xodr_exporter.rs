@@ -435,6 +435,7 @@ mod tests {
     use super::*;
     use crate::dsl::types::RoadSpec;
     use crate::scenario::model::Scenario;
+    use uom::si::length::meter;
 
     fn make_scenario(directions: Vec<i32>, road_length: Option<f64>) -> Scenario {
         Scenario::new(
@@ -450,27 +451,53 @@ mod tests {
         )
     }
 
+    /// Parses the exported XML back with `opendrive` and returns
+    /// `(road length, right driving lane ids, left driving lane ids)`.
+    fn parse_driving_lanes(scenario: &Scenario) -> (f64, Vec<i64>, Vec<i64>) {
+        let xml = export_to_xodr(scenario).expect("export succeeded");
+        let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
+        let road = &doc.road[0];
+        let section = road.lanes.lane_section.first();
+        let driving = |t: &LaneType| matches!(t, LaneType::Driving);
+        let right = section.right.iter().flat_map(|r| r.lane.iter());
+        let left = section.left.iter().flat_map(|l| l.lane.iter());
+        (
+            road.length.get::<meter>(),
+            right
+                .filter(|l| driving(&l.base.r#type))
+                .map(|l| l.id)
+                .collect(),
+            left.filter(|l| driving(&l.base.r#type))
+                .map(|l| l.id)
+                .collect(),
+        )
+    }
+
     #[test]
     fn test_xodr_all_forward() {
-        let scenario = make_scenario(vec![1, 1], Some(200.0));
-        let xml = export_to_xodr(&scenario).expect("export succeeded");
-        assert!(xml.contains("<OpenDRIVE"));
-        assert!(xml.contains("driving"));
+        let (length, right, left) = parse_driving_lanes(&make_scenario(vec![1, 1], Some(200.0)));
+        assert_eq!(length, 200.0);
+        // Lane 0 is the outermost right lane, so it gets the most negative id.
+        assert_eq!(right, vec![-2, -1]);
+        assert!(left.is_empty());
     }
 
     #[test]
     fn test_xodr_bidirectional() {
-        let scenario = make_scenario(vec![1, 1, -1, -1], Some(400.0));
-        let xml = export_to_xodr(&scenario).expect("export succeeded");
-        assert!(xml.contains("<OpenDRIVE"));
-        assert!(xml.contains("driving"));
+        let (length, right, left) =
+            parse_driving_lanes(&make_scenario(vec![1, 1, -1, -1], Some(400.0)));
+        assert_eq!(length, 400.0);
+        assert_eq!(right, vec![-2, -1]);
+        assert_eq!(left, vec![1, 2]);
     }
 
+    /// With no `road_length` and no actor states, the length is `duration * 30`
+    /// (`compute_road_geometry`): 10 s gives 300 m.
     #[test]
     fn test_xodr_road_length_fallback() {
-        let scenario = make_scenario(vec![1, 1], None);
-        let xml = export_to_xodr(&scenario).expect("export succeeded");
-        assert!(xml.contains("<OpenDRIVE"));
+        let (length, right, _) = parse_driving_lanes(&make_scenario(vec![1, 1], None));
+        assert_eq!(length, 300.0);
+        assert_eq!(right, vec![-2, -1]);
     }
 
     /// A backward-direction actor reaching `x < 0` must stay within the

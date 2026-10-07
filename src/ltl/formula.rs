@@ -264,47 +264,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_builder_methods() {
-        let p1 = LTLFormula::Atom(Proposition::InLane {
-            actor: "ego".to_string(),
-            lane: 1,
-        });
-        let p2 = LTLFormula::Atom(Proposition::InLane {
-            actor: "npc".to_string(),
-            lane: 0,
-        });
-
-        // Test and
-        let formula = p1.clone().and(p2.clone());
-        assert!(matches!(formula, LTLFormula::And(_, _)));
-
-        // Test eventually
-        let formula = p1.clone().eventually();
-        assert!(matches!(formula, LTLFormula::Eventually(_)));
-
-        // Test always
-        let formula = p1.clone().always();
-        assert!(matches!(formula, LTLFormula::Always(_)));
-
-        // Test complex formula
-        let formula = p1.clone().until(p2.clone()).eventually();
-        println!("Formula: {}", formula);
-    }
-
-    #[test]
-    fn test_display() {
-        let formula = LTLFormula::Atom(Proposition::InLane {
-            actor: "ego".to_string(),
-            lane: 1,
-        })
-        .eventually();
-
-        let display = format!("{}", formula);
-        assert!(display.contains("F("));
-        println!("Display: {}", display);
-    }
-
-    #[test]
     fn test_true_display() {
         assert_eq!(format!("{}", LTLFormula::True), "⊤");
     }

@@ -1391,4 +1391,103 @@ mod tests {
             );
         });
     }
+
+    /// Runs `compute_validation_metrics` on a hand-built, solver-free scenario of
+    /// two states (`t = 0` and `t = 1`) for `ego` and `npc`, both in lane 1.
+    /// Each state is `(x, vx, ax)`.
+    fn validate_hand_built(
+        configure: fn(&mut ScenarioSpec),
+        ego: [(f64, f64, f64); 2],
+        npc: [(f64, f64, f64); 2],
+    ) -> crate::scenario::model::Scenario {
+        use crate::scenario::model::{
+            Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
+        };
+
+        let mut result = None;
+        z3::with_z3_config(&Config::new(), || {
+            let mut spec = create_test_spec();
+            spec.time_step = 1.0;
+            spec.duration = 1.0;
+            spec.actors[0].lane = 1;
+            spec.actors[1].lane = 1;
+            spec.actors[1].lane_changes = vec![];
+            configure(&mut spec);
+            let encoder = Z3Encoder::new(spec.clone());
+
+            let mut scenario = Scenario::new(
+                "hand_built".to_string(),
+                spec.time_step,
+                spec.duration,
+                spec.road.clone().unwrap(),
+            );
+            for (id, states) in [("ego", ego), ("npc", npc)] {
+                let mut traj = ActorTrajectory::new(id.to_string(), id.to_string());
+                for (t, (x, vx, ax)) in states.into_iter().enumerate() {
+                    traj.add_state(State::new(
+                        t as f64,
+                        Position::new(x, 5.25),
+                        Velocity::new(vx, 0.0),
+                        Acceleration::new(ax, 0.0),
+                        1,
+                    ));
+                }
+                scenario.add_actor(traj);
+            }
+            encoder.compute_validation_metrics(&mut scenario).unwrap();
+            result = Some(scenario);
+        });
+        result.unwrap()
+    }
+
+    /// The ego is ahead (`actor1.x > actor2.x`) and the npc closes at 10 m/s over
+    /// a 20 m gap: TTC is 2 s, below `min_ttc` 3 s. This is the "state1 ahead,
+    /// state2 catching up" branch; no solver test builds that ordering.
+    #[test]
+    fn test_validation_reports_ttc_violation_when_actor1_is_ahead_and_actor2_closes() {
+        let scenario = validate_hand_built(
+            |_| {},
+            [(20.0, 0.0, 0.0), (20.0, 0.0, 0.0)],
+            [(0.0, 10.0, 0.0), (10.0, 10.0, 0.0)],
+        );
+
+        assert!(
+            scenario
+                .validation
+                .safety_violations
+                .contains(&"TTC violation at t=0.0s: ego-npc: 2.00s < 3.00s".to_string()),
+            "got {:?}",
+            scenario.validation.safety_violations
+        );
+        assert!(!scenario.validation.all_constraints_satisfied);
+    }
+
+    /// Acceleration above `max_acceleration` and below `max_deceleration` each give
+    /// one entry in `acceleration_violations`. The positions and speeds are safe,
+    /// so the acceleration list alone makes `all_constraints_satisfied` false.
+    #[test]
+    fn test_validation_reports_harsh_acceleration_and_harsh_braking() {
+        let scenario = validate_hand_built(
+            |spec| {
+                spec.max_acceleration = Some(2.0);
+                spec.max_deceleration = Some(-3.0);
+            },
+            [(100.0, 10.0, 3.5), (110.0, 10.0, -4.0)],
+            [(0.0, 10.0, 0.0), (10.0, 10.0, 0.0)],
+        );
+
+        assert_eq!(
+            scenario.validation.acceleration_violations,
+            vec![
+                "ego harsh acceleration at t=0.0s: 3.50 m/s² > 2.00 m/s²".to_string(),
+                "ego harsh braking at t=1.0s: -4.00 m/s² < -3.00 m/s²".to_string(),
+            ]
+        );
+        assert!(
+            scenario.validation.safety_violations.is_empty(),
+            "got {:?}",
+            scenario.validation.safety_violations
+        );
+        assert!(!scenario.validation.all_constraints_satisfied);
+    }
 }

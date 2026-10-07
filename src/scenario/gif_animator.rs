@@ -775,14 +775,37 @@ mod tests {
         assert_eq!(time, Some(3.5));
     }
 
+    /// Decodes the GIF with the `gif` crate (docs.rs/gif/0.14, `DecodeOptions::read_info`).
+    /// Frame count, canvas size per `Resolution` and frame delay are the observable
+    /// contract of the animation; the magic bytes alone prove none of them.
     #[test]
-    fn test_export_to_gif_basic() {
+    fn test_export_to_gif_decodes_with_frames_size_and_delay() {
         let scenario = create_test_scenario();
-        let gif_bytes = export_to_gif(&scenario).unwrap();
-
-        // Verify GIF header (GIF89a)
-        assert_eq!(&gif_bytes[0..3], b"GIF");
-        assert_eq!(&gif_bytes[3..6], b"89a");
-        assert!(gif_bytes.len() > 1024); // Should be at least 1KB
+        let cases = [
+            (Resolution::Low, 600u16, 300u16),
+            (Resolution::Medium, 900, 450),
+            (Resolution::High, 1200, 600),
+        ];
+        for (resolution, width, height) in cases {
+            let bytes = export_to_gif_with_resolution(&scenario, resolution).unwrap();
+            let mut decoder = gif::DecodeOptions::new()
+                .read_info(bytes.as_slice())
+                .unwrap();
+            assert_eq!(
+                (decoder.width(), decoder.height()),
+                (width, height),
+                "canvas size for {resolution:?}"
+            );
+            let mut frames = 0;
+            while let Some(frame) = decoder.read_next_frame().unwrap() {
+                assert!(frame.delay > 0, "frame {frames} has zero delay");
+                frames += 1;
+            }
+            assert_eq!(
+                frames,
+                scenario.actors[0].states.len(),
+                "one frame for each state at {resolution:?}"
+            );
+        }
     }
 }
