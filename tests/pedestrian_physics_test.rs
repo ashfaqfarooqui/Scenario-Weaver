@@ -631,3 +631,96 @@ fn test_declared_braking_manoeuvre_may_end_at_rest() {
         0.5 * initial * scenario.duration
     );
 }
+
+// ─── Crossing direction and walking mode (F26, T5) ───
+
+/// `pedestrian_crossing.yaml` with its pedestrian's `behavior` replaced.
+fn pedestrian_crossing_with(
+    direction: &str,
+    walking_mode: &str,
+) -> (Scenario, scenario_weaver::dsl::types::ScenarioSpec) {
+    let mut spec = common::parse_example("pedestrian_crossing.yaml");
+    let ped = spec
+        .actors
+        .iter_mut()
+        .find(|a| a.role == ActorRole::Pedestrian)
+        .expect("pedestrian in spec");
+    ped.behavior
+        .insert("direction".to_string(), serde_json::json!(direction));
+    ped.behavior
+        .insert("walking_mode".to_string(), serde_json::json!(walking_mode));
+    let scenario = common::generate_spec_or_fail(spec.clone());
+    (scenario, spec)
+}
+
+/// The speed under which `walking_mode: hesitate` counts a step as a pause.
+/// Transcribed from `PedestrianCrossingModel::add_z3_constraints`, where it is
+/// a local `slow_threshold`, not a public constant.
+const HESITATE_SLOW_SPEED: f64 = 0.2;
+
+/// The crossing-direction and walking-mode branches that no example reaches.
+///
+/// - `right_to_left`: the pedestrian starts on the right kerb, so `vy <= 0` at
+///   every step and it ends past the centre of the left sidewalk. The three
+///   examples all cross `left_to_right`, so without this row the other sign of
+///   the `vy` bound in `encoders/pedestrian.rs` never runs.
+/// - `hesitate`: at one step in the 40 % to 60 % window of the horizon, both
+///   velocity components are under `HESITATE_SLOW_SPEED`. That is the pause the
+///   mode promises.
+#[test]
+fn test_crossing_direction_and_walking_mode_are_honoured() {
+    use scenario_weaver::solver::encoder::SIDEWALK_WIDTH;
+
+    for (direction, walking_mode) in [("right_to_left", "walk"), ("left_to_right", "hesitate")] {
+        let row = format!("{direction}/{walking_mode}");
+        let (scenario, spec) = pedestrian_crossing_with(direction, walking_mode);
+        let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");
+        let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
+        let left_to_right = direction == "left_to_right";
+
+        for s in &ped.states {
+            let vy = s.velocity().vy;
+            let backwards = if left_to_right {
+                vy < -common::TOL
+            } else {
+                vy > common::TOL
+            };
+            assert!(
+                !backwards,
+                "{row}: vy={vy:.9} at t={:.2} points away from the far kerb",
+                s.time
+            );
+        }
+
+        let py_end = ped.states.last().expect("states").position().y;
+        let arrived = if left_to_right {
+            py_end >= road_width + SIDEWALK_WIDTH / 2.0 - common::TOL
+        } else {
+            py_end <= -SIDEWALK_WIDTH / 2.0 + common::TOL
+        };
+        assert!(
+            arrived,
+            "{row}: the pedestrian must end past the centre of the far sidewalk, ended at \
+             py={py_end:.3} on a road of [0, {road_width}]"
+        );
+
+        if walking_mode == "hesitate" {
+            let horizon = ped.states.len() - 1;
+            let window = (horizon as f64 * 0.4) as usize..(horizon as f64 * 0.6) as usize;
+            let in_window = &ped.states[window.clone()];
+            let paused = in_window.iter().any(|s| {
+                s.velocity().vx.abs() < HESITATE_SLOW_SPEED
+                    && s.velocity().vy.abs() < HESITATE_SLOW_SPEED
+            });
+            assert!(
+                paused,
+                "{row}: no step in {window:?} of a {horizon}-step horizon is under \
+                 {HESITATE_SLOW_SPEED} m/s on both axes; vy there: {:?}",
+                in_window
+                    .iter()
+                    .map(|s| s.velocity().vy)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}
