@@ -1,9 +1,9 @@
-//! Property-based tests over valid `ScenarioSpec`s (SW-07, item 4).
+//! Invariant sweep over valid `ScenarioSpec`s (SW-07, item 4).
 //!
 //! Perturbs `examples/cut_in_left.yaml` (a cartesian cut-in with a lane
 //! change) along one numeric axis at a time — lane width, ego speed, NPC
 //! speed, the longitudinal gap between them, `min_ttc` or `min_distance` —
-//! and asserts all six scenario invariants. It asserted only
+//! and asserts all scenario invariants. It asserted only
 //! [`common::Invariant::Envelope`] and
 //! [`common::Invariant::ExtractionAgreement`] while the other four were on
 //! `tests/common/invariants.rs::KNOWN_BROKEN_INVARIANTS`; that list emptied
@@ -40,7 +40,7 @@
 //!    return within an 8s per-case timeout, sitting between fast (~1s)
 //!    values on both sides. `ego_speed_min`, `npc_speed_min`, `gap`,
 //!    `min_ttc` and `min_distance` showed no such cliffs when swept the same
-//!    way. This means a *continuous* `proptest` range over `lane_width`
+//!    way. This means a *continuous* random range over `lane_width`
 //!    would eventually sample a value in one of these bands and stall the
 //!    suite — not flakiness (Z3 is deterministic here), a genuine
 //!    input-sensitive solver-performance cliff. That is a solver finding
@@ -48,28 +48,24 @@
 //!    anyway"), not something to paper over with `prop_assume` inside a test
 //!    that is supposed to prove the generator's cases actually solve.
 //!
-//! The fix applied here: every axis draws from a short list of **concrete,
-//! individually-timed values** (`prop::sample::select`) rather than a
-//! continuous range, so the generator can never sample a value from an
-//! unvetted region of the input space. This is still a property test — it
-//! varies the spec across many valid combinations and asserts a checkable
-//! postcondition — it just does not treat "any `f64` in a range" as the
-//! population to draw from, because for `lane_width` on this solver that
-//! population is not uniformly safe.
+//! The fix applied here: every axis has a short list of **concrete,
+//! individually-timed values**, and the test runs **all of them, every time**
+//! (a deterministic loop, SWT-07), rather than a continuous range, so no run
+//! can touch a value from an unvetted region of the input space. The
+//! population is a finite table of 33 values, so a random draw from it
+//! (the earlier `proptest!`, 30 draws with replacement) skipped some rows in
+//! every run and gained nothing. Each row varies the spec and asserts a
+//! checkable postcondition.
 //!
 //! ## Non-vacuousness
 //!
-//! Every case calls [`scenario_weaver::generate_single_scenario_from_spec`]
-//! and `.expect()`s success rather than `prop_assume`-ing it away: if a
+//! Every row calls [`scenario_weaver::generate_single_scenario_from_spec`]
+//! and reports a solver error as a failure rather than skipping the row: if a
 //! vetted value ever produced an infeasible spec, this test fails loudly
-//! instead of silently discarding the case. A green run is therefore proof
-//! that every one of the configured cases both solved and satisfied the two
-//! invariants — see the SW-07 report for the observed case count and timing.
+//! instead of silently discarding it. A green run is therefore proof
+//! that all 33 rows both solved and satisfied every scenario invariant.
 
 mod common;
-
-use proptest::prelude::*;
-use proptest::sample::select;
 
 use scenario_weaver::dsl::types::{ScenarioSpec, ValueOrRange};
 
@@ -111,15 +107,16 @@ const GAPS: &[f64] = &[20.0, 22.5, 25.0, 27.5, 30.0];
 const MIN_TTCS: &[f64] = &[2.5, 2.6, 2.7, 2.8, 2.9, 3.0];
 const MIN_DISTANCES: &[f64] = &[4.0, 4.25, 4.5, 4.75, 5.0];
 
-fn axis_strategy() -> impl Strategy<Value = Axis> {
-    prop_oneof![
-        select(LANE_WIDTHS).prop_map(Axis::LaneWidth),
-        select(EGO_SPEED_MINS).prop_map(Axis::EgoSpeedMin),
-        select(NPC_SPEED_MINS).prop_map(Axis::NpcSpeedMin),
-        select(GAPS).prop_map(Axis::Gap),
-        select(MIN_TTCS).prop_map(Axis::MinTtc),
-        select(MIN_DISTANCES).prop_map(Axis::MinDistance),
-    ]
+/// Every vetted value of every axis, in a fixed order.
+fn all_axes() -> Vec<Axis> {
+    let mut axes = Vec::new();
+    axes.extend(LANE_WIDTHS.iter().copied().map(Axis::LaneWidth));
+    axes.extend(EGO_SPEED_MINS.iter().copied().map(Axis::EgoSpeedMin));
+    axes.extend(NPC_SPEED_MINS.iter().copied().map(Axis::NpcSpeedMin));
+    axes.extend(GAPS.iter().copied().map(Axis::Gap));
+    axes.extend(MIN_TTCS.iter().copied().map(Axis::MinTtc));
+    axes.extend(MIN_DISTANCES.iter().copied().map(Axis::MinDistance));
+    axes
 }
 
 /// Apply one [`Axis`] perturbation to a fresh parse of `cut_in_left.yaml`.
@@ -164,78 +161,68 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
     spec
 }
 
-proptest! {
-    // Kept low so the whole suite stays well under two minutes: each case
-    // is one full Z3 solve plus invariant checking (~1-1.6s warm, all
-    // individually vetted — see the module docs), so 30 cases is
-    // comfortably under a minute for this file alone.
-    //
-    // `failure_persistence: None` disables proptest's regression-file
-    // writing (it would otherwise try to write next to a `src/lib.rs` this
-    // `tests/` crate does not have, and warn every run).
-    #![proptest_config(ProptestConfig {
-        cases: 30,
-        failure_persistence: None,
-        .. ProptestConfig::default()
-    })]
+/// Every single-axis perturbation of `cut_in_left`, over every value of the vetted
+/// discrete list of each axis, solves — and its generated scenario
+/// satisfies **all** scenario invariants.
+///
+/// It used to assert only [`common::Invariant::Envelope`] and
+/// [`common::Invariant::ExtractionAgreement`], because the other four were on
+/// `tests/common/invariants.rs::KNOWN_BROKEN_INVARIANTS` and failed by
+/// construction. SW-22 emptied that list, so `Kinematics`, `Containment` and
+/// `ForwardProgress` became live here.
+///
+/// [`common::Invariant::ConstraintModes`] was the last one filtered, on the
+/// `LaneWidth(3.2)` axis, and **SW-27 retired that filter** — this test is
+/// that fix's ratchet, so the filter must not come back. The defect it held
+/// back: at `lane_width = 3.2` the two lane centres are 1.6 and 4.8, so
+/// adjacent-lane actors sit at `|Δpy| = lane_width` *exactly*, the boundary
+/// of the shared "same lane" predicate. The encoder evaluated it over Z3's
+/// exact rationals and got `false`, so it asserted no `min_distance`
+/// between them; `compute_validation_metrics` evaluated the same expression
+/// in `f64`, where the subtraction lands on 3.1999999999999997, got `true`,
+/// and reported the untouched gap as a breach — `min_distance: 2.02 m`
+/// against an enforced 5.0 m, `all_constraints_satisfied: false`, measured
+/// at `93f2ab2` (and 1.82 m at `894409b`, before SW-22's conflict
+/// requirement, so it predated SW-22).
+///
+/// Both sides now compare against `encoder_utils::lane_overlap_threshold`,
+/// one constant, with the boundary excluded: two actors exactly one lane
+/// width apart are in adjacent lanes and are not a conflict pair.
+///
+/// The corpus-wide ratchet is unaffected and stays at full strength:
+/// `examples_smoke_test::test_known_broken_invariants_are_still_broken`
+/// reports zero breaches of any invariant across all 22 examples.
+#[test]
+fn scenario_invariants_hold_over_every_vetted_cut_in_left_perturbation() {
+    let axes = all_axes();
+    assert_eq!(axes.len(), 33, "the vetted table has 33 values");
 
-    /// Every single-axis perturbation of `cut_in_left`, drawn from a vetted
-    /// discrete value list per axis, solves — and its generated scenario
-    /// satisfies **all six** scenario invariants.
-    ///
-    /// It used to assert only [`common::Invariant::Envelope`] and
-    /// [`common::Invariant::ExtractionAgreement`], because the other four were on
-    /// `tests/common/invariants.rs::KNOWN_BROKEN_INVARIANTS` and failed by
-    /// construction. SW-22 emptied that list, so `Kinematics`, `Containment` and
-    /// `ForwardProgress` became live here.
-    ///
-    /// [`common::Invariant::ConstraintModes`] was the last one filtered, on the
-    /// `LaneWidth(3.2)` axis, and **SW-27 retired that filter** — this test is
-    /// that fix's ratchet, so the filter must not come back. The defect it held
-    /// back: at `lane_width = 3.2` the two lane centres are 1.6 and 4.8, so
-    /// adjacent-lane actors sit at `|Δpy| = lane_width` *exactly*, the boundary
-    /// of the shared "same lane" predicate. The encoder evaluated it over Z3's
-    /// exact rationals and got `false`, so it asserted no `min_distance`
-    /// between them; `compute_validation_metrics` evaluated the same expression
-    /// in `f64`, where the subtraction lands on 3.1999999999999997, got `true`,
-    /// and reported the untouched gap as a breach — `min_distance: 2.02 m`
-    /// against an enforced 5.0 m, `all_constraints_satisfied: false`, measured
-    /// at `93f2ab2` (and 1.82 m at `894409b`, before SW-22's conflict
-    /// requirement, so it predated SW-22).
-    ///
-    /// Both sides now compare against `encoder_utils::lane_overlap_threshold`,
-    /// one constant, with the boundary excluded: two actors exactly one lane
-    /// width apart are in adjacent lanes and are not a conflict pair.
-    ///
-    /// The corpus-wide ratchet is unaffected and stays at full strength:
-    /// `examples_smoke_test::test_known_broken_invariants_are_still_broken`
-    /// reports zero breaches of any invariant across all 22 examples.
-    #[test]
-    fn scenario_invariants_hold_over_perturbed_cut_in_left(
-        axis in axis_strategy(),
-    ) {
+    let mut failures = Vec::new();
+    for axis in axes {
         let spec = apply_axis(axis);
 
         spec.validate()
             .unwrap_or_else(|e| panic!("generator must only emit valid specs, got: {e}"));
 
-        let scenario = scenario_weaver::generate_single_scenario_from_spec(spec.clone())
-            .unwrap_or_else(|e| {
-                panic!(
-                    "generator's vetted values are chosen to stay solvable, but the \
-                     solver returned: {e} for axis {axis:?}"
-                )
-            });
+        let scenario = match scenario_weaver::generate_single_scenario_from_spec(spec.clone()) {
+            Ok(scenario) => scenario,
+            Err(e) => {
+                failures.push(format!(
+                    "axis {axis:?}: the vetted value no longer solves, the solver returned: {e}"
+                ));
+                continue;
+            }
+        };
 
-        let found: Vec<String> = check_scenario_invariants(&scenario, &spec)
-            .into_iter()
-            .map(|v| v.to_string())
-            .collect();
-        prop_assert!(
-            found.is_empty(),
-            "axis {axis:?}: {} scenario invariant violation(s):\n  {}",
-            found.len(),
-            found.join("\n  ")
-        );
+        for violation in check_scenario_invariants(&scenario, &spec) {
+            failures.push(format!("axis {axis:?}: {violation}"));
+        }
     }
+
+    assert!(
+        failures.is_empty(),
+        "{} failure(s):\n  {}",
+        failures.len(),
+        failures.join("\n  ")
+    );
 }

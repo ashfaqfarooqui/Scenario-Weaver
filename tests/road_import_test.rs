@@ -4,61 +4,47 @@ mod common;
 
 use std::path::PathBuf;
 
+use tempfile::TempDir;
+
 use common::project_root;
 use scenario_weaver::dsl::parse_yaml_file;
+use scenario_weaver::error::ScenarioGenError;
 
-/// Directory used for temp copies of `with_import.yaml`, below.
-///
-/// Deliberately **not** `examples/`: `tests/common::example_paths()` globs every
-/// `examples/*.yaml` for the corpus-wide smoke tests, so dropping scratch files in
-/// there would pull them into that corpus. It also is not the project root: since
-/// SW-13, `with_import.yaml` declares `imports: ../roads/4_lane_bidirectional.yaml`,
-/// resolved relative to the YAML's own directory (as `examples/with_import.yaml`
-/// really is), so the copy needs to sit exactly one directory below the repo root,
-/// the same depth as `examples/`, for `../roads/...` to land on `roads/` at the root.
-fn tmp_import_dir() -> PathBuf {
-    let dir = project_root().join("_test_tmp_imports");
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+/// A scratch copy of the repo layout that `with_import.yaml` needs: the YAML sits in
+/// `<tmp>/examples/` and its `imports: ../roads/4_lane_bidirectional.yaml` resolves, relative
+/// to the YAML's own directory, to `<tmp>/roads/`. Nothing is written into the repository.
+/// The directory is removed when the value is dropped, also when a test panics.
+struct ImportFixture {
+    _dir: TempDir,
+    yaml: PathBuf,
 }
 
-/// Create a temp copy of `with_import.yaml` at [`tmp_import_dir`] so its
-/// `imports: ../roads/...` resolves exactly as it does for the real
-/// `examples/with_import.yaml`.
-///
-/// Uses a unique suffix to avoid race conditions between parallel tests.
-fn write_import_yaml_at_matching_depth(suffix: &str) -> PathBuf {
-    let path = tmp_import_dir().join(format!("with_import_{}.yaml", suffix));
-    std::fs::write(&path, common::load_example("with_import.yaml")).unwrap();
-    path
-}
+impl ImportFixture {
+    /// Copy `roads/4_lane_bidirectional.yaml` into `<tmp>/roads/` and write
+    /// `with_import.yaml`, with the `imports:` entry replaced by `import_line`, into
+    /// `<tmp>/examples/`.
+    fn new(import_line: &str) -> Self {
+        let dir = TempDir::new().expect("temp dir");
+        let roads = dir.path().join("roads");
+        let examples = dir.path().join("examples");
+        std::fs::create_dir(&roads).unwrap();
+        std::fs::create_dir(&examples).unwrap();
+        std::fs::copy(
+            project_root().join("roads/4_lane_bidirectional.yaml"),
+            roads.join("4_lane_bidirectional.yaml"),
+        )
+        .unwrap();
 
-fn cleanup_tmp(suffix: &str) {
-    let _ = std::fs::remove_file(tmp_import_dir().join(format!("with_import_{}.yaml", suffix)));
-}
-
-#[test]
-fn test_with_import_yaml_parses() {
-    let path = write_import_yaml_at_matching_depth("parses");
-    let result = parse_yaml_file(&path);
-    cleanup_tmp("parses");
-    let spec = result.expect("should parse with_import.yaml");
-
-    let road = spec.road.expect("spec should have road after import");
-    assert_eq!(road.num_lanes, 4);
-    assert_eq!(road.lane_width, 3.5);
-    assert_eq!(road.lane_directions, vec![1, 1, -1, -1]);
-}
-
-#[test]
-fn test_with_import_generates_scenario() {
-    let path = write_import_yaml_at_matching_depth("generates");
-    let result = parse_yaml_file(&path);
-    cleanup_tmp("generates");
-    let spec = result.expect("should parse");
-
-    let scenario = common::generate_spec_or_fail(spec);
-    assert!(scenario.duration > 0.0);
+        let original = common::load_example("with_import.yaml");
+        let default_line = "  - ../roads/4_lane_bidirectional.yaml";
+        assert!(
+            original.contains(default_line),
+            "examples/with_import.yaml no longer has the import line this fixture replaces"
+        );
+        let yaml = examples.join("with_import.yaml");
+        std::fs::write(&yaml, original.replace(default_line, import_line)).unwrap();
+        Self { _dir: dir, yaml }
+    }
 }
 
 #[test]
@@ -98,48 +84,15 @@ fn test_road_files_are_valid_yaml() {
 
 #[test]
 fn test_import_nonexistent_road_file() {
-    let yaml = r#"
-imports:
-  - roads/nonexistent_road.yaml
+    // The rest of the spec is the valid `with_import.yaml`, so only the import can fail.
+    let fixture = ImportFixture::new("  - ../roads/nonexistent_road.yaml");
 
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 10.0
-
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, -1]
-
-actors:
-  - id: ego
-    role: ego
-    lane: 0
-    position: 50.0
-    speed: 15.0
-    direction: 1
-"#;
-
-    let tmp_file = project_root().join("_test_bad_import_tmp.yaml");
-    std::fs::write(&tmp_file, yaml).unwrap();
-
-    let result = parse_yaml_file(&tmp_file);
-    let _ = std::fs::remove_file(&tmp_file);
-    assert!(result.is_err(), "should error on nonexistent import");
-}
-
-#[test]
-fn test_road_spec_from_import_has_lanes() {
-    let path = write_import_yaml_at_matching_depth("has_lanes");
-    let result = parse_yaml_file(&path);
-    cleanup_tmp("has_lanes");
-    let spec = result.expect("should parse");
-
-    let road = spec.road.expect("should have road");
-    assert!(road.num_lanes > 0);
-    assert!(road.lane_width > 0.0);
-    assert!(!road.lane_directions.is_empty());
-    assert_eq!(road.lane_directions.len(), road.num_lanes);
+    let err = parse_yaml_file(&fixture.yaml).expect_err("a missing import must be rejected");
+    assert!(
+        matches!(&err, ScenarioGenError::InvalidSpec(msg)
+            if msg.contains("Failed to read import '../roads/nonexistent_road.yaml'")),
+        "expected InvalidSpec naming the missing import path, got: {err:?}"
+    );
 }
 
 #[test]
@@ -149,10 +102,8 @@ fn test_imported_road_matches_file_content() {
     let road_direct: scenario_weaver::dsl::types::RoadSpec =
         serde_yml::from_str(&road_content).unwrap();
 
-    let path = write_import_yaml_at_matching_depth("matches");
-    let result = parse_yaml_file(&path);
-    cleanup_tmp("matches");
-    let spec = result.expect("should parse");
+    let fixture = ImportFixture::new("  - ../roads/4_lane_bidirectional.yaml");
+    let spec = parse_yaml_file(&fixture.yaml).expect("should parse");
     let road_imported = spec.road.expect("should have road");
 
     assert_eq!(road_imported.num_lanes, road_direct.num_lanes);

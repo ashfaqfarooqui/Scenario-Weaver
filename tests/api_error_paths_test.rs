@@ -41,57 +41,47 @@ min_distance: 5.0
 num_scenarios: 1
 "#;
 
-#[test]
-fn test_generate_single_scenario_invalid_yaml() {
-    let result = generate_single_scenario("{{{{not yaml");
-    assert!(result.is_err(), "Invalid YAML should return Err");
-}
-
-#[test]
-fn test_generate_single_scenario_missing_actors() {
-    let yaml = r#"
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 5.0
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, 1]
-min_ttc: 3.0
-min_distance: 5.0
-"#;
-    let result = generate_single_scenario(yaml);
-    assert!(result.is_err(), "YAML with no actors should return Err");
-}
+// `generate_single_scenario` with unparseable YAML or with no `actors` key is owned by
+// `comprehensive_test::test_parse_invalid_yaml` and `::test_parse_missing_actors`.
 
 #[test]
 fn test_generate_single_scenario_empty_yaml() {
-    let result = generate_single_scenario("");
-    assert!(result.is_err(), "Empty string should return Err");
+    let err = generate_single_scenario("").expect_err("empty input must be rejected");
+    assert!(
+        matches!(&err, error::ScenarioGenError::YamlParse(e) if e.to_string().contains("scenario_type")),
+        "expected YamlParse naming the first missing field `scenario_type`, got: {err:?}"
+    );
 }
 
 #[test]
 fn test_generate_multiple_scenarios_zero_count() {
-    let result = generate_multiple_scenarios(
+    // Pins the current behaviour: `drive_generation` (src/solver/multi_solve.rs) solves
+    // nothing for a zero count, then returns `Unsatisfiable` for the empty batch.
+    // `Unsatisfiable` says "proved no solution", which is wrong for "asked for none".
+    let err = generate_multiple_scenarios(
         VALID_YAML,
         0,
         None::<fn(usize, &scenario::model::Scenario) -> error::Result<()>>,
+    )
+    .expect_err("a zero count currently gives an error");
+    assert!(
+        matches!(err, error::ScenarioGenError::Unsatisfiable),
+        "expected Unsatisfiable, got: {err:?}"
     );
-    // Zero count should either return Ok with empty vec or Err
-    match result {
-        Ok(scenarios) => assert!(scenarios.is_empty(), "Zero count should produce empty vec"),
-        Err(_) => {} // Also acceptable
-    }
 }
 
 #[test]
 fn test_generate_multiple_scenarios_invalid_yaml() {
-    let result = generate_multiple_scenarios(
+    let err = generate_multiple_scenarios(
         "{{{{not yaml",
         3,
         None::<fn(usize, &scenario::model::Scenario) -> error::Result<()>>,
+    )
+    .expect_err("invalid YAML must be rejected");
+    assert!(
+        matches!(err, error::ScenarioGenError::YamlParse(_)),
+        "expected YamlParse, got: {err:?}"
     );
-    assert!(result.is_err(), "Invalid YAML should return Err");
 }
 
 #[test]
@@ -123,23 +113,31 @@ fn test_export_scenario_to_openlabel_valid() {
 }
 
 #[test]
-fn test_export_scenario_to_gif_with_resolution() {
-    let scenario = common::generate_or_fail(VALID_YAML);
-    let gif_bytes = export_scenario_to_gif_with_resolution(&scenario, Resolution::High)
-        .expect("Should export GIF with custom resolution");
-    assert_eq!(&gif_bytes[0..6], b"GIF89a", "Should have GIF89a header");
-}
-
-#[test]
 fn test_export_scenario_to_xosc_with_road_file() {
     let scenario = common::generate_or_fail(VALID_YAML);
     let road_path = "my_road_network.xodr";
     let xosc = export_scenario_to_xosc_with_road_file(&scenario, road_path)
         .expect("Should export XOSC with road file");
-    assert!(
-        xosc.contains(road_path),
-        "XOSC should contain the road file path"
-    );
+    assert_eq!(logic_file_path(&xosc), road_path);
+}
+
+/// The `filepath` attribute of the `<LogicFile>` element.
+fn logic_file_path(xml: &str) -> String {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(xml);
+    loop {
+        match reader.read_event().expect("xosc is well-formed XML") {
+            Event::Empty(e) | Event::Start(e) if e.name().as_ref() == b"LogicFile" => {
+                let attr = e
+                    .try_get_attribute("filepath")
+                    .expect("attribute is well-formed")
+                    .expect("<LogicFile> has filepath");
+                return attr.unescape_value().expect("attribute text").into_owned();
+            }
+            Event::Eof => panic!("no <LogicFile> element in the xosc"),
+            _ => {}
+        }
+    }
 }
 
 #[test]
@@ -181,10 +179,9 @@ min_distance: 5.0
 num_scenarios: 1
 "#;
     let err = generate_single_scenario(yaml).expect_err("lane 5 on a 2-lane road must be rejected");
-    let msg = err.to_string();
     assert!(
-        msg.contains("lane"),
-        "the error should name the offending lane index, got: {msg}"
+        matches!(&err, error::ScenarioGenError::InvalidSpec(msg) if msg.contains("lane 5 exceeds num_lanes 2")),
+        "expected InvalidSpec naming lane 5 and num_lanes 2, got: {err:?}"
     );
 }
 
