@@ -55,19 +55,19 @@ fn test_generate_single_scenario_empty_yaml() {
 
 #[test]
 fn test_generate_multiple_scenarios_zero_count() {
-    // Pins the current behaviour: `drive_generation` (src/solver/multi_solve.rs) solves
-    // nothing for a zero count, then returns `Unsatisfiable` for the empty batch.
-    // `Unsatisfiable` says "proved no solution", which is wrong for "asked for none".
     let err = generate_multiple_scenarios(
         VALID_YAML,
         0,
         None::<fn(usize, &scenario::model::Scenario) -> error::Result<()>>,
     )
-    .expect_err("a zero count currently gives an error");
-    assert!(
-        matches!(err, error::ScenarioGenError::Unsatisfiable),
-        "expected Unsatisfiable, got: {err:?}"
-    );
+    .expect_err("a zero count must be rejected");
+    match err {
+        error::ScenarioGenError::InvalidSpec(msg) => assert!(
+            msg.contains("got 0"),
+            "the message must name the count, got: {msg}"
+        ),
+        other => panic!("expected InvalidSpec, got: {other:?}"),
+    }
 }
 
 #[test]

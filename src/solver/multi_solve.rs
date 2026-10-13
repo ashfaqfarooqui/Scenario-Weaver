@@ -198,8 +198,9 @@ where
 /// A vector of unique scenarios
 ///
 /// # Errors
-/// Returns error if specification is invalid, initial setup fails, or (for an
-/// unrecognised optimization target) the target cannot be mapped to a backend target.
+/// Returns `InvalidSpec` if `num_scenarios` is 0: a request for no scenarios is not a
+/// proof that none exist. Returns error if specification is invalid, initial setup
+/// fails, or (for an unrecognised optimization target) the target cannot be mapped to a backend target.
 pub fn generate_scenarios<F>(
     spec: &ScenarioSpec,
     ltl_formula: &LTLFormula,
@@ -210,6 +211,11 @@ pub fn generate_scenarios<F>(
 where
     F: FnMut(usize, &Scenario) -> Result<()>,
 {
+    if num_scenarios == 0 {
+        return Err(ScenarioGenError::InvalidSpec(format!(
+            "num_scenarios must be at least 1, got {num_scenarios}"
+        )));
+    }
     let plan = DiversityPlan::new(spec, num_scenarios, seed);
     tracing::debug!(
         "diversity plan: {} stratified dimension(s) over {} scenario(s), seed {}",
