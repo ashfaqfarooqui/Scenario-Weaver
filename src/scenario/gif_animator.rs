@@ -781,20 +781,48 @@ mod tests {
     #[test]
     fn test_export_to_gif_decodes_with_frames_size_and_delay() {
         let scenario = create_test_scenario();
+        // The two public wrappers in `lib.rs` must reach the same animator.
         let cases = [
-            (Resolution::Low, 600u16, 300u16),
-            (Resolution::Medium, 900, 450),
-            (Resolution::High, 1200, 600),
+            (
+                "export_to_gif_with_resolution Low",
+                export_to_gif_with_resolution(&scenario, Resolution::Low),
+                600u16,
+                300u16,
+            ),
+            (
+                "export_to_gif_with_resolution Medium",
+                export_to_gif_with_resolution(&scenario, Resolution::Medium),
+                900,
+                450,
+            ),
+            (
+                "export_to_gif_with_resolution High",
+                export_to_gif_with_resolution(&scenario, Resolution::High),
+                1200,
+                600,
+            ),
+            (
+                "export_scenario_to_gif (default Medium)",
+                crate::export_scenario_to_gif(&scenario),
+                900,
+                450,
+            ),
+            (
+                "export_scenario_to_gif_with_resolution Low",
+                crate::export_scenario_to_gif_with_resolution(&scenario, Resolution::Low),
+                600,
+                300,
+            ),
         ];
-        for (resolution, width, height) in cases {
-            let bytes = export_to_gif_with_resolution(&scenario, resolution).unwrap();
+        for (label, bytes, width, height) in cases {
+            let bytes = bytes.unwrap();
             let mut decoder = gif::DecodeOptions::new()
                 .read_info(bytes.as_slice())
                 .unwrap();
             assert_eq!(
                 (decoder.width(), decoder.height()),
                 (width, height),
-                "canvas size for {resolution:?}"
+                "canvas size for {label}"
             );
             let mut frames = 0;
             while let Some(frame) = decoder.read_next_frame().unwrap() {
@@ -804,7 +832,7 @@ mod tests {
             assert_eq!(
                 frames,
                 scenario.actors[0].states.len(),
-                "one frame for each state at {resolution:?}"
+                "one frame for each state for {label}"
             );
         }
     }
