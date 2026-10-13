@@ -6,8 +6,8 @@
 //! and asserts all scenario invariants. It asserted only
 //! [`common::Invariant::Envelope`] and
 //! [`common::Invariant::ExtractionAgreement`] while the other four were on
-//! `tests/common/invariants.rs::KNOWN_BROKEN_INVARIANTS`; that list emptied
-//! with SW-22, so `Kinematics`, `Containment` and `ForwardProgress` became
+//! a list of known-broken invariants; that list emptied with SW-22, so
+//! `Kinematics`, `Containment` and `ForwardProgress` became
 //! live here too, and SW-27 fixed the exact-vs-`f64` same-lane divergence
 //! that had kept `ConstraintModes` filtered on the `LaneWidth(3.2)` axis —
 //! see the test below.
@@ -167,7 +167,7 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
 ///
 /// It used to assert only [`common::Invariant::Envelope`] and
 /// [`common::Invariant::ExtractionAgreement`], because the other four were on
-/// `tests/common/invariants.rs::KNOWN_BROKEN_INVARIANTS` and failed by
+/// a list of known-broken invariants and failed by
 /// construction. SW-22 emptied that list, so `Kinematics`, `Containment` and
 /// `ForwardProgress` became live here.
 ///
@@ -190,7 +190,7 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
 /// width apart are in adjacent lanes and are not a conflict pair.
 ///
 /// The corpus-wide ratchet is unaffected and stays at full strength:
-/// `examples_smoke_test::test_known_broken_invariants_are_still_broken`
+/// `examples_smoke_test::test_every_example_meets_its_expectation_and_every_invariant`
 /// reports zero breaches of any invariant across all 22 examples.
 #[test]
 fn scenario_invariants_hold_over_every_vetted_cut_in_left_perturbation() {

@@ -1304,8 +1304,9 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         // (`direction * v`, above), `d(vx)/dt` is `direction * dv/dt`, not
         // `dv/dt` alone — so the exported `ax` needs the same direction flip
         // `vx` gets, or the two disagree with each other
-        // (`test_kinematic_consistency_across_the_corpus`'s `vx[t+1] ==
-        // vx[t] + ax[t]*dt` check) even though each is self-consistent with
+        // (the `vx[t+1] == vx[t] + ax[t]*dt` check that
+        // `examples_smoke_test::test_every_example_meets_its_expectation_and_every_invariant`
+        // runs through the kinematics invariant) even though each is self-consistent with
         // the unsigned `v`.
         let direction = self.spec.get_actor(actor_id).map_or(1, |a| a.direction);
         let direction_sign = f64::from(direction);

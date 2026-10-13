@@ -49,7 +49,7 @@ use crate::solver::backend::Z3Backend;
 /// - `encode_lateral_velocity_bounds()`: real in both implementors.
 ///   `CartesianEncoder` applies a flat `|vy| <= 2.0` m/s cap.
 ///   `BicycleEncoder` additionally derives a tighter bound from the heading
-///   coupling (`vy = v̄*θ`, `|θ| <= atan(0.15)`) before applying the same
+///   coupling (`vy = v̄*θ`, `|θ| <= atan(LATERAL_VELOCITY_RATIO)`, from `encoders::LATERAL_VELOCITY_RATIO`) before applying the same
 ///   2.0 m/s absolute cap — it is not a no-op: steering constraints alone
 ///   do not relate `θ`/`δ` to `vy`.
 pub trait CoordinateEncoder<B: Z3Backend> {

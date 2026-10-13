@@ -766,9 +766,10 @@ fn check_pedestrian_constraint_modes(
 /// recorded in matches where it actually is.
 ///
 /// The lane-centre form `|py − lane·w − w/2| ≤ w/2` is the relation finding H2
-/// proposes: today `lane` is pinned on a schedule while `py` is pinned only at
-/// the endpoints of a lane change, so for one to three seconds an actor is
-/// physically in the ego's lane while `lane` still reads the old one. Every
+/// proposes: `lane` must follow where the actor is. A `lane` pinned on a
+/// schedule while `py` is pinned only at the endpoints of a lane change would
+/// leave an actor physically in the ego's lane while `lane` still reads the
+/// old one for one to three seconds (SW-10 fixed this). Every
 /// consumer keyed on `lane` — the TTC proposition's same-lane test,
 /// `compute_effective_dist`, `compute_validation_metrics` — then treats the two
 /// actors as separated during exactly the window a cut-in scenario is about.
@@ -855,8 +856,8 @@ fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vio
 /// A scenario in which every vehicle is parked for most of the horizon is not
 /// the scenario the YAML describes, however satisfiable it is.
 ///
-/// `cut_in_left` currently produces exactly that — both vehicles at `vx = 0`
-/// for seven seconds — and reports `all_constraints_satisfied: true`, because a
+/// `cut_in_left` once produced exactly that (SW-12 fixed it): both vehicles at
+/// `vx = 0` for seven seconds, and it reported `all_constraints_satisfied: true`, because a
 /// stationary pair trivially satisfies every distance and TTC threshold.
 ///
 /// Pedestrians are excluded: a pedestrian crossing perpendicular to the road
