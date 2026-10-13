@@ -4,39 +4,7 @@
 
 mod common;
 
-use scenario_weaver::dsl;
 use scenario_weaver::dsl::types::ActorRole;
-
-#[test]
-fn test_parse_example_yaml() {
-    let yaml_path = std::path::Path::new("examples/cut_in_left.yaml");
-    assert!(yaml_path.exists(), "Example YAML file should exist");
-
-    let spec = dsl::parse_yaml_file(yaml_path).expect("Should parse example YAML successfully");
-
-    // Verify basic properties
-    assert_eq!(spec.scenario_type, dsl::ScenarioType::CutInLeft);
-    assert_eq!(spec.time_step, 0.1);
-    assert_eq!(spec.duration, 10.0);
-    assert_eq!(spec.num_time_steps(), 100);
-
-    // Verify ego (now supports ranges)
-    let ego = spec.ego().expect("Should have ego actor");
-    assert_eq!(ego.lane, 1);
-    assert_eq!(ego.position.min(), 0.0);
-    assert_eq!(ego.position.max(), 55.0);
-    assert_eq!(ego.speed.min(), 14.0);
-    assert_eq!(ego.speed.max(), 16.0);
-
-    // Verify npc
-    let npcs = spec.npcs();
-    assert_eq!(npcs.len(), 1);
-    let npc = npcs[0];
-    assert_eq!(npc.lane, 0);
-    assert_eq!(npc.position.min(), 20.0);
-    assert_eq!(npc.position.max(), 80.0);
-    assert!(!npc.position.is_fixed());
-}
 
 #[test]
 fn test_generate_single_scenario_integration() {

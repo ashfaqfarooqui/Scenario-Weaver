@@ -228,6 +228,49 @@ num_scenarios: 1
     }
 
     #[test]
+    fn test_parse_range_values() {
+        let yaml = r#"
+scenario_type: cut_in_left
+time_step: 0.5
+duration: 10.0
+road:
+  num_lanes: 2
+  lane_width: 3.5
+  lane_directions: [1, 1]
+actors:
+  - id: ego
+    role: ego
+    lane: 0
+    position: [0.0, 55.0]
+    speed: 15.0
+    direction: 1
+    acceleration: [-8.0, 3.0]
+  - id: npc
+    role: npc
+    lane: 1
+    position: [20.0, 80.0]
+    speed: 15.0
+    direction: 1
+    acceleration: [-2.0, 0.0]
+
+min_ttc: 3.0
+min_distance: 5.0
+num_scenarios: 1
+"#;
+
+        let spec = parse_yaml(yaml).unwrap();
+        let npc = spec.npcs()[0];
+        assert!(!npc.position.is_fixed());
+        assert_eq!(npc.position.min(), 20.0);
+        assert_eq!(npc.position.max(), 80.0);
+        let ego = spec.ego().unwrap();
+        assert!(!ego.position.is_fixed());
+        assert_eq!(ego.position.min(), 0.0);
+        assert_eq!(ego.position.max(), 55.0);
+        assert!(ego.speed.is_fixed());
+    }
+
+    #[test]
     fn test_preprocess_imports_no_imports() {
         let yaml = r#"
 scenario_type: cut_in_left
