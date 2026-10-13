@@ -563,11 +563,11 @@ fn parse_svg_markers(svg: &str, label: &str) -> ((f64, f64, f64, f64), Vec<(f64,
             Event::Eof => break,
             Event::Start(e) | Event::Empty(e) => {
                 let local = e.local_name();
-                let local = std::str::from_utf8(local.as_ref()).unwrap_or_default();
+                let local = local.as_ref();
                 if local == "svg" && view_box.is_none() {
                     for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"viewBox" {
-                            let value = String::from_utf8_lossy(&attr.value).into_owned();
+                        if attr.key.as_ref() == "viewBox" {
+                            let value = attr.value.into_owned();
                             let nums: Vec<f64> = value
                                 .split_whitespace()
                                 .filter_map(|s| s.parse().ok())
@@ -584,10 +584,10 @@ fn parse_svg_markers(svg: &str, label: &str) -> ((f64, f64, f64, f64), Vec<(f64,
                     let mut cx = None;
                     let mut cy = None;
                     for attr in e.attributes().flatten() {
-                        let value = String::from_utf8_lossy(&attr.value).into_owned();
+                        let value = attr.value.into_owned();
                         match attr.key.as_ref() {
-                            b"cx" => cx = value.parse::<f64>().ok(),
-                            b"cy" => cy = value.parse::<f64>().ok(),
+                            "cx" => cx = value.parse::<f64>().ok(),
+                            "cy" => cy = value.parse::<f64>().ok(),
                             _ => {}
                         }
                     }

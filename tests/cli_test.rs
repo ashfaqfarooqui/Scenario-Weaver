@@ -91,12 +91,15 @@ fn logic_file_path(xml: &str) -> String {
     let mut reader = quick_xml::Reader::from_str(xml);
     loop {
         match reader.read_event().expect("xosc is well-formed XML") {
-            Event::Empty(e) | Event::Start(e) if e.name().as_ref() == b"LogicFile" => {
+            Event::Empty(e) | Event::Start(e) if e.name().as_ref() == "LogicFile" => {
                 let attr = e
                     .try_get_attribute("filepath")
                     .expect("attribute is well-formed")
                     .expect("<LogicFile> has filepath");
-                return attr.unescape_value().expect("attribute text").into_owned();
+                return attr
+                    .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                    .expect("attribute text")
+                    .into_owned();
             }
             Event::Eof => panic!("no <LogicFile> element in the xosc"),
             _ => {}

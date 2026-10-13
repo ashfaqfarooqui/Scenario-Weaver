@@ -995,7 +995,7 @@ dependencies = [
  "indexmap",
  "libxml",
  "markup_fmt",
- "quick-xml",
+ "quick-xml 0.38.4",
  "regex",
  "serde",
  "serde_json",
@@ -1120,6 +1120,15 @@ checksum = "b66c2058c55a409d601666cffe35f04333cf1013010882cec174a7467cd4e21c"
 dependencies = [
  "memchr",
  "serde",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -1269,7 +1278,7 @@ dependencies = [
  "libxml",
  "opendrive",
  "openscenario-rs",
- "quick-xml",
+ "quick-xml 0.42.0",
  "serde",
  "serde_json",
  "serde_yml",

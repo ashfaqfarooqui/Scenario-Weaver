@@ -65,9 +65,9 @@ tempfile = "3.8" # Temporary files for testing
 # so this adds no new native build.
 libxml = "0.3"
 # SW-05: parse emitted .svg (and, in export_coverage_test.rs, sanity-check
-# .xosc/.xodr structure) without inventing another XML crate — quick-xml is
-# already resolved transitively via openscenario-rs.
-quick-xml = "0.38"
+# .xosc/.xodr structure) without inventing another XML crate. openscenario-rs
+# also depends on quick-xml, but pins 0.38; the tests use the latest release.
+quick-xml = "0.42"
 # SW-07: golden/snapshot tests of generated JSON, .xosc and .xodr, with
 # redaction for the three nondeterministic fields (Uuid::new_v4, two
 # Utc::now call sites) so the committed snapshots are stable without
