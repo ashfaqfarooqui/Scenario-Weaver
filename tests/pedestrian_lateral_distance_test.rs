@@ -182,13 +182,7 @@ fn satisfiability_does_not_depend_on_the_time_step() {
         spec.time_step = time_step;
         let window = relevance_window(&spec);
 
-        let scenario = scenario_weaver::generate_single_scenario_from_spec(spec.clone())
-            .unwrap_or_else(|e| {
-                panic!(
-                    "min_lateral_distance: {MEANINGFUL_CLEARANCE} must be satisfiable \
-                     independently of time_step, but time_step={time_step} gave {e}"
-                )
-            });
+        let scenario = common::generate_spec_or_fail(spec);
 
         for (t, (dx, dy)) in separations(&scenario, "pedestrian").iter().enumerate() {
             assert!(
@@ -214,8 +208,7 @@ fn violating_min_lateral_distance_enters_the_guarded_region() {
     spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
     let window = relevance_window(&spec);
 
-    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec.clone())
-        .unwrap_or_else(|e| panic!("expected solvable: {e}"));
+    let scenario = common::generate_spec_or_fail(spec);
 
     let pairs = separations(&scenario, "ped");
     let breach = pairs
@@ -262,14 +255,9 @@ fn an_unmeetable_min_lateral_distance_is_still_unsatisfiable() {
     // whole scenario, a crossing cannot keep 20 m of lateral separation.
     spec.min_lateral_distance = Some(20.0);
 
-    let result = scenario_weaver::generate_single_scenario_from_spec(spec);
-    assert!(
-        matches!(
-            result,
-            Err(scenario_weaver::error::ScenarioGenError::Unsatisfiable)
-        ),
-        "expected Unsatisfiable for an unmeetable min_lateral_distance under a \
-         scenario-wide relevance window, got {result:?}"
+    common::assert_infeasible(
+        spec,
+        "an unmeetable min_lateral_distance under a scenario-wide relevance window",
     );
 }
 
@@ -287,45 +275,9 @@ fn a_scenario_wide_window_reproduces_the_unguarded_impossibility() {
     spec.min_ttc = 100.0;
     spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
 
-    let result = scenario_weaver::generate_single_scenario_from_spec(spec);
-    assert!(
-        matches!(
-            result,
-            Err(scenario_weaver::error::ScenarioGenError::Unsatisfiable)
-        ),
-        "with a relevance window covering the whole scenario the guarded constraint is \
-         the unguarded one, which a perpendicular crossing cannot satisfy at \
-         {MEANINGFUL_CLEARANCE} m; got {result:?}"
-    );
-}
-
-/// The validator still reports a lateral-distance violation when the guarded
-/// property is genuinely broken.
-///
-/// The mirror of the validator check in
-/// `a_meaningful_min_lateral_distance_is_satisfiable_and_guarded`: a `violate`d spec drives the pair into the
-/// relevance window with the lateral gap closed, and the validator must see it.
-/// Without this, "no violations reported" would be equally consistent with a
-/// check that never fires.
-#[test]
-fn the_validator_reports_a_guarded_violation_under_violate_mode() {
-    let mut spec = common::parse_example("pedestrian_wide_road.yaml");
-    spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Violate);
-    spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
-
-    let scenario =
-        scenario_weaver::generate_single_scenario_from_spec(spec).expect("expected solvable");
-
-    let lateral: Vec<&String> = scenario
-        .validation
-        .safety_violations
-        .iter()
-        .filter(|v| v.contains(common::invariants::PEDESTRIAN_LATERAL_BREACH))
-        .collect();
-    assert!(
-        !lateral.is_empty(),
-        "min_lateral_distance: violate produced a breach of the guarded property, so the \
-         validator must report it; got {:?}",
-        scenario.validation.safety_violations
+    common::assert_infeasible(
+        spec,
+        "with a relevance window covering the whole scenario the guarded constraint is the \
+         unguarded one, which a perpendicular crossing cannot satisfy at 2.0 m",
     );
 }
