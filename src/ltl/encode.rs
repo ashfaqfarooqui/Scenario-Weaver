@@ -1419,9 +1419,9 @@ mod tests {
 
     /// The `Violate`-mode formula for a `Measured` proposition: the atom's
     /// negation for `AtomPolarity::Positive`, the bare atom for
-    /// `AtomPolarity::Negated`. Mirrors `scenarios::mod::push_constraint`'s
-    /// `(ConstraintMode::Violate, polarity)` arms exactly (minus the
-    /// `.eventually()`, irrelevant to a single-step ground check).
+    /// `AtomPolarity::Negated`. Mirrors the `breach` closure in
+    /// `scenarios::mod::push_constraint` exactly (minus the disjunction and
+    /// the `.eventually()`, irrelevant to a single-step ground check).
     fn violate_formula(atom: z3::ast::Bool, negated_polarity: bool) -> z3::ast::Bool {
         if negated_polarity {
             atom

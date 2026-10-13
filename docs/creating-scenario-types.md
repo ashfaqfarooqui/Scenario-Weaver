@@ -103,21 +103,35 @@ can silently report `min_ttc: null` for a scenario that "enforced" it.
   (no conflict to assert), and switches `follower`/`leader` based on `direction` so it works for
   actors traveling in either `+x` or `-x`. Both cut-in models call it; a new lane-change-based
   scenario type is the likely next caller.
-- **`push_constraint(constraints, mode, atom, polarity)`** is the one place that turns a
-  `ConstraintMode` (`Enforce`/`Violate`/`Ignore`) and an `AtomPolarity` (`Positive` if the atom
-  itself is the safe condition, `Negated` if its negation is) into the right LTL formula:
-  `G(atom)`, `F(¬atom)`, or nothing. `generate_default_safety` calls it once per constraint per
-  actor pair; `head_on` and `pedestrian_crossing` call it directly from their own
-  `generate_safety` overrides. Any custom safety logic should go through this rather than
-  hand-rolling the enforce/violate/ignore match again; see
-  [adversarial-generation.md](adversarial-generation.md) for what each mode means at the YAML
+- **`push_constraint(constraints, mode, atoms, polarity)`** is the one place that turns a
+  `ConstraintMode` (`Enforce`/`Violate`/`Ignore`) into LTL formulas. It is private to
+  `scenarios/mod.rs`, and the scenario modules call it as `super::push_constraint`. `atoms` holds
+  all the atoms of one YAML field: one atom for each actor, or for each actor pair. `polarity` is
+  an `AtomPolarity`: `Positive` if the atom is the safe condition, `Negated` if its negation is.
+  The field is a property of the scene, so the modes work on the whole group of atoms:
+  - `Enforce` adds one `G(safeᵢ)` for each atom.
+  - `Violate` adds one `F(breach₁ ∨ breach₂ ∨ …)`. One actor or pair that breaks the bound at one
+    step is enough.
+  - `Ignore` adds nothing.
+  - If `atoms` is empty (a pair field on a spec with one actor), all three modes add nothing.
+
+  See [adversarial-generation.md](adversarial-generation.md) for what each mode means at the YAML
   level.
-- **`generate_default_safety(spec) -> LTLFormula`** is what `ScenarioModel::generate_safety`'s
-  default implementation calls: pairwise TTC and distance for every actor pair, plus lateral
-  distance and relative velocity when the corresponding YAML fields are set, plus per-actor
-  velocity bounds. Override `generate_safety` only when the default's "every pair, same
-  predicate" shape doesn't fit, a scenario with a distinguished pair (`head_on`) or a
-  non-longitudinal safety region (`pedestrian_crossing`).
+- **`push_speed_bounds(spec, constraints)`** and **`push_lateral_distance_bound(spec, constraints)`**
+  lower the optional fields of the spec. `push_speed_bounds` handles `max_relative_velocity` (each
+  pair), `max_velocity` and `min_velocity` (each actor). `push_lateral_distance_bound` handles
+  `min_lateral_distance` (each pair). Each one reads the `ConstraintMode` of its field and does
+  nothing if the spec does not set the field. They are `pub(super)`.
+- **`generate_default_safety(spec) -> LTLFormula`** is what the default `generate_safety` of
+  `ScenarioModel` calls. It calls `push_constraint` for `min_ttc` and `min_distance` over every
+  actor pair. Then it calls `push_lateral_distance_bound` and `push_speed_bounds`. Override
+  `generate_safety` only when the "every pair, same predicate" shape of the default does not fit.
+  `head_on` has a distinguished pair. `pedestrian_crossing` has a non-longitudinal safety region.
+- **If you override `generate_safety`**, call `push_speed_bounds` and `push_lateral_distance_bound`
+  yourself. If you do not, the fields `max_velocity`, `min_velocity`, `max_relative_velocity` and
+  `min_lateral_distance` do nothing in your scenario type. `head_on` calls both helpers and does
+  not call `push_constraint`. `pedestrian_crossing` calls `push_speed_bounds`. It lowers
+  `min_lateral_distance` with its own atom through `push_constraint`. Do not write the enforce/violate/ignore `match` again.
 
 ## Reference walkthrough: `cut_in_left`
 
