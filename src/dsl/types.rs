@@ -1115,7 +1115,7 @@ impl ScenarioSpec {
         // other side.
         if self.time_step < MIN_TIME_STEP {
             return Err(format!(
-                "time_step must be at least {MIN_TIME_STEP} s (got {});                  smaller steps produce an intractable number of time steps",
+                "time_step must be at least {MIN_TIME_STEP} s (got {}); smaller steps produce an intractable number of time steps",
                 self.time_step
             ));
         }
@@ -1127,7 +1127,7 @@ impl ScenarioSpec {
         }
         if self.num_time_steps() > MAX_TIME_STEPS {
             return Err(format!(
-                "duration {} / time_step {} yields {} time steps, above the {MAX_TIME_STEPS}                  supported",
+                "duration {} / time_step {} yields {} time steps, above the {MAX_TIME_STEPS} supported",
                 self.duration,
                 self.time_step,
                 self.num_time_steps()
@@ -1381,14 +1381,14 @@ impl ScenarioSpec {
                 }
                 if lc.duration.min() <= 0.0 {
                     return Err(format!(
-                        "Actor {}: lane change duration must be positive, got {}                          (a zero-length lane change is silently discarded by the encoder)",
+                        "Actor {}: lane change duration must be positive, got {} (a zero-length lane change is silently discarded by the encoder)",
                         actor.id,
                         lc.duration.min()
                     ));
                 }
                 if lc.duration.min() < self.time_step {
                     return Err(format!(
-                        "Actor {}: lane change duration {} is shorter than time_step {},                          so it spans no time steps and would be discarded",
+                        "Actor {}: lane change duration {} is shorter than time_step {}, so it spans no time steps and would be discarded",
                         actor.id,
                         lc.duration.min(),
                         self.time_step
@@ -1439,7 +1439,7 @@ impl ScenarioSpec {
                 let target = current_lane + delta;
                 if target < 0 || target >= lane_count {
                     return Err(format!(
-                        "Actor {}: lane change {:?} from lane {} leaves the road                          (target lane {}, road has {} lanes 0..{})",
+                        "Actor {}: lane change {:?} from lane {} leaves the road (target lane {}, road has {} lanes 0..{})",
                         actor.id,
                         lc.direction,
                         current_lane,
@@ -1835,7 +1835,7 @@ mod tests {
                     s.duration = MAX_DURATION;
                     s.time_step = 0.01;
                 },
-                "time steps, above the",
+                "time steps, above the 100000 supported",
             ),
             (
                 "zero min_ttc",
