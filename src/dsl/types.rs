@@ -360,7 +360,7 @@ impl BicycleConfig {
     }
 }
 
-/// Which of the seven per-constraint modes is being asked for.
+/// Which of the six per-constraint modes is being asked for.
 ///
 /// `ConstraintModes` used to expose seven public accessors
 /// (`min_ttc()`, `min_distance()`, ...) that were the same 4-line match
@@ -373,7 +373,6 @@ impl BicycleConfig {
 pub enum Constraint {
     MinTtc,
     MinDistance,
-    MaxAcceleration,
     MaxVelocity,
     MinVelocity,
     MinLateralDistance,
@@ -408,10 +407,6 @@ pub enum ConstraintModes {
     Detailed {
         min_ttc: ConstraintMode,
         min_distance: ConstraintMode,
-        /// Not read by any scenario type: the top-level `max_acceleration`
-        /// and `max_deceleration` are report-only. The YAML mapping form
-        /// rejects this key, and deserialization sets it to the default.
-        max_acceleration: ConstraintMode,
         max_velocity: ConstraintMode,
         min_velocity: ConstraintMode,
         min_lateral_distance: ConstraintMode,
@@ -527,7 +522,6 @@ impl<'de> Deserialize<'de> for ConstraintModes {
                 Ok(ConstraintModes::Detailed {
                     min_ttc: raw.min_ttc,
                     min_distance: raw.min_distance,
-                    max_acceleration: ConstraintMode::default(),
                     max_velocity: raw.max_velocity,
                     min_velocity: raw.min_velocity,
                     min_lateral_distance: raw.min_lateral_distance,
@@ -562,7 +556,6 @@ impl Default for ConstraintModes {
         ConstraintModes::Detailed {
             min_ttc: ConstraintMode::Enforce,
             min_distance: ConstraintMode::Enforce,
-            max_acceleration: ConstraintMode::Enforce,
             max_velocity: ConstraintMode::Enforce,
             min_velocity: ConstraintMode::Enforce,
             min_lateral_distance: ConstraintMode::Enforce,
@@ -572,13 +565,12 @@ impl Default for ConstraintModes {
 }
 
 impl ConstraintModes {
-    /// The one real implementation behind the seven named accessors below.
+    /// The one real implementation behind the six named accessors below.
     pub fn mode_for(&self, constraint: Constraint) -> ConstraintMode {
         match self {
             ConstraintModes::Detailed {
                 min_ttc,
                 min_distance,
-                max_acceleration,
                 max_velocity,
                 min_velocity,
                 min_lateral_distance,
@@ -586,7 +578,6 @@ impl ConstraintModes {
             } => match constraint {
                 Constraint::MinTtc => *min_ttc,
                 Constraint::MinDistance => *min_distance,
-                Constraint::MaxAcceleration => *max_acceleration,
                 Constraint::MaxVelocity => *max_velocity,
                 Constraint::MinVelocity => *min_velocity,
                 Constraint::MinLateralDistance => *min_lateral_distance,
@@ -615,11 +606,6 @@ impl ConstraintModes {
     /// Get the mode for min_distance constraint
     pub fn min_distance(&self) -> ConstraintMode {
         self.mode_for(Constraint::MinDistance)
-    }
-
-    /// Get the mode for max_acceleration constraint
-    pub fn max_acceleration(&self) -> ConstraintMode {
-        self.mode_for(Constraint::MaxAcceleration)
     }
 
     /// Get the mode for max_velocity constraint

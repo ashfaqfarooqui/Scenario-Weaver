@@ -275,7 +275,6 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
     let ConstraintModes::Detailed {
         min_ttc,
         min_distance,
-        max_acceleration,
         max_velocity,
         min_velocity,
         min_lateral_distance,
@@ -287,7 +286,6 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
     *match field {
         Constraint::MinTtc => min_ttc,
         Constraint::MinDistance => min_distance,
-        Constraint::MaxAcceleration => max_acceleration,
         Constraint::MaxVelocity => max_velocity,
         Constraint::MinVelocity => min_velocity,
         Constraint::MinLateralDistance => min_lateral_distance,
@@ -302,13 +300,12 @@ fn pinned_spec() -> ScenarioSpec {
     )
 }
 
-/// `spec` with a `Detailed` mapping that ignores all seven fields, so that a
+/// `spec` with a `Detailed` mapping that ignores all six fields, so that a
 /// row sets the mode of one field only.
 fn with_every_mode_ignored(mut spec: ScenarioSpec) -> ScenarioSpec {
     spec.constraint_modes = ConstraintModes::Detailed {
         min_ttc: ConstraintMode::Ignore,
         min_distance: ConstraintMode::Ignore,
-        max_acceleration: ConstraintMode::Ignore,
         max_velocity: ConstraintMode::Ignore,
         min_velocity: ConstraintMode::Ignore,
         min_lateral_distance: ConstraintMode::Ignore,
@@ -378,8 +375,8 @@ fn assert_each_mode_does_what_it_promises(base: fn() -> ScenarioSpec, rows: &[Mo
 ///
 /// In the two velocity rows, both actors break the bound. For a bound that
 /// only one actor breaks, see
-/// `test_violate_of_a_speed_bound_needs_one_actor_to_break_it`. The seventh
-/// field, `max_acceleration`, takes no mode (SWT-25): the YAML mapping rejects
+/// `test_violate_of_a_speed_bound_needs_one_actor_to_break_it`. The former seventh
+/// field, `max_acceleration`, is gone and takes no mode (SWT-25): the YAML mapping rejects
 /// it, see `dsl::types::tests::test_constraint_modes_detailed_rejects_each_bad_key`.
 #[test]
 fn test_each_mode_does_what_it_promises_for_each_field() {
@@ -594,7 +591,6 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
         spec.constraint_modes = ConstraintModes::Detailed {
             min_ttc: ConstraintMode::Ignore,
             min_distance: ConstraintMode::Ignore,
-            max_acceleration: ConstraintMode::Ignore,
             max_velocity: ConstraintMode::Ignore,
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,

@@ -968,7 +968,6 @@ mod tests {
             spec.constraint_modes = crate::dsl::types::ConstraintModes::Detailed {
                 min_ttc: ConstraintMode::Enforce,
                 min_distance: ConstraintMode::Enforce,
-                max_acceleration: ConstraintMode::Enforce,
                 max_velocity: ConstraintMode::Enforce,
                 min_velocity: ConstraintMode::Violate,
                 min_lateral_distance: ConstraintMode::Enforce,

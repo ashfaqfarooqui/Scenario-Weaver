@@ -133,7 +133,6 @@ mod tests {
         spec.constraint_modes = ConstraintModes::Detailed {
             min_ttc: ConstraintMode::Ignore,
             min_distance: ConstraintMode::Ignore,
-            max_acceleration: ConstraintMode::Ignore,
             max_velocity: ConstraintMode::Ignore,
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
@@ -153,7 +152,6 @@ mod tests {
         spec.constraint_modes = ConstraintModes::Detailed {
             min_ttc: ConstraintMode::Enforce,
             min_distance: ConstraintMode::Violate,
-            max_acceleration: ConstraintMode::Enforce,
             max_velocity: ConstraintMode::Enforce,
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,

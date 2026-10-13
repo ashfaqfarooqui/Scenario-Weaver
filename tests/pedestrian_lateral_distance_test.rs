@@ -56,7 +56,6 @@ fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintMo
     ConstraintModes::Detailed {
         min_ttc: ConstraintMode::Ignore,
         min_distance: ConstraintMode::Ignore,
-        max_acceleration: ConstraintMode::Ignore,
         max_velocity: ConstraintMode::Ignore,
         min_velocity: ConstraintMode::Ignore,
         min_lateral_distance,
