@@ -1,0 +1,21 @@
+# cargo-audit config. Format: [advisories] ignore = [advisory IDs].
+# Source: https://github.com/rustsec/rustsec/blob/main/cargo-audit/audit.toml.example
+# Remove each ignore when the reason in its comment stops being true.
+
+[advisories]
+ignore = [
+    # z3 0.19.7, memory corruption in `ApplyResult` (Clone does not bump the
+    # reference count). The crate does not use `ApplyResult`:
+    # `grep -rn 'ApplyResult\|Tactic\|Goal' src` finds nothing.
+    # SWT-36 bumps z3 to 0.21 or later. Remove this ignore then.
+    "RUSTSEC-2026-0295",
+
+    # quick-xml 0.38.4, denial of service on untrusted XML (both IDs).
+    # The crate parses no untrusted XML. `src/` uses openscenario-rs only in
+    # `src/scenario/xosc_exporter.rs`, and only to write XML. Only the tests
+    # parse XML, and it is the crate's own output.
+    # openscenario-rs 0.6.0 (latest) pins quick-xml 0.38.
+    # Remove these ignores when openscenario-rs moves to quick-xml 0.41 or later.
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+]
