@@ -511,7 +511,7 @@ mod tests {
             let closing_speed = encoder.compute_closing_speed("ego", "npc", 0);
 
             let expected = Real::from_rational(5, 1);
-            encoder.assert_constraint(&closing_speed._eq(&expected));
+            encoder.assert_constraint(&closing_speed.eq(&expected));
 
             let result = encoder.check();
             assert_eq!(
@@ -554,8 +554,8 @@ mod tests {
             // TTC 10 s, exactly what `compute_validation_metrics` would report.
             let c = &conflicts[0];
             encoder.assert_constraint(&c.guard);
-            encoder.assert_constraint(&c.gap._eq(&Real::from_rational(50, 1)));
-            encoder.assert_constraint(&c.closing._eq(&Real::from_rational(5, 1)));
+            encoder.assert_constraint(&c.gap.eq(&Real::from_rational(50, 1)));
+            encoder.assert_constraint(&c.closing.eq(&Real::from_rational(5, 1)));
 
             assert_eq!(
                 encoder.check(),
@@ -583,7 +583,7 @@ mod tests {
 
             // Different lanes → effective closing speed = 0
             let zero = Real::from_rational(0, 1);
-            encoder.assert_constraint(&eff_speed._eq(&zero));
+            encoder.assert_constraint(&eff_speed.eq(&zero));
 
             let result = encoder.check();
             assert_eq!(

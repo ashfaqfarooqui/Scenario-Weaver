@@ -614,9 +614,9 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let solver = Solver::new();
             let x = Real::new_const("x");
-            solver.assert(&x._eq(&real_from_f64(2.55)));
+            solver.assert(&x.eq(&real_from_f64(2.55)));
             // 2.55 exactly, not the 2.5 the old truncation produced.
-            solver.assert(&x._eq(&Real::from_rational(51, 20)));
+            solver.assert(&x.eq(&Real::from_rational(51, 20)));
             assert_eq!(solver.check(), SatResult::Sat);
             let model = solver.get_model().unwrap();
             assert!((extract_real(&model, &x).unwrap() - 2.55).abs() < 1e-12);
@@ -636,7 +636,7 @@ mod tests {
                 let py = Real::new_const(format!("py_{lane_width}_{lane}"));
                 let expected = Real::from_int(&Int::from_i64(lane)) * real_from_f64(lane_width)
                     + real_from_f64(lane_width / 2.0);
-                solver.assert(&py._eq(&expected));
+                solver.assert(&py.eq(&expected));
                 assert_eq!(solver.check(), SatResult::Sat);
                 let model = solver.get_model().unwrap();
                 let got = extract_real(&model, &py).unwrap();
@@ -671,7 +671,7 @@ mod tests {
                 );
                 let solver = Solver::new();
                 let x = Real::new_const("x");
-                solver.assert(&x._eq(&real_from_f64(value)));
+                solver.assert(&x.eq(&real_from_f64(value)));
                 assert_eq!(solver.check(), SatResult::Sat);
                 let model = solver.get_model().unwrap();
                 let got = extract_real(&model, &x).unwrap();
@@ -706,7 +706,7 @@ mod tests {
             ] {
                 let solver = Solver::new();
                 let x = Real::new_const("x");
-                solver.assert(&x._eq(&Real::from_rational(num.into(), den.into())));
+                solver.assert(&x.eq(&Real::from_rational(num.into(), den.into())));
                 assert_eq!(solver.check(), SatResult::Sat);
                 let model = solver.get_model().unwrap();
                 let got = extract_real(&model, &x).unwrap();
@@ -728,8 +728,8 @@ mod tests {
             let x = Real::new_const("x");
             let y = Real::new_const("y");
             // 3x = 1  and  y = x + 1/4  =>  x = 1/3, y = 7/12
-            solver.assert(&(&x * Real::from_rational(3, 1))._eq(&Real::from_rational(1, 1)));
-            solver.assert(&y._eq(&(&x + Real::from_rational(1, 4))));
+            solver.assert(&(&x * Real::from_rational(3, 1)).eq(&Real::from_rational(1, 1)));
+            solver.assert(&y.eq(&(&x + Real::from_rational(1, 4))));
             assert_eq!(solver.check(), SatResult::Sat);
             let model = solver.get_model().unwrap();
             assert!((extract_real(&model, &x).unwrap() - 1.0 / 3.0).abs() < 1e-12);
@@ -746,7 +746,7 @@ mod tests {
             for value in [3.5_f64, 1.75, 3.25, 2.55, -2.75, 0.1, 60.07, -0.15, 0.0] {
                 let solver = Solver::new();
                 let x = Real::new_const("x");
-                solver.assert(&x._eq(&real_from_f64(value)));
+                solver.assert(&x.eq(&real_from_f64(value)));
                 assert_eq!(solver.check(), SatResult::Sat);
                 let model = solver.get_model().unwrap();
                 let got = extract_real(&model, &x).unwrap();
@@ -904,7 +904,7 @@ mod tests {
             let solver = Solver::new();
             let x = Real::new_const("x");
             let val = Real::from_rational(7, 2);
-            solver.assert(&x._eq(&val));
+            solver.assert(&x.eq(&val));
             assert_eq!(solver.check(), SatResult::Sat);
             let model = solver.get_model().unwrap();
             let result = extract_real(&model, &x).unwrap();
@@ -919,7 +919,7 @@ mod tests {
             let solver = Solver::new();
             let x = Real::new_const("x");
             let val = Real::from_rational(5, 1);
-            solver.assert(&x._eq(&val));
+            solver.assert(&x.eq(&val));
             assert_eq!(solver.check(), SatResult::Sat);
             let model = solver.get_model().unwrap();
             let result = extract_real(&model, &x).unwrap();
@@ -934,7 +934,7 @@ mod tests {
             let solver = Solver::new();
             let x = Int::new_const("x");
             let val = Int::from_i64(42);
-            solver.assert(&x._eq(&val));
+            solver.assert(&x.eq(&val));
             assert_eq!(solver.check(), SatResult::Sat);
             let model = solver.get_model().unwrap();
             let result = extract_int(&model, &x).unwrap();
@@ -949,7 +949,7 @@ mod tests {
             let solver = Solver::new();
             let x = Int::new_const("x");
             let val = Int::from_i64(0);
-            solver.assert(&x._eq(&val));
+            solver.assert(&x.eq(&val));
             assert_eq!(solver.check(), SatResult::Sat);
             let model = solver.get_model().unwrap();
             let result = extract_int(&model, &x).unwrap();
@@ -964,8 +964,8 @@ mod tests {
             let solver = Solver::new();
             let py1 = Real::new_const("py1");
             let py2 = Real::new_const("py2");
-            solver.assert(&py1._eq(&Real::from_rational(10, 10)));
-            solver.assert(&py2._eq(&Real::from_rational(20, 10)));
+            solver.assert(&py1.eq(&Real::from_rational(10, 10)));
+            solver.assert(&py2.eq(&Real::from_rational(20, 10)));
             solver.assert(&encode_y_proximity_constraint(&py1, &py2, 3.5));
             assert_eq!(solver.check(), SatResult::Sat);
         });
@@ -1021,8 +1021,8 @@ mod tests {
             let solver = Solver::new();
             let py1 = Real::new_const("py1");
             let py2 = Real::new_const("py2");
-            solver.assert(&py1._eq(&Real::from_rational(0, 1)));
-            solver.assert(&py2._eq(&Real::from_rational(50, 10)));
+            solver.assert(&py1.eq(&Real::from_rational(0, 1)));
+            solver.assert(&py2.eq(&Real::from_rational(50, 10)));
             solver.assert(&encode_y_proximity_constraint(&py1, &py2, 3.5));
             assert_eq!(solver.check(), SatResult::Unsat);
         });
@@ -1037,10 +1037,10 @@ mod tests {
             let lane2 = Int::new_const("lane2");
             let py1 = Real::new_const("py1");
             let py2 = Real::new_const("py2");
-            solver.assert(&lane1._eq(&Int::from_i64(2)));
-            solver.assert(&lane2._eq(&Int::from_i64(2)));
-            solver.assert(&py1._eq(&Real::from_rational(0, 1)));
-            solver.assert(&py2._eq(&Real::from_rational(100, 1)));
+            solver.assert(&lane1.eq(&Int::from_i64(2)));
+            solver.assert(&lane2.eq(&Int::from_i64(2)));
+            solver.assert(&py1.eq(&Real::from_rational(0, 1)));
+            solver.assert(&py2.eq(&Real::from_rational(100, 1)));
             solver.assert(&encode_same_lane_constraint(
                 &lane1, &lane2, &py1, &py2, 3.5,
             ));
@@ -1057,10 +1057,10 @@ mod tests {
             let lane2 = Int::new_const("lane2");
             let py1 = Real::new_const("py1");
             let py2 = Real::new_const("py2");
-            solver.assert(&lane1._eq(&Int::from_i64(1)));
-            solver.assert(&lane2._eq(&Int::from_i64(2)));
-            solver.assert(&py1._eq(&Real::from_rational(10, 10)));
-            solver.assert(&py2._eq(&Real::from_rational(20, 10)));
+            solver.assert(&lane1.eq(&Int::from_i64(1)));
+            solver.assert(&lane2.eq(&Int::from_i64(2)));
+            solver.assert(&py1.eq(&Real::from_rational(10, 10)));
+            solver.assert(&py2.eq(&Real::from_rational(20, 10)));
             solver.assert(&encode_same_lane_constraint(
                 &lane1, &lane2, &py1, &py2, 3.5,
             ));
@@ -1077,10 +1077,10 @@ mod tests {
             let lane2 = Int::new_const("lane2");
             let py1 = Real::new_const("py1");
             let py2 = Real::new_const("py2");
-            solver.assert(&lane1._eq(&Int::from_i64(1)));
-            solver.assert(&lane2._eq(&Int::from_i64(3)));
-            solver.assert(&py1._eq(&Real::from_rational(0, 1)));
-            solver.assert(&py2._eq(&Real::from_rational(50, 1)));
+            solver.assert(&lane1.eq(&Int::from_i64(1)));
+            solver.assert(&lane2.eq(&Int::from_i64(3)));
+            solver.assert(&py1.eq(&Real::from_rational(0, 1)));
+            solver.assert(&py2.eq(&Real::from_rational(50, 1)));
             solver.assert(&encode_same_lane_constraint(
                 &lane1, &lane2, &py1, &py2, 3.5,
             ));
@@ -1110,18 +1110,16 @@ mod tests {
                         let lane2 = Int::new_const("lane2");
                         let py1 = Real::new_const("py1");
                         let py2 = Real::new_const("py2");
-                        solver.assert(&lane1._eq(&Int::from_i64(l1 as i64)));
-                        solver.assert(&lane2._eq(&Int::from_i64(l2 as i64)));
+                        solver.assert(&lane1.eq(&Int::from_i64(l1 as i64)));
+                        solver.assert(&lane2.eq(&Int::from_i64(l2 as i64)));
                         // The exact lane centre, as the encoder pins it:
                         // lane * w + w/2, not the f64 rounding of the product.
-                        solver.assert(&py1._eq(
-                            &(Real::from_int(&Int::from_i64(l1 as i64)) * real_from_f64(w)
-                                + real_from_f64(w / 2.0)),
-                        ));
-                        solver.assert(&py2._eq(
-                            &(Real::from_int(&Int::from_i64(l2 as i64)) * real_from_f64(w)
-                                + real_from_f64(w / 2.0)),
-                        ));
+                        solver.assert(&py1.eq(&(Real::from_int(&Int::from_i64(l1 as i64))
+                            * real_from_f64(w)
+                            + real_from_f64(w / 2.0))));
+                        solver.assert(&py2.eq(&(Real::from_int(&Int::from_i64(l2 as i64))
+                            * real_from_f64(w)
+                            + real_from_f64(w / 2.0))));
                         solver.assert(&encode_same_lane_constraint(&lane1, &lane2, &py1, &py2, w));
                         let exact = solver.check() == SatResult::Sat;
 
