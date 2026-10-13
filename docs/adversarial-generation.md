@@ -16,9 +16,8 @@ a different solver, encoder, or search strategy.
 
 ## Constraint modes
 
-Each of the seven controllable constraints (`min_ttc`, `min_distance`, `max_velocity`,
-`min_velocity`, `min_lateral_distance`, `max_relative_velocity`, and `max_acceleration`) takes
-one of three modes:
+Each of the six controllable constraints (`min_ttc`, `min_distance`, `max_velocity`,
+`min_velocity`, `min_lateral_distance`, and `max_relative_velocity`) takes one of three modes:
 
 | Mode | LTL shape | Meaning |
 |------|-----------|---------|
@@ -42,11 +41,15 @@ against its negation rather than the atom directly. The effect at the YAML level
 somewhere" – this is only an implementation detail worth knowing if you are reading
 `push_constraint` in `src/scenarios/mod.rs`.
 
-`max_deceleration` and `max_lateral_acceleration` are asserted directly by the encoder whenever
-they are present in the YAML and have no `constraint_modes` entry of their own – they are always
-enforced. `max_acceleration` at the top level is report-only (see
-[yaml-reference.md](yaml-reference.md)); the bound the solver actually respects is each actor's
-own `acceleration` range.
+`max_lateral_acceleration` has no `constraint_modes` entry. The encoder always applies it as a
+bound on the lateral acceleration during lane changes.
+
+The top-level `max_acceleration` and `max_deceleration` are report-only (see
+[yaml-reference.md](yaml-reference.md)). The solver does not use them. The validation pass
+compares the trajectory against them after the solve, and the report shows each excursion. The
+acceleration bound that the solver uses is the `acceleration` range of each actor. Thus
+`max_acceleration` takes no mode. The mapping form rejects a `max_acceleration` key with a
+message, and the bulk shorthand has no effect on the two fields.
 
 ## The two YAML forms
 
@@ -60,7 +63,7 @@ constraint_modes: ignore_all    # every constraint is omitted (maximum freedom)
 constraint_modes: enforce_all   # every constraint is enforced (the default; can be omitted)
 ```
 
-**Per-constraint mapping** sets each of the seven independently:
+**Per-constraint mapping** sets each of the six independently:
 
 ```yaml
 constraint_modes:
@@ -70,7 +73,6 @@ constraint_modes:
   min_velocity: ignore
   min_lateral_distance: ignore
   max_relative_velocity: ignore
-  max_acceleration: enforce
 ```
 
 A constraint left out of the mapping falls back to `enforce`, so a short mapping that only

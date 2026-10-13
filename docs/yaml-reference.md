@@ -346,7 +346,7 @@ that applies one mode to every constraint:
 constraint_modes: violate_all   # or enforce_all, or ignore_all
 ```
 
-The **per-constraint** form is a mapping that sets each of the seven
+The **per-constraint** form is a mapping that sets each of the six
 controllable constraints independently. Any constraint omitted from the mapping
 defaults to `enforce`.
 
@@ -356,13 +356,12 @@ constraint_modes:
   min_distance: enforce
 ```
 
-The seven controllable constraints are:
+The six controllable constraints are:
 
 | Key | Governs |
 |---|---|
 | `min_ttc` | the `min_ttc` threshold |
 | `min_distance` | the `min_distance` threshold |
-| `max_acceleration` | the acceleration bound |
 | `max_velocity` | the optional `max_velocity` bound |
 | `min_velocity` | the optional `min_velocity` bound |
 | `min_lateral_distance` | the optional `min_lateral_distance` bound |
@@ -378,6 +377,13 @@ block is omitted is `enforce_all`.
 The shorthand form is validated strictly: a typo such as `violate-all` (with a
 hyphen) is a parse error naming the valid values, not a silently-accepted
 string. The per-constraint form rejects unknown keys the same way.
+
+`max_acceleration` is not a key of the per-constraint form. The top-level
+`max_acceleration` and `max_deceleration` are report-only (see
+[Acceleration fields](#acceleration-fields-report-only-versus-solver-enforced)),
+so a mode on them has no effect. The parser rejects a `max_acceleration` key
+in `constraint_modes` with a message that tells you this. The shorthand form
+has no effect on the two fields.
 
 For a fuller treatment of adversarial generation and the `--adversarial` flag,
 see [adversarial-generation.md](adversarial-generation.md).

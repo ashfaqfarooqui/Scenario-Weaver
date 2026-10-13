@@ -408,6 +408,9 @@ pub enum ConstraintModes {
     Detailed {
         min_ttc: ConstraintMode,
         min_distance: ConstraintMode,
+        /// Not read by any scenario type: the top-level `max_acceleration`
+        /// and `max_deceleration` are report-only. The YAML mapping form
+        /// rejects this key, and deserialization sets it to the default.
         max_acceleration: ConstraintMode,
         max_velocity: ConstraintMode,
         min_velocity: ConstraintMode,
@@ -449,8 +452,9 @@ struct DetailedConstraintModesRaw {
     min_ttc: ConstraintMode,
     #[serde(default)]
     min_distance: ConstraintMode,
+    /// Read only to reject it with a message that tells why: see `visit_map`.
     #[serde(default)]
-    max_acceleration: ConstraintMode,
+    max_acceleration: Option<de::IgnoredAny>,
     #[serde(default)]
     max_velocity: ConstraintMode,
     #[serde(default)]
@@ -475,7 +479,7 @@ impl<'de> Deserialize<'de> for ConstraintModes {
                 write!(
                     f,
                     "a mapping of individual constraint modes (min_ttc, min_distance, \
-                     max_acceleration, max_velocity, min_velocity, min_lateral_distance, \
+                     max_velocity, min_velocity, min_lateral_distance, \
                      max_relative_velocity), or one of the strings \"violate_all\", \
                      \"ignore_all\", \"enforce_all\""
                 )
@@ -508,10 +512,22 @@ impl<'de> Deserialize<'de> for ConstraintModes {
                 let raw = DetailedConstraintModesRaw::deserialize(
                     de::value::MapAccessDeserializer::new(map),
                 )?;
+                // SWT-25 (D5 = report-only): no scenario type lowers a mode on
+                // this field, so `max_acceleration: enforce` used to give a
+                // model that broke the bound. Reject the key instead.
+                if raw.max_acceleration.is_some() {
+                    return Err(de::Error::custom(
+                        "max_acceleration takes no constraint mode: the top-level \
+                         max_acceleration and max_deceleration are report-only, and the \
+                         solver does not bound acceleration with them. Remove the key \
+                         from constraint_modes; to bound an actor's acceleration, set \
+                         its own `acceleration` range",
+                    ));
+                }
                 Ok(ConstraintModes::Detailed {
                     min_ttc: raw.min_ttc,
                     min_distance: raw.min_distance,
-                    max_acceleration: raw.max_acceleration,
+                    max_acceleration: ConstraintMode::default(),
                     max_velocity: raw.max_velocity,
                     min_velocity: raw.min_velocity,
                     min_lateral_distance: raw.min_lateral_distance,
@@ -2384,19 +2400,37 @@ num_scenarios: 1
         );
     }
 
-    /// A typo'd key inside the `Detailed` mapping form (`min_tcc`
-    /// for `min_ttc`) used to deserialize successfully — untagged +
-    /// `#[serde(default)]` on every field meant *any* mapping matched, and
-    /// the misspelled key's real target silently kept its default mode. It is
-    /// now a parse error naming the bad key.
+    /// Each key that the `Detailed` mapping form rejects, with the message
+    /// that names it.
+    ///
+    /// - A typo'd key (`min_tcc` for `min_ttc`) used to deserialize
+    ///   successfully — untagged + `#[serde(default)]` on every field meant
+    ///   *any* mapping matched, and the misspelled key's real target silently
+    ///   kept its default mode.
+    /// - `max_acceleration` (SWT-25, D5 = report-only): no scenario type
+    ///   lowers it, so `max_acceleration: enforce` gave a model that broke the
+    ///   bound. The mode was a promise the solver did not keep.
     #[test]
-    fn test_constraint_modes_detailed_rejects_unknown_key() {
-        let err = serde_saphyr::from_str::<ConstraintModes>("min_tcc: violate")
-            .expect_err("'min_tcc' (typo of min_ttc) must be rejected");
-        let msg = err.to_string();
-        assert!(
-            msg.contains("min_tcc"),
-            "error must name the offending key, got: {msg}"
-        );
+    fn test_constraint_modes_detailed_rejects_each_bad_key() {
+        let rows = [
+            ("min_tcc: violate", "min_tcc"),
+            (
+                "max_acceleration: enforce",
+                "max_acceleration takes no constraint mode",
+            ),
+            (
+                "max_acceleration: violate",
+                "max_acceleration takes no constraint mode",
+            ),
+        ];
+        for (yaml, expected) in rows {
+            let err = serde_saphyr::from_str::<ConstraintModes>(yaml)
+                .expect_err(&format!("{yaml:?} must be rejected"));
+            let msg = err.to_string();
+            assert!(
+                msg.contains(expected),
+                "{yaml:?}: the error must contain {expected:?}, got: {msg}"
+            );
+        }
     }
 }

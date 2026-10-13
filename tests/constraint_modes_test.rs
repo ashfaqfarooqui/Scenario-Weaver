@@ -216,7 +216,7 @@ fn test_a_lane_change_past_the_horizon_is_rejected_by_validation() {
 }
 
 // ---------------------------------------------------------------------------
-// enforce / violate / ignore, for each of the seven fields (SWT-02, F4)
+// enforce / violate / ignore, for each field that takes a mode (SWT-02, F4)
 // ---------------------------------------------------------------------------
 
 /// A `cut_in_left` in which no longitudinal value is free.
@@ -371,8 +371,8 @@ fn assert_each_mode_does_what_it_promises(rows: &[ModeRow]) {
 /// In the two velocity rows, both actors break the bound. When only one actor
 /// breaks it, `violate` is UNSAT; see
 /// `test_violate_of_a_speed_bound_needs_one_actor_to_break_it`. The seventh
-/// field, `max_acceleration`, is in
-/// `test_max_acceleration_mode_does_what_it_promises`.
+/// field, `max_acceleration`, takes no mode (SWT-25): the YAML mapping rejects
+/// it, see `dsl::types::tests::test_constraint_modes_detailed_rejects_each_bad_key`.
 #[test]
 fn test_each_mode_does_what_it_promises_for_each_field() {
     assert_each_mode_does_what_it_promises(&[
@@ -435,29 +435,6 @@ fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
             set_bound: |s| s.min_velocity = Some(17.0),
         },
     ]);
-}
-
-/// T3 for `max_acceleration`. No scenario type lowers the field, so the mode
-/// changes nothing: `enforce` gives a model that breaks the bound. (`violate`
-/// asserts nothing either, but the pinned ego breaks the bound anyway, so that
-/// leg passes.)
-///
-/// `docs/adversarial-generation.md` lists `max_acceleration` as one of the
-/// seven fields that take a mode, with `enforce → G(safe)`.
-/// `docs/yaml-reference.md` calls the top-level `max_acceleration` field
-/// report-only. The two documents disagree, and the code follows the second.
-#[test]
-#[ignore = "SWT-25: max_acceleration mode is not lowered; enforce does not bound ax"]
-fn test_max_acceleration_mode_does_what_it_promises() {
-    assert_each_mode_does_what_it_promises(&[ModeRow {
-        field: Constraint::MaxAcceleration,
-        why_unsat: "the ego accelerates at 0.2 m/s² at every step",
-        set_bound: |s| {
-            s.max_acceleration = Some(0.1);
-            let ego = s.actors.iter_mut().find(|a| a.id == "ego").unwrap();
-            ego.acceleration = scenario_weaver::dsl::types::ValueOrRange::Value(0.2);
-        },
-    }]);
 }
 
 // ---------------------------------------------------------------------------
