@@ -48,8 +48,8 @@ num_scenarios: 1
 fn test_generate_single_scenario_empty_yaml() {
     let err = generate_single_scenario("").expect_err("empty input must be rejected");
     assert!(
-        matches!(&err, error::ScenarioGenError::YamlParse(e) if e.to_string().contains("scenario_type")),
-        "expected YamlParse naming the first missing field `scenario_type`, got: {err:?}"
+        matches!(&err, error::ScenarioGenError::YamlParse(e) if e.to_string().contains("end of input")),
+        "expected YamlParse for the empty document, got: {err:?}"
     );
 }
 
