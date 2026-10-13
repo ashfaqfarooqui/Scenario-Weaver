@@ -175,12 +175,12 @@ impl ScenarioModel for PedestrianCrossingModel {
         super::push_constraint(
             &mut constraints,
             spec.constraint_modes.min_distance(),
-            LTLFormula::Atom(Proposition::RectangularDistanceGT {
+            [LTLFormula::Atom(Proposition::RectangularDistanceGT {
                 actor1: ego.id.clone(),
                 actor2: pedestrian.id.clone(),
                 threshold_x: spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR, // Longitudinal: half the threshold
                 threshold_y: spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR, // Lateral: slightly more conservative
-            }),
+            })],
             super::AtomPolarity::Positive,
         );
 
@@ -244,12 +244,12 @@ impl ScenarioModel for PedestrianCrossingModel {
             super::push_constraint(
                 &mut constraints,
                 spec.constraint_modes.min_lateral_distance(),
-                LTLFormula::Atom(Proposition::RectangularDistanceGT {
+                [LTLFormula::Atom(Proposition::RectangularDistanceGT {
                     actor1: ego.id.clone(),
                     actor2: pedestrian.id.clone(),
                     threshold_x: window,
                     threshold_y: min_lat_dist,
-                }),
+                })],
                 super::AtomPolarity::Positive,
             );
         }
@@ -270,13 +270,17 @@ impl ScenarioModel for PedestrianCrossingModel {
         super::push_constraint(
             &mut constraints,
             spec.constraint_modes.min_ttc(),
-            LTLFormula::Atom(Proposition::PedestrianTTCGT {
+            [LTLFormula::Atom(Proposition::PedestrianTTCGT {
                 ego: ego.id.clone(),
                 pedestrian: pedestrian.id.clone(),
                 ttc: spec.min_ttc,
-            }),
+            })],
             super::AtomPolarity::Positive,
         );
+
+        // The speed bounds have no pedestrian reading of their own, so they are
+        // lowered as for every other scenario type (SWT-26).
+        super::push_speed_bounds(spec, &mut constraints);
 
         // The crossing must be a *conflict*, or the bound above constrains
         // nothing.

@@ -169,24 +169,131 @@ enum AtomPolarity {
     Negated,
 }
 
-/// The one real implementation behind the six per-constraint `match`es that
-/// used to be copy-pasted through this function (`generate_default_safety`),
-/// each varying only in which `Proposition` it built and whether the safe
-/// condition was the atom or its negation.
+/// The one real implementation behind every per-field safety constraint:
+/// `atoms` holds one atom per actor (or pair) that the field bounds, and
+/// `polarity` says whether the atom or its negation is the safe formula.
+///
+/// The field is a property of the scene, so the modes quantify over the
+/// atoms as the docs promise (`docs/adversarial-generation.md`):
+///
+/// - `Enforce` is `G(safe)` for the scene, so one `G(safeᵢ)` per atom.
+/// - `Violate` is `F(¬safe)` for the scene, so one `F(∨ᵢ ¬safeᵢ)`: one actor
+///   (or pair) breaking the bound at one step is enough (SWT-26). One `F`
+///   per atom would require every actor or pair to break it.
+/// - `Ignore` adds nothing.
+///
+/// With no atoms (a pair field on a one-actor spec), nothing is asserted.
 fn push_constraint(
     constraints: &mut Vec<LTLFormula>,
     mode: ConstraintMode,
-    atom: LTLFormula,
+    atoms: impl IntoIterator<Item = LTLFormula>,
     polarity: AtomPolarity,
 ) {
-    let formula = match (mode, polarity) {
-        (ConstraintMode::Enforce, AtomPolarity::Positive) => atom.always(),
-        (ConstraintMode::Enforce, AtomPolarity::Negated) => atom.negate().always(),
-        (ConstraintMode::Violate, AtomPolarity::Positive) => atom.negate().eventually(),
-        (ConstraintMode::Violate, AtomPolarity::Negated) => atom.eventually(),
-        (ConstraintMode::Ignore, _) => return,
+    let safe = |atom: LTLFormula| match polarity {
+        AtomPolarity::Positive => atom,
+        AtomPolarity::Negated => atom.negate(),
     };
-    constraints.push(formula);
+    let breach = |atom: LTLFormula| match polarity {
+        AtomPolarity::Positive => atom.negate(),
+        AtomPolarity::Negated => atom,
+    };
+    match mode {
+        ConstraintMode::Enforce => {
+            constraints.extend(atoms.into_iter().map(|atom| safe(atom).always()));
+        }
+        ConstraintMode::Violate => {
+            let breaches: Vec<_> = atoms.into_iter().map(breach).collect();
+            if !breaches.is_empty() {
+                constraints.push(LTLFormula::disjunction(breaches).eventually());
+            }
+        }
+        ConstraintMode::Ignore => {}
+    }
+}
+
+/// Every unordered actor pair of `spec`, in declaration order.
+fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
+    spec.actors
+        .iter()
+        .enumerate()
+        .flat_map(|(i, a1)| {
+            spec.actors
+                .iter()
+                .skip(i + 1)
+                .map(move |a2| (a1.id.as_str(), a2.id.as_str()))
+        })
+        .collect()
+}
+
+/// Lower `min_lateral_distance` over every actor pair, if the spec sets it.
+pub(super) fn push_lateral_distance_bound(spec: &ScenarioSpec, constraints: &mut Vec<LTLFormula>) {
+    if let Some(min_lat_dist) = spec.min_lateral_distance {
+        push_constraint(
+            constraints,
+            spec.constraint_modes.min_lateral_distance(),
+            actor_pairs(spec).into_iter().map(|(a1, a2)| {
+                LTLFormula::Atom(Proposition::LateralDistanceGT {
+                    actor1: a1.to_string(),
+                    actor2: a2.to_string(),
+                    distance: min_lat_dist,
+                })
+            }),
+            AtomPolarity::Positive,
+        );
+    }
+}
+
+/// Lower `max_relative_velocity` over every actor pair, and `max_velocity`
+/// and `min_velocity` over every actor, for each one the spec sets.
+///
+/// The scenario types that override `generate_safety` call this too, so these
+/// fields mean the same thing for every scenario type.
+pub(super) fn push_speed_bounds(spec: &ScenarioSpec, constraints: &mut Vec<LTLFormula>) {
+    // RelativeVelocityGT names the *unsafe* condition — staying under the
+    // limit is `NOT (|vx1 - vx2| > max_relative_velocity)` — so this one is
+    // `Negated`, not `Positive`.
+    if let Some(max_rel_vel) = spec.max_relative_velocity {
+        push_constraint(
+            constraints,
+            spec.constraint_modes.max_relative_velocity(),
+            actor_pairs(spec).into_iter().map(|(a1, a2)| {
+                LTLFormula::Atom(Proposition::RelativeVelocityGT {
+                    actor1: a1.to_string(),
+                    actor2: a2.to_string(),
+                    velocity: max_rel_vel,
+                })
+            }),
+            AtomPolarity::Negated,
+        );
+    }
+
+    if let Some(max_vel) = spec.max_velocity {
+        push_constraint(
+            constraints,
+            spec.constraint_modes.max_velocity(),
+            spec.actors.iter().map(|actor| {
+                LTLFormula::Atom(Proposition::VelocityLT {
+                    actor: actor.id.clone(),
+                    velocity: max_vel,
+                })
+            }),
+            AtomPolarity::Positive,
+        );
+    }
+
+    if let Some(min_vel) = spec.min_velocity {
+        push_constraint(
+            constraints,
+            spec.constraint_modes.min_velocity(),
+            spec.actors.iter().map(|actor| {
+                LTLFormula::Atom(Proposition::VelocityGT {
+                    actor: actor.id.clone(),
+                    velocity: min_vel,
+                })
+            }),
+            AtomPolarity::Positive,
+        );
+    }
 }
 
 /// Generate default safety constraints for all actor pairs
@@ -196,89 +303,36 @@ fn push_constraint(
 /// Also includes velocity and lateral distance constraints.
 fn generate_default_safety(spec: &ScenarioSpec) -> LTLFormula {
     let mut constraints = Vec::new();
+    let pairs = actor_pairs(spec);
 
-    // Generate pairwise safety for all actor combinations
-    for (i, actor1) in spec.actors.iter().enumerate() {
-        for actor2 in spec.actors.iter().skip(i + 1) {
-            push_constraint(
-                &mut constraints,
-                spec.constraint_modes.min_ttc(),
-                LTLFormula::Atom(Proposition::TTCGT {
-                    actor1: actor1.id.clone(),
-                    actor2: actor2.id.clone(),
-                    ttc: spec.min_ttc,
-                }),
-                AtomPolarity::Positive,
-            );
+    push_constraint(
+        &mut constraints,
+        spec.constraint_modes.min_ttc(),
+        pairs.iter().map(|&(a1, a2)| {
+            LTLFormula::Atom(Proposition::TTCGT {
+                actor1: a1.to_string(),
+                actor2: a2.to_string(),
+                ttc: spec.min_ttc,
+            })
+        }),
+        AtomPolarity::Positive,
+    );
 
-            push_constraint(
-                &mut constraints,
-                spec.constraint_modes.min_distance(),
-                LTLFormula::Atom(Proposition::DistanceGT {
-                    actor1: actor1.id.clone(),
-                    actor2: actor2.id.clone(),
-                    distance: spec.min_distance,
-                }),
-                AtomPolarity::Positive,
-            );
+    push_constraint(
+        &mut constraints,
+        spec.constraint_modes.min_distance(),
+        pairs.iter().map(|&(a1, a2)| {
+            LTLFormula::Atom(Proposition::DistanceGT {
+                actor1: a1.to_string(),
+                actor2: a2.to_string(),
+                distance: spec.min_distance,
+            })
+        }),
+        AtomPolarity::Positive,
+    );
 
-            if let Some(min_lat_dist) = spec.min_lateral_distance {
-                push_constraint(
-                    &mut constraints,
-                    spec.constraint_modes.min_lateral_distance(),
-                    LTLFormula::Atom(Proposition::LateralDistanceGT {
-                        actor1: actor1.id.clone(),
-                        actor2: actor2.id.clone(),
-                        distance: min_lat_dist,
-                    }),
-                    AtomPolarity::Positive,
-                );
-            }
-
-            // RelativeVelocityGT names the *unsafe* condition — staying under
-            // the limit is `NOT (|vx1 - vx2| > max_relative_velocity)` — so
-            // this one is `Negated`, not `Positive`.
-            if let Some(max_rel_vel) = spec.max_relative_velocity {
-                push_constraint(
-                    &mut constraints,
-                    spec.constraint_modes.max_relative_velocity(),
-                    LTLFormula::Atom(Proposition::RelativeVelocityGT {
-                        actor1: actor1.id.clone(),
-                        actor2: actor2.id.clone(),
-                        velocity: max_rel_vel,
-                    }),
-                    AtomPolarity::Negated,
-                );
-            }
-        }
-    }
-
-    // Generate per-actor velocity constraints
-    for actor in &spec.actors {
-        if let Some(max_vel) = spec.max_velocity {
-            push_constraint(
-                &mut constraints,
-                spec.constraint_modes.max_velocity(),
-                LTLFormula::Atom(Proposition::VelocityLT {
-                    actor: actor.id.clone(),
-                    velocity: max_vel,
-                }),
-                AtomPolarity::Positive,
-            );
-        }
-
-        if let Some(min_vel) = spec.min_velocity {
-            push_constraint(
-                &mut constraints,
-                spec.constraint_modes.min_velocity(),
-                LTLFormula::Atom(Proposition::VelocityGT {
-                    actor: actor.id.clone(),
-                    velocity: min_vel,
-                }),
-                AtomPolarity::Positive,
-            );
-        }
-    }
+    push_lateral_distance_bound(spec, &mut constraints);
+    push_speed_bounds(spec, &mut constraints);
 
     LTLFormula::conjunction(constraints)
 }

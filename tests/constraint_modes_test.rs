@@ -281,7 +281,7 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
         max_relative_velocity,
     } = modes
     else {
-        unreachable!("pinned_spec gives a Detailed mapping")
+        unreachable!("with_every_mode_ignored gives a Detailed mapping")
     };
     *match field {
         Constraint::MinTtc => min_ttc,
@@ -295,8 +295,15 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
 }
 
 fn pinned_spec() -> ScenarioSpec {
-    let mut spec = scenario_weaver::dsl::parser::parse_yaml(PINNED_CUT_IN)
-        .unwrap_or_else(|e| panic!("cannot parse PINNED_CUT_IN: {e}"));
+    with_every_mode_ignored(
+        scenario_weaver::dsl::parser::parse_yaml(PINNED_CUT_IN)
+            .unwrap_or_else(|e| panic!("cannot parse PINNED_CUT_IN: {e}")),
+    )
+}
+
+/// `spec` with a `Detailed` mapping that ignores all seven fields, so that a
+/// row sets the mode of one field only.
+fn with_every_mode_ignored(mut spec: ScenarioSpec) -> ScenarioSpec {
     spec.constraint_modes = ConstraintModes::Detailed {
         min_ttc: ConstraintMode::Ignore,
         min_distance: ConstraintMode::Ignore,
@@ -318,7 +325,7 @@ fn pinned_spec() -> ScenarioSpec {
 ///   breach, and the validator reports the scenario as not satisfied.
 ///
 /// Every failure of every row is collected before the assertion.
-fn assert_each_mode_does_what_it_promises(rows: &[ModeRow]) {
+fn assert_each_mode_does_what_it_promises(base: fn() -> ScenarioSpec, rows: &[ModeRow]) {
     let mut wrong = Vec::new();
     for row in rows {
         for mode in [
@@ -326,7 +333,7 @@ fn assert_each_mode_does_what_it_promises(rows: &[ModeRow]) {
             ConstraintMode::Ignore,
             ConstraintMode::Violate,
         ] {
-            let mut spec = pinned_spec();
+            let mut spec = base();
             (row.set_bound)(&mut spec);
             set_mode(&mut spec.constraint_modes, row.field, mode);
             let label = format!("{:?} = {mode:?}", row.field);
@@ -368,73 +375,140 @@ fn assert_each_mode_does_what_it_promises(rows: &[ModeRow]) {
 /// T3: `enforce` adds the bound, `ignore` removes it, `violate` breaks it, for
 /// the six fields that the encoder lowers.
 ///
-/// In the two velocity rows, both actors break the bound. When only one actor
-/// breaks it, `violate` is UNSAT; see
+/// In the two velocity rows, both actors break the bound. For a bound that
+/// only one actor breaks, see
 /// `test_violate_of_a_speed_bound_needs_one_actor_to_break_it`. The seventh
 /// field, `max_acceleration`, takes no mode (SWT-25): the YAML mapping rejects
 /// it, see `dsl::types::tests::test_constraint_modes_detailed_rejects_each_bad_key`.
 #[test]
 fn test_each_mode_does_what_it_promises_for_each_field() {
-    assert_each_mode_does_what_it_promises(&[
-        ModeRow {
-            field: Constraint::MinTtc,
-            why_unsat: "the pair shares a lane at t = 6 s with a TTC of 10 m / 5 m/s = 2 s",
-            set_bound: |s| s.min_ttc = 3.0,
-        },
-        ModeRow {
-            field: Constraint::MinDistance,
-            why_unsat: "the pair shares a lane at t = 6 s with a 10 m gap",
-            set_bound: |s| s.min_distance = 12.0,
-        },
-        ModeRow {
-            field: Constraint::MaxVelocity,
-            why_unsat: "both actors drive faster than 14 m/s at every step",
-            set_bound: |s| s.max_velocity = Some(14.0),
-        },
-        ModeRow {
-            field: Constraint::MinVelocity,
-            why_unsat: "both actors drive slower than 21 m/s at every step",
-            set_bound: |s| s.min_velocity = Some(21.0),
-        },
-        ModeRow {
-            field: Constraint::MinLateralDistance,
-            why_unsat: "after its lane change the npc is in the ego's lane, |dy| = 0",
-            set_bound: |s| s.min_lateral_distance = Some(1.0),
-        },
-        ModeRow {
-            field: Constraint::MaxRelativeVelocity,
-            why_unsat: "|vx_ego − vx_npc| = 5 m/s at every step",
-            set_bound: |s| s.max_relative_velocity = Some(4.0),
-        },
-    ]);
+    assert_each_mode_does_what_it_promises(
+        pinned_spec,
+        &[
+            ModeRow {
+                field: Constraint::MinTtc,
+                why_unsat: "the pair shares a lane at t = 6 s with a TTC of 10 m / 5 m/s = 2 s",
+                set_bound: |s| s.min_ttc = 3.0,
+            },
+            ModeRow {
+                field: Constraint::MinDistance,
+                why_unsat: "the pair shares a lane at t = 6 s with a 10 m gap",
+                set_bound: |s| s.min_distance = 12.0,
+            },
+            ModeRow {
+                field: Constraint::MaxVelocity,
+                why_unsat: "both actors drive faster than 14 m/s at every step",
+                set_bound: |s| s.max_velocity = Some(14.0),
+            },
+            ModeRow {
+                field: Constraint::MinVelocity,
+                why_unsat: "both actors drive slower than 21 m/s at every step",
+                set_bound: |s| s.min_velocity = Some(21.0),
+            },
+            ModeRow {
+                field: Constraint::MinLateralDistance,
+                why_unsat: "after its lane change the npc is in the ego's lane, |dy| = 0",
+                set_bound: |s| s.min_lateral_distance = Some(1.0),
+            },
+            ModeRow {
+                field: Constraint::MaxRelativeVelocity,
+                why_unsat: "|vx_ego − vx_npc| = 5 m/s at every step",
+                set_bound: |s| s.max_relative_velocity = Some(4.0),
+            },
+        ],
+    );
 }
 
 /// T3 for a speed bound that only one of the two actors breaks.
 ///
-/// `generate_default_safety` (`src/scenarios/mod.rs`) calls `push_constraint`
-/// once per actor, so `max_velocity: violate` lowers to
-/// `F(|vx_ego| > v) ∧ F(|vx_npc| > v)`: each actor must speed. The docs promise
-/// `F(¬safe)` for the scene, "the condition fails at some time step"
-/// (`docs/adversarial-generation.md`). Here the ego breaks each bound at every
-/// step and the npc never does, so `violate` is UNSAT. `enforce` and `ignore`
-/// do what they promise. The pairwise fields have the same shape (one `F` per
-/// pair); `head_on.rs` already limits its `Violate` to one pair for this
-/// reason.
+/// The docs promise `F(¬safe)` for the scene, "the condition fails at some
+/// time step" (`docs/adversarial-generation.md`). So `max_velocity: violate`
+/// must lower to `F(|vx_ego| > v ∨ |vx_npc| > v)`, one breach by any actor.
+/// Here the ego breaks each bound at every step and the npc never does. Before
+/// SWT-26, `push_constraint` lowered one `F` per actor,
+/// `F(|vx_ego| > v) ∧ F(|vx_npc| > v)`, and `violate` was UNSAT.
 #[test]
-#[ignore = "SWT-26: violate of a per-actor bound requires every actor to break it"]
 fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
-    assert_each_mode_does_what_it_promises(&[
-        ModeRow {
-            field: Constraint::MaxVelocity,
-            why_unsat: "the ego drives at 20 m/s at every step",
-            set_bound: |s| s.max_velocity = Some(18.0),
-        },
-        ModeRow {
-            field: Constraint::MinVelocity,
-            why_unsat: "the npc drives at 15 m/s at every step",
-            set_bound: |s| s.min_velocity = Some(17.0),
-        },
-    ]);
+    assert_each_mode_does_what_it_promises(
+        pinned_spec,
+        &[
+            ModeRow {
+                field: Constraint::MaxVelocity,
+                why_unsat: "the ego drives at 20 m/s at every step",
+                set_bound: |s| s.max_velocity = Some(18.0),
+            },
+            ModeRow {
+                field: Constraint::MinVelocity,
+                why_unsat: "the npc drives at 15 m/s at every step",
+                set_bound: |s| s.min_velocity = Some(17.0),
+            },
+        ],
+    );
+}
+
+/// T3 for the fields that `head_on` used to skip.
+///
+/// `head_on.rs` overrides `generate_safety` and lowered only `min_ttc` and
+/// `min_distance`. So `enforce` on the other four fields added nothing: the
+/// solver returned a model that broke the bound (SWT-26).
+#[test]
+fn test_head_on_lowers_the_speed_and_lateral_bounds() {
+    assert_each_mode_does_what_it_promises(
+        || with_every_mode_ignored(common::parse_example("head_on_collision.yaml")),
+        &[
+            ModeRow {
+                field: Constraint::MaxVelocity,
+                why_unsat: "the ego starts at 15 m/s",
+                set_bound: |s| s.max_velocity = Some(14.0),
+            },
+            ModeRow {
+                field: Constraint::MinVelocity,
+                why_unsat: "slow_npc starts at 10 m/s at most",
+                set_bound: |s| s.min_velocity = Some(11.0),
+            },
+            ModeRow {
+                field: Constraint::MinLateralDistance,
+                why_unsat: "the ego and slow_npc start in lane 0, |dy| = 0",
+                set_bound: |s| s.min_lateral_distance = Some(1.0),
+            },
+            ModeRow {
+                field: Constraint::MaxRelativeVelocity,
+                why_unsat: "the ego (+15 m/s) and oncoming_npc (−12 m/s or faster) start \
+                            27 m/s apart at least",
+                set_bound: |s| s.max_relative_velocity = Some(20.0),
+            },
+        ],
+    );
+}
+
+/// T3 for the fields that `pedestrian_crossing` used to skip.
+///
+/// `pedestrian_crossing.rs` overrides `generate_safety` and lowers
+/// `min_lateral_distance` with its own guard, but did not lower the three
+/// speed bounds (SWT-26).
+#[test]
+fn test_pedestrian_crossing_lowers_the_speed_bounds() {
+    assert_each_mode_does_what_it_promises(
+        || with_every_mode_ignored(common::parse_example("pedestrian_crossing.yaml")),
+        &[
+            ModeRow {
+                field: Constraint::MaxVelocity,
+                why_unsat: "the ego starts at 8 m/s at least",
+                set_bound: |s| s.max_velocity = Some(7.0),
+            },
+            ModeRow {
+                field: Constraint::MinVelocity,
+                why_unsat: "the ego starts at 12 m/s at most",
+                set_bound: |s| s.min_velocity = Some(13.0),
+            },
+            ModeRow {
+                field: Constraint::MaxRelativeVelocity,
+                why_unsat: "the ego starts at 8 m/s at least, and the pedestrian crosses \
+                            with vx = 0",
+                set_bound: |s| s.max_relative_velocity = Some(7.0),
+            },
+        ],
+    );
 }
 
 // ---------------------------------------------------------------------------
