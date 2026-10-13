@@ -5,8 +5,8 @@
 //! model, or it must be proved to have none. Nothing is accepted "either way".
 //!
 //! The shared generators run `common::invariants`, and its `ConstraintModes`
-//! check reads all seven fields. So a test here that generates a `violate`
-//! spec does not measure the breach again; the invariant does.
+//! check reads the six fields that take a mode. So a test here that generates a
+//! `violate` spec does not measure the breach again; the invariant does.
 
 mod common;
 
@@ -16,7 +16,8 @@ use common::invariants::{
 };
 use common::Expect;
 use scenario_weaver::dsl::types::{
-    Constraint, ConstraintMode, ConstraintModes, OptimizationTarget, ScenarioSpec,
+    Constraint, ConstraintMode, ConstraintModes, ConstraintShorthand, OptimizationTarget,
+    ScenarioSpec,
 };
 
 // ---------------------------------------------------------------------------
@@ -417,6 +418,32 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
             },
         ],
     );
+}
+
+/// T3 for the two report-only fields (SWT-37, D5).
+///
+/// `max_acceleration` and `max_deceleration` only feed the validator report.
+/// No scenario type lowers them, so no mode can enforce or violate them. The
+/// `ConstraintModes` invariant must not judge `ax` against them, whatever the
+/// mode. The example has a free `ax` in `[-8.0, 3.0]`. A tight bound would
+/// make an `Enforce` judge fire. A loose bound would make a `Violate` judge
+/// fire, because no step breaks it.
+#[test]
+fn test_report_only_acceleration_bounds_are_not_judged() {
+    let rows = [
+        (ConstraintModes::default(), 0.01),
+        (
+            ConstraintModes::Shorthand(ConstraintShorthand::ViolateAll),
+            100.0,
+        ),
+    ];
+    for (modes, bound) in rows {
+        let mut spec = common::parse_example("cut_in_left.yaml");
+        spec.max_acceleration = Some(bound);
+        spec.max_deceleration = Some(-bound);
+        spec.constraint_modes = modes;
+        let _ = common::generate_spec_or_fail(spec);
+    }
 }
 
 /// T3 for a speed bound that only one of the two actors breaks.

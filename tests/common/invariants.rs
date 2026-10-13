@@ -62,7 +62,7 @@ pub enum Invariant {
     /// The bounds that have no constraint mode: the pedestrian speed and
     /// acceleration ceilings, and `max_lateral_acceleration`.
     Envelope,
-    /// For each of the seven constraint-mode fields: `Enforce ⟹` the bound
+    /// For each of the six constraint-mode fields: `Enforce ⟹` the bound
     /// holds at every step, `Violate ⟹` it fails strictly at one step at least,
     /// `Ignore ⟹` nothing asserted.
     ConstraintModes,
@@ -272,8 +272,8 @@ fn pedestrian_max_speed(actor: &ActorSpec) -> f64 {
 
 /// Every bound here is read from the spec (or from the pedestrian constants the
 /// encoder itself uses). None of them has a constraint mode, so each holds
-/// unconditionally. `max_velocity`, `min_velocity` and `max_acceleration` have
-/// a mode; [`check_constraint_modes`] owns them.
+/// unconditionally. `max_velocity` and `min_velocity` have a mode;
+/// [`check_constraint_modes`] owns them.
 fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     for traj in &scenario.actors {
         let Some(actor) = spec_actor(spec, traj) else {
@@ -341,7 +341,8 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 // 3. Constraint-mode semantics
 // ---------------------------------------------------------------------------
 
-/// The property `ConstraintMode` exists to express, for all seven fields.
+/// The property `ConstraintMode` exists to express, for the six fields that a
+/// scenario type lowers.
 ///
 /// # What each mode promises
 ///
@@ -359,28 +360,32 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// | `min_velocity` | `VelocityGT`, each actor: `\|vx\| ≥ min_velocity` | smallest `\|vx\|` of any actor |
 /// | `min_lateral_distance` | `LateralDistanceGT`, each pair, no lane guard: `\|dy\| ≥ d` | smallest `\|dy\|` of any pair |
 /// | `max_relative_velocity` | `¬RelativeVelocityGT`, each pair: `\|vx1 − vx2\| ≤ v` | largest `\|vx1 − vx2\|` of any pair |
-/// | `max_acceleration` | none: no scenario type lowers it | every `ax` in `[max_deceleration, max_acceleration]` |
 ///
 /// `max_velocity`, `min_velocity`, `min_lateral_distance` and
 /// `max_relative_velocity` are `Option`s. When the spec does not set the
 /// value, the mode is inert (`docs/yaml-reference.md`) and this check skips
-/// the field. `max_acceleration` is inert when the spec sets neither
-/// `max_acceleration` nor `max_deceleration`.
+/// the field.
 ///
-/// `generate_default_safety` calls `push_constraint` once per actor or once per
-/// pair, so its `Violate` requires a breach from *each* actor or pair. This
-/// check requires one breach in the scene, which is what the docs promise.
+/// The top-level `max_acceleration` and `max_deceleration` are report-only
+/// (D5). No scenario type lowers them and the YAML mapping takes no mode for
+/// them (SWT-25), so this check does not judge `ax`. See
+/// `constraint_modes_test::test_report_only_acceleration_bounds_are_not_judged`.
+///
+/// `Violate` is one `F(∨ breach)` for the scene (SWT-26), and this check
+/// requires one breach in the scene, which is what the docs promise.
 /// `constraint_modes_test::test_violate_of_a_speed_bound_needs_one_actor_to_break_it`
-/// shows the difference.
+/// shows the case.
 ///
 /// The measurements for the five per-step fields are re-derived from the
 /// trajectories, as [`check_extraction_agreement`] does. `validation` has no
 /// scalar for them.
 ///
-/// Two scenario types override the default lowering. `head_on` lowers only
-/// `min_ttc` and `min_distance`, and requires a `Violate` of the ego–oncoming
-/// pair only; the scalars are minimums over all pairs, so the check above still
-/// applies. `pedestrian_crossing` lowers `min_distance`, `min_ttc` and
+/// Two scenario types override the default lowering. `head_on` and
+/// `pedestrian_crossing` call `push_speed_bounds`, and `head_on` also calls
+/// `push_lateral_distance_bound` (SWT-26). `head_on` requires a `Violate` of
+/// `min_ttc` and `min_distance` for the ego–oncoming pair only; the scalars are
+/// minimums over all pairs, so the check above still applies.
+/// `pedestrian_crossing` lowers `min_distance`, `min_ttc` and
 /// `min_lateral_distance` as different atoms; see
 /// [`check_pedestrian_constraint_modes`].
 ///
@@ -598,27 +603,6 @@ fn check_per_step_constraint_modes(
             let mode = modes.min_lateral_distance();
             judge(scenario, out, "min_lateral_distance", mode, &bound, worst);
         }
-    }
-    if spec.max_acceleration.is_some() || spec.max_deceleration.is_some() {
-        let (amax, amin) = (
-            spec.max_acceleration.unwrap_or(f64::INFINITY),
-            spec.max_deceleration.unwrap_or(f64::NEG_INFINITY),
-        );
-        let ax = |s: &State| s.acceleration().ax;
-        let worst = per_actor(
-            scenario,
-            |s| (amax - ax(s)).min(ax(s) - amin),
-            |s| format!("ax = {:.9}", ax(s)),
-        );
-        let bound = format!("{amin} <= ax <= {amax} m/s²");
-        judge(
-            scenario,
-            out,
-            "max_acceleration",
-            modes.max_acceleration(),
-            &bound,
-            worst,
-        );
     }
 }
 
