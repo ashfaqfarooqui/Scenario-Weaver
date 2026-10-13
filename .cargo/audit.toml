@@ -4,12 +4,6 @@
 
 [advisories]
 ignore = [
-    # z3 0.19.7, memory corruption in `ApplyResult` (Clone does not bump the
-    # reference count). The crate does not use `ApplyResult`:
-    # `grep -rn 'ApplyResult\|Tactic\|Goal' src` finds nothing.
-    # SWT-36 bumps z3 to 0.21 or later. Remove this ignore then.
-    "RUSTSEC-2026-0295",
-
     # quick-xml 0.38.4, denial of service on untrusted XML (both IDs).
     # The crate parses no untrusted XML. `src/` uses openscenario-rs only in
     # `src/scenario/xosc_exporter.rs`, and only to write XML. Only the tests

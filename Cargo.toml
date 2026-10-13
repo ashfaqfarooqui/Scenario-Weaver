@@ -22,7 +22,7 @@ path = "src/lib.rs"
 [dependencies]
 # Z3 SMT Solver - core constraint solving
 # Using system Z3 library instead of static linking
-z3 = "0.19"
+z3 = "0.21"
 
 # Serialization - YAML input, JSON output
 serde = { version = "1.0", features = ["derive"] }
