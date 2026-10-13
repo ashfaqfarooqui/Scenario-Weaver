@@ -9,7 +9,8 @@
 //!    schema.
 //! 2. Round-trips every `.xosc` through `openscenario_rs::parse_from_str`
 //!    and checks entity count, actor names and trajectory vertex count
-//!    survive.
+//!    survive, and each actor has the right entity type (`Pedestrian` or
+//!    `Vehicle`).
 //! 3. Structurally walks every `.xodr`: geometry continuity, road length
 //!    vs. the sum of its geometries, lane-section `s` monotonicity, and
 //!    that every lane section has a `<center>`.
@@ -43,8 +44,10 @@ use uom::si::length::meter;
 
 use common::artifacts::validate_against_xsd;
 use openscenario_rs::types::actions::movement::{RoutingActionChoice, TrajectoryRefChoice};
+use openscenario_rs::types::entities::EntityObjectChoice;
 use openscenario_rs::types::geometry::shapes::ShapeChoice;
 use openscenario_rs::types::scenario::story::{StoryActionChoice, StoryPrivateActionChoice};
+use scenario_weaver::dsl::types::ActorRole;
 use scenario_weaver::scenario::model::Scenario;
 use scenario_weaver::{export_scenario_to_svg, export_scenario_to_xodr, export_scenario_to_xosc};
 
@@ -220,6 +223,31 @@ fn check_xosc_round_trip(
     let mut actor_ids: Vec<&str> = scenario.actors.iter().map(|a| a.id.as_str()).collect();
     actor_ids.sort_unstable();
     assert_eq!(parsed_names, actor_ids, "{name}: actor names not preserved");
+
+    // The XSD accepts a pedestrian exported as a `Vehicle`, so check the
+    // entity type of each `ScenarioObject` against the actor's role.
+    for actor in &scenario.actors {
+        let object = entities
+            .scenario_objects
+            .iter()
+            .find(|so| so.name.as_literal().map(String::as_str) == Some(actor.id.as_str()))
+            .unwrap_or_else(|| panic!("{name}: no ScenarioObject for actor '{}'", actor.id));
+        let is_pedestrian = matches!(object.entity, EntityObjectChoice::Pedestrian(_));
+        let is_vehicle = matches!(object.entity, EntityObjectChoice::Vehicle(_));
+        if actor.role == ActorRole::Pedestrian {
+            assert!(
+                is_pedestrian,
+                "{name}: pedestrian actor '{}' is not exported as a Pedestrian entity",
+                actor.id
+            );
+        } else {
+            assert!(
+                is_vehicle,
+                "{name}: {:?} actor '{}' is not exported as a Vehicle entity",
+                actor.role, actor.id
+            );
+        }
+    }
 
     let road_start_x = xodr.road[0].plan_view.geometry[0].x.get::<meter>();
     let lane_width = scenario.road.lane_width;
