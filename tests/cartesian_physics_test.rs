@@ -11,8 +11,8 @@ fn test_velocity_ratio_during_lane_change() {
         .expect("Should have NPC");
 
     // Find lane change period (when vy != 0)
-    // The encoder bound is the literal `k = 0.15` at `src/solver/encoders/cartesian.rs:331`.
-    // It is not exported, so the test keeps its own copy.
+    // The encoder bound is `LATERAL_VELOCITY_RATIO` in `src/solver/encoders/mod.rs`.
+    // It is `pub(crate)`, so the test keeps its own copy of the value.
     let max_ratio = 0.15;
     let tolerance = 0.01; // Allow small numerical error
 

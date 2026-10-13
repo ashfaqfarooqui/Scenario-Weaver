@@ -25,6 +25,7 @@ use crate::solver::encoders::pedestrian::{
     encode_pedestrian_kinematics_step, encode_pedestrian_lateral_containment,
     extract_pedestrian_trajectory,
 };
+use crate::solver::encoders::LATERAL_VELOCITY_RATIO;
 
 /// Cartesian coordinate system encoder
 ///
@@ -145,7 +146,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
     /// admits any `vy[t+1] = -vy[t]`, so with `|ay| <= 2` and `dt = 0.1` the
     /// solver would alternate `vy` between ±0.1 m/s while parked on the lane
     /// centre — kinematically consistent, physically nonsense, and enough to
-    /// break the `vy/vx <= 0.15` heading-ratio tests once the vehicle has
+    /// break the `vy/vx <= LATERAL_VELOCITY_RATIO` heading-ratio tests once the vehicle has
     /// braked and `vx` is small. `vy = 0` on a pinned step forces `ay = 0`
     /// there through the velocity chain.
     fn encode_stable_lateral_state_at_time(&mut self, actor_id: &str, t: usize) {
@@ -327,8 +328,8 @@ impl<B: Z3Backend> CartesianEncoder<B> {
 
         // Constrain lateral velocity using velocity ratio: |vy| <= k * |vx|
         // This ensures realistic heading angles and prevents sideways-only motion
-        // k = 0.15 corresponds to ~8.5° max heading angle (arctan(0.15) ≈ 8.53°)
-        let k = Real::from_rational(15_i64, 100_i64); // 0.15 ratio
+        // The ratio corresponds to ~8.5° max heading angle (arctan of the ratio ≈ 8.53°)
+        let k = real_from_f64(LATERAL_VELOCITY_RATIO);
 
         // Get actor direction to handle forward/backward lanes
         let actor = self
@@ -345,7 +346,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         // left that one step covered by nothing but the |vy| <= 2 m/s cap; Z3
         // used to pick 0 there and the ratio tests passed by luck, until the
         // corrected lane centres moved the solution and it picked -2.0
-        // (vy/vx = 0.41 against a 0.15 limit) on cut_in_left.
+        // (vy/vx = 0.41 against the `LATERAL_VELOCITY_RATIO` limit) on cut_in_left.
         let ratio_start = start_step.saturating_sub(1);
         for t in ratio_start..=end_step.min(self.horizon) {
             let vx_t = &self.velocities_x[actor_id][t];
@@ -1134,7 +1135,7 @@ mod tests {
             let lane_end = eval_int(&model, &encoder.lanes["lc"][8]);
             assert_eq!(lane_end, 1, "Target lane should be 1 after transition");
 
-            // During transition, check vy/vx ratio <= 0.15
+            // During transition, check vy/vx ratio <= LATERAL_VELOCITY_RATIO
             for t in 2..=8 {
                 let vx = eval_real(&model, &encoder.velocities_x["lc"][t]);
                 let vy = eval_real(&model, &encoder.velocities_y["lc"][t]);

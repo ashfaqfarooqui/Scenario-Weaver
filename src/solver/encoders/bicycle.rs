@@ -18,7 +18,7 @@
 //! - Steering is bounded by the turn radius: `|δ| <= atan(L / R_min)`.
 //! - During stable phases: vy=0, θ=0, δ=0 (straight driving)
 //! - During lane changes: the coupling above plus the Cartesian-matching
-//!   lateral speed envelope (`|vy| <= 0.15*v` and `|vy| <= 2.0 m/s`).
+//!   lateral speed envelope (`|vy| <= LATERAL_VELOCITY_RATIO*v` and `|vy| <= 2.0 m/s`).
 //!
 //! θ and δ are load-bearing: `vy` is derived from θ via the coupling above
 //! (not a free variable), θ is asserted rather than pinned to zero outside
@@ -33,7 +33,7 @@
 //! Two approximations buy linearity:
 //!
 //! 1. **Small angle.** `sin(θ) ≈ θ` and `tan(δ) ≈ δ`. The relative error is
-//!    `θ²/6`; the heading bound keeps `|θ| <= atan(0.15) ≈ 8.5°`, so the error
+//!    `θ²/6`; the heading bound keeps `|θ| <= atan(LATERAL_VELOCITY_RATIO) ≈ 8.5°`, so the error
 //!    is at most 0.37 % on `vy`. `δ` is smaller still in practice — a highway
 //!    lane change at 16 m/s uses `|δ| < 0.02 rad` — where the tangent error is
 //!    under 0.02 %.
@@ -69,6 +69,7 @@ use crate::solver::encoders::pedestrian::{
     encode_pedestrian_kinematics_step, encode_pedestrian_lateral_containment,
     extract_pedestrian_trajectory,
 };
+use crate::solver::encoders::LATERAL_VELOCITY_RATIO;
 
 /// Width of a reference-speed bucket, m/s.
 ///
@@ -85,16 +86,6 @@ const SPEED_BUCKET_WIDTH: f64 = 5.0;
 /// solver time; the error bound in the module docs is then
 /// `span / (2 * n * v̄)` rather than `SPEED_BUCKET_WIDTH / (2 * v̄)`.
 const MAX_SPEED_BUCKETS: usize = 8;
-
-/// Lateral/longitudinal velocity ratio during a lane change.
-///
-/// 0.15, the same constant `cartesian.rs` uses, corresponding to a heading of
-/// `atan(0.15) ≈ 8.5°`. It was 0.5 here (a ±30° heading), justified in a
-/// comment by the claim that "the bicycle model uses heading/steering
-/// constraints for realism rather than a tight vy ratio" — which was false
-/// while the heading constrained nothing. Now that the heading really does
-/// drive `vy`, the two coordinate systems can and should use one number.
-const LATERAL_VELOCITY_RATIO: f64 = 0.15;
 
 /// Hard lateral speed ceiling, m/s — the same value and rationale as
 /// `cartesian.rs::encode_lateral_velocity_bounds`.
@@ -346,8 +337,8 @@ impl<B: Z3Backend> BicycleEncoder<B> {
 
             // Heading angle bound. `sin(θ) ≈ θ` needs a small angle to be
             // honest, and the driving envelope is tighter than the maths: the
-            // Cartesian encoder allows `|vy| <= 0.15*|vx|`, i.e. a heading of
-            // atan(0.15). This used to be ±30° (sin(π/6) = 0.5, matching the
+            // Cartesian encoder allows `|vy| <= LATERAL_VELOCITY_RATIO*|vx|`, i.e. a
+            // heading of atan(LATERAL_VELOCITY_RATIO). This used to be ±30° (sin(π/6) = 0.5, matching the
             // old k = 0.5 ratio), a 4.5 % small-angle error and a lateral
             // speed four times what Cartesian permits on the same YAML.
             let theta_max = LATERAL_VELOCITY_RATIO.atan();
@@ -588,7 +579,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
 
         // Velocity ratio constraint during lane change: |vy| <= k * v.
         //
-        // k is `LATERAL_VELOCITY_RATIO` = 0.15, matching cartesian's value,
+        // k is `LATERAL_VELOCITY_RATIO`, matching cartesian's value,
         // rather than the sine of a looser heading bound: the heading/steering
         // constraints alone are not a substitute for a tight vy ratio, since
         // they only bind once θ is actually load-bearing.
@@ -1344,7 +1335,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
             let v_bar = self.reference_speed_at(model, actor_id, t).unwrap_or(v);
             let vy = v_bar * theta;
 
-            // vx ≈ signed v (small angle: cos(θ) ≈ 1; at |θ| <= atan(0.15) the
+            // vx ≈ signed v (small angle: cos(θ) ≈ 1; at |θ| <= atan(LATERAL_VELOCITY_RATIO) the
             // error is under 1.1 %, and taking it into account here would put
             // the exported vx out of step with the px integration, which uses
             // v — direction and all, see `encode_kinematics`'s
@@ -1449,7 +1440,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
 
     fn encode_lateral_velocity_bounds(&mut self) {
         // The lateral speed is genuinely bounded by the heading constraints:
-        // `encode_bicycle_constraints` caps |θ| at atan(0.15) and
+        // `encode_bicycle_constraints` caps |θ| at atan(LATERAL_VELOCITY_RATIO) and
         // `encode_heading_coupling` asserts `vy == v̄*θ`, so the heading really
         // does bound the lateral speed, to `0.1489 * v̄`. What follows is the
         // second, absolute cap — the same 2.0 m/s
