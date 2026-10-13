@@ -15,7 +15,7 @@ Automatically generate diverse, safety-critical driving test scenarios from high
 - **Adversarial generation** — intentionally violate constraints to test edge cases and failure modes
 - **Per-constraint control** — enforce, violate, or ignore each constraint independently
 - **Multiple coordinate systems** — Cartesian (x, y) and kinematic Bicycle (x, y, θ, v)
-- **Multi-scenario diversity** — blocking clauses force structurally different solutions
+- **Multi-scenario diversity** — stratified sampling gives each scenario its own part of each range. A seed makes a batch reproducible
 - **Six output** — JSON, OpenSCENARIO, OpenDRIVE, SVG, GIF, OpenLabel
 
 ## Requirements
@@ -25,6 +25,16 @@ Automatically generate diverse, safety-critical driving test scenarios from high
 - Rust 1.90+ and Cargo (install from <https://doc.rust-lang.org/cargo/getting-started/installation.html>)
 
 ## Install
+
+From crates.io:
+
+```bash
+cargo install scenario-weaver
+```
+
+Install the requirements above first. The build needs the Z3 library and header, `libxml2` and `libclang`.
+
+From source:
 
 ```bash
 git clone https://github.com/ashfaqfarooqui/Scenario-Weaver
@@ -137,6 +147,10 @@ cargo fmt
 # Build API docs
 cargo doc --open
 ```
+
+Before you commit, run `SCENARIO_WEAVER_GATE=1 scripts/check.sh`. Before you release, run `SCENARIO_WEAVER_GATE=1 scripts/release-check.sh`.
+The second script runs `check.sh` first. Then it runs the docs build, the ignored tests, `cargo publish --dry-run`, a RUSTSEC audit, an MSRV build and a coverage report.
+The `nix develop` shell (see `flake.nix`) has all the tools. Run each script in the foreground; each takes several minutes.
 
 ## Documentation
 

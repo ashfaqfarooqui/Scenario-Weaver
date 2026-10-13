@@ -2,10 +2,9 @@
 #
 # check.sh — local pre-commit gate for scenario-weaver (D2, supersedes SW-02).
 #
-# There is deliberately no `.github/workflows/ci.yml` here: `openscenario-rs` is
-# consumed as a local path dependency at `../../Workspace_OpenScenario-rs/main`
-# while the two crates are developed together, so a cloud CI runner cannot
-# resolve the build. This script is the substitute — run it before committing.
+# There is deliberately no `.github/workflows/ci.yml` here: the project does not
+# use CI on the web. This script is the commit gate — run it before committing.
+# For a release, run scripts/release-check.sh, which runs this script first.
 #
 # TODO(SW-02):
 #   (a) Once the `cargo clippy --all-targets` warning count (currently 693,
@@ -22,9 +21,6 @@
 #       `-D warnings` gate. Deferred to wave 5 deliberately: 23 of the 60 are
 #       wrap-around cast lints in solver code that SW-08 (exact f64->Real
 #       conversion) rewrites anyway, so fixing them now is duplicated work.
-#   (b) Once openscenario-rs 0.3.3 is published to crates.io and the path
-#       dependency in Cargo.toml is replaced with a version dependency,
-#       promote this script to a real `.github/workflows/ci.yml`.
 #   Also: SW-05 will add an XSD-validation step for emitted .xosc/.xodr
 #   artifacts, and SW-07 will add nextest config (profiles, per-test
 #   timeouts) — update the `cargo nextest run` invocation below when it lands.
@@ -64,8 +60,8 @@ done
 #
 #   cargo fmt --check
 #   # ratchet (baseline LIB_BINS_BASELINE below); count it exactly this way --
-#   # `openscenario-rs` is a local path dependency (D1), so an unscoped
-#   # `grep -c '^warning'` also counts ITS warnings on a cold cache, and a
+#   # dependencies such as `openscenario-rs` can print their own warnings on a
+#   # cold cache, so an unscoped `grep -c '^warning'` also counts those, and a
 #   # plain `grep -c '^warning'` additionally matches the "generated N
 #   # warnings" summary lines and reads high on top of that. Sum the number(s)
 #   # off the `scenario-weaver` (lib)/(bin ...) summary line(s) instead:
@@ -157,7 +153,7 @@ if [[ "$FAST" -eq 0 ]]; then
   echo "==> cargo clippy --lib --bins (ratchet, baseline ${LIB_BINS_BASELINE})"
   lib_bins_output="$(cargo clippy --lib --bins 2>&1)"
   echo "$lib_bins_output"
-  # `openscenario-rs` is a local path dependency (D1): on a cold dependency
+  # A dependency such as `openscenario-rs`: on a cold dependency
   # clippy cache it emits its own "warning: ..." lines and its own per-crate
   # summary line in this same output, and a crate-unscoped count picks those
   # up too. Read the count off the `scenario-weaver` (lib)/(bin ...) summary
@@ -197,8 +193,8 @@ if [[ "$FAST" -eq 0 ]]; then
   all_targets_output="$(cargo clippy --all-targets 2>&1)"
   echo "$all_targets_output"
   # Reporting-only (see TODO(SW-02) above), but scope it the same way as the
-  # --lib --bins ratchet above: `openscenario-rs` is a local path dependency
-  # (D1) and its warnings otherwise inflate this count on a cold cache too.
+  # --lib --bins ratchet above: the warnings of a dependency such as
+  # `openscenario-rs` otherwise inflate this count on a cold cache too.
   all_targets_summary_lines="$(grep -E '^warning: `scenario-weaver` \((lib|bin|test)' <<<"$all_targets_output" || true)"
   all_targets_warn_count=0
   if [[ -n "$all_targets_summary_lines" ]]; then
