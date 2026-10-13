@@ -149,67 +149,13 @@ impl CutInLeftModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, ConstraintModes, LaneChangeConfig, LaneChangeDirection,
-        OptimizationTarget, ValueOrRange,
-    };
-    use std::collections::HashMap;
+
+    use crate::test_support::cut_in_left_spec;
 
     fn create_test_spec() -> ScenarioSpec {
-        let ego_behavior = HashMap::new();
-
-        let npc_lane_changes = vec![LaneChangeConfig {
-            direction: LaneChangeDirection::Right,
-            start_time: ValueOrRange::Range([2.5, 7.5]),
-            duration: ValueOrRange::Range([3.0, 4.0]),
-        }];
-
         ScenarioSpec {
-            scenario_type: crate::dsl::types::ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: ego_behavior,
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 0,
-                    position: ValueOrRange::Range([60.0, 80.0]),
-                    speed: ValueOrRange::Range([12.0, 14.0]),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: npc_lane_changes,
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
             road: None,
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: ConstraintModes::default(),
-            optimization_target: OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
+            ..cut_in_left_spec()
         }
     }
 

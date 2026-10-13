@@ -480,8 +480,8 @@ mod tests {
     use z3::{Config, SatResult, Solver};
 
     use crate::dsl::types::{
-        ActorRole, ActorSpec, ConstraintModes, LaneChangeConfig, LaneChangeDirection,
-        OptimizationTarget, ScenarioSpec, ScenarioType, ValueOrRange,
+        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, ScenarioSpec, ScenarioType,
+        ValueOrRange,
     };
 
     // -----------------------------------------------------------------
@@ -761,26 +761,10 @@ mod tests {
 
     fn make_spec(actors: Vec<ActorSpec>) -> ScenarioSpec {
         ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
             time_step: 0.1,
             duration: 5.0,
-            actors,
             min_ttc: 2.0,
-            min_distance: 5.0,
-            road: None,
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: ConstraintModes::default(),
-            max_acceleration: None,
-            max_deceleration: None,
-            optimization_target: OptimizationTarget::None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: Default::default(),
-            bicycle_config: None,
+            ..crate::test_support::spec(ScenarioType::CutInLeft, actors)
         }
     }
 

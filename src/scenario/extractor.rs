@@ -21,78 +21,19 @@ pub fn extract_scenario_from_model(
 mod tests {
     use super::*;
     use crate::dsl::types::{
-        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioSpec,
-        ScenarioType, ValueOrRange,
+        ActorRole, LaneChangeConfig, LaneChangeDirection, ScenarioSpec, ValueOrRange,
     };
     use crate::ltl::generator::LTLGenerator;
     use crate::solver::multi_solve::test_support::standard_encoder;
-    use std::collections::HashMap;
-    use z3::{Config, SatResult};
+    use crate::test_support::cut_in_left_spec;
 
-    fn create_test_spec() -> ScenarioSpec {
-        ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 0,
-                    position: ValueOrRange::Range([60.0, 80.0]),
-                    speed: ValueOrRange::Range([12.0, 14.0]),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![LaneChangeConfig {
-                        direction: LaneChangeDirection::Right,
-                        start_time: ValueOrRange::Range([2.5, 7.5]),
-                        duration: ValueOrRange::Range([3.0, 4.0]),
-                    }],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: crate::dsl::types::ConstraintModes::default(),
-            optimization_target: crate::dsl::types::OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
-        }
-    }
+    use z3::{Config, SatResult};
 
     #[test]
     fn test_extract_scenario_integration() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
+            let spec = cut_in_left_spec();
 
             let encoder = standard_encoder(spec);
 
@@ -124,7 +65,7 @@ mod tests {
 
     /// The validation metrics must be *computed*, not left unevaluated.
     ///
-    /// `create_test_spec()`'s npc (12-14 m/s, 60-80 m ahead) is faster than
+    /// `cut_in_left_spec()`'s npc (12-14 m/s, 60-80 m ahead) is faster than
     /// the ego and simply drives away, so whether a TTC ever gets computed
     /// depends on which satisfying model Z3 happens to return —
     /// `Always(TTCGT(..))` is a guarded implication and says nothing when
@@ -133,7 +74,7 @@ mod tests {
     /// has to be evaluated for any model at all.
     #[test]
     fn test_extract_scenario_validation_metrics() {
-        let mut spec = create_test_spec();
+        let mut spec = cut_in_left_spec();
         // Both actors start in the ego's lane, npc 30 m ahead and 6 m/s
         // slower, so at t = 0 the pair is already same-lane, ordered and
         // closing: TTC = 30 / 6 = 5 s, comfortably above the 3 s threshold.
@@ -188,7 +129,7 @@ mod tests {
 
     #[test]
     fn test_extract_scenario_trajectory_values() {
-        let spec = create_test_spec();
+        let spec = cut_in_left_spec();
         let scenario = run_extraction(&spec);
 
         let horizon = (spec.duration / spec.time_step) as usize;
@@ -229,7 +170,7 @@ mod tests {
 
     #[test]
     fn test_extract_scenario_two_actors() {
-        let spec = create_test_spec();
+        let spec = cut_in_left_spec();
         let scenario = run_extraction(&spec);
 
         assert_eq!(scenario.actors.len(), 2);
@@ -243,7 +184,7 @@ mod tests {
 
     #[test]
     fn test_extract_scenario_road_info() {
-        let spec = create_test_spec();
+        let spec = cut_in_left_spec();
         let scenario = run_extraction(&spec);
 
         let road_spec = spec.road.as_ref().unwrap();
@@ -253,7 +194,7 @@ mod tests {
 
     #[test]
     fn test_extract_scenario_metadata() {
-        let spec = create_test_spec();
+        let spec = cut_in_left_spec();
         let scenario = run_extraction(&spec);
 
         assert_eq!(scenario.scenario_type, "cut_in_left");
@@ -275,7 +216,7 @@ mod tests {
         // sensible defaults" case — it is invalid, and `generate` says so
         // before ever reaching the encoder. This test asserts that
         // rejection.
-        let mut spec = create_test_spec();
+        let mut spec = cut_in_left_spec();
         spec.road = None;
 
         let result = LTLGenerator::generate(&spec);

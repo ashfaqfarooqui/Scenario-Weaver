@@ -401,135 +401,14 @@ impl GenericEncoder<OptimizerBackend> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioSpec,
-        ScenarioType, ValueOrRange,
-    };
+    use crate::dsl::types::RoadSpec;
     use crate::ltl::formula::LTLFormula;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
-    use std::collections::HashMap;
+    use crate::test_support::{
+        cut_in_left_spec, single_ego_spec, two_actor_diff_lane_spec, two_actor_same_lane_spec,
+    };
+
     use z3::{Config, SatResult};
-
-    fn create_test_spec() -> ScenarioSpec {
-        ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 0,
-                    position: ValueOrRange::Range([60.0, 80.0]),
-                    speed: ValueOrRange::Range([12.0, 14.0]),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![LaneChangeConfig {
-                        direction: LaneChangeDirection::Right,
-                        start_time: ValueOrRange::Range([2.5, 7.5]),
-                        duration: ValueOrRange::Range([3.0, 4.0]),
-                    }],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: crate::dsl::types::ConstraintModes::default(),
-            optimization_target: crate::dsl::types::OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
-        }
-    }
-
-    fn create_two_actor_same_lane_spec() -> ScenarioSpec {
-        ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 5.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(20.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 1,
-                    position: ValueOrRange::Value(100.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: crate::dsl::types::ConstraintModes::default(),
-            optimization_target: crate::dsl::types::OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
-        }
-    }
-
-    /// Helper: create a two-actor spec with actors in different lanes
-    fn create_two_actor_diff_lane_spec() -> ScenarioSpec {
-        let mut spec = create_two_actor_same_lane_spec();
-        spec.actors[1].lane = 0; // NPC in lane 0, ego in lane 1
-        spec
-    }
 
     // ===== Group 4: Optimizer encoder =====
 
@@ -541,7 +420,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
+            let spec = cut_in_left_spec();
             let ltl_formula = LTLGenerator::generate(&spec).unwrap();
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
             let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);
@@ -567,7 +446,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
+            let spec = cut_in_left_spec();
             let ltl_formula = LTLGenerator::generate(&spec).unwrap();
             let backend = OptimizerBackend::new(OptimizationTarget::MaximizeTtc);
             let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);
@@ -594,39 +473,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = ScenarioSpec {
-                scenario_type: ScenarioType::CutInLeft,
-                time_step: 0.5,
-                duration: 5.0,
-                actors: vec![ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                }],
-                min_ttc: 3.0,
-                min_distance: 5.0,
-                road: None,
-                lane_width: 3.5,
-                num_scenarios: 1,
-                constraint_modes: crate::dsl::types::ConstraintModes::default(),
-                optimization_target: crate::dsl::types::OptimizationTarget::None,
-                max_acceleration: None,
-                max_deceleration: None,
-                max_velocity: None,
-                min_velocity: None,
-                min_lateral_distance: None,
-                max_relative_velocity: None,
-                max_lateral_acceleration: 2.0,
-                coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-                bicycle_config: None,
-            };
+            let spec = single_ego_spec();
 
             // One actor is not a valid cut-in: use the full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
@@ -651,18 +498,14 @@ mod tests {
     fn test_compute_closing_speed() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
-        use z3::ast::Ast;
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             // The npc has no lane change, so the spec is not a valid cut-in: use the
             // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
-            let mut encoder = encoder_with_formula(
-                create_two_actor_same_lane_spec(),
-                backend,
-                &LTLFormula::True,
-            );
+            let mut encoder =
+                encoder_with_formula(two_actor_same_lane_spec(), backend, &LTLFormula::True);
 
             // ego speed=20, npc speed=15 → closing speed = |20-15| = 5
             let closing_speed = encoder.compute_closing_speed("ego", "npc", 0);
@@ -690,18 +533,14 @@ mod tests {
     fn test_collect_directed_conflicts_matches_the_validator_quotient() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
-        use z3::ast::Ast;
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             // The npc has no lane change, so the spec is not a valid cut-in: use the
             // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeTtc);
-            let mut encoder = encoder_with_formula(
-                create_two_actor_same_lane_spec(),
-                backend,
-                &LTLFormula::True,
-            );
+            let mut encoder =
+                encoder_with_formula(two_actor_same_lane_spec(), backend, &LTLFormula::True);
 
             let conflicts = encoder.collect_directed_conflicts();
             assert!(
@@ -731,18 +570,14 @@ mod tests {
     fn test_compute_effective_closing_speed_different_lanes() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
-        use z3::ast::Ast;
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             // The npc has no lane change, so the spec is not a valid cut-in: use the
             // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MaximizeSeverity);
-            let mut encoder = encoder_with_formula(
-                create_two_actor_diff_lane_spec(),
-                backend,
-                &LTLFormula::True,
-            );
+            let mut encoder =
+                encoder_with_formula(two_actor_diff_lane_spec(), backend, &LTLFormula::True);
 
             let eff_speed = encoder.compute_effective_closing_speed("ego", "npc", 0);
 
@@ -767,7 +602,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_two_actor_same_lane_spec();
+            let spec = two_actor_same_lane_spec();
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
             // Variables only: the test reads variable names and does not solve.
             let mut encoder = GenericEncoder::with_backend(spec, backend);
@@ -810,7 +645,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let mut spec = create_two_actor_same_lane_spec();
+            let mut spec = two_actor_same_lane_spec();
             spec.actors[1].lane = 3;
             spec.road = Some(RoadSpec {
                 num_lanes: 5,
@@ -842,7 +677,7 @@ mod tests {
 
         let cfg2 = Config::new();
         z3::with_z3_config(&cfg2, || {
-            let mut spec = create_two_actor_same_lane_spec();
+            let mut spec = two_actor_same_lane_spec();
             spec.actors[1].lane = 3;
             spec.road = Some(RoadSpec {
                 num_lanes: 5,

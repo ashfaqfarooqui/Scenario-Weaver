@@ -681,75 +681,17 @@ mod strictness_coverage_impl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioType,
-        ValueOrRange,
-    };
+    use crate::dsl::types::{RoadSpec, ValueOrRange};
     use crate::solver::backend::SolverBackend;
     use crate::solver::encoder::Z3Encoder;
     use crate::solver::encoder_utils::extract_real;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
-    use std::collections::HashMap;
-    use z3::{Config, SatResult};
+    use crate::test_support::{
+        cut_in_left_spec, pedestrian_boundary_spec, single_ego_spec, two_actor_diff_lane_spec,
+        two_actor_same_lane_spec,
+    };
 
-    fn create_test_spec() -> ScenarioSpec {
-        ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 0,
-                    position: ValueOrRange::Range([60.0, 80.0]),
-                    speed: ValueOrRange::Range([12.0, 14.0]),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![LaneChangeConfig {
-                        direction: LaneChangeDirection::Right,
-                        start_time: ValueOrRange::Range([2.5, 7.5]),
-                        duration: ValueOrRange::Range([3.0, 4.0]),
-                    }],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: crate::dsl::types::ConstraintModes::default(),
-            optimization_target: crate::dsl::types::OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
-        }
-    }
+    use z3::{Config, SatResult};
 
     /// An atom holds at t = 0: the ego starts in lane 1, so `InLane(ego, 1)` is SAT
     /// and `InLane(ego, 0)` is UNSAT.
@@ -763,7 +705,7 @@ mod tests {
                     lane,
                 });
                 let encoder =
-                    encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
+                    encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
                 assert_eq!(encoder.check(), expected, "InLane(ego, {lane}) at t = 0");
             });
         }
@@ -783,7 +725,7 @@ mod tests {
             })
             .eventually();
 
-            let encoder = encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
+            let encoder = encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -816,7 +758,7 @@ mod tests {
             })
             .always();
 
-            let encoder = encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
+            let encoder = encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -846,7 +788,7 @@ mod tests {
                 lane: 1,
             }));
 
-            let encoder = encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
+            let encoder = encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -881,38 +823,14 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::Proposition;
 
-            let spec = ScenarioSpec {
-                scenario_type: ScenarioType::CutInLeft,
-                time_step: 0.5,
-                duration: 5.0,
-                actors: vec![ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 0,
-                    position: ValueOrRange::Value(0.0),
-                    speed: ValueOrRange::Value(20.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                }],
-                min_ttc: 3.0,
-                min_distance: 5.0,
-                road: None,
-                lane_width: 3.5,
-                num_scenarios: 1,
-                constraint_modes: crate::dsl::types::ConstraintModes::default(),
-                optimization_target: crate::dsl::types::OptimizationTarget::None,
-                max_acceleration: None,
-                max_deceleration: None,
-                max_velocity: Some(25.0),
-                min_velocity: Some(10.0),
-                min_lateral_distance: None,
-                max_relative_velocity: None,
-                max_lateral_acceleration: 2.0,
-                coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-                bicycle_config: None,
+            let spec = {
+                let mut spec = single_ego_spec();
+                spec.actors[0].lane = 0;
+                spec.actors[0].position = ValueOrRange::Value(0.0);
+                spec.actors[0].speed = ValueOrRange::Value(20.0);
+                spec.max_velocity = Some(25.0);
+                spec.min_velocity = Some(10.0);
+                spec
             };
 
             // Variables only: the test reads the encoded terms and does not solve.
@@ -983,7 +901,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::Proposition;
 
-            let mut spec = create_two_actor_same_lane_spec();
+            let mut spec = two_actor_same_lane_spec();
             spec.actors[1].direction = -1;
             spec.road = Some(RoadSpec {
                 num_lanes: 2,
@@ -1024,7 +942,7 @@ mod tests {
             use crate::ltl::formula::Proposition;
 
             // Variables only: the UNSAT must come from the two `Ahead` terms alone.
-            let mut encoder = Z3Encoder::new(create_two_actor_same_lane_spec());
+            let mut encoder = Z3Encoder::new(two_actor_same_lane_spec());
             encoder.create_variables();
 
             let ahead = |a: &str, b: &str| Proposition::Ahead {
@@ -1037,68 +955,6 @@ mod tests {
 
             assert_eq!(encoder.check(), SatResult::Unsat);
         });
-    }
-
-    fn create_two_actor_same_lane_spec() -> ScenarioSpec {
-        ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 5.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(20.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 1,
-                    position: ValueOrRange::Value(100.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: crate::dsl::types::ConstraintModes::default(),
-            optimization_target: crate::dsl::types::OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
-        }
-    }
-
-    /// Helper: create a two-actor spec with actors in different lanes
-    fn create_two_actor_diff_lane_spec() -> ScenarioSpec {
-        let mut spec = create_two_actor_same_lane_spec();
-        spec.actors[1].lane = 0; // NPC in lane 0, ego in lane 1
-        spec
     }
 
     // ===== Group 1: Proposition encoding correctness =====
@@ -1115,11 +971,8 @@ mod tests {
                 actor2: "npc".to_string(),
                 distance: 30.0,
             });
-            let encoder = encoder_with_formula(
-                create_two_actor_same_lane_spec(),
-                SolverBackend::new(),
-                &formula,
-            );
+            let encoder =
+                encoder_with_formula(two_actor_same_lane_spec(), SolverBackend::new(), &formula);
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
@@ -1145,11 +998,8 @@ mod tests {
                 actor2: "npc".to_string(),
                 distance: 2.0,
             });
-            let encoder = encoder_with_formula(
-                create_two_actor_diff_lane_spec(),
-                SolverBackend::new(),
-                &formula,
-            );
+            let encoder =
+                encoder_with_formula(two_actor_diff_lane_spec(), SolverBackend::new(), &formula);
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
@@ -1196,7 +1046,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
-            let spec = create_two_actor_diff_lane_spec();
+            let spec = two_actor_diff_lane_spec();
             // Variables and initial conditions only: the UNSAT must come from the
             // boundary alone, not from a constraint of a later step.
             let mut encoder = Z3Encoder::new(spec);
@@ -1264,58 +1114,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
-            let spec = ScenarioSpec {
-                scenario_type: ScenarioType::PedestrianCrossing,
-                time_step: 1.0,
-                duration: 1.0,
-                actors: vec![
-                    ActorSpec {
-                        id: "ego".to_string(),
-                        role: ActorRole::Ego,
-                        lane: 0,
-                        position: ValueOrRange::Value(0.0),
-                        speed: ValueOrRange::Value(10.0),
-                        acceleration: ValueOrRange::Range([-3.0, 2.0]),
-                        direction: 1,
-                        behavior: HashMap::new(),
-                        lane_changes: vec![],
-                        bicycle_params: None,
-                    },
-                    ActorSpec {
-                        id: "pedestrian".to_string(),
-                        role: ActorRole::Pedestrian,
-                        lane: 0,
-                        position: ValueOrRange::Value(20.0),
-                        speed: ValueOrRange::Value(1.0),
-                        acceleration: ValueOrRange::Range([-1.0, 1.0]),
-                        direction: 1,
-                        behavior: HashMap::new(),
-                        lane_changes: vec![],
-                        bicycle_params: None,
-                    },
-                ],
-                min_ttc: 2.0,
-                min_distance: 2.0,
-                road: Some(RoadSpec {
-                    num_lanes: 1,
-                    lane_width: 3.5,
-                    lane_directions: vec![1],
-                    road_length: None,
-                }),
-                lane_width: 3.5,
-                num_scenarios: 1,
-                constraint_modes: crate::dsl::types::ConstraintModes::default(),
-                optimization_target: crate::dsl::types::OptimizationTarget::None,
-                max_acceleration: None,
-                max_deceleration: None,
-                max_velocity: None,
-                min_velocity: None,
-                min_lateral_distance: None,
-                max_relative_velocity: None,
-                max_lateral_acceleration: 2.0,
-                coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-                bicycle_config: None,
-            };
+            let spec = pedestrian_boundary_spec(20.0);
 
             // Variables and initial conditions only: the UNSAT must come from the
             // boundary alone, not from a constraint of a later step.
@@ -1362,11 +1161,8 @@ mod tests {
                 actor2: "npc".to_string(),
                 velocity: 3.0,
             });
-            let encoder = encoder_with_formula(
-                create_two_actor_same_lane_spec(),
-                SolverBackend::new(),
-                &formula,
-            );
+            let encoder =
+                encoder_with_formula(two_actor_same_lane_spec(), SolverBackend::new(), &formula);
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
@@ -1395,11 +1191,8 @@ mod tests {
                 threshold_x: 30.0,
                 threshold_y: 2.0,
             });
-            let encoder = encoder_with_formula(
-                create_two_actor_diff_lane_spec(),
-                SolverBackend::new(),
-                &formula,
-            );
+            let encoder =
+                encoder_with_formula(two_actor_diff_lane_spec(), SolverBackend::new(), &formula);
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
@@ -1439,58 +1232,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
-            let spec = ScenarioSpec {
-                scenario_type: ScenarioType::PedestrianCrossing,
-                time_step: 1.0,
-                duration: 1.0,
-                actors: vec![
-                    ActorSpec {
-                        id: "ego".to_string(),
-                        role: ActorRole::Ego,
-                        lane: 0,
-                        position: ValueOrRange::Value(0.0),
-                        speed: ValueOrRange::Value(10.0),
-                        acceleration: ValueOrRange::Range([-3.0, 2.0]),
-                        direction: 1,
-                        behavior: HashMap::new(),
-                        lane_changes: vec![],
-                        bicycle_params: None,
-                    },
-                    ActorSpec {
-                        id: "pedestrian".to_string(),
-                        role: ActorRole::Pedestrian,
-                        lane: 0,
-                        position: ValueOrRange::Value(1.0),
-                        speed: ValueOrRange::Value(1.0),
-                        acceleration: ValueOrRange::Range([-1.0, 1.0]),
-                        direction: 1,
-                        behavior: HashMap::new(),
-                        lane_changes: vec![],
-                        bicycle_params: None,
-                    },
-                ],
-                min_ttc: 2.0,
-                min_distance: 2.0,
-                road: Some(RoadSpec {
-                    num_lanes: 1,
-                    lane_width: 3.5,
-                    lane_directions: vec![1],
-                    road_length: None,
-                }),
-                lane_width: 3.5,
-                num_scenarios: 1,
-                constraint_modes: crate::dsl::types::ConstraintModes::default(),
-                optimization_target: crate::dsl::types::OptimizationTarget::None,
-                max_acceleration: None,
-                max_deceleration: None,
-                max_velocity: None,
-                min_velocity: None,
-                min_lateral_distance: None,
-                max_relative_velocity: None,
-                max_lateral_acceleration: 2.0,
-                coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-                bicycle_config: None,
-            };
+            let spec = pedestrian_boundary_spec(1.0);
 
             // Variables and initial conditions only: the UNSAT must come from the
             // boundary alone, not from a constraint of a later step.
@@ -1534,7 +1276,7 @@ mod tests {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
             // Create a very short scenario (2 time steps: horizon=2)
-            let mut spec = create_two_actor_same_lane_spec();
+            let mut spec = two_actor_same_lane_spec();
             spec.duration = 1.0;
             spec.time_step = 0.5; // horizon = 2
 
@@ -1576,7 +1318,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
-            let mut spec = create_two_actor_same_lane_spec();
+            let mut spec = two_actor_same_lane_spec();
             spec.duration = 1.0;
             spec.time_step = 0.5; // horizon = 2
 
@@ -1786,7 +1528,7 @@ mod tests {
                     case.name
                 );
 
-                let spec = create_two_actor_same_lane_spec();
+                let spec = two_actor_same_lane_spec();
                 // Variables only, each pinned by `pin_actor`: see its doc comment.
                 let mut encoder = Z3Encoder::new(spec);
                 encoder.create_variables();

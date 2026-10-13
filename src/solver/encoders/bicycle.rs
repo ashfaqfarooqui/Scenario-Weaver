@@ -1490,84 +1490,30 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, BicycleConfig, BicycleParams, LaneChangeConfig, LaneChangeDirection,
-        RoadSpec, ScenarioType, ValueOrRange,
-    };
+    use crate::dsl::types::{BicycleConfig, BicycleParams, ValueOrRange};
     use crate::solver::backend::SolverBackend;
     use crate::solver::coordinate_encoder::CoordinateEncoder;
     use crate::solver::multi_solve::test_support::standard_encoder;
+    use crate::test_support::cut_in_left_spec;
     use z3::{Config, SatResult};
 
     fn create_bicycle_spec() -> ScenarioSpec {
-        ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: Some(BicycleParams {
-                        wheelbase: 2.7,
-                        max_steering_angle: 0.5,
-                        max_steering_rate: 0.5,
-                    }),
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 0,
-                    position: ValueOrRange::Range([60.0, 80.0]),
-                    speed: ValueOrRange::Range([10.0, 20.0]),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![LaneChangeConfig {
-                        direction: LaneChangeDirection::Right,
-                        start_time: ValueOrRange::Range([2.5, 7.5]),
-                        duration: ValueOrRange::Range([3.0, 4.0]),
-                    }],
-                    bicycle_params: Some(BicycleParams {
-                        wheelbase: 2.7,
-                        max_steering_angle: 0.5,
-                        max_steering_rate: 0.5,
-                    }),
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: crate::dsl::types::ConstraintModes::default(),
-            optimization_target: crate::dsl::types::OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Bicycle,
-            bicycle_config: Some(BicycleConfig {
-                default_wheelbase: 2.7,
-                default_max_steering_angle: 0.5,
-                default_max_steering_rate: 0.5,
-            }),
+        let mut spec = cut_in_left_spec();
+        spec.actors[1].speed = ValueOrRange::Range([10.0, 20.0]);
+        for actor in &mut spec.actors {
+            actor.bicycle_params = Some(BicycleParams {
+                wheelbase: 2.7,
+                max_steering_angle: 0.5,
+                max_steering_rate: 0.5,
+            });
         }
+        spec.coordinate_system = crate::dsl::types::CoordinateSystem::Bicycle;
+        spec.bicycle_config = Some(BicycleConfig {
+            default_wheelbase: 2.7,
+            default_max_steering_angle: 0.5,
+            default_max_steering_rate: 0.5,
+        });
+        spec
     }
 
     fn eval_real(model: &z3::Model, var: &Real) -> f64 {

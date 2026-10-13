@@ -10,6 +10,9 @@ pub mod scenario;
 pub mod scenarios;
 pub mod solver;
 
+#[cfg(test)]
+mod test_support;
+
 use dsl::types::OptimizationTarget;
 use error::{Result, ScenarioGenError};
 use scenario::model::Scenario;

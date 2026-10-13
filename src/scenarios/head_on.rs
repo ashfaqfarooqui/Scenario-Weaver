@@ -315,96 +315,13 @@ impl HeadOnModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, ConstraintModes, LaneChangeConfig, LaneChangeDirection,
-        OptimizationTarget, RoadSpec, ScenarioType, ValueOrRange,
-    };
-    use std::collections::HashMap;
-
-    fn create_test_spec() -> ScenarioSpec {
-        let ego_lane_changes = vec![
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Range([2.0, 3.0]),
-                duration: ValueOrRange::Range([2.0, 3.0]),
-            },
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Left,
-                start_time: ValueOrRange::Range([6.0, 7.0]),
-                duration: ValueOrRange::Range([2.0, 3.0]),
-            },
-        ];
-
-        ScenarioSpec {
-            scenario_type: ScenarioType::HeadOn,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 0,
-                    position: ValueOrRange::Value(0.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-5.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: ego_lane_changes,
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "slow_npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 0, // Same lane as ego
-                    position: ValueOrRange::Range([40.0, 60.0]),
-                    speed: ValueOrRange::Range([8.0, 10.0]),
-                    acceleration: ValueOrRange::Range([-3.0, 1.0]),
-                    direction: 1, // Same direction as ego
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "oncoming_npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 1, // Passing lane (oncoming)
-                    position: ValueOrRange::Range([150.0, 180.0]),
-                    speed: ValueOrRange::Range([12.0, 15.0]),
-                    acceleration: ValueOrRange::Range([-2.0, 1.0]),
-                    direction: -1, // Opposite direction
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 2.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, -1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: ConstraintModes::default(),
-            optimization_target: OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
-        }
-    }
+    use crate::dsl::types::{ActorRole, LaneChangeConfig, LaneChangeDirection, ValueOrRange};
+    use crate::test_support::head_on_spec;
 
     #[test]
     fn test_head_on_validate_success() {
         let model = HeadOnModel;
-        let spec = create_test_spec();
+        let spec = head_on_spec();
         let result = model.validate(&spec);
         assert!(result.is_ok(), "Validation failed: {:?}", result.err());
     }
@@ -487,7 +404,7 @@ mod tests {
             ),
         ];
         for (name, mutate, needle) in rows {
-            let mut spec = create_test_spec();
+            let mut spec = head_on_spec();
             mutate(&mut spec);
             match HeadOnModel.validate(&spec) {
                 Err(ScenarioGenError::InvalidSpec(msg)) => {
@@ -505,7 +422,7 @@ mod tests {
 
     #[test]
     fn test_head_on_generate_safety_requires_an_oncoming_actor() {
-        let mut spec = create_test_spec();
+        let mut spec = head_on_spec();
         spec.actors[2].direction = 1;
         match HeadOnModel.generate_safety(&spec) {
             Err(ScenarioGenError::InvalidSpec(msg)) => {
@@ -518,7 +435,7 @@ mod tests {
     #[test]
     fn test_head_on_generate_ltl() {
         let model = HeadOnModel;
-        let spec = create_test_spec();
+        let spec = head_on_spec();
         let formula = model.generate_ltl(&spec);
         assert!(formula.is_ok());
 

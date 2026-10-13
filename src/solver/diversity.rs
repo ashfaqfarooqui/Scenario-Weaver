@@ -312,9 +312,8 @@ impl SplitMix64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ConstraintModes, CoordinateSystem, OptimizationTarget, RoadSpec, ScenarioType,
-    };
+    use crate::dsl::types::ScenarioType;
+    use crate::test_support::{road, spec};
     use std::collections::HashMap;
 
     fn actor(
@@ -340,31 +339,9 @@ mod tests {
 
     fn spec_with(actors: Vec<crate::dsl::types::ActorSpec>) -> ScenarioSpec {
         ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors,
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
             num_scenarios: 5,
-            constraint_modes: ConstraintModes::default(),
-            optimization_target: OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: CoordinateSystem::Cartesian,
-            bicycle_config: None,
+            road: Some(road(vec![1, 1])),
+            ..spec(ScenarioType::CutInLeft, actors)
         }
     }
 

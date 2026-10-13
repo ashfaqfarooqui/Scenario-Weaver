@@ -629,62 +629,13 @@ impl ScenarioModel for PedestrianCrossingModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, ConstraintModes, OptimizationTarget, ValueOrRange,
-    };
-    use std::collections::HashMap;
+    use crate::dsl::types::ActorRole;
+    use crate::test_support::pedestrian_crossing_spec;
 
     fn create_test_spec() -> ScenarioSpec {
-        let ego_behavior = HashMap::new();
-        let mut pedestrian_behavior = HashMap::new();
-        pedestrian_behavior.insert("direction".to_string(), serde_json::json!("left_to_right"));
-
         ScenarioSpec {
-            scenario_type: crate::dsl::types::ScenarioType::PedestrianCrossing,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 0,
-                    position: ValueOrRange::Value(0.0),
-                    speed: ValueOrRange::Value(10.0),
-                    acceleration: ValueOrRange::Range([-3.0, 2.0]),
-                    direction: 1,
-                    behavior: ego_behavior,
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "pedestrian".to_string(),
-                    role: ActorRole::Pedestrian,
-                    lane: 0,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Range([0.8, 1.5]),
-                    acceleration: ValueOrRange::Range([-1.0, 1.0]),
-                    direction: 1,
-                    behavior: pedestrian_behavior,
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 2.0,
-            min_distance: 2.0,
             road: None,
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: ConstraintModes::default(),
-            optimization_target: OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
+            ..pedestrian_crossing_spec()
         }
     }
 

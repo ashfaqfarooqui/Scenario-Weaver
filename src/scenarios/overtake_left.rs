@@ -186,75 +186,13 @@ impl OvertakeLeftModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, ConstraintModes, LaneChangeConfig, LaneChangeDirection,
-        OptimizationTarget, ScenarioType, ValueOrRange,
-    };
-    use std::collections::HashMap;
+    use crate::dsl::types::{LaneChangeConfig, LaneChangeDirection, ValueOrRange};
+    use crate::test_support::overtake_left_spec;
 
     fn create_test_spec() -> ScenarioSpec {
-        let ego_behavior = HashMap::new();
-
-        // Two lane changes for overtake: left (into passing lane), then right (back)
-        let npc_lane_changes = vec![
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Left,
-                start_time: ValueOrRange::Range([2.0, 3.0]),
-                duration: ValueOrRange::Range([1.5, 2.0]),
-            },
-            LaneChangeConfig {
-                direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Range([6.0, 7.0]),
-                duration: ValueOrRange::Range([1.5, 2.0]),
-            },
-        ];
-
         ScenarioSpec {
-            scenario_type: ScenarioType::OvertakeLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1, // Ego in right lane
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-3.0, 2.0]),
-                    direction: 1,
-                    behavior: ego_behavior,
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 1, // NPC starts in SAME lane as ego
-                    position: ValueOrRange::Range([30.0, 40.0]), // Behind ego
-                    speed: ValueOrRange::Range([18.0, 22.0]), // Faster than ego
-                    acceleration: ValueOrRange::Range([-3.0, 4.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: npc_lane_changes,
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 2.0,
-            min_distance: 5.0,
             road: None,
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: ConstraintModes::default(),
-            optimization_target: OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
+            ..overtake_left_spec()
         }
     }
 

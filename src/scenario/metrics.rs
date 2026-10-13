@@ -824,79 +824,18 @@ pub fn scenario_diversity(
 
 #[cfg(test)]
 mod tests {
-    use crate::dsl::types::{
-        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioSpec,
-        ScenarioType, ValueOrRange,
-    };
+    use crate::dsl::types::{ActorRole, ScenarioSpec, ScenarioType};
     use crate::solver::encoder::Z3Encoder;
     use crate::solver::multi_solve::test_support::standard_encoder;
-    use std::collections::HashMap;
-    use z3::{Config, SatResult};
+    use crate::test_support::{cut_in_left_spec, pedestrian_boundary_spec};
 
-    fn create_test_spec() -> ScenarioSpec {
-        ScenarioSpec {
-            scenario_type: ScenarioType::CutInLeft,
-            time_step: 0.5,
-            duration: 10.0,
-            actors: vec![
-                ActorSpec {
-                    id: "ego".to_string(),
-                    role: ActorRole::Ego,
-                    lane: 1,
-                    position: ValueOrRange::Value(50.0),
-                    speed: ValueOrRange::Value(15.0),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![],
-                    bicycle_params: None,
-                },
-                ActorSpec {
-                    id: "npc".to_string(),
-                    role: ActorRole::Npc,
-                    lane: 0,
-                    position: ValueOrRange::Range([60.0, 80.0]),
-                    speed: ValueOrRange::Range([12.0, 14.0]),
-                    acceleration: ValueOrRange::Range([-8.0, 3.0]),
-                    direction: 1,
-                    behavior: HashMap::new(),
-                    lane_changes: vec![LaneChangeConfig {
-                        direction: LaneChangeDirection::Right,
-                        start_time: ValueOrRange::Range([2.5, 7.5]),
-                        duration: ValueOrRange::Range([3.0, 4.0]),
-                    }],
-                    bicycle_params: None,
-                },
-            ],
-            min_ttc: 3.0,
-            min_distance: 5.0,
-            road: Some(RoadSpec {
-                num_lanes: 2,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1],
-                road_length: None,
-            }),
-            lane_width: 3.5,
-            num_scenarios: 1,
-            constraint_modes: crate::dsl::types::ConstraintModes::default(),
-            optimization_target: crate::dsl::types::OptimizationTarget::None,
-            max_acceleration: None,
-            max_deceleration: None,
-            max_velocity: None,
-            min_velocity: None,
-            min_lateral_distance: None,
-            max_relative_velocity: None,
-            max_lateral_acceleration: 2.0,
-            coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-            bicycle_config: None,
-        }
-    }
+    use z3::{Config, SatResult};
 
     #[test]
     fn test_scenario_extraction() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
+            let spec = cut_in_left_spec();
             let encoder = standard_encoder(spec.clone());
 
             // Check satisfiability
@@ -958,7 +897,7 @@ mod tests {
     fn test_validation_metrics_safe_scenario() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
+            let spec = cut_in_left_spec();
             let encoder = standard_encoder(spec.clone());
 
             assert_eq!(encoder.check(), SatResult::Sat);
@@ -1004,7 +943,7 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             // Use adversarial mode: violate TTC
-            let mut spec = create_test_spec();
+            let mut spec = cut_in_left_spec();
             spec.constraint_modes = crate::dsl::types::ConstraintModes::Shorthand(
                 crate::dsl::types::ConstraintShorthand::ViolateAll,
             );
@@ -1052,7 +991,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let mut spec = create_test_spec();
+            let mut spec = cut_in_left_spec();
             spec.min_velocity = Some(10.0);
             spec.constraint_modes = crate::dsl::types::ConstraintModes::Detailed {
                 min_ttc: ConstraintMode::Enforce,
@@ -1110,59 +1049,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = ScenarioSpec {
-                scenario_type: ScenarioType::PedestrianCrossing,
-                time_step: 1.0,
-                duration: 1.0,
-                actors: vec![
-                    ActorSpec {
-                        id: "ego".to_string(),
-                        role: ActorRole::Ego,
-                        lane: 0,
-                        position: ValueOrRange::Value(0.0),
-                        speed: ValueOrRange::Value(10.0),
-                        acceleration: ValueOrRange::Range([-3.0, 2.0]),
-                        direction: 1,
-                        behavior: HashMap::new(),
-                        lane_changes: vec![],
-                        bicycle_params: None,
-                    },
-                    ActorSpec {
-                        id: "pedestrian".to_string(),
-                        role: ActorRole::Pedestrian,
-                        lane: 0,
-                        position: ValueOrRange::Value(0.0),
-                        speed: ValueOrRange::Value(1.0),
-                        acceleration: ValueOrRange::Range([-1.0, 1.0]),
-                        direction: 1,
-                        behavior: HashMap::new(),
-                        lane_changes: vec![],
-                        bicycle_params: None,
-                    },
-                ],
-                min_ttc: 2.0,
-                // threshold_x = 1.0, threshold_y = 1.333... (pedestrian_crossing.rs:78-79)
-                min_distance: 2.0,
-                road: Some(RoadSpec {
-                    num_lanes: 1,
-                    lane_width: 3.5,
-                    lane_directions: vec![1],
-                    road_length: None,
-                }),
-                lane_width: 3.5,
-                num_scenarios: 1,
-                constraint_modes: crate::dsl::types::ConstraintModes::default(),
-                optimization_target: crate::dsl::types::OptimizationTarget::None,
-                max_acceleration: None,
-                max_deceleration: None,
-                max_velocity: None,
-                min_velocity: None,
-                min_lateral_distance: None,
-                max_relative_velocity: None,
-                max_lateral_acceleration: 2.0,
-                coordinate_system: crate::dsl::types::CoordinateSystem::Cartesian,
-                bicycle_config: None,
-            };
+            let spec = pedestrian_boundary_spec(0.0);
 
             let encoder = Z3Encoder::new(spec.clone());
 
@@ -1255,7 +1142,7 @@ mod tests {
         };
         use crate::scenarios::ScenarioModel;
 
-        let mut spec = create_test_spec();
+        let mut spec = cut_in_left_spec();
         spec.scenario_type = ScenarioType::PedestrianCrossing;
         spec.min_distance = 2.6;
         spec.actors[1].role = ActorRole::Pedestrian;
@@ -1306,7 +1193,7 @@ mod tests {
     fn test_validation_acceleration_metrics() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
+            let spec = cut_in_left_spec();
             let encoder = standard_encoder(spec.clone());
 
             assert_eq!(encoder.check(), SatResult::Sat);
@@ -1356,7 +1243,7 @@ mod tests {
 
         let mut result = None;
         z3::with_z3_config(&Config::new(), || {
-            let mut spec = create_test_spec();
+            let mut spec = cut_in_left_spec();
             spec.time_step = 1.0;
             spec.duration = 1.0;
             spec.actors[0].lane = 1;
