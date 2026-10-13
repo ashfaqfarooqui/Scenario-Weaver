@@ -954,53 +954,12 @@ mod tests {
     }
 
     #[test]
-    fn test_new_creates_empty_encoder() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let backend = SolverBackend::new();
-            let encoder = CartesianEncoder::new(spec, backend);
-
-            assert_eq!(encoder.horizon, 20);
-            assert!(encoder.positions_x.is_empty());
-            assert!(encoder.positions_y.is_empty());
-            assert!(encoder.velocities_x.is_empty());
-            assert!(encoder.velocities_y.is_empty());
-            assert!(encoder.lanes.is_empty());
-        });
-    }
-
-    #[test]
-    fn test_create_variables() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let backend = SolverBackend::new();
-            let mut encoder = CartesianEncoder::new(spec.clone(), backend);
-            encoder.create_variables(20, &spec);
-
-            // Each actor should have horizon+1 = 21 variables per type
-            assert_eq!(encoder.positions_x["ego"].len(), 21);
-            assert_eq!(encoder.positions_y["npc"].len(), 21);
-            assert_eq!(encoder.velocities_x["ego"].len(), 21);
-            assert_eq!(encoder.velocities_y["npc"].len(), 21);
-            assert_eq!(encoder.lanes["ego"].len(), 21);
-
-            // Accessor methods should not panic
-            let _ = encoder.get_longitudinal_pos("ego", 0);
-            let _ = encoder.get_lateral_pos("npc", 10);
-            let _ = encoder.get_longitudinal_vel("ego", 20);
-            let _ = encoder.get_lateral_vel("npc", 5);
-            let _ = encoder.get_lane_var("ego", 0);
-        });
-    }
-
-    #[test]
     fn test_encode_initial_conditions() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
             let backend = SolverBackend::new();
+            // CartesianEncoder alone, because the test reads its private variables.
             let mut encoder = CartesianEncoder::new(spec.clone(), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
@@ -1040,6 +999,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
             let backend = SolverBackend::new();
+            // CartesianEncoder alone, because the test reads its private variables.
             let mut encoder = CartesianEncoder::new(spec.clone(), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
@@ -1115,6 +1075,7 @@ mod tests {
             spec.time_step = 0.5;
 
             let backend = SolverBackend::new();
+            // CartesianEncoder alone, because the test reads its private variables.
             let mut encoder = CartesianEncoder::new(spec.clone(), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);
@@ -1160,6 +1121,7 @@ mod tests {
             spec.time_step = 0.5;
 
             let backend = SolverBackend::new();
+            // CartesianEncoder alone, because the test reads its private variables.
             let mut encoder = CartesianEncoder::new(spec.clone(), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);
@@ -1204,6 +1166,7 @@ mod tests {
             spec.time_step = 0.5;
 
             let backend = SolverBackend::new();
+            // CartesianEncoder alone, because the test reads its private variables.
             let mut encoder = CartesianEncoder::new(spec.clone(), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);
@@ -1264,6 +1227,7 @@ mod tests {
             spec.time_step = 0.5;
 
             let backend = SolverBackend::new();
+            // CartesianEncoder alone, because the test reads its private variables.
             let mut encoder = CartesianEncoder::new(spec.clone(), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);

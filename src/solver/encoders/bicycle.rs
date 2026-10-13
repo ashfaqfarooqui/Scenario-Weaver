@@ -1496,6 +1496,7 @@ mod tests {
     };
     use crate::solver::backend::SolverBackend;
     use crate::solver::coordinate_encoder::CoordinateEncoder;
+    use crate::solver::multi_solve::test_support::standard_encoder;
     use z3::{Config, SatResult};
 
     fn create_bicycle_spec() -> ScenarioSpec {
@@ -1582,61 +1583,12 @@ mod tests {
     }
 
     #[test]
-    fn test_bicycle_encoder_creation() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_bicycle_spec();
-            let expected_horizon = spec.num_time_steps();
-            let backend = SolverBackend::new();
-            let encoder = BicycleEncoder::new(spec, backend);
-
-            // The horizon is derived from the spec, and no variables exist until
-            // `create_variables` is called.
-            assert_eq!(encoder.horizon, expected_horizon);
-            assert_eq!(encoder.horizon, 20, "10.0 s at 0.5 s steps");
-            assert!(encoder.positions_x.is_empty());
-            assert!(encoder.positions_y.is_empty());
-            assert!(encoder.heading_theta.is_empty());
-            assert!(encoder.speed_v.is_empty());
-            assert!(encoder.steering_delta.is_empty());
-            assert!(encoder.accelerations.is_empty());
-            assert!(encoder.lanes.is_empty());
-            assert!(encoder.velocities_y.is_empty());
-        });
-    }
-
-    #[test]
-    fn test_create_variables() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_bicycle_spec();
-            let backend = SolverBackend::new();
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
-            encoder.create_variables(20, &spec);
-
-            assert_eq!(encoder.positions_x["ego"].len(), 21);
-            assert_eq!(encoder.positions_y["npc"].len(), 21);
-            assert_eq!(encoder.speed_v["ego"].len(), 21);
-            assert_eq!(encoder.heading_theta["ego"].len(), 21);
-            assert_eq!(encoder.steering_delta["npc"].len(), 21);
-            assert_eq!(encoder.accelerations["ego"].len(), 21);
-            assert_eq!(encoder.lanes["ego"].len(), 21);
-            assert_eq!(encoder.velocities_y["npc"].len(), 21);
-
-            let _ = encoder.get_longitudinal_pos("ego", 0);
-            let _ = encoder.get_lateral_pos("npc", 10);
-            let _ = encoder.get_longitudinal_vel("ego", 20);
-            let _ = encoder.get_lateral_vel("npc", 5);
-            let _ = encoder.get_lane_var("ego", 0);
-        });
-    }
-
-    #[test]
     fn test_encode_initial_conditions() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
+            // BicycleEncoder alone, because the test reads its private variables.
             let mut encoder = BicycleEncoder::new(spec.clone(), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
@@ -1661,6 +1613,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
+            // BicycleEncoder alone, because the test reads its private variables.
             let mut encoder = BicycleEncoder::new(spec.clone(), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
@@ -1707,6 +1660,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
+            // BicycleEncoder alone, because the test reads its private variables.
             let mut encoder = BicycleEncoder::new(spec.clone(), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
@@ -1740,6 +1694,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
+            // BicycleEncoder alone, because the test reads its private variables.
             let mut encoder = BicycleEncoder::new(spec.clone(), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
@@ -1769,9 +1724,10 @@ mod tests {
         });
     }
 
-    /// Run the standard encoding pipeline (the order `src/lib.rs` and
-    /// `src/solver/multi_solve.rs` use) so a test exercises what production
-    /// encodes rather than a subset of it.
+    /// Run every step of `BicycleEncoder`, in the order of `encode_standard_pipeline`.
+    /// This is not the full pipeline: it has no LTL formula, no scenario constraints,
+    /// and none of the `GenericEncoder` speed floors. The tests that use it assert on
+    /// private variables of `BicycleEncoder`.
     fn encode_all(encoder: &mut BicycleEncoder<SolverBackend>, spec: &ScenarioSpec) {
         let horizon = spec.num_time_steps();
         encoder.create_variables(horizon, spec);
@@ -1965,6 +1921,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
+            // BicycleEncoder alone, because the test reads its private variables.
             let mut encoder = BicycleEncoder::new(spec.clone(), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
@@ -1985,18 +1942,8 @@ mod tests {
     fn test_full_bicycle_scenario() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_bicycle_spec();
-            let backend = SolverBackend::new();
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
-            let horizon = spec.num_time_steps();
-            encoder.create_variables(horizon, &spec);
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics(0.5);
-            encoder.encode_velocity_constraints();
-            encoder.encode_acceleration_constraints();
-            encoder.encode_lane_velocity_constraints();
-
-            assert_eq!(encoder.backend.check(), SatResult::Sat);
+            let encoder = standard_encoder(create_bicycle_spec());
+            assert_eq!(encoder.check(), SatResult::Sat);
         });
     }
 
@@ -2005,23 +1952,17 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
-            let backend = SolverBackend::new();
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
             let horizon = spec.num_time_steps();
-            encoder.create_variables(horizon, &spec);
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics(0.5);
-            encoder.encode_velocity_constraints();
-            encoder.encode_acceleration_constraints();
-            encoder.encode_lane_velocity_constraints();
-
-            assert_eq!(encoder.backend.check(), SatResult::Sat);
-            let model = encoder.backend.get_model().unwrap();
+            let encoder = standard_encoder(spec);
+            assert_eq!(encoder.check(), SatResult::Sat);
+            let model = encoder.get_model().unwrap();
 
             let ego_traj = encoder
+                .coord_encoder
                 .extract_actor_trajectory(&model, "ego", "ego")
                 .unwrap();
             let npc_traj = encoder
+                .coord_encoder
                 .extract_actor_trajectory(&model, "npc", "npc")
                 .unwrap();
 

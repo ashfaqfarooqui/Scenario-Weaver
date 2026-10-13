@@ -829,6 +829,7 @@ mod tests {
         ScenarioType, ValueOrRange,
     };
     use crate::solver::encoder::Z3Encoder;
+    use crate::solver::multi_solve::test_support::standard_encoder;
     use std::collections::HashMap;
     use z3::{Config, SatResult};
 
@@ -893,22 +894,10 @@ mod tests {
 
     #[test]
     fn test_scenario_extraction() {
-        use crate::ltl::generator::LTLGenerator;
-
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            // Generate and encode full cut-in LTL formula
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
-            // Safety constraints are now included in LTL formula via generate_safety()
+            let encoder = standard_encoder(spec.clone());
 
             // Check satisfiability
             let result = encoder.check();
@@ -967,20 +956,10 @@ mod tests {
 
     #[test]
     fn test_validation_metrics_safe_scenario() {
-        use crate::ltl::generator::LTLGenerator;
-
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
+            let encoder = standard_encoder(spec.clone());
 
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
@@ -1022,8 +1001,6 @@ mod tests {
 
     #[test]
     fn test_validation_metrics_detects_violations() {
-        use crate::ltl::generator::LTLGenerator;
-
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             // Use adversarial mode: violate TTC
@@ -1032,15 +1009,7 @@ mod tests {
                 crate::dsl::types::ConstraintShorthand::ViolateAll,
             );
 
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
+            let encoder = standard_encoder(spec.clone());
 
             let result = encoder.check();
             if result == SatResult::Sat {
@@ -1080,7 +1049,6 @@ mod tests {
     #[test]
     fn test_validation_metrics_detects_min_velocity_violation() {
         use crate::dsl::types::ConstraintMode;
-        use crate::ltl::generator::LTLGenerator;
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
@@ -1096,15 +1064,7 @@ mod tests {
                 max_relative_velocity: ConstraintMode::Enforce,
             };
 
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
+            let encoder = standard_encoder(spec.clone());
 
             assert_eq!(
                 encoder.check(),
@@ -1344,20 +1304,10 @@ mod tests {
 
     #[test]
     fn test_validation_acceleration_metrics() {
-        use crate::ltl::generator::LTLGenerator;
-
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
+            let encoder = standard_encoder(spec.clone());
 
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();

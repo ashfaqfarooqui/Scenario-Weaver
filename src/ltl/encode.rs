@@ -685,7 +685,10 @@ mod tests {
         ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioType,
         ValueOrRange,
     };
+    use crate::solver::backend::SolverBackend;
     use crate::solver::encoder::Z3Encoder;
+    use crate::solver::encoder_utils::extract_real;
+    use crate::solver::multi_solve::test_support::encoder_with_formula;
     use std::collections::HashMap;
     use z3::{Config, SatResult};
 
@@ -748,29 +751,22 @@ mod tests {
         }
     }
 
+    /// An atom holds at t = 0: the ego starts in lane 1, so `InLane(ego, 1)` is SAT
+    /// and `InLane(ego, 0)` is UNSAT.
     #[test]
     fn test_ltl_encoding_simple() {
-        use crate::ltl::formula::{LTLFormula, Proposition};
-
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            // Test simple atomic proposition: InLane(ego, 1)
-            let formula = LTLFormula::Atom(Proposition::InLane {
-                actor: "ego".to_string(),
-                lane: 1,
+        for (lane, expected) in [(1, SatResult::Sat), (0, SatResult::Unsat)] {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let formula = LTLFormula::Atom(Proposition::InLane {
+                    actor: "ego".to_string(),
+                    lane,
+                });
+                let encoder =
+                    encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
+                assert_eq!(encoder.check(), expected, "InLane(ego, {lane}) at t = 0");
             });
-
-            encoder.encode_ltl(&formula);
-            assert_eq!(encoder.check(), SatResult::Sat);
-        });
+        }
     }
 
     #[test]
@@ -779,14 +775,6 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
             // Test Eventually: F(InLane(npc, 1))
             // NPC should eventually be in lane 1
             let formula = LTLFormula::Atom(Proposition::InLane {
@@ -795,7 +783,7 @@ mod tests {
             })
             .eventually();
 
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -820,14 +808,6 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
             // Test Always: G(InLane(ego, 1))
             // Ego should always be in lane 1
             let formula = LTLFormula::Atom(Proposition::InLane {
@@ -836,7 +816,7 @@ mod tests {
             })
             .always();
 
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -855,14 +835,6 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
             // Test Until: InLane(npc, 0) U InLane(npc, 1)
             // NPC stays in lane 0 until it moves to lane 1
             let formula = LTLFormula::Atom(Proposition::InLane {
@@ -874,7 +846,7 @@ mod tests {
                 lane: 1,
             }));
 
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(create_test_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -889,17 +861,16 @@ mod tests {
                 }
             }
 
-            if let Some(trans_t) = transition_time {
-                println!("NPC transitions to lane 1 at time {}", trans_t);
-                // Before transition, should be in lane 0
-                for t in 0..trans_t {
-                    let lane = model.eval(encoder.get_lane_var("npc", t), true).unwrap();
-                    assert_eq!(
-                        lane.to_string(),
-                        "0",
-                        "NPC should be in lane 0 before transition"
-                    );
-                }
+            // `Until` requires the right side to hold at some step.
+            let trans_t = transition_time.expect("NPC must reach lane 1: Until requires it");
+            // Before transition, should be in lane 0
+            for t in 0..trans_t {
+                let lane = model.eval(encoder.get_lane_var("npc", t), true).unwrap();
+                assert_eq!(
+                    lane.to_string(),
+                    "0",
+                    "NPC should be in lane 0 before transition"
+                );
             }
         });
     }
@@ -944,9 +915,12 @@ mod tests {
                 bicycle_config: None,
             };
 
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
+            // Variables only: the test reads the encoded terms and does not solve.
+            let encoder = {
+                let mut encoder = Z3Encoder::new(spec);
+                encoder.create_variables();
+                encoder
+            };
 
             // Test VelocityGT (linear constraint)
             let prop_gt = Proposition::VelocityGT {
@@ -1019,6 +993,7 @@ mod tests {
             });
             spec.actors[1].lane = 1;
 
+            // Variables only: the UNSAT must come from the two `Ahead` terms alone.
             let mut encoder = Z3Encoder::new(spec);
             encoder.create_variables();
 
@@ -1048,6 +1023,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::Proposition;
 
+            // Variables only: the UNSAT must come from the two `Ahead` terms alone.
             let mut encoder = Z3Encoder::new(create_two_actor_same_lane_spec());
             encoder.create_variables();
 
@@ -1133,32 +1109,25 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
-            let spec = create_two_actor_same_lane_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
             // Encode: DistanceGT(ego, npc, 30.0) at time 0
             let formula = LTLFormula::Atom(Proposition::DistanceGT {
                 actor1: "ego".to_string(),
                 actor2: "npc".to_string(),
                 distance: 30.0,
             });
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(
+                create_two_actor_same_lane_spec(),
+                SolverBackend::new(),
+                &formula,
+            );
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
-            let px_ego = model
-                .eval(encoder.get_longitudinal_pos("ego", 0), true)
-                .unwrap();
-            let px_npc = model
-                .eval(encoder.get_longitudinal_pos("npc", 0), true)
-                .unwrap();
+            let ego_val = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
+            let npc_val = extract_real(&model, encoder.get_longitudinal_pos("npc", 0)).unwrap();
 
-            // Parse values and verify |px_ego - px_npc| > 30
-            let ego_val: f64 = crate::solver::backend::parse_z3_real_pub(&px_ego.to_string());
-            let npc_val: f64 = crate::solver::backend::parse_z3_real_pub(&px_npc.to_string());
+            // Verify |px_ego - px_npc| > 30
             let dist = (ego_val - npc_val).abs();
             assert!(dist > 30.0, "Distance {} should be > 30.0", dist);
         });
@@ -1170,27 +1139,24 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
-            let spec = create_two_actor_diff_lane_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
             // Encode: LateralDistanceGT(ego, npc, 2.0) at time 0
             let formula = LTLFormula::Atom(Proposition::LateralDistanceGT {
                 actor1: "ego".to_string(),
                 actor2: "npc".to_string(),
                 distance: 2.0,
             });
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(
+                create_two_actor_diff_lane_spec(),
+                SolverBackend::new(),
+                &formula,
+            );
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
-            let py_ego = model.eval(encoder.get_lateral_pos("ego", 0), true).unwrap();
-            let py_npc = model.eval(encoder.get_lateral_pos("npc", 0), true).unwrap();
+            let ego_lat = extract_real(&model, encoder.get_lateral_pos("ego", 0)).unwrap();
+            let npc_lat = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
 
-            let ego_lat: f64 = crate::solver::backend::parse_z3_real_pub(&py_ego.to_string());
-            let npc_lat: f64 = crate::solver::backend::parse_z3_real_pub(&py_npc.to_string());
             let lat_dist = (ego_lat - npc_lat).abs();
             assert!(
                 lat_dist > 2.0,
@@ -1231,6 +1197,8 @@ mod tests {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
             let spec = create_two_actor_diff_lane_spec();
+            // Variables and initial conditions only: the UNSAT must come from the
+            // boundary alone, not from a constraint of a later step.
             let mut encoder = Z3Encoder::new(spec);
             encoder.create_variables();
             encoder.encode_initial_conditions();
@@ -1349,6 +1317,8 @@ mod tests {
                 bicycle_config: None,
             };
 
+            // Variables and initial conditions only: the UNSAT must come from the
+            // boundary alone, not from a constraint of a later step.
             let mut encoder = Z3Encoder::new(spec);
             encoder.create_variables();
             encoder.encode_initial_conditions();
@@ -1386,30 +1356,24 @@ mod tests {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
             // ego speed=20, npc speed=15, so |20-15|=5 > 3
-            let spec = create_two_actor_same_lane_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
 
             let formula = LTLFormula::Atom(Proposition::RelativeVelocityGT {
                 actor1: "ego".to_string(),
                 actor2: "npc".to_string(),
                 velocity: 3.0,
             });
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(
+                create_two_actor_same_lane_spec(),
+                SolverBackend::new(),
+                &formula,
+            );
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
-            let vx_ego = model
-                .eval(encoder.get_longitudinal_vel("ego", 0), true)
-                .unwrap();
-            let vx_npc = model
-                .eval(encoder.get_longitudinal_vel("npc", 0), true)
-                .unwrap();
+            let ego_v = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
+            let npc_v = extract_real(&model, encoder.get_longitudinal_vel("npc", 0)).unwrap();
 
-            let ego_v: f64 = crate::solver::backend::parse_z3_real_pub(&vx_ego.to_string());
-            let npc_v: f64 = crate::solver::backend::parse_z3_real_pub(&vx_npc.to_string());
             let rel_vel = (ego_v - npc_v).abs();
             assert!(
                 rel_vel > 3.0,
@@ -1425,35 +1389,26 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             use crate::ltl::formula::{LTLFormula, Proposition};
 
-            let spec = create_two_actor_diff_lane_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
             let formula = LTLFormula::Atom(Proposition::RectangularDistanceGT {
                 actor1: "ego".to_string(),
                 actor2: "npc".to_string(),
                 threshold_x: 30.0,
                 threshold_y: 2.0,
             });
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(
+                create_two_actor_diff_lane_spec(),
+                SolverBackend::new(),
+                &formula,
+            );
 
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
-            let px_ego = model
-                .eval(encoder.get_longitudinal_pos("ego", 0), true)
-                .unwrap();
-            let py_ego = model.eval(encoder.get_lateral_pos("ego", 0), true).unwrap();
-            let px_npc = model
-                .eval(encoder.get_longitudinal_pos("npc", 0), true)
-                .unwrap();
-            let py_npc = model.eval(encoder.get_lateral_pos("npc", 0), true).unwrap();
+            let ex = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
+            let ey = extract_real(&model, encoder.get_lateral_pos("ego", 0)).unwrap();
+            let nx = extract_real(&model, encoder.get_longitudinal_pos("npc", 0)).unwrap();
+            let ny = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
 
-            let ex: f64 = crate::solver::backend::parse_z3_real_pub(&px_ego.to_string());
-            let ey: f64 = crate::solver::backend::parse_z3_real_pub(&py_ego.to_string());
-            let nx: f64 = crate::solver::backend::parse_z3_real_pub(&px_npc.to_string());
-            let ny: f64 = crate::solver::backend::parse_z3_real_pub(&py_npc.to_string());
             let dx = (ex - nx).abs();
             let dy = (ey - ny).abs();
             assert!(
@@ -1537,6 +1492,8 @@ mod tests {
                 bicycle_config: None,
             };
 
+            // Variables and initial conditions only: the UNSAT must come from the
+            // boundary alone, not from a constraint of a later step.
             let mut encoder = Z3Encoder::new(spec);
             encoder.create_variables();
             encoder.encode_initial_conditions();
@@ -1581,10 +1538,6 @@ mod tests {
             spec.duration = 1.0;
             spec.time_step = 0.5; // horizon = 2
 
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
             // Encode: X(X(X(InLane(ego, 1)))) with horizon = 2, so the
             // innermost X is taken at the horizon and has no next state.
             let inner = LTLFormula::Atom(Proposition::InLane {
@@ -1594,7 +1547,7 @@ mod tests {
             let formula = LTLFormula::Next(Box::new(LTLFormula::Next(Box::new(LTLFormula::Next(
                 Box::new(inner),
             )))));
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(spec, SolverBackend::new(), &formula);
 
             // If `X` past the bound lowered to the literal
             // `false`, then because `Always` expands over `time..=horizon`
@@ -1628,17 +1581,13 @@ mod tests {
             spec.time_step = 0.5; // horizon = 2
 
             let ego_lane = spec.ego().unwrap().lane;
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
             let formula = LTLFormula::Atom(Proposition::InLane {
                 actor: "ego".to_string(),
                 lane: ego_lane,
             })
             .next()
             .always();
-            encoder.encode_ltl(&formula);
+            let encoder = encoder_with_formula(spec, SolverBackend::new(), &formula);
 
             assert_eq!(
                 encoder.check(),
@@ -1838,6 +1787,7 @@ mod tests {
                 );
 
                 let spec = create_two_actor_same_lane_spec();
+                // Variables only, each pinned by `pin_actor`: see its doc comment.
                 let mut encoder = Z3Encoder::new(spec);
                 encoder.create_variables();
 

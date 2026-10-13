@@ -716,6 +716,10 @@ mod tests {
         ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioType,
         ValueOrRange,
     };
+    use crate::ltl::formula::LTLFormula;
+    use crate::solver::backend::SolverBackend;
+    use crate::solver::encoder_utils::extract_real;
+    use crate::solver::multi_solve::test_support::{encoder_with_formula, standard_encoder};
     use std::collections::HashMap;
     use z3::Config;
 
@@ -872,19 +876,13 @@ mod tests {
         let mut closing = None;
         z3::with_z3_config(&cfg, || {
             let spec = oncoming_spec(coord);
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
+            // The npc has no lane change, so the spec is not a valid cut-in: use the
+            // full pipeline with no LTL goal.
+            let encoder = encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::True);
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
-            let vx_ego = model
-                .eval(encoder.get_longitudinal_vel("ego", 0), true)
-                .unwrap();
-            let vx_npc = model
-                .eval(encoder.get_longitudinal_vel("npc", 0), true)
-                .unwrap();
-            let ego_v: f64 = crate::solver::backend::parse_z3_real_pub(&vx_ego.to_string());
-            let npc_v: f64 = crate::solver::backend::parse_z3_real_pub(&vx_npc.to_string());
+            let ego_v = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
+            let npc_v = extract_real(&model, encoder.get_longitudinal_vel("npc", 0)).unwrap();
             closing = Some((ego_v - npc_v).abs());
         });
         closing.unwrap()
@@ -968,24 +966,15 @@ mod tests {
         let mut delta = None;
         z3::with_z3_config(&cfg, || {
             let spec = backward_lane_change_spec(coord);
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_velocity_constraints();
-            encoder.encode_acceleration_constraints();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
+            // `LTLGenerator` rejects this spec as a cut-in: use the full pipeline
+            // with no LTL goal. The lane change itself is not an LTL goal.
+            let encoder = encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::True);
             assert_eq!(encoder.check(), SatResult::Sat, "{coord:?} should be SAT");
             let model = encoder.get_model().unwrap();
             let horizon = encoder.horizon();
-            let py_start = model.eval(encoder.get_lateral_pos("npc", 0), true).unwrap();
-            let py_end = model
-                .eval(encoder.get_lateral_pos("npc", horizon), true)
-                .unwrap();
-            let py_start_f: f64 = crate::solver::backend::parse_z3_real_pub(&py_start.to_string());
-            let py_end_f: f64 = crate::solver::backend::parse_z3_real_pub(&py_end.to_string());
-            delta = Some(py_end_f - py_start_f);
+            let py_start = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
+            let py_end = extract_real(&model, encoder.get_lateral_pos("npc", horizon)).unwrap();
+            delta = Some(py_end - py_start);
         });
         delta.unwrap()
     }
@@ -1043,87 +1032,31 @@ mod tests {
     }
 
     #[test]
-    fn test_encoder_creation() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let encoder = Z3Encoder::new(spec);
-            assert_eq!(encoder.horizon, 20); // 10.0 / 0.5 = 20
-        });
-    }
-
-    #[test]
-    fn test_create_variables() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-
-            // Variables are created internally - just verify accessor methods work
-            // Test that we can access variables for both actors
-            let _ego_lane = encoder.get_lane_var("ego", 0);
-            let _npc_lane = encoder.get_lane_var("npc", 0);
-            let _ego_px = encoder.get_longitudinal_pos("ego", 0);
-            let _npc_px = encoder.get_longitudinal_pos("npc", 0);
-
-            // If we get here without panicking, variables were created successfully
-            assert_eq!(encoder.horizon(), 20);
-        });
-    }
-
-    #[test]
     fn test_encode_initial_conditions() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
-            // Check that constraints are satisfiable
-            let result = encoder.check();
-            assert_eq!(result, SatResult::Sat);
-
-            // Get model and verify initial values
+            let encoder = standard_encoder(create_test_spec());
+            assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
 
-            // Ego position should be 50.0
-            let ego_px_0 = model
-                .eval(encoder.get_longitudinal_pos("ego", 0), true)
-                .unwrap();
-            println!("Ego initial position: {:?}", ego_px_0);
-
-            // NPC position should be in range [60.0, 80.0]
-            let npc_px_0 = model
-                .eval(encoder.get_longitudinal_pos("npc", 0), true)
-                .unwrap();
-            println!("NPC initial position: {:?}", npc_px_0);
-
-            // Ego speed should be 15.0
-            let ego_vx_0 = model
-                .eval(encoder.get_longitudinal_vel("ego", 0), true)
-                .unwrap();
-            println!("Ego initial speed: {:?}", ego_vx_0);
-
-            let ego_pos_f64: f64 = crate::solver::backend::parse_z3_real_pub(&ego_px_0.to_string());
-            let npc_pos_f64: f64 = crate::solver::backend::parse_z3_real_pub(&npc_px_0.to_string());
-            let ego_spd_f64: f64 = crate::solver::backend::parse_z3_real_pub(&ego_vx_0.to_string());
+            let ego_pos = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
+            let npc_pos = extract_real(&model, encoder.get_longitudinal_pos("npc", 0)).unwrap();
+            let ego_spd = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
 
             assert!(
-                (ego_pos_f64 - 50.0).abs() < 0.1,
+                (ego_pos - 50.0).abs() < 0.1,
                 "ego_pos should be ~50.0, got {}",
-                ego_pos_f64
+                ego_pos
             );
             assert!(
-                (ego_spd_f64 - 15.0).abs() < 0.1,
+                (ego_spd - 15.0).abs() < 0.1,
                 "ego_speed should be ~15.0, got {}",
-                ego_spd_f64
+                ego_spd
             );
             assert!(
-                npc_pos_f64 >= 60.0 && npc_pos_f64 <= 80.0,
+                (60.0..=80.0).contains(&npc_pos),
                 "npc_pos should be in [60,80], got {}",
-                npc_pos_f64
+                npc_pos
             );
         });
     }
@@ -1132,25 +1065,13 @@ mod tests {
     fn test_lane_position_coupling() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
+            let encoder = standard_encoder(create_test_spec());
             assert_eq!(encoder.check(), SatResult::Sat);
-
             let model = encoder.get_model().unwrap();
 
-            // Ego in lane 1, should have py = 1 * 3.5 + 1.75 = 5.25
-            let ego_py_0 = model.eval(encoder.get_lateral_pos("ego", 0), true).unwrap();
-            println!("Ego lateral position: {:?}", ego_py_0);
-
-            // NPC in lane 0, should have py = 0 * 3.5 + 1.75 = 1.75
-            let npc_py_0 = model.eval(encoder.get_lateral_pos("npc", 0), true).unwrap();
-            println!("NPC lateral position: {:?}", npc_py_0);
-
-            let ego_py_f64: f64 = crate::solver::backend::parse_z3_real_pub(&ego_py_0.to_string());
-            let npc_py_f64: f64 = crate::solver::backend::parse_z3_real_pub(&npc_py_0.to_string());
+            // Ego in lane 1: py = 1 * 3.5 + 1.75 = 5.25. NPC in lane 0: py = 1.75.
+            let ego_py = extract_real(&model, encoder.get_lateral_pos("ego", 0)).unwrap();
+            let npc_py = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
 
             // Exact lane centres: lane*width + width/2 with width = 3.5.
             // A tolerance as wide as 0.5 m would also accept 1.70 / 5.20, which
@@ -1158,14 +1079,14 @@ mod tests {
             // (17.5 truncated to 17) produces instead. 1e-9 is the exactness
             // Z3's rationals give.
             assert!(
-                (ego_py_f64 - 5.25).abs() < 1e-9,
+                (ego_py - 5.25).abs() < 1e-9,
                 "ego_py should be exactly 5.25, got {}",
-                ego_py_f64
+                ego_py
             );
             assert!(
-                (npc_py_f64 - 1.75).abs() < 1e-9,
+                (npc_py - 1.75).abs() < 1e-9,
                 "npc_py should be exactly 1.75, got {}",
-                npc_py_f64
+                npc_py
             );
         });
     }
@@ -1174,205 +1095,137 @@ mod tests {
     fn test_kinematics() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
+            let encoder = standard_encoder(create_test_spec());
             assert_eq!(encoder.check(), SatResult::Sat);
-
             let model = encoder.get_model().unwrap();
 
-            // Check that position evolves correctly
-            let ego_px_0 = model
-                .eval(encoder.get_longitudinal_pos("ego", 0), true)
-                .unwrap();
-            let ego_px_1 = model
-                .eval(encoder.get_longitudinal_pos("ego", 1), true)
-                .unwrap();
-            let ego_vx_0 = model
-                .eval(encoder.get_longitudinal_vel("ego", 0), true)
-                .unwrap();
-
-            println!("Ego px[0]: {:?}", ego_px_0);
-            println!("Ego px[1]: {:?}", ego_px_1);
-            println!("Ego vx[0]: {:?}", ego_vx_0);
+            let px0 = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
+            let px1 = extract_real(&model, encoder.get_longitudinal_pos("ego", 1)).unwrap();
+            let vx0 = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
+            let vx1 = extract_real(&model, encoder.get_longitudinal_vel("ego", 1)).unwrap();
 
             // px[1] = px[0] + vx[0]*dt + 0.5*ax[0]*dt^2 with dt = 0.5.
-            // A forward-Euler form (px0 + vx0*0.5, at a 0.1 tolerance) would be
-            // short by 0.5*ax*dt^2 — 1.0 m per step at the ax = -8 the solver
-            // picks here, ten times that tolerance.
-            let ego_vx_1 = model
-                .eval(encoder.get_longitudinal_vel("ego", 1), true)
-                .unwrap();
-            let px0_f64: f64 = crate::solver::backend::parse_z3_real_pub(&ego_px_0.to_string());
-            let px1_f64: f64 = crate::solver::backend::parse_z3_real_pub(&ego_px_1.to_string());
-            let vx0_f64: f64 = crate::solver::backend::parse_z3_real_pub(&ego_vx_0.to_string());
-            let vx1_f64: f64 = crate::solver::backend::parse_z3_real_pub(&ego_vx_1.to_string());
-
+            // A forward-Euler form (px0 + vx0*0.5) would be short by
+            // 0.5*ax*dt^2 whenever the solver picks a non-zero ax.
             // ax[0] = (vx[1] - vx[0]) / dt, since the velocity update is exact.
             let dt = 0.5;
-            let ax0_f64 = (vx1_f64 - vx0_f64) / dt;
-            let expected = px0_f64 + vx0_f64 * dt + 0.5 * ax0_f64 * dt * dt;
+            let ax0 = (vx1 - vx0) / dt;
+            let expected = px0 + vx0 * dt + 0.5 * ax0 * dt * dt;
             assert!(
-                (px1_f64 - expected).abs() < 1e-9,
-                "kinematic relation violated: px1={px1_f64}, expected {expected} \
-                 (px0={px0_f64}, vx0={vx0_f64}, ax0={ax0_f64})"
+                (px1 - expected).abs() < 1e-9,
+                "kinematic relation violated: px1={px1}, expected {expected} \
+                 (px0={px0}, vx0={vx0}, ax0={ax0})"
             );
-        });
-    }
-
-    #[test]
-    fn test_safety_constraints() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-            // Safety constraints are now included in LTL formula via generate_safety()
-
-            // Safety constraints should be satisfiable
-            assert_eq!(encoder.check(), SatResult::Sat);
         });
     }
 
     #[test]
     fn test_full_cut_in_scenario() {
-        use crate::ltl::generator::LTLGenerator;
-
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_test_spec();
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            // Generate and encode full cut-in LTL formula
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
-
-            // Add safety constraints
-            // Safety constraints are now included in LTL formula via generate_safety()
-
-            // Check satisfiability
-            let result = encoder.check();
+            let encoder = standard_encoder(create_test_spec());
             assert_eq!(
-                result,
+                encoder.check(),
                 SatResult::Sat,
                 "Full cut-in scenario should be satisfiable"
             );
+            let model = encoder.get_model().unwrap();
 
-            if result == SatResult::Sat {
-                let model = encoder.get_model().unwrap();
+            let ego_lane_0 = model.eval(encoder.get_lane_var("ego", 0), true).unwrap();
+            let npc_lane_0 = model.eval(encoder.get_lane_var("npc", 0), true).unwrap();
+            assert_eq!(ego_lane_0.to_string(), "1");
+            assert_eq!(npc_lane_0.to_string(), "0");
 
-                // Verify initial conditions
-                let ego_lane_0 = model.eval(encoder.get_lane_var("ego", 0), true).unwrap();
-                let npc_lane_0 = model.eval(encoder.get_lane_var("npc", 0), true).unwrap();
-                assert_eq!(ego_lane_0.to_string(), "1");
-                assert_eq!(npc_lane_0.to_string(), "0");
-
-                // Verify NPC eventually changes lanes
-                let mut npc_in_lane_1 = false;
-                for t in 0..=encoder.horizon {
-                    let lane = model.eval(encoder.get_lane_var("npc", t), true).unwrap();
-                    if lane.to_string() == "1" {
-                        npc_in_lane_1 = true;
-                        println!("NPC changes to lane 1 at time step {}", t);
-                        break;
-                    }
-                }
-                assert!(npc_in_lane_1, "NPC should eventually change to lane 1");
-
-                println!("Full cut-in scenario test passed!");
-            }
+            let npc_reaches_lane_1 = (0..=encoder.horizon).any(|t| {
+                model
+                    .eval(encoder.get_lane_var("npc", t), true)
+                    .unwrap()
+                    .to_string()
+                    == "1"
+            });
+            assert!(npc_reaches_lane_1, "NPC should eventually change to lane 1");
         });
     }
 
+    /// An actor cannot be in two lanes at one time step. Each row builds a fresh
+    /// encoder.
     #[test]
     fn test_unsatisfiable_constraints() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            use crate::ltl::formula::{LTLFormula, Proposition};
+        use crate::ltl::formula::Proposition;
 
-            let spec = create_two_actor_same_lane_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
-            // Ego must be in lane 0 AND lane 1 simultaneously at time 0
-            let in_lane_0 = LTLFormula::Atom(Proposition::InLane {
+        let in_lane = |lane| {
+            LTLFormula::Atom(Proposition::InLane {
                 actor: "ego".to_string(),
-                lane: 0,
-            });
-            let in_lane_1 = LTLFormula::Atom(Proposition::InLane {
-                actor: "ego".to_string(),
-                lane: 1,
-            });
-            let formula = LTLFormula::And(Box::new(in_lane_0), Box::new(in_lane_1));
-            encoder.encode_ltl(&formula);
-
-            assert_eq!(
-                encoder.check(),
+                lane,
+            })
+        };
+        let rows = [
+            (in_lane(0), SatResult::Sat),
+            (in_lane(1), SatResult::Sat),
+            (
+                LTLFormula::And(Box::new(in_lane(0)), Box::new(in_lane(1))),
                 SatResult::Unsat,
-                "Actor cannot be in two lanes simultaneously"
-            );
-        });
+            ),
+        ];
+        for (formula, expected) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                // Variables only, no other step: the initial conditions alone pin
+                // the ego to lane 1, so they would make `InLane(ego, 0)` UNSAT
+                // for a different reason.
+                let mut encoder = Z3Encoder::new(create_two_actor_same_lane_spec());
+                encoder.create_variables();
+                encoder.encode_ltl(&formula);
+                assert_eq!(encoder.check(), expected, "{formula:?}");
+            });
+        }
     }
 
     // ===== Group 2: TTC constraint encoding =====
 
+    /// `G(TTCGT(ego, npc, 3))` on a same-lane pair where the ego closes at 5 m/s.
+    /// A 50 m gap gives TTC 10 s at t = 0 (SAT). A 10 m gap gives TTC 2 s at
+    /// t = 0 (UNSAT). The `True` row proves that the 10 m spec is SAT without
+    /// the TTC bound.
     #[test]
     fn test_ttc_constraint_same_lane_approaching() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            use crate::ltl::formula::{LTLFormula, Proposition};
+        use crate::ltl::formula::Proposition;
 
-            // ego at 50 speed 20, npc at 100 speed 15 — ego approaching npc
-            let spec = create_two_actor_same_lane_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-
-            // Always TTC > 3.0
-            let formula = LTLFormula::Atom(Proposition::TTCGT {
-                actor1: "ego".to_string(),
-                actor2: "npc".to_string(),
-                ttc: 3.0,
-            })
-            .always();
-            encoder.encode_ltl(&formula);
-
-            // Should be satisfiable — distance=50, rel_vel=5, TTC=10 initially
-            assert_eq!(encoder.check(), SatResult::Sat);
-        });
+        let ttc_gt_3 = LTLFormula::Atom(Proposition::TTCGT {
+            actor1: "ego".to_string(),
+            actor2: "npc".to_string(),
+            ttc: 3.0,
+        })
+        .always();
+        let rows = [
+            (100.0, ttc_gt_3.clone(), SatResult::Sat),
+            (60.0, LTLFormula::True, SatResult::Sat),
+            (60.0, ttc_gt_3, SatResult::Unsat),
+        ];
+        for (npc_position, formula, expected) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let mut spec = create_two_actor_same_lane_spec();
+                spec.actors[1].position = ValueOrRange::Value(npc_position);
+                // The npc has no lane change, so the spec is not a valid cut-in:
+                // the test gives its own formula.
+                let encoder = encoder_with_formula(spec, SolverBackend::new(), &formula);
+                assert_eq!(
+                    encoder.check(),
+                    expected,
+                    "npc at {npc_position} m, formula {formula:?}"
+                );
+            });
+        }
     }
 
     #[test]
     fn test_ttc_constraint_different_lanes_unconstrained() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            use crate::ltl::formula::{LTLFormula, Proposition};
+            use crate::ltl::formula::Proposition;
 
-            // Actors in different lanes — TTC constraint is trivially satisfied
-            let spec = create_two_actor_diff_lane_spec();
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-
+            // Actors in different lanes — TTC constraint is trivially satisfied.
             // Always TTC > 100.0 (very high threshold, but different lanes so no issue)
             let formula = LTLFormula::Atom(Proposition::TTCGT {
                 actor1: "ego".to_string(),
@@ -1380,7 +1233,13 @@ mod tests {
                 ttc: 100.0,
             })
             .always();
-            encoder.encode_ltl(&formula);
+            // The npc has no lane change, so the spec is not a valid cut-in: the
+            // test gives its own formula.
+            let encoder = encoder_with_formula(
+                create_two_actor_diff_lane_spec(),
+                SolverBackend::new(),
+                &formula,
+            );
 
             assert_eq!(encoder.check(), SatResult::Sat);
         });

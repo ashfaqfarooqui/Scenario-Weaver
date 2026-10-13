@@ -405,6 +405,8 @@ mod tests {
         ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioSpec,
         ScenarioType, ValueOrRange,
     };
+    use crate::ltl::formula::LTLFormula;
+    use crate::solver::multi_solve::test_support::encoder_with_formula;
     use std::collections::HashMap;
     use z3::{Config, SatResult};
 
@@ -540,16 +542,9 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
-            let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
-            let mut encoder = GenericEncoder::with_backend(spec.clone(), backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
             let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
+            let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
+            let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);
             encoder.encode_objective();
 
             let result = encoder.check();
@@ -561,12 +556,11 @@ mod tests {
             assert!(optimal.is_some(), "Should have an optimal value");
             let val = optimal.unwrap();
             assert!(val >= 0.0, "Minimum distance {} should be >= 0", val);
-            println!("Minimized distance: {}", val);
         });
     }
 
     #[test]
-    fn test_optimizer_maximize_distance() {
+    fn test_optimizer_maximize_ttc() {
         use crate::ltl::generator::LTLGenerator;
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
@@ -574,16 +568,9 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
-            let backend = OptimizerBackend::new(OptimizationTarget::MaximizeTtc);
-            let mut encoder = GenericEncoder::with_backend(spec.clone(), backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
             let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
+            let backend = OptimizerBackend::new(OptimizationTarget::MaximizeTtc);
+            let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);
             encoder.encode_objective();
 
             let result = encoder.check();
@@ -594,8 +581,7 @@ mod tests {
             let optimal = encoder.get_optimal_value();
             assert!(optimal.is_some(), "Should have an optimal value");
             let val = optimal.unwrap();
-            assert!(val > 0.0, "Maximized distance {} should be > 0", val);
-            println!("Maximized distance: {}", val);
+            assert!(val > 0.0, "Maximized TTC {} should be > 0", val);
         });
     }
 
@@ -642,13 +628,14 @@ mod tests {
                 bicycle_config: None,
             };
 
+            // One actor is not a valid cut-in: use the full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
-            let mut encoder = GenericEncoder::with_backend(spec, backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_velocity_constraints();
-            encoder.encode_acceleration_constraints();
+            let mut encoder = encoder_with_formula(spec, backend, &LTLFormula::True);
+            assert_eq!(
+                encoder.check(),
+                SatResult::Sat,
+                "the spec without an objective must be SAT"
+            );
             encoder.encode_objective();
 
             let result = encoder.check();
@@ -668,11 +655,14 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_two_actor_same_lane_spec();
+            // The npc has no lane change, so the spec is not a valid cut-in: use the
+            // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
-            let mut encoder = GenericEncoder::with_backend(spec, backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
+            let mut encoder = encoder_with_formula(
+                create_two_actor_same_lane_spec(),
+                backend,
+                &LTLFormula::True,
+            );
 
             // ego speed=20, npc speed=15 → closing speed = |20-15| = 5
             let closing_speed = encoder.compute_closing_speed("ego", "npc", 0);
@@ -704,11 +694,14 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_two_actor_same_lane_spec();
+            // The npc has no lane change, so the spec is not a valid cut-in: use the
+            // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeTtc);
-            let mut encoder = GenericEncoder::with_backend(spec, backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
+            let mut encoder = encoder_with_formula(
+                create_two_actor_same_lane_spec(),
+                backend,
+                &LTLFormula::True,
+            );
 
             let conflicts = encoder.collect_directed_conflicts();
             assert!(
@@ -742,11 +735,14 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = create_two_actor_diff_lane_spec();
+            // The npc has no lane change, so the spec is not a valid cut-in: use the
+            // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MaximizeSeverity);
-            let mut encoder = GenericEncoder::with_backend(spec, backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
+            let mut encoder = encoder_with_formula(
+                create_two_actor_diff_lane_spec(),
+                backend,
+                &LTLFormula::True,
+            );
 
             let eff_speed = encoder.compute_effective_closing_speed("ego", "npc", 0);
 
@@ -773,6 +769,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let spec = create_two_actor_same_lane_spec();
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
+            // Variables only: the test reads variable names and does not solve.
             let mut encoder = GenericEncoder::with_backend(spec, backend);
             encoder.create_variables();
 
@@ -822,15 +819,10 @@ mod tests {
                 road_length: None,
             });
 
+            // The npc has no lane change, so the spec is not a valid cut-in: use the
+            // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
-            let mut encoder = GenericEncoder::with_backend(spec.clone(), backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_velocity_constraints();
-            encoder.encode_acceleration_constraints();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
+            let mut encoder = encoder_with_formula(spec, backend, &LTLFormula::True);
             encoder.encode_objective();
 
             let result = encoder.check();
@@ -859,15 +851,10 @@ mod tests {
                 road_length: None,
             });
 
+            // The npc has no lane change, so the spec is not a valid cut-in: use the
+            // full pipeline with no LTL goal.
             let backend = OptimizerBackend::new(OptimizationTarget::MaximizeSeverity);
-            let mut encoder = GenericEncoder::with_backend(spec, backend);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_velocity_constraints();
-            encoder.encode_acceleration_constraints();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
+            let mut encoder = encoder_with_formula(spec, backend, &LTLFormula::True);
             encoder.encode_objective();
 
             let result = encoder.check();

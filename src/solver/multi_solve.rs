@@ -54,6 +54,40 @@ pub(crate) fn encode_standard_pipeline<B: Z3Backend + 'static>(
     Ok(())
 }
 
+/// Encoders for unit tests, built the way the product builds them.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::encode_standard_pipeline;
+    use crate::dsl::types::ScenarioSpec;
+    use crate::ltl::formula::LTLFormula;
+    use crate::ltl::generator::LTLGenerator;
+    use crate::solver::backend::{SolverBackend, Z3Backend};
+    use crate::solver::{GenericEncoder, Z3Encoder};
+
+    /// A SAT-backend encoder for `spec` after [`encode_standard_pipeline`], with the
+    /// LTL formula that `LTLGenerator` makes from `spec`. Call it inside
+    /// `z3::with_z3_config`.
+    pub(crate) fn standard_encoder(spec: ScenarioSpec) -> Z3Encoder {
+        let ltl_formula = LTLGenerator::generate(&spec).expect("test spec must be valid");
+        encoder_with_formula(spec, SolverBackend::new(), &ltl_formula)
+    }
+
+    /// An encoder for `spec` on `backend` after [`encode_standard_pipeline`], with
+    /// `ltl_formula` in place of the formula that `LTLGenerator` makes. Use it when a
+    /// test checks its own formula, or when `spec` is not valid for `LTLGenerator`.
+    pub(crate) fn encoder_with_formula<B: Z3Backend + 'static>(
+        spec: ScenarioSpec,
+        backend: B,
+        ltl_formula: &LTLFormula,
+    ) -> GenericEncoder<B> {
+        let scenario_model = spec.scenario_type.get_model();
+        let mut encoder = GenericEncoder::with_backend(spec, backend);
+        encode_standard_pipeline(&mut encoder, ltl_formula, &*scenario_model)
+            .expect("standard pipeline must encode");
+        encoder
+    }
+}
+
 /// Drive the generate-N-diverse-scenarios loop, given a closure that runs one solve
 /// attempt (already including blocking clauses against everything generated so far).
 ///

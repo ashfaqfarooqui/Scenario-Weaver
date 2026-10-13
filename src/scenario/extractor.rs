@@ -25,7 +25,7 @@ mod tests {
         ScenarioType, ValueOrRange,
     };
     use crate::ltl::generator::LTLGenerator;
-    use crate::solver::encoder::Z3Encoder;
+    use crate::solver::multi_solve::test_support::standard_encoder;
     use std::collections::HashMap;
     use z3::{Config, SatResult};
 
@@ -94,31 +94,15 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let spec = create_test_spec();
 
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
+            let encoder = standard_encoder(spec);
 
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
-            // Safety constraints are now included in LTL formula via generate_safety()
+            assert_eq!(encoder.check(), SatResult::Sat);
+            let model = encoder.get_model().unwrap();
+            let scenario = extract_scenario_from_model(&encoder, &model).unwrap();
 
-            let result = encoder.check();
-            assert_eq!(result, SatResult::Sat);
-
-            if result == SatResult::Sat {
-                let model = encoder.get_model().unwrap();
-                let scenario = extract_scenario_from_model(&encoder, &model).unwrap();
-
-                // Verify extraction worked
-                assert_eq!(scenario.actors.len(), 2);
-                assert!(scenario.get_actor("ego").is_some());
-                assert!(scenario.get_actor("npc").is_some());
-
-                println!("Integration test passed - scenario extracted successfully");
-            }
+            assert_eq!(scenario.actors.len(), 2);
+            assert!(scenario.get_actor("ego").is_some());
+            assert!(scenario.get_actor("npc").is_some());
         });
     }
 
@@ -127,15 +111,7 @@ mod tests {
         let cfg = Config::new();
         let mut result: Option<Scenario> = None;
         z3::with_z3_config(&cfg, || {
-            let mut encoder = Z3Encoder::new(spec.clone());
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-            encoder.encode_kinematics();
-            encoder.encode_lane_velocity_constraints();
-            encoder.encode_lateral_velocity_bounds();
-
-            let ltl_formula = LTLGenerator::generate(spec).unwrap();
-            encoder.encode_ltl(&ltl_formula);
+            let encoder = standard_encoder(spec.clone());
 
             let sat = encoder.check();
             assert_eq!(sat, SatResult::Sat, "Spec must be satisfiable");

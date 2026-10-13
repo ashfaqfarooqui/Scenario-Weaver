@@ -759,17 +759,6 @@ mod tests {
         });
     }
 
-    #[test]
-    fn test_lane_change_steps_struct() {
-        let lcs = LaneChangeSteps {
-            direction: LaneChangeDirection::Right,
-            start_step: 10,
-            end_step: 20,
-        };
-        assert_eq!(lcs.start_step, 10);
-        assert_eq!(lcs.end_step, 20);
-    }
-
     fn make_spec(actors: Vec<ActorSpec>) -> ScenarioSpec {
         ScenarioSpec {
             scenario_type: ScenarioType::CutInLeft,
@@ -827,8 +816,12 @@ mod tests {
         assert_eq!(steps[0].direction, LaneChangeDirection::Left);
     }
 
+    /// This test records the SW-55 limit
+    /// (`/home/ashfaqf/.claude/plans/scenario-weaver/SW-55-lane-change-timing-is-a-midpoint.md`):
+    /// a range-valued lane change starts at the midpoint of the range. It is not a
+    /// contract. A fix for SW-55 replaces this test.
     #[test]
-    fn test_collect_range_valued_lane_change_uses_midpoint() {
+    fn test_lane_change_range_collapses_to_midpoint_sw55_known_limit() {
         let lc = LaneChangeConfig {
             direction: LaneChangeDirection::Right,
             start_time: ValueOrRange::Range([1.0, 3.0]),
