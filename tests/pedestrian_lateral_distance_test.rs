@@ -107,6 +107,13 @@ const MEANINGFUL_CLEARANCE: f64 = 2.0;
 /// (unguarded) lowering this spec is `Unsatisfiable` — verified by running it —
 /// because the pedestrian has to walk through `py_ego` and the unguarded form
 /// forbids `|dy| < 2.0` at every step of that walk.
+///
+/// The validator must measure the guarded property too. If it measured the
+/// unguarded `|dy| >= d`, it would report the approach phase, where the encoder
+/// asserts nothing, as lateral-distance violations, and this `enforce`d spec
+/// would ship with `all_constraints_satisfied: false`. The generator's
+/// `Invariant::ConstraintModes` rejects any lateral-distance violation here;
+/// the last assertion below checks the reported flag.
 #[test]
 fn a_meaningful_min_lateral_distance_is_satisfiable_and_guarded() {
     let mut spec = common::parse_example("pedestrian_wide_road.yaml");
@@ -114,8 +121,7 @@ fn a_meaningful_min_lateral_distance_is_satisfiable_and_guarded() {
     spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
     let window = relevance_window(&spec);
 
-    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec.clone())
-        .unwrap_or_else(|e| panic!("expected solvable at a meaningful lateral floor: {e}"));
+    let scenario = common::generate_spec_or_fail(spec);
 
     let pairs = separations(&scenario, "ped");
 
@@ -151,6 +157,12 @@ fn a_meaningful_min_lateral_distance_is_satisfiable_and_guarded() {
         "the pedestrian never came within {MEANINGFUL_CLEARANCE} m of the ego laterally \
          (closest {closest:.4} m), so this scenario is not a crossing and the guard was \
          never tested"
+    );
+
+    assert!(
+        scenario.validation.all_constraints_satisfied,
+        "all_constraints_satisfied must be true: {:?}",
+        scenario.validation.safety_violations
     );
 }
 
@@ -287,45 +299,11 @@ fn a_scenario_wide_window_reproduces_the_unguarded_impossibility() {
     );
 }
 
-/// The validator measures the guarded property, not the unguarded one.
+/// The validator still reports a lateral-distance violation when the guarded
+/// property is genuinely broken.
 ///
-/// `compute_validation_metrics` is the only independent check of a generated
-/// scenario against its spec. If it kept measuring the unguarded `|dy| >= d`
-/// it would report the entire approach phase — where the encoder deliberately
-/// asserts nothing — as a stream of lateral-distance violations, and an
-/// `enforce`d spec the solver satisfied perfectly would ship with
-/// `all_constraints_satisfied: false`. That is the same false positive the
-/// pedestrian distance-box branch exists to remove.
-#[test]
-fn the_validator_measures_the_guarded_property() {
-    let mut spec = common::parse_example("pedestrian_wide_road.yaml");
-    spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Enforce);
-    spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
-
-    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec)
-        .expect("expected solvable at a meaningful lateral floor");
-
-    let lateral: Vec<&String> = scenario
-        .validation
-        .safety_violations
-        .iter()
-        .filter(|v| v.contains("Lateral distance violation"))
-        .collect();
-    assert!(
-        lateral.is_empty(),
-        "the encoder satisfied the guarded constraint, so the validator must report no \
-         lateral-distance violation; got {lateral:?}"
-    );
-    assert!(
-        scenario.validation.all_constraints_satisfied,
-        "all_constraints_satisfied must be true: {:?}",
-        scenario.validation.safety_violations
-    );
-}
-
-/// ...and it still reports one when the guarded property is genuinely broken.
-///
-/// The mirror of the test above: a `violate`d spec drives the pair into the
+/// The mirror of the validator check in
+/// `a_meaningful_min_lateral_distance_is_satisfiable_and_guarded`: a `violate`d spec drives the pair into the
 /// relevance window with the lateral gap closed, and the validator must see it.
 /// Without this, "no violations reported" would be equally consistent with a
 /// check that never fires.
@@ -342,7 +320,7 @@ fn the_validator_reports_a_guarded_violation_under_violate_mode() {
         .validation
         .safety_violations
         .iter()
-        .filter(|v| v.contains("Lateral distance violation"))
+        .filter(|v| v.contains(common::invariants::PEDESTRIAN_LATERAL_BREACH))
         .collect();
     assert!(
         !lateral.is_empty(),

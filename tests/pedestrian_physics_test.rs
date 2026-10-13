@@ -1,31 +1,23 @@
 //! Pedestrian scenario generation, end to end.
 //!
-//! This file was the only place in the suite that looked at the numbers a
-//! generated trajectory contains rather than at whether one was returned. It
-//! still is the pedestrian-specific home for that, but the checks themselves
-//! now come from `common::invariants`, so the same rules apply to every actor
-//! in every scenario type instead of to pedestrians in three examples.
+//! Every scenario here comes from a `common::generate_*` helper. That helper
+//! applies all the invariants of `common::invariants` (kinematics, speed and
+//! acceleration envelopes, liveness, forward progress, constraint modes and
+//! more) to every actor. Thus the tests in this file do not assert an
+//! invariant again. Each test asserts a pedestrian property that no invariant
+//! holds:
 //!
-//! Two things changed in the process, both of which made checks stricter:
-//!
-//! - **Tolerance `0.1` → `common::TOL` (1e-6).** Against `dt = 0.5` the old
-//!   figure was about ten percent of slack, wide enough to hide a sign error on
-//!   a small `vy` — exactly the defect C2 turns out to produce. Z3 works in
-//!   exact rationals, so there was never anything for that slack to absorb.
-//! - **The acceleration bound is no longer transcribed.**
-//!   `test_pedestrian_crossing_acceleration_bounds` compared against a literal
-//!   `1.0` while the speed test correctly imported
-//!   `PEDESTRIAN_WALK_MAX_SPEED`; the invariant reads
-//!   `PEDESTRIAN_MAX_ACCELERATION` / `PEDESTRIAN_MAX_DECELERATION` from the
-//!   same module the encoder does, and the vehicle bounds off the spec.
-//!
-//! The Euler-integration checks survive as `Invariant::Kinematics`, generalised
-//! to both axes, to velocity as well as position, and to every actor. They
-//! failed when this file was written and pass since SW-08 corrected the
-//! position update: on these three examples the pedestrian's `vy` is chained to
-//! its `ay`, so the second-order term applies on both axes and the invariant
-//! holds at 1e-6. The two tests still `#[ignore]`d here are SW-10's and
-//! SW-12's, not kinematics.
+//! - the authored `speed` sets the lateral crossing speed `vy`, and `vx` is
+//!   zero (SW-45);
+//! - the pedestrian arrives at the far kerb and stays there (SW-46);
+//! - `walking_mode: run` raises the speed ceiling;
+//! - the ego makes no lane change, so its `vy` is zero;
+//! - a pedestrian under `coordinate_system: bicycle` has a real lateral
+//!   acceleration (SW-09);
+//! - the pedestrian and the ego never meet;
+//! - a declared braking manoeuvre can end at rest (SW-40);
+//! - the `right_to_left` direction and the `hesitate` walking mode, which no
+//!   example uses.
 
 mod common;
 
@@ -42,90 +34,6 @@ fn generate_from_file(name: &str) -> (Scenario, scenario_weaver::dsl::types::Sce
 }
 
 // ─── Basic pedestrian crossing (walk mode) ───
-
-#[test]
-fn test_pedestrian_crossing_generates_successfully() {
-    let (scenario, _) = generate_from_file("pedestrian_crossing.yaml");
-
-    assert_eq!(scenario.actors.len(), 2);
-    let ped = scenario
-        .get_actor("pedestrian")
-        .expect("Should have pedestrian actor");
-    assert_eq!(ped.role, ActorRole::Pedestrian);
-    assert!(!ped.states.is_empty());
-}
-
-/// Position and velocity must integrate the accelerations reported beside them.
-///
-/// Holds since SW-08: the position update carries the `½·a·dt²` term on both
-/// axes for pedestrians, whose `vy` is chained to `ay`, so the residual against
-/// `p + v·dt + ½·a·dt²` is zero instead of being exactly `½·a·dt²`. It used
-/// to fail at 1e-6 and pass only at the old `0.1` tolerance.
-#[test]
-fn test_pedestrian_crossing_kinematics_consistency() {
-    let (scenario, spec) = generate_from_file("pedestrian_crossing.yaml");
-    common::assert_invariant(&scenario, &spec, Invariant::Kinematics);
-}
-
-/// Same invariant, stated for the scenario as a whole: `Invariant::Kinematics`
-/// covers `v[i+1] = v[i] + a[i]·dt` on both axes for every actor, which is
-/// where C2 would show up — a vehicle's `vy` stepping `0 → -2.0 → +2.0` with
-/// `ay = 0.0` throughout. The only vehicle in this example never changes lane,
-/// so its `vy` is pinned to zero and C2 has nothing to corrupt here. The corpus
-/// version, `examples_smoke_test::test_kinematic_consistency_across_the_corpus`,
-/// is where C2 still bites; it stays `#[ignore]`d against SW-09.
-#[test]
-fn test_pedestrian_crossing_velocity_consistency() {
-    let (scenario, spec) = generate_from_file("pedestrian_crossing.yaml");
-    common::assert_invariant(&scenario, &spec, Invariant::Kinematics);
-}
-
-/// Speed and acceleration envelopes, both read from the code the encoder reads.
-///
-/// `Invariant::Envelope` checks `|vx|` and `|vy|` against the pedestrian
-/// ceiling selected by this actor's own `walking_mode`, and `ax`/`ay` against
-/// `[PEDESTRIAN_MAX_DECELERATION, PEDESTRIAN_MAX_ACCELERATION]` — no literal
-/// `1.0`, and no need to know here whether the pedestrian walks or runs.
-#[test]
-fn test_pedestrian_crossing_speed_bounds() {
-    let (scenario, spec) = generate_from_file("pedestrian_crossing.yaml");
-    common::assert_invariant(&scenario, &spec, Invariant::Envelope);
-
-    // The example declares a walking pedestrian, so the ceiling the invariant
-    // applied must be the walking one. Asserted here because the invariant is
-    // deliberately agnostic about which mode a given actor is in.
-    let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");
-    assert!(
-        ped.states
-            .iter()
-            .all(|s| s.velocity().vx.abs() <= PEDESTRIAN_WALK_MAX_SPEED + common::TOL),
-        "pedestrian_crossing declares a walking pedestrian, so no state may exceed \
-         PEDESTRIAN_WALK_MAX_SPEED ({PEDESTRIAN_WALK_MAX_SPEED})"
-    );
-}
-
-#[test]
-fn test_pedestrian_crossing_acceleration_bounds() {
-    let (scenario, spec) = generate_from_file("pedestrian_crossing.yaml");
-    common::assert_invariant(&scenario, &spec, Invariant::Envelope);
-}
-
-#[test]
-fn test_pedestrian_crosses_laterally() {
-    let (scenario, _) = generate_from_file("pedestrian_crossing.yaml");
-    let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");
-
-    // Pedestrian should move laterally (py should change over time)
-    let py_start = ped.states[0].position().y;
-    let py_end = ped.states.last().expect("at least one state").position().y;
-
-    assert!(
-        (py_end - py_start).abs() > 1.0,
-        "Pedestrian should cross laterally: py_start={py_start:.2}, py_end={py_end:.2}, \
-         delta={:.2}",
-        (py_end - py_start).abs()
-    );
-}
 
 /// SW-45: the authored `speed:` governs the *crossing* (the lateral velocity
 /// `vy`), not an along-road drift, and the along-road velocity `vx` of a
@@ -246,17 +154,6 @@ fn test_pedestrian_arrives_and_settles_on_the_far_kerb() {
 // ─── Running pedestrian ───
 
 #[test]
-fn test_pedestrian_running_generates_successfully() {
-    let (scenario, _) = generate_from_file("pedestrian_running.yaml");
-
-    assert_eq!(scenario.actors.len(), 2);
-    let ped = scenario
-        .get_actor("runner")
-        .expect("Should have runner actor");
-    assert_eq!(ped.role, ActorRole::Pedestrian);
-}
-
-#[test]
 fn test_pedestrian_running_speed_bounds() {
     let (scenario, spec) = generate_from_file("pedestrian_running.yaml");
     common::assert_invariant(&scenario, &spec, Invariant::Envelope);
@@ -313,119 +210,7 @@ fn test_pedestrian_running_speed_bounds() {
     );
 }
 
-#[test]
-fn test_pedestrian_running_kinematics_consistency() {
-    let (scenario, spec) = generate_from_file("pedestrian_running.yaml");
-    common::assert_invariant(&scenario, &spec, Invariant::Kinematics);
-}
-
-// ─── Wide road pedestrian ───
-
-#[test]
-fn test_pedestrian_wide_road_generates_successfully() {
-    let (scenario, _) = generate_from_file("pedestrian_wide_road.yaml");
-
-    assert_eq!(scenario.actors.len(), 2);
-    let ped = scenario
-        .get_actor("ped")
-        .expect("Should have pedestrian actor");
-    assert_eq!(ped.role, ActorRole::Pedestrian);
-
-    // Ego should be in middle lane
-    let ego = scenario.get_actor("ego").expect("ego actor");
-    assert_eq!(ego.states[0].lane(), 1);
-}
-
-#[test]
-fn test_pedestrian_wide_road_kinematics_consistency() {
-    let (scenario, spec) = generate_from_file("pedestrian_wide_road.yaml");
-    common::assert_invariant(&scenario, &spec, Invariant::Kinematics);
-}
-
-#[test]
-fn test_pedestrian_wide_road_crosses_multiple_lanes() {
-    let (scenario, spec) = generate_from_file("pedestrian_wide_road.yaml");
-    let ped = scenario.get_actor("ped").expect("pedestrian actor");
-
-    // The distance to beat is one lane width, read from the spec rather than
-    // transcribed: this example's road is wider than the default.
-    let lane_width = spec.get_lane_width();
-    let py_start = ped.states[0].position().y;
-    let py_end = ped.states.last().expect("at least one state").position().y;
-
-    assert!(
-        (py_end - py_start).abs() > lane_width,
-        "Pedestrian should cross at least one lane width ({lane_width} m) on a \
-         {}-lane road: delta_py={:.2}",
-        spec.get_num_lanes(),
-        (py_end - py_start).abs()
-    );
-}
-
-/// A pedestrian must stay on the road surface, and the lane it is recorded in
-/// must be the lane its `y` puts it in.
-///
-/// Fails on `py` leaving the road surface (finding E3): `OnSidewalk` is encoded
-/// as the unbounded half-plane `py > lane_width * num_lanes`, so the pedestrian
-/// parks up to 6.1 m off the road (`pedestrian_crossing`: `py = 7.85` on a road
-/// of `[0, 7]`) with `lane` still reading the lane it started in. A `py` that is
-/// off the road cannot agree with any lane index.
-///
-/// This is no longer the SW-10 lane lag. `lane` is derived from `py` at every
-/// step now, and all 19 vehicle examples satisfy this invariant.
-#[test]
-#[ignore = "SW-16 (E3): pedestrians are steered outside the road surface, so no lane index \
-            can agree with their py. The SW-10 half — the lane variable lagging lateral \
-            position — is fixed"]
-fn test_pedestrian_stays_on_the_road_and_in_its_recorded_lane() {
-    for name in [
-        "pedestrian_crossing.yaml",
-        "pedestrian_running.yaml",
-        "pedestrian_wide_road.yaml",
-    ] {
-        let (scenario, spec) = generate_from_file(name);
-        common::assert_invariant(&scenario, &spec, Invariant::Containment);
-    }
-}
-
-// ─── Ego vehicle sanity checks ───
-
-/// The ego must actually travel while the pedestrian crosses.
-///
-/// Fails: on all three pedestrian examples the ego brakes at the encoder's
-/// floor and then sits still for a majority of the horizon
-/// (`pedestrian_crossing`: 29 of 35 steps, 8.7 s of 10 s), which trivially
-/// satisfies every distance and TTC threshold — `pedestrian_wide_road` reports
-/// `all_constraints_satisfied: true` while doing it. The weaker
-/// "ends further along than it started" form below still passes, which is why
-/// it took an invariant to see this.
-#[test]
-#[ignore = "SW-12: the ego brakes to a standstill for a majority of the horizon on every pedestrian example and the result is still reported as satisfying every constraint"]
-fn test_ego_makes_forward_progress_during_pedestrian_crossing() {
-    for name in [
-        "pedestrian_crossing.yaml",
-        "pedestrian_running.yaml",
-        "pedestrian_wide_road.yaml",
-    ] {
-        let (scenario, spec) = generate_from_file(name);
-        common::assert_invariant(&scenario, &spec, Invariant::ForwardProgress);
-    }
-}
-
-#[test]
-fn test_ego_moves_forward_during_pedestrian_crossing() {
-    let (scenario, _) = generate_from_file("pedestrian_crossing.yaml");
-    let ego = scenario.get_actor("ego").expect("ego actor");
-
-    // Ego should move forward (px increasing over time)
-    let px_start = ego.states[0].position().x;
-    let px_end = ego.states.last().expect("at least one state").position().x;
-
-    assert!(
-        px_end > px_start,
-        "Ego should move forward: px_start={px_start:.2}, px_end={px_end:.2}"
-    );
-}
+// ─── Ego vehicle ───
 
 #[test]
 fn test_ego_stays_in_lane_during_pedestrian_crossing() {
@@ -461,7 +246,7 @@ fn pedestrian_crossing_bicycle() -> (Scenario, scenario_weaver::dsl::types::Scen
 }
 
 /// A pedestrian under `coordinate_system: bicycle` obeys the same kinematics
-/// as one under `cartesian`.
+/// as one under `cartesian`, and reports a real lateral acceleration.
 ///
 /// Before SW-09 `encoders/bicycle.rs` `continue`d past every pedestrian: no
 /// `px`, `py` or `v` update was ever asserted, so a pedestrian's position at
@@ -469,13 +254,25 @@ fn pedestrian_crossing_bicycle() -> (Scenario, scenario_weaver::dsl::types::Scen
 /// wherever the safety propositions were cheapest to satisfy. Nothing in
 /// `ScenarioSpec::validate` rejected the combination, so it was reachable from
 /// user YAML. They now go through the same point-mass helpers the Cartesian
-/// encoder uses.
+/// encoder uses. The generator applies `Invariant::Kinematics` and
+/// `Invariant::Envelope` to this pedestrian. The extraction also used to
+/// report a hard-coded `ay = 0.0`. `Kinematics` accepts that when `vy` is
+/// constant, so this test also asserts that some step has a non-zero `ay`.
 #[test]
 fn test_pedestrian_under_bicycle_has_constrained_kinematics() {
-    let (scenario, spec) = pedestrian_crossing_bicycle();
-    common::assert_invariant(&scenario, &spec, Invariant::Kinematics);
+    let (scenario, _) = pedestrian_crossing_bicycle();
 
     let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");
+    assert!(
+        ped.states
+            .iter()
+            .any(|s| s.acceleration().ay.abs() > common::TOL),
+        "the pedestrian reports ay = 0 at every step; vy series: {:?}",
+        ped.states
+            .iter()
+            .map(|s| s.velocity().vy)
+            .collect::<Vec<_>>()
+    );
     let dt = scenario.time_step;
 
     // Explicitly: consecutive positions integrate the reported velocities, so
@@ -490,26 +287,6 @@ fn test_pedestrian_under_bicycle_has_constrained_kinematics() {
             "pedestrian moved {step:.6} m in one {dt}s step at t={:.2}s, above the \
              {max_step:.6} m the speed box allows",
             next.time
-        );
-    }
-}
-
-/// The pedestrian's lateral acceleration in the bicycle system is a real solver
-/// variable, not the hard-coded `ay = 0.0` extraction used to report.
-#[test]
-fn test_pedestrian_under_bicycle_reports_a_real_lateral_acceleration() {
-    let (scenario, _) = pedestrian_crossing_bicycle();
-    let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");
-    let dt = scenario.time_step;
-
-    for w in ped.states.windows(2) {
-        let (s, next) = (&w[0], &w[1]);
-        let expected = s.velocity().vy + s.acceleration().ay * dt;
-        assert!(
-            (next.velocity().vy - expected).abs() <= common::TOL,
-            "vy[t={:.2}s] = {:.9} but vy + ay·dt = {expected:.9}",
-            next.time,
-            next.velocity().vy
         );
     }
 }
