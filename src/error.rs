@@ -7,7 +7,7 @@ use thiserror::Error;
 pub enum ScenarioGenError {
     /// The input YAML could not be deserialized into a [`ScenarioSpec`](crate::dsl::types::ScenarioSpec).
     #[error("Failed to parse YAML: {0}")]
-    YamlParse(#[from] serde_yml::Error),
+    YamlParse(#[from] serde_saphyr::Error),
 
     /// JSON serialization of the output scenario failed.
     #[error("Failed to serialize JSON: {0}")]

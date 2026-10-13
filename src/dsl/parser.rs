@@ -2,13 +2,18 @@
 
 use super::types::ScenarioSpec;
 use crate::error::{Result, ScenarioGenError};
+use serde::Deserialize;
 use std::path::Path;
 
 /// Parse YAML string into ScenarioSpec
 pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
-    let mut spec: ScenarioSpec =
-        serde_yml::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
+    let spec: ScenarioSpec =
+        serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
+    finish_spec(spec)
+}
 
+/// Validate a deserialized spec and fill in its derived `road_length`.
+fn finish_spec(mut spec: ScenarioSpec) -> Result<ScenarioSpec> {
     // Validate the parsed specification
     spec.validate().map_err(ScenarioGenError::InvalidSpec)?;
 
@@ -44,12 +49,12 @@ pub fn parse_yaml_file(path: &Path) -> Result<ScenarioSpec> {
 
     // Preprocess imports relative to the file's directory
     let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let preprocessed = preprocess_imports(&content, base_dir)?;
+    let spec = preprocess_imports(&content, base_dir)?;
 
-    parse_yaml(&preprocessed)
+    finish_spec(spec)
 }
 
-/// Preprocess YAML content to handle imports
+/// Deserialize a scenario file, resolving its imports
 ///
 /// Supports simple import syntax:
 /// ```yaml
@@ -60,26 +65,32 @@ pub fn parse_yaml_file(path: &Path) -> Result<ScenarioSpec> {
 ///
 /// Imported content is merged into the main YAML (flattened).
 /// Currently only supports importing road specifications.
-fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<String> {
-    // Parse as generic YAML to check for imports
-    let mut value: serde_yml::Value =
-        serde_yml::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
+///
+/// `serde-saphyr` has no YAML value type, so the document is read into a
+/// `serde_json::Value` to find and merge the imports. A file without imports is then
+/// deserialized again from its text: there, the Rust types act as the YAML schema and
+/// errors keep their line and column. A file with imports is deserialized from the
+/// merged value.
+fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpec> {
+    let mut value: serde_json::Value =
+        serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
+    let document = value.as_object_mut().ok_or_else(|| {
+        ScenarioGenError::YamlStructure(
+            "Expected a YAML mapping at the top level of the scenario file".to_string(),
+        )
+    })?;
 
-    // Collect import paths first to avoid borrow checker issues
-    let import_paths: Vec<String> =
-        if let Some(imports) = value.get("imports").and_then(|v| v.as_sequence()) {
-            imports
-                .iter()
-                .filter_map(|entry| entry.as_str())
-                .map(|s| s.to_string())
-                .collect()
-        } else {
-            Vec::new()
-        };
+    let Some(imports) = document.remove("imports") else {
+        return serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse);
+    };
 
-    // Process collected imports
+    let import_paths: Vec<&str> = imports
+        .as_array()
+        .map(|entries| entries.iter().filter_map(|entry| entry.as_str()).collect())
+        .unwrap_or_default();
+
     for import_path in import_paths {
-        let full_path = base_dir.join(&import_path);
+        let full_path = base_dir.join(import_path);
 
         // Read imported file
         let imported_content = std::fs::read_to_string(&full_path).map_err(|e| {
@@ -87,52 +98,29 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<String> {
         })?;
 
         // Parse imported YAML
-        let imported: serde_yml::Value = serde_yml::from_str(&imported_content).map_err(|e| {
-            ScenarioGenError::InvalidSpec(format!(
-                "Failed to parse import '{}': {}",
-                import_path, e
-            ))
-        })?;
+        let imported: serde_json::Value =
+            serde_saphyr::from_str(&imported_content).map_err(|e| {
+                ScenarioGenError::InvalidSpec(format!(
+                    "Failed to parse import '{}': {}",
+                    import_path, e
+                ))
+            })?;
 
         // Merge imported content into main value
-        // Currently only supports importing road specs
-        if let Some(road) = imported.get("road") {
-            if value.get("road").is_none() {
-                let mapping = value.as_mapping_mut().ok_or_else(|| {
-                    ScenarioGenError::YamlStructure(
-                        "Expected YAML mapping for import merging".to_string(),
-                    )
-                })?;
-                mapping.insert(serde_yml::Value::String("road".to_string()), road.clone());
-            }
+        // Currently only supports importing road specs: either a `road:` key, or a
+        // flat road spec (a file with `num_lanes`). A road in the main file wins.
+        let road = if let Some(road) = imported.get("road") {
+            road.clone()
         } else if imported.get("num_lanes").is_some() {
-            // Import file is a road spec (flat structure)
-            if value.get("road").is_none() {
-                let mapping = value.as_mapping_mut().ok_or_else(|| {
-                    ScenarioGenError::YamlStructure(
-                        "Expected YAML mapping for import merging".to_string(),
-                    )
-                })?;
-                mapping.insert(
-                    serde_yml::Value::String("road".to_string()),
-                    imported.clone(),
-                );
-            }
-        }
+            imported
+        } else {
+            continue;
+        };
+        document.entry("road").or_insert(road);
     }
 
-    // Remove imports field from final output if it exists
-    if value.get("imports").is_some() {
-        let mapping = value.as_mapping_mut().ok_or_else(|| {
-            ScenarioGenError::YamlStructure(
-                "Expected YAML mapping to remove imports field".to_string(),
-            )
-        })?;
-        mapping.remove(serde_yml::Value::String("imports".to_string()));
-    }
-
-    // Convert back to YAML string
-    serde_yml::to_string(&value).map_err(ScenarioGenError::YamlParse)
+    ScenarioSpec::deserialize(value)
+        .map_err(|e| ScenarioGenError::YamlParse(serde::de::Error::custom(e)))
 }
 
 #[cfg(test)]
@@ -270,47 +258,11 @@ num_scenarios: 1
         assert!(ego.speed.is_fixed());
     }
 
-    #[test]
-    fn test_preprocess_imports_no_imports() {
-        let yaml = r#"
-scenario_type: cut_in_left
+    /// The scenario that the import rows below share. Lanes 0 and 1 drive forward in
+    /// every road of the table, so only the road decides the outcome.
+    const IMPORT_SCENARIO: &str = r#"scenario_type: cut_in_left
 time_step: 0.5
 duration: 10.0
-"#;
-
-        let result = preprocess_imports(yaml, Path::new("."));
-        assert!(result.is_ok());
-
-        // Should return unchanged YAML (just reformatted)
-        let processed = result.unwrap();
-        assert!(processed.contains("scenario_type"));
-        assert!(processed.contains("cut_in_left"));
-    }
-
-    #[test]
-    fn test_preprocess_imports_with_road_spec() {
-        use std::io::Write;
-        use tempfile::TempDir;
-
-        // Create temporary directory with road file
-        let temp_dir = TempDir::new().unwrap();
-        let road_path = temp_dir.path().join("test_road.yaml");
-
-        let mut road_file = std::fs::File::create(&road_path).unwrap();
-        write!(
-            road_file,
-            "num_lanes: 4\nlane_width: 3.5\nlane_directions: [1, 1, -1, -1]\n"
-        )
-        .unwrap();
-
-        let yaml = format!(
-            r#"
-imports:
-  - test_road.yaml
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 10.0
-
 actors:
   - id: ego
     role: ego
@@ -326,95 +278,74 @@ actors:
     speed: 13.0
     direction: 1
     acceleration: [-8.0, 3.0]
-
 min_ttc: 3.0
 min_distance: 5.0
 num_scenarios: 1
-"#
-        );
+"#;
 
-        let result = preprocess_imports(&yaml, temp_dir.path());
-        assert!(result.is_ok());
-
-        let processed = result.unwrap();
-        // Should contain road spec
-        assert!(processed.contains("road"));
-        assert!(processed.contains("num_lanes"));
-        // Should not contain imports field
-        assert!(!processed.contains("imports"));
-
-        // Parse the processed YAML
-        let spec = parse_yaml(&processed).unwrap();
-        assert_eq!(spec.get_num_lanes(), 4);
-        assert_eq!(spec.get_lane_width(), 3.5);
-        assert_eq!(spec.get_lane_direction(0), 1);
-        assert_eq!(spec.get_lane_direction(2), -1);
+    /// Write `files` into a scratch directory and parse `scenario.yaml` from it.
+    fn parse_in_dir(files: &[(&str, &str)]) -> Result<ScenarioSpec> {
+        let dir = tempfile::TempDir::new().unwrap();
+        for (name, content) in files {
+            std::fs::write(dir.path().join(name), content).unwrap();
+        }
+        parse_yaml_file(&dir.path().join("scenario.yaml"))
     }
 
+    /// `parse_yaml_file` merges the road of an imported file into the scenario: a flat
+    /// road file, a file with a `road:` key, and a scenario that has its own road (that
+    /// road wins). The `imports:` key does not reach `ScenarioSpec`, which denies unknown
+    /// fields.
     #[test]
-    fn test_parse_yaml_file_with_imports() {
-        use std::io::Write;
-        use tempfile::TempDir;
+    fn test_parse_yaml_file_merges_imported_road() {
+        let flat_road = "num_lanes: 4\nlane_width: 3.5\nlane_directions: [1, 1, -1, -1]\n";
+        let wrapped_road = "road:\n  num_lanes: 2\n  lane_width: 3.0\n  lane_directions: [1, 1]\n";
+        let own_road = "road:\n  num_lanes: 3\n  lane_width: 3.75\n  lane_directions: [1, 1, -1]\n";
 
-        // Create temporary directory
-        let temp_dir = TempDir::new().unwrap();
+        let rows: &[(&str, String, &str, (usize, f64, Vec<i32>))] = &[
+            (
+                "flat road file",
+                format!("imports:\n  - road.yaml\n{IMPORT_SCENARIO}"),
+                flat_road,
+                (4, 3.5, vec![1, 1, -1, -1]),
+            ),
+            (
+                "file with a road: key",
+                format!("imports:\n  - road.yaml\n{IMPORT_SCENARIO}"),
+                wrapped_road,
+                (2, 3.0, vec![1, 1]),
+            ),
+            (
+                "the scenario's own road wins",
+                format!("imports:\n  - road.yaml\n{own_road}{IMPORT_SCENARIO}"),
+                flat_road,
+                (3, 3.75, vec![1, 1, -1]),
+            ),
+        ];
 
-        // Create road spec file
-        let road_path = temp_dir.path().join("bidirectional.yaml");
-        let mut road_file = std::fs::File::create(&road_path).unwrap();
-        write!(
-            road_file,
-            "num_lanes: 2\nlane_width: 3.0\nlane_directions: [1, -1]\n"
-        )
-        .unwrap();
+        for (case, scenario, road_file, (lanes, width, directions)) in rows {
+            let spec = parse_in_dir(&[("scenario.yaml", scenario), ("road.yaml", road_file)])
+                .unwrap_or_else(|e| panic!("{case}: must parse: {e}"));
+            let road = spec
+                .road
+                .unwrap_or_else(|| panic!("{case}: the spec has no road"));
+            assert_eq!(
+                (road.num_lanes, road.lane_width, &road.lane_directions),
+                (*lanes, *width, directions),
+                "{case}"
+            );
+        }
+    }
 
-        // Create main scenario file with import
-        let scenario_path = temp_dir.path().join("scenario.yaml");
-        let mut scenario_file = std::fs::File::create(&scenario_path).unwrap();
-        write!(
-            scenario_file,
-            r#"imports:
-  - bidirectional.yaml
-
-scenario_type: cut_in_left
-time_step: 0.5
-duration: 10.0
-
-actors:
-  - id: ego
-    role: ego
-    lane: 0
-    position: 50.0
-    speed: 15.0
-    direction: 1
-    acceleration: [-8.0, 3.0]
-
-  - id: npc
-    role: npc
-    lane: 1
-    position: 150.0
-    speed: 15.0
-    direction: -1
-    acceleration: [-2.0, 0.0]
-
-min_ttc: 3.0
-min_distance: 5.0
-num_scenarios: 1
-"#
-        )
-        .unwrap();
-
-        // Parse file with imports
-        let spec = parse_yaml_file(&scenario_path).unwrap();
-
-        // Verify imported road spec
-        assert_eq!(spec.get_num_lanes(), 2);
-        assert_eq!(spec.get_lane_width(), 3.0);
-        assert_eq!(spec.get_lane_direction(0), 1);
-        assert_eq!(spec.get_lane_direction(1), -1);
-
-        // Verify scenario content
-        assert_eq!(spec.actors.len(), 2);
-        assert_eq!(spec.ego().unwrap().lane, 0);
+    /// A scenario file whose top level is not a mapping cannot hold `imports:` or a road
+    /// to merge into, and `parse_yaml_file` says so with `YamlStructure`.
+    #[test]
+    fn test_parse_yaml_file_rejects_non_mapping_document() {
+        let err = parse_in_dir(&[("scenario.yaml", "- road.yaml\n- cut_in_left\n")])
+            .expect_err("a sequence is not a scenario");
+        assert!(
+            matches!(&err, ScenarioGenError::YamlStructure(msg) if msg.contains("mapping")),
+            "expected YamlStructure, got: {err:?}"
+        );
     }
 }

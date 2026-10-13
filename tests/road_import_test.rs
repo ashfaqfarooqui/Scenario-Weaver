@@ -61,8 +61,8 @@ fn test_road_files_are_valid_yaml() {
         let content = std::fs::read_to_string(roads_dir.join(filename))
             .unwrap_or_else(|_| panic!("should read {}", filename));
 
-        let road: scenario_weaver::dsl::types::RoadSpec =
-            serde_yml::from_str(&content).unwrap_or_else(|_| panic!("should parse {}", filename));
+        let road: scenario_weaver::dsl::types::RoadSpec = serde_saphyr::from_str(&content)
+            .unwrap_or_else(|_| panic!("should parse {}", filename));
 
         assert_eq!(
             road.num_lanes, *expected_lanes,
@@ -100,7 +100,7 @@ fn test_imported_road_matches_file_content() {
     let road_file = project_root().join("roads/4_lane_bidirectional.yaml");
     let road_content = std::fs::read_to_string(&road_file).unwrap();
     let road_direct: scenario_weaver::dsl::types::RoadSpec =
-        serde_yml::from_str(&road_content).unwrap();
+        serde_saphyr::from_str(&road_content).unwrap();
 
     let fixture = ImportFixture::new("  - ../roads/4_lane_bidirectional.yaml");
     let spec = parse_yaml_file(&fixture.yaml).expect("should parse");

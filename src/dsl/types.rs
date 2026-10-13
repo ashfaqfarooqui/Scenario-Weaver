@@ -2182,7 +2182,7 @@ mod tests {
         ];
         for &(yaml, min, max, fixed) in accepted {
             let v: ValueOrRange =
-                serde_yml::from_str(yaml).unwrap_or_else(|e| panic!("{yaml:?} must parse: {e}"));
+                serde_saphyr::from_str(yaml).unwrap_or_else(|e| panic!("{yaml:?} must parse: {e}"));
             assert_eq!(
                 (v.min(), v.max(), v.is_fixed()),
                 (min, max, fixed),
@@ -2191,7 +2191,7 @@ mod tests {
         }
 
         for (yaml, length) in [("[]", 0), ("[1.0]", 1), ("[1.0, 2.0, 3.0]", 3)] {
-            let err = serde_yml::from_str::<ValueOrRange>(yaml)
+            let err = serde_saphyr::from_str::<ValueOrRange>(yaml)
                 .expect_err(yaml)
                 .to_string();
             assert!(
@@ -2277,7 +2277,7 @@ mod tests {
     num_scenarios: 1
 "#;
 
-        let spec: ScenarioSpec = serde_yml::from_str(yaml).unwrap();
+        let spec: ScenarioSpec = serde_saphyr::from_str(yaml).unwrap();
         assert_eq!(spec.get_lane_width(), 3.5);
         assert_eq!(spec.get_num_lanes(), 2); // Default
         assert_eq!(spec.get_lane_direction(0), 1); // All forward
@@ -2313,7 +2313,7 @@ min_distance: 5.0
 num_scenarios: 1
 "#;
 
-        let spec: ScenarioSpec = serde_yml::from_str(yaml).unwrap();
+        let spec: ScenarioSpec = serde_saphyr::from_str(yaml).unwrap();
         assert_eq!(spec.get_num_lanes(), 4);
         assert_eq!(spec.get_lane_width(), 3.5);
         assert_eq!(spec.get_lane_direction(0), 1);
@@ -2347,7 +2347,7 @@ num_scenarios: 1
         // `enforce_all` with no error and no warning — the exact inverse of
         // adversarial intent when the typo was e.g. `violate_al`. It is now a
         // parse error at deserialize time, naming the valid values.
-        let err = serde_yml::from_str::<ConstraintModes>("enforce_al")
+        let err = serde_saphyr::from_str::<ConstraintModes>("enforce_al")
             .expect_err("a typo'd shorthand must not deserialize");
         let msg = err.to_string();
         assert!(
@@ -2364,7 +2364,7 @@ num_scenarios: 1
             ("ignore_all", ConstraintMode::Ignore),
             ("enforce_all", ConstraintMode::Enforce),
         ] {
-            let modes: ConstraintModes = serde_yml::from_str(input).unwrap();
+            let modes: ConstraintModes = serde_saphyr::from_str(input).unwrap();
             assert_eq!(modes.min_ttc(), expected, "input {input}");
         }
     }
@@ -2375,7 +2375,7 @@ num_scenarios: 1
     /// adversarial intent the user wrote).
     #[test]
     fn test_constraint_modes_hyphen_typo_is_a_parse_error() {
-        let err = serde_yml::from_str::<ConstraintModes>("violate-all")
+        let err = serde_saphyr::from_str::<ConstraintModes>("violate-all")
             .expect_err("'violate-all' (hyphen) must not silently become enforce_all");
         let msg = err.to_string();
         assert!(
@@ -2391,7 +2391,7 @@ num_scenarios: 1
     /// now a parse error naming the bad key.
     #[test]
     fn test_constraint_modes_detailed_rejects_unknown_key() {
-        let err = serde_yml::from_str::<ConstraintModes>("min_tcc: violate")
+        let err = serde_saphyr::from_str::<ConstraintModes>("min_tcc: violate")
             .expect_err("'min_tcc' (typo of min_ttc) must be rejected");
         let msg = err.to_string();
         assert!(
