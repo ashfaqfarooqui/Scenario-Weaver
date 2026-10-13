@@ -2,7 +2,7 @@
 //!
 //! Encodes each [`OptimizationTarget`] as a QF_LRA objective over the Z3 `Optimize`
 //! backend: `MinimizeDistance`/`MaximizeSeverity` read the effective same-lane gap or
-//! closing speed directly, while `MinimizeTtc`/`MaximizeTtc` walk the [`TTC_LEVELS`]
+//! closing speed directly, while `MinimizeTtc`/`MaximizeTtc` walk the `TTC_LEVELS`
 //! ladder (see its doc comment for why TTC itself cannot be a linear objective). Every
 //! objective is scored over the same "same lane" predicate
 //! `compute_validation_metrics` (`src/scenario/metrics.rs`) uses when reporting
@@ -60,10 +60,10 @@ impl GenericEncoder<OptimizerBackend> {
     ///
     /// - **`MinimizeDistance`**: minimise the smallest same-lane longitudinal gap.
     /// - **`MinimizeTtc`**: minimise the smallest same-lane time-to-collision, over the
-    ///   [`TTC_LEVELS`] ladder.
+    ///   `TTC_LEVELS` ladder.
     /// - **`MaximizeSeverity`**: maximise the highest same-lane closing speed.
     /// - **`MaximizeTtc`**: maximise the smallest same-lane time-to-collision, over the
-    ///   [`TTC_LEVELS`] ladder.
+    ///   `TTC_LEVELS` ladder.
     pub fn encode_objective(&mut self) {
         let target = self.coord_encoder.backend().target();
         match target {

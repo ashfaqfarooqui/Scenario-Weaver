@@ -6,7 +6,7 @@
 //! file also keeps a handful of items shared by more than one of the modules split
 //! out of it — `encode_ttc_constraint` (the encoder-side TTC lowering; the near-duplicate
 //! in the validator lives in `src/scenario/metrics.rs`), `directed_conflict`/
-//! `encode_approaching`/[`DirectedConflict`] (used by both `src/ltl/encode.rs`'s
+//! `encode_approaching`/`DirectedConflict` (used by both `src/ltl/encode.rs`'s
 //! `Approaching` proposition and `src/solver/objectives.rs`'s optimizer
 //! objectives), and the `METRIC_TOL`/`TTC_CLOSING_SPEED_EPSILON` tolerances the encoder,
 //! `src/ltl/encode.rs` and `src/scenario/metrics.rs` all have to agree on.

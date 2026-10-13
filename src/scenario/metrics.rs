@@ -4,7 +4,7 @@
 //! output structure, then independently re-derives the safety metrics (`min_distance`,
 //! `min_ttc`, per-actor velocity/acceleration bounds, ...) from the extracted trajectories.
 //! This is the only place a generated scenario is checked against its spec independently
-//! of the solver that produced it — see [`GenericEncoder::compute_validation_metrics`]
+//! of the solver that produced it — see `GenericEncoder::compute_validation_metrics`
 //! for the full audit of which `Proposition` each check corresponds to.
 
 use crate::scenarios::pedestrian_crossing::{
@@ -661,7 +661,7 @@ pub struct DiversityReport {
     /// Mean pairwise L∞ distance over all pairs. Same `None` rule as above.
     pub mean_pairwise_distance: Option<f64>,
     /// Number of distinct per-scenario lane-sequence signatures in the batch (see
-    /// [`lane_signature`]) — a discrete companion to the continuous distance above,
+    /// `lane_signature`) — a discrete companion to the continuous distance above,
     /// since e.g. two scenarios that both cut in at a slightly different time but
     /// into the same lane on the same sampled step read as "different" continuously
     /// but identical here.

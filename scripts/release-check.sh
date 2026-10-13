@@ -8,7 +8,7 @@
 #
 # Steps:
 #   1. scripts/check.sh               gating
-#   2. cargo doc --no-deps            report-only until the docs are clean
+#   2. cargo doc --no-deps            gating (DOCS_CLEAN=1 since SWT-35)
 #   3. ignored tests                  report-only (see DEFECT PROOFS below)
 #   4. cargo publish --dry-run        gating; also fails on "yanked" and "manifest has no"
 #   5. cargo audit (RUSTSEC)          gating
@@ -120,9 +120,9 @@ else
 fi
 
 # 2. cargo doc --no-deps with -D warnings.
-# The docs are not clean today (8 rustdoc warnings, private intra-doc links), so the
-# step reports only. Set DOCS_CLEAN=1 in the commit that fixes the last warning.
-DOCS_CLEAN=0
+# The docs are clean since SWT-35, so the step gates. Set DOCS_CLEAN=0 only to
+# report without gating.
+DOCS_CLEAN=1
 doc_gating=$DOCS_CLEAN
 run_capture "cargo doc --no-deps (RUSTDOCFLAGS=-D warnings)" env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 if [[ $LAST_STATUS -eq 0 ]]; then

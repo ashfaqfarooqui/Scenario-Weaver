@@ -15,7 +15,7 @@
 //! every dimension is used exactly once across the batch, but the dimensions are not
 //! correlated with one another.
 //!
-//! The permutations come from a seeded [`SplitMix64`] written out inline rather than
+//! The permutations come from a seeded `SplitMix64` written out inline rather than
 //! pulled from `rand`, so the sequence is identical on every platform and toolchain —
 //! which is exactly what `--seed` reproducibility means here.
 //!

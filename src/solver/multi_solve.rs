@@ -191,7 +191,7 @@ where
 /// * `ltl_formula` - Generated LTL formula (same for all scenarios)
 /// * `num_scenarios` - Number of scenarios to generate
 /// * `seed` - Seed for the stratum permutations; the same seed reproduces the same
-///   batch (see [`crate::solver::diversity`] and [`solve_config`])
+///   batch (see [`crate::solver::diversity`] and `solve_config`)
 /// * `callback` - Optional callback invoked after each scenario is generated
 ///
 /// # Returns
