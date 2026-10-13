@@ -417,6 +417,65 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
     );
 }
 
+/// T3 control: a bound that the pinned trajectory keeps must not be reported.
+///
+/// Every T3 `enforce` row above is UNSAT by design, so none of them shows that
+/// the validator stays silent on a compliant scenario. Each row here sets one
+/// bound that the pinned trajectory meets, and the validator must list no
+/// breach. The two velocity rows have slack. The relative-velocity bound
+/// equals its measured value, 5 m/s, so a check that adds the tolerance with
+/// the wrong operator, or flips a sign in the difference, reports a breach.
+///
+/// A lateral bound cannot be both `enforce`d and kept. `cut_in_left` needs the
+/// npc to end in the ego's lane, where `|dy| = 0`, and the other vehicle types
+/// start the pair in one lane. So the lateral row is `ignore`d and sets the
+/// smallest valid bound, 1e-9 m. The measured `|dy| = 0` is within
+/// `METRIC_TOL` of it, and the validator must not call that a breach.
+#[test]
+fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
+    let rows: [(Constraint, ConstraintMode, fn(&mut ScenarioSpec)); 4] = [
+        (Constraint::MaxVelocity, ConstraintMode::Enforce, |s| {
+            s.max_velocity = Some(25.0);
+        }),
+        (Constraint::MinVelocity, ConstraintMode::Enforce, |s| {
+            s.min_velocity = Some(10.0);
+        }),
+        (
+            Constraint::MaxRelativeVelocity,
+            ConstraintMode::Enforce,
+            |s| {
+                s.max_relative_velocity = Some(5.0);
+            },
+        ),
+        (
+            Constraint::MinLateralDistance,
+            ConstraintMode::Ignore,
+            |s| {
+                s.min_lateral_distance = Some(1e-9);
+            },
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (field, mode, set_bound) in rows {
+        let mut spec = pinned_spec();
+        set_bound(&mut spec);
+        set_mode(&mut spec.constraint_modes, field, mode);
+        let scenario = common::generate_spec_or_fail(spec);
+        let report = &scenario.validation;
+        if !report.all_constraints_satisfied || !report.safety_violations.is_empty() {
+            wrong.push(format!(
+                "{field:?} = {mode:?}: satisfied = {}, violations = {:?}",
+                report.all_constraints_satisfied, report.safety_violations
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "the validator reported a breach on a compliant scenario:\n  {}",
+        wrong.join("\n  ")
+    );
+}
+
 /// T3 for the two report-only fields (SWT-37, D5).
 ///
 /// `max_acceleration` and `max_deceleration` only feed the validator report.
