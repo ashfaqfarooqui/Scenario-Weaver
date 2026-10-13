@@ -1208,7 +1208,7 @@ mod tests {
 
             // Lane values should be valid
             for state in &trajectory.states {
-                assert!(state.cartesian.lane >= 0 && state.cartesian.lane <= 1);
+                assert!(state.cartesian.lane <= 1);
             }
         });
     }

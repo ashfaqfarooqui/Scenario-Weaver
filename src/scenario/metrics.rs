@@ -839,55 +839,41 @@ mod tests {
             let encoder = standard_encoder(spec.clone());
 
             // Check satisfiability
-            let result = encoder.check();
-            assert_eq!(result, SatResult::Sat, "Should be satisfiable");
+            assert_eq!(encoder.check(), SatResult::Sat, "Should be satisfiable");
 
-            if result == SatResult::Sat {
-                let model = encoder.get_model().unwrap();
+            let model = encoder.get_model().unwrap();
 
-                // Extract scenario
-                let scenario = encoder.extract_scenario(&model).unwrap();
+            // Extract scenario
+            let scenario = encoder.extract_scenario(&model).unwrap();
 
-                // Verify basic structure
-                assert_eq!(scenario.actors.len(), 2);
-                assert_eq!(scenario.time_step, 0.5);
-                assert_eq!(scenario.duration, 10.0);
+            // Verify basic structure
+            assert_eq!(scenario.actors.len(), 2);
+            assert_eq!(scenario.time_step, 0.5);
+            assert_eq!(scenario.duration, 10.0);
 
-                // Verify ego trajectory
-                let ego = scenario.get_actor("ego").expect("Ego missing");
-                assert_eq!(ego.id, "ego");
-                assert_eq!(ego.states.len(), 21); // 0..=20
+            // Verify ego trajectory
+            let ego = scenario.get_actor("ego").expect("Ego missing");
+            assert_eq!(ego.id, "ego");
+            assert_eq!(ego.states.len(), 21); // 0..=20
 
-                // Verify NPC trajectory
-                let npc = scenario.get_actor("npc").expect("NPC missing");
-                assert_eq!(npc.id, "npc");
-                assert_eq!(npc.states.len(), 21);
+            // Verify NPC trajectory
+            let npc = scenario.get_actor("npc").expect("NPC missing");
+            assert_eq!(npc.id, "npc");
+            assert_eq!(npc.states.len(), 21);
 
-                // Verify initial conditions
-                assert_eq!(ego.states[0].lane(), 1);
-                assert_eq!(npc.states[0].lane(), 0);
+            // Verify initial conditions
+            assert_eq!(ego.states[0].lane(), 1);
+            assert_eq!(npc.states[0].lane(), 0);
 
-                // Verify NPC position is ahead initially
-                assert!(npc.states[0].position().x > ego.states[0].position().x);
+            // Verify NPC position is ahead initially
+            assert!(npc.states[0].position().x > ego.states[0].position().x);
 
-                // Verify validation metrics exist
-                println!("Min TTC: {:?}", scenario.validation.min_ttc);
-                println!("Min distance: {:?}", scenario.validation.min_distance);
-                println!(
-                    "All constraints satisfied: {}",
-                    scenario.validation.all_constraints_satisfied
-                );
+            // Test JSON serialization
+            let json = serde_json::to_string_pretty(&scenario).unwrap();
 
-                // Test JSON serialization
-                let json = serde_json::to_string_pretty(&scenario).unwrap();
-                println!("Extracted scenario JSON:\n{}", json);
-
-                // Verify it can be deserialized
-                let _deserialized: crate::scenario::model::Scenario =
-                    serde_json::from_str(&json).unwrap();
-
-                println!("Scenario extraction test passed!");
-            }
+            // Verify it can be deserialized
+            let _deserialized: crate::scenario::model::Scenario =
+                serde_json::from_str(&json).unwrap();
         });
     }
 
@@ -950,32 +936,18 @@ mod tests {
 
             let encoder = standard_encoder(spec.clone());
 
-            let result = encoder.check();
-            if result == SatResult::Sat {
-                let model = encoder.get_model().unwrap();
-                let scenario = encoder.extract_scenario(&model).unwrap();
+            assert_eq!(encoder.check(), SatResult::Sat);
+            let model = encoder.get_model().unwrap();
+            let scenario = encoder.extract_scenario(&model).unwrap();
 
-                // In adversarial mode, violations should be detected
-                let has_violation = !scenario.validation.all_constraints_satisfied
-                    || !scenario.validation.safety_violations.is_empty();
-                // Note: it's possible the solver finds a scenario that technically
-                // violates at some point but validation still passes due to timing.
-                // The key test is that the pipeline doesn't crash.
-                println!(
-                    "Adversarial: constraints_satisfied={}, violations={}",
-                    scenario.validation.all_constraints_satisfied,
-                    scenario.validation.safety_violations.len()
-                );
-                // If violations exist, verify they have content
-                if !scenario.validation.safety_violations.is_empty() {
-                    assert!(has_violation);
-                    for v in &scenario.validation.safety_violations {
-                        assert!(!v.is_empty(), "Violation string should not be empty");
-                    }
-                }
-            } else {
-                // UNSAT is acceptable for adversarial — constraints may conflict
-                println!("Adversarial scenario is UNSAT (constraints conflict)");
+            // `ViolateAll` asks for a breach, so the validator must report one.
+            assert!(!scenario.validation.all_constraints_satisfied);
+            assert!(
+                !scenario.validation.safety_violations.is_empty(),
+                "ViolateAll must produce at least one safety violation"
+            );
+            for v in &scenario.validation.safety_violations {
+                assert!(!v.is_empty(), "Violation string should not be empty");
             }
         });
     }

@@ -660,19 +660,17 @@ mod tests {
             let mut encoder = encoder_with_formula(spec, backend, &LTLFormula::True);
             encoder.encode_objective();
 
-            let result = encoder.check();
-            if result == SatResult::Sat {
-                let model = encoder.get_model().unwrap();
-                encoder.extract_optimal_value(&model);
-                let val = encoder.get_optimal_value();
-                if let Some(v) = val {
-                    assert!(
-                        (v - 9999.0).abs() < 1.0,
-                        "Different-lanes distance should be sentinel 9999, got {}",
-                        v
-                    );
-                }
-            }
+            assert_eq!(encoder.check(), SatResult::Sat);
+            let model = encoder.get_model().unwrap();
+            encoder.extract_optimal_value(&model);
+            let v = encoder
+                .get_optimal_value()
+                .expect("the optimizer must report a distance");
+            assert!(
+                (v - 9999.0).abs() < 1.0,
+                "Different-lanes distance should be sentinel 9999, got {}",
+                v
+            );
         });
 
         let cfg2 = Config::new();
@@ -692,19 +690,17 @@ mod tests {
             let mut encoder = encoder_with_formula(spec, backend, &LTLFormula::True);
             encoder.encode_objective();
 
-            let result = encoder.check();
-            if result == SatResult::Sat {
-                let model = encoder.get_model().unwrap();
-                encoder.extract_optimal_value(&model);
-                let val = encoder.get_optimal_value();
-                if let Some(v) = val {
-                    assert!(
-                        v.abs() < 1.0,
-                        "Different-lanes severity should be ~0, got {}",
-                        v
-                    );
-                }
-            }
+            assert_eq!(encoder.check(), SatResult::Sat);
+            let model = encoder.get_model().unwrap();
+            encoder.extract_optimal_value(&model);
+            let v = encoder
+                .get_optimal_value()
+                .expect("the optimizer must report a severity");
+            assert!(
+                v.abs() < 1.0,
+                "Different-lanes severity should be ~0, got {}",
+                v
+            );
         });
     }
 }

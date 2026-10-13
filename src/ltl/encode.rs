@@ -693,6 +693,13 @@ mod tests {
 
     use z3::{Config, SatResult};
 
+    /// Solve the full pipeline with `prop` as the only goal. Call it inside
+    /// `z3::with_z3_config`. The initial conditions pin every quantity at t = 0, so the
+    /// answer depends only on how the atom is encoded.
+    fn check_atom(spec: crate::dsl::types::ScenarioSpec, prop: Proposition) -> SatResult {
+        encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::Atom(prop)).check()
+    }
+
     /// An atom holds at t = 0: the ego starts in lane 1, so `InLane(ego, 1)` is SAT
     /// and `InLane(ego, 0)` is UNSAT.
     #[test]
@@ -817,68 +824,40 @@ mod tests {
         });
     }
 
+    /// The ego starts at 20 m/s. `VelocityGT` and `VelocityLT` must hold below and above
+    /// that speed, and must fail on the other side of it. A solve decides each case, so a
+    /// non-linear or reversed encoding shows as the wrong answer or as `Unknown`.
     #[test]
-    fn test_velocity_propositions_linear() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            use crate::ltl::formula::Proposition;
-
-            let spec = {
-                let mut spec = single_ego_spec();
-                spec.actors[0].lane = 0;
-                spec.actors[0].position = ValueOrRange::Value(0.0);
-                spec.actors[0].speed = ValueOrRange::Value(20.0);
-                spec.max_velocity = Some(25.0);
-                spec.min_velocity = Some(10.0);
-                spec
-            };
-
-            // Variables only: the test reads the encoded terms and does not solve.
-            let encoder = {
-                let mut encoder = Z3Encoder::new(spec);
-                encoder.create_variables();
-                encoder
-            };
-
-            // Test VelocityGT (linear constraint)
-            let prop_gt = Proposition::VelocityGT {
-                actor: "ego".to_string(),
-                velocity: 15.0,
-            };
-            let constraint_gt = encode_proposition(&encoder, &encoder.spec, &prop_gt, 0);
-
-            // Test VelocityLT (linear constraint)
-            let prop_lt = Proposition::VelocityLT {
-                actor: "ego".to_string(),
-                velocity: 30.0,
-            };
-            let constraint_lt = encode_proposition(&encoder, &encoder.spec, &prop_lt, 0);
-
-            // Both must constrain the ego's longitudinal velocity variable at t=0,
-            // and they must be different constraints (not the same comparison).
-            let gt = constraint_gt.to_string();
-            let lt = constraint_lt.to_string();
-            assert!(
-                gt.contains("ego_vx_0"),
-                "VelocityGT should reference ego_vx_0, got: {gt}"
-            );
-            assert!(
-                lt.contains("ego_vx_0"),
-                "VelocityLT should reference ego_vx_0, got: {lt}"
-            );
-            assert_ne!(gt, lt, "VelocityGT and VelocityLT must encode differently");
-
-            // Linear means the velocity variable never multiplies another variable:
-            // the only product allowed is by a literal coefficient.
-            assert!(
-                !gt.contains("(* ego_vx_0"),
-                "VelocityGT must stay linear in ego_vx_0, got: {gt}"
-            );
-            assert!(
-                !lt.contains("(* ego_vx_0"),
-                "VelocityLT must stay linear in ego_vx_0, got: {lt}"
-            );
-        });
+    fn test_velocity_propositions_decide_against_the_initial_speed() {
+        let spec = || {
+            let mut spec = single_ego_spec();
+            spec.actors[0].lane = 0;
+            spec.actors[0].position = ValueOrRange::Value(0.0);
+            spec.actors[0].speed = ValueOrRange::Value(20.0);
+            spec.max_velocity = Some(25.0);
+            spec.min_velocity = Some(10.0);
+            spec
+        };
+        let gt = |velocity| Proposition::VelocityGT {
+            actor: "ego".to_string(),
+            velocity,
+        };
+        let lt = |velocity| Proposition::VelocityLT {
+            actor: "ego".to_string(),
+            velocity,
+        };
+        let rows = [
+            ("VelocityGT(15)", gt(15.0), SatResult::Sat),
+            ("VelocityGT(25)", gt(25.0), SatResult::Unsat),
+            ("VelocityLT(30)", lt(30.0), SatResult::Sat),
+            ("VelocityLT(15)", lt(15.0), SatResult::Unsat),
+        ];
+        for (name, prop, expected) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                assert_eq!(check_atom(spec(), prop), expected, "{name} at 20 m/s");
+            });
+        }
     }
 
     /// Helper: create a two-actor spec with both in the same lane (for TTC/distance tests)
@@ -983,6 +962,17 @@ mod tests {
             // Verify |px_ego - px_npc| > 30
             let dist = (ego_val - npc_val).abs();
             assert!(dist > 30.0, "Distance {} should be > 30.0", dist);
+
+            // The actors are 50 m apart, so a threshold of 60 m must not hold.
+            let farther = Proposition::DistanceGT {
+                actor1: "ego".to_string(),
+                actor2: "npc".to_string(),
+                distance: 60.0,
+            };
+            assert_eq!(
+                check_atom(two_actor_same_lane_spec(), farther),
+                SatResult::Unsat
+            );
         });
     }
 
@@ -1012,6 +1002,17 @@ mod tests {
                 lat_dist > 2.0,
                 "Lateral distance {} should be > 2.0",
                 lat_dist
+            );
+
+            // The lane centres are 3.5 m apart, so a threshold of 5 m must not hold.
+            let farther = Proposition::LateralDistanceGT {
+                actor1: "ego".to_string(),
+                actor2: "npc".to_string(),
+                distance: 5.0,
+            };
+            assert_eq!(
+                check_atom(two_actor_diff_lane_spec(), farther),
+                SatResult::Unsat
             );
         });
     }
@@ -1176,6 +1177,17 @@ mod tests {
                 "Relative velocity {} should be > 3.0",
                 rel_vel
             );
+
+            // The speeds differ by 5 m/s, so a threshold of 7 m/s must not hold.
+            let faster = Proposition::RelativeVelocityGT {
+                actor1: "ego".to_string(),
+                actor2: "npc".to_string(),
+                velocity: 7.0,
+            };
+            assert_eq!(
+                check_atom(two_actor_same_lane_spec(), faster),
+                SatResult::Unsat
+            );
         });
     }
 
@@ -1209,6 +1221,18 @@ mod tests {
                 "Rectangular: |dx|={} should be > 30 OR |dy|={} should be > 2",
                 dx,
                 dy
+            );
+
+            // Both offsets stay under these larger thresholds, so the atom must not hold.
+            let larger = Proposition::RectangularDistanceGT {
+                actor1: "ego".to_string(),
+                actor2: "npc".to_string(),
+                threshold_x: 60.0,
+                threshold_y: 5.0,
+            };
+            assert_eq!(
+                check_atom(two_actor_diff_lane_spec(), larger),
+                SatResult::Unsat
             );
         });
     }

@@ -314,7 +314,6 @@ mod tests {
     use super::*;
     use crate::dsl::types::ScenarioType;
     use crate::test_support::{road, spec};
-    use std::collections::HashMap;
 
     fn actor(
         id: &str,
@@ -324,16 +323,8 @@ mod tests {
         direction: i32,
     ) -> crate::dsl::types::ActorSpec {
         crate::dsl::types::ActorSpec {
-            id: id.to_string(),
-            role,
-            lane: 0,
-            position,
-            speed,
-            acceleration: ValueOrRange::Range([-8.0, 3.0]),
             direction,
-            behavior: HashMap::new(),
-            lane_changes: vec![],
-            bicycle_params: None,
+            ..crate::test_support::actor(id, role, 0, position, speed)
         }
     }
 

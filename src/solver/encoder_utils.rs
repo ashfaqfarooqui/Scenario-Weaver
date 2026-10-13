@@ -476,7 +476,6 @@ pub fn encode_same_lane_constraint(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use z3::ast::Ast;
     use z3::{Config, SatResult, Solver};
 
     use crate::dsl::types::{
@@ -770,16 +769,15 @@ mod tests {
 
     fn make_actor(id: &str, role: ActorRole, lane_changes: Vec<LaneChangeConfig>) -> ActorSpec {
         ActorSpec {
-            id: id.to_string(),
-            role,
-            lane: 1,
-            position: ValueOrRange::Value(0.0),
-            speed: ValueOrRange::Value(10.0),
             acceleration: ValueOrRange::Value(0.0),
-            direction: 1,
-            behavior: Default::default(),
             lane_changes,
-            bicycle_params: None,
+            ..crate::test_support::actor(
+                id,
+                role,
+                1,
+                ValueOrRange::Value(0.0),
+                ValueOrRange::Value(10.0),
+            )
         }
     }
 
