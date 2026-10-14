@@ -1587,6 +1587,19 @@ mod tests {
     use super::*;
     use crate::test_support::cut_in_left_spec;
 
+    /// The SVG and GIF exporters pick an actor's colour from this text, so it must stay
+    /// the same word as the YAML `role:` value.
+    #[test]
+    fn test_actor_role_display_is_the_yaml_name() {
+        for (role, name) in [
+            (ActorRole::Ego, "ego"),
+            (ActorRole::Npc, "npc"),
+            (ActorRole::Pedestrian, "pedestrian"),
+        ] {
+            assert_eq!(role.to_string(), name);
+        }
+    }
+
     #[test]
     fn test_num_time_steps() {
         let spec = create_test_spec();

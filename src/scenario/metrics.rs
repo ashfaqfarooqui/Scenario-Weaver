@@ -1090,6 +1090,80 @@ mod tests {
         });
     }
 
+    /// The tunnelling guard reports an ego that crosses the pedestrian's `x` between two
+    /// samples unless it is laterally clear of the half-box at both ends, on the same
+    /// side. The pedestrian sits at `y = 2.0` and the half-box is 1.333 m, so the rows
+    /// cover clear on each side, clear on one end only, and clear on opposite sides.
+    #[test]
+    fn test_tunnelling_needs_lateral_clearance_on_one_side_at_both_ends() {
+        use crate::scenario::model::{
+            Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
+        };
+
+        let cfg = Config::new();
+        z3::with_z3_config(&cfg, || {
+            let spec = pedestrian_boundary_spec(0.0);
+            let encoder = Z3Encoder::new(spec.clone());
+            let ped_y = 2.0;
+
+            // (ego y before, ego y after, is it tunnelling?)
+            let rows = [
+                (7.0, 7.0, false),   // clear above at both ends
+                (-3.0, -3.0, false), // clear below at both ends
+                (-0.5, -0.5, false), // clear below again, where y / ped_y is small
+                (7.0, 2.5, true),    // clear above before, inside after
+                (2.5, 7.0, true),    // inside before, clear above after
+                (-3.0, 2.5, true),   // clear below before, inside after
+                (2.5, -3.0, true),   // inside before, clear below after
+                (7.0, -3.0, true),   // clear above before, clear below after
+            ];
+            for (y_before, y_after, tunnels) in rows {
+                let mut scenario = Scenario::new(
+                    "pedestrian_crossing".to_string(),
+                    spec.time_step,
+                    spec.duration,
+                    spec.road.clone().unwrap(),
+                );
+                let mut ego_traj = ActorTrajectory::new("ego".to_string(), "ego".to_string());
+                let mut ped_traj =
+                    ActorTrajectory::new("pedestrian".to_string(), "pedestrian".to_string());
+                // The ego goes from 3 m behind the pedestrian to 3 m ahead of it.
+                for (t, (ego_x, ego_y)) in
+                    [(-3.0, y_before), (3.0, y_after)].into_iter().enumerate()
+                {
+                    ego_traj.add_state(State::new(
+                        t as f64,
+                        Position::new(ego_x, ego_y),
+                        Velocity::new(0.0, 0.0),
+                        Acceleration::new(0.0, 0.0),
+                        0,
+                    ));
+                    ped_traj.add_state(State::new(
+                        t as f64,
+                        Position::new(0.0, ped_y),
+                        Velocity::new(0.0, 0.0),
+                        Acceleration::new(0.0, 0.0),
+                        0,
+                    ));
+                }
+                scenario.add_actor(ego_traj);
+                scenario.add_actor(ped_traj);
+
+                encoder.compute_validation_metrics(&mut scenario).unwrap();
+                let reported = scenario
+                    .validation
+                    .safety_violations
+                    .iter()
+                    .any(|v| v.contains("tunnelling"));
+                assert_eq!(
+                    reported, tunnels,
+                    "ego y {y_before} -> {y_after} past a pedestrian at y {ped_y}: {:?}",
+                    scenario.validation.safety_violations
+                );
+            }
+        });
+    }
+
     /// The pedestrian safety box's two ratios must not be independent
     /// `f64` literals in `pedestrian_crossing.rs::generate_safety` (what gets
     /// asserted) and here in `compute_validation_metrics` (what gets

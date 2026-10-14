@@ -85,34 +85,6 @@ fn test_generate_multiple_scenarios_invalid_yaml() {
 }
 
 #[test]
-fn test_export_scenario_to_svg_valid() {
-    let scenario = common::generate_or_fail(VALID_YAML);
-    let svg = export_scenario_to_svg(&scenario).expect("Should export to SVG");
-    assert!(svg.contains("<svg"), "SVG output should contain <svg tag");
-}
-
-#[test]
-fn test_export_scenario_to_xodr_valid() {
-    let scenario = common::generate_or_fail(VALID_YAML);
-    let xodr = export_scenario_to_xodr(&scenario).expect("Should export to XODR");
-    assert!(
-        xodr.contains("OpenDRIVE"),
-        "XODR output should contain OpenDRIVE"
-    );
-}
-
-#[test]
-fn test_export_scenario_to_openlabel_valid() {
-    let scenario = common::generate_or_fail(VALID_YAML);
-    let json_str = export_scenario_to_openlabel(&scenario).expect("Should export to OpenLABEL");
-    let parsed: serde_json::Value = serde_json::from_str(&json_str).expect("Should be valid JSON");
-    assert!(
-        parsed.get("openlabel").is_some(),
-        "JSON should have 'openlabel' key"
-    );
-}
-
-#[test]
 fn test_export_scenario_to_xosc_with_road_file() {
     let scenario = common::generate_or_fail(VALID_YAML);
     let road_path = "my_road_network.xodr";

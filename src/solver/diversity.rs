@@ -417,13 +417,24 @@ mod tests {
         let n = 5;
         let plan = DiversityPlan::new(&spec, n, DEFAULT_DIVERSITY_SEED);
 
+        // Declared (lo, hi) per dimension, in the plan's dimension order.
+        let declared = [(20.0, 80.0), (16.0, 20.0)];
+        let kinds: Vec<_> = plan.strata_for(0, 0).iter().map(|s| s.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                DimensionKind::LongitudinalPosition,
+                DimensionKind::LongitudinalVelocity
+            ]
+        );
+
         let mut seen: Vec<Vec<(f64, f64)>> = vec![Vec::new(); plan.dimension_count()];
         for i in 0..n {
             for (d, s) in plan.strata_for(i, 0).into_iter().enumerate() {
                 seen[d].push((s.lo, s.hi));
             }
         }
-        for cells in &seen {
+        for (cells, (lo, hi)) in seen.iter().zip(declared) {
             let mut sorted = cells.clone();
             sorted.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
             for w in sorted.windows(2) {
@@ -433,6 +444,17 @@ mod tests {
                 );
             }
             assert_eq!(sorted.len(), n, "each scenario gets one cell per dimension");
+            assert!(
+                (sorted[0].0 - lo).abs() < 1e-9 && (sorted[n - 1].1 - hi).abs() < 1e-9,
+                "strata must cover the declared range [{lo}, {hi}]: {sorted:?}"
+            );
+            let cell_width = (hi - lo) / n as f64;
+            for (cell_lo, cell_hi) in &sorted {
+                assert!(
+                    (cell_hi - cell_lo - cell_width).abs() < 1e-9,
+                    "every cell must be {cell_width} wide: {sorted:?}"
+                );
+            }
         }
     }
 
@@ -460,23 +482,38 @@ mod tests {
 
     /// The ladder gives up the narrowest declared range first, and its top rung has no
     /// strata at all — that rung is what makes an `Unsat` after it a real `Unsat`.
+    ///
+    /// "Narrowest" is `hi - lo`: the second and third rows are built so that ordering by
+    /// `hi + lo` (second row) or by `hi / lo` (third row) gives the opposite order.
     #[test]
     fn ladder_drops_narrowest_first_and_ends_empty() {
-        let spec = spec_with(vec![actor(
-            "npc",
-            ActorRole::Npc,
-            ValueOrRange::Range([20.0, 80.0]), // width 60
-            ValueOrRange::Range([16.0, 20.0]), // width 4 — narrower, dropped first
-            1,
-        )]);
-        let plan = DiversityPlan::new(&spec, 3, DEFAULT_DIVERSITY_SEED);
-        assert_eq!(plan.max_relaxation(), 2);
+        // (position range, speed range): the speed range is always the narrower one.
+        let rows = [
+            ([20.0, 80.0], [16.0, 20.0]),
+            ([0.0, 30.0], [16.0, 20.0]),
+            ([20.0, 80.0], [1.0, 5.0]),
+        ];
+        for (position, speed) in rows {
+            let spec = spec_with(vec![actor(
+                "npc",
+                ActorRole::Npc,
+                ValueOrRange::Range(position),
+                ValueOrRange::Range(speed),
+                1,
+            )]);
+            let plan = DiversityPlan::new(&spec, 3, DEFAULT_DIVERSITY_SEED);
+            assert_eq!(plan.max_relaxation(), 2);
 
-        let after_one = plan.strata_for(0, 1);
-        assert_eq!(after_one.len(), 1);
-        assert_eq!(after_one[0].kind, DimensionKind::LongitudinalPosition);
+            let after_one = plan.strata_for(0, 1);
+            assert_eq!(after_one.len(), 1, "{position:?} {speed:?}");
+            assert_eq!(
+                after_one[0].kind,
+                DimensionKind::LongitudinalPosition,
+                "{position:?} {speed:?}: the narrower speed range must go first"
+            );
 
-        assert!(plan.strata_for(0, 2).is_empty());
+            assert!(plan.strata_for(0, 2).is_empty());
+        }
     }
 
     /// `--seed` reproducibility: the same seed gives the same plan, a different seed
