@@ -7,9 +7,22 @@ use std::path::Path;
 
 /// Parse YAML string into ScenarioSpec
 pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
-    let spec: ScenarioSpec =
-        serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
+    let spec: ScenarioSpec = serde_saphyr::from_str(yaml_content).map_err(yaml_error)?;
     finish_spec(spec)
+}
+
+/// The message for a file that still sets the removed top-level `lane_width`.
+const REMOVED_LANE_WIDTH: &str = "lane_width at the top level was removed; use road.lane_width";
+
+/// Wrap a YAML error. serde reports the removed top-level `lane_width` key as an
+/// unknown field. This function replaces that error with one that names the replacement.
+fn yaml_error(error: serde_saphyr::Error) -> ScenarioGenError {
+    match error.without_snippet() {
+        serde_saphyr::Error::SerdeUnknownField { field, .. } if field == "lane_width" => {
+            ScenarioGenError::InvalidSpec(REMOVED_LANE_WIDTH.to_string())
+        }
+        _ => ScenarioGenError::YamlParse(error),
+    }
 }
 
 /// Validate a deserialized spec and fill in its derived `road_length`.
@@ -81,8 +94,14 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
     })?;
 
     let Some(imports) = document.remove("imports") else {
-        return serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse);
+        return serde_saphyr::from_str(yaml_content).map_err(yaml_error);
     };
+
+    if document.contains_key("lane_width") {
+        return Err(ScenarioGenError::InvalidSpec(
+            REMOVED_LANE_WIDTH.to_string(),
+        ));
+    }
 
     let import_paths: Vec<&str> = imports
         .as_array()
@@ -334,6 +353,19 @@ num_scenarios: 1
                 "{case}"
             );
         }
+    }
+
+    /// A top-level `lane_width` in a file with `imports:` gets the same error that
+    /// `parse_yaml` gives, because this path reads the file as a value first.
+    /// `dsl::types::tests::test_top_level_lane_width_is_rejected_with_the_replacement` owns the other path.
+    #[test]
+    fn test_parse_yaml_file_rejects_top_level_lane_width_with_imports() {
+        let scenario = format!("imports:\n  - road.yaml\nlane_width: 3.5\n{IMPORT_SCENARIO}");
+        let road = "num_lanes: 2\nlane_width: 3.0\nlane_directions: [1, 1]\n";
+        let err = parse_in_dir(&[("scenario.yaml", &scenario), ("road.yaml", road)])
+            .expect_err("a top-level lane_width must be rejected")
+            .to_string();
+        assert!(err.contains("use road.lane_width"), "got: {err}");
     }
 
     /// A scenario file whose top level is not a mapping cannot hold `imports:` or a road

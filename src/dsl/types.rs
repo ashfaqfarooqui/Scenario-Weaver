@@ -907,10 +907,6 @@ pub struct ScenarioSpec {
     /// Road specification (optional, for bidirectional traffic)
     #[serde(default)]
     pub road: Option<RoadSpec>,
-    /// The removed top-level `lane_width` key. It exists only so that `validate`
-    /// can reject a file that still sets it; nothing reads its value.
-    #[serde(default, rename = "lane_width", skip_serializing)]
-    pub removed_lane_width: Option<serde_json::Value>,
     pub num_scenarios: usize, // 1 for single, N for multiple
     /// Constraint enforcement modes (optional, defaults to enforce_all)
     #[serde(default)]
@@ -1107,10 +1103,6 @@ impl ScenarioSpec {
 
     /// Validate the specification
     pub fn validate(&self) -> Result<(), String> {
-        if self.removed_lane_width.is_some() {
-            return Err("lane_width at the top level was removed; use road.lane_width".to_string());
-        }
-
         // Ensure road specification is present
         if self.road.is_none() {
             return Err("road specification is required".to_string());
