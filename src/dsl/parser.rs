@@ -7,7 +7,8 @@ use std::path::Path;
 
 /// Parse YAML string into ScenarioSpec
 pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
-    let spec: ScenarioSpec = serde_saphyr::from_str(yaml_content).map_err(yaml_error)?;
+    let spec: ScenarioSpec =
+        serde_saphyr::from_str(yaml_content).map_err(|e| yaml_error(e, yaml_content))?;
     finish_spec(spec)
 }
 
@@ -15,13 +16,21 @@ pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
 const REMOVED_LANE_WIDTH: &str = "lane_width at the top level was removed; use road.lane_width";
 
 /// Wrap a YAML error. serde reports the removed top-level `lane_width` key as an
-/// unknown field. This function replaces that error with one that names the replacement.
-fn yaml_error(error: serde_saphyr::Error) -> ScenarioGenError {
-    match error.without_snippet() {
-        serde_saphyr::Error::SerdeUnknownField { field, .. } if field == "lane_width" => {
-            ScenarioGenError::InvalidSpec(REMOVED_LANE_WIDTH.to_string())
-        }
-        _ => ScenarioGenError::YamlParse(error),
+/// unknown field, and it gives the same error for a `lane_width` key in a nested
+/// mapping. This function gives the message that names the replacement only when
+/// the key is at the top level of `yaml_content`.
+fn yaml_error(error: serde_saphyr::Error, yaml_content: &str) -> ScenarioGenError {
+    let is_unknown_lane_width = matches!(
+        error.without_snippet(),
+        serde_saphyr::Error::SerdeUnknownField { field, .. } if field == "lane_width"
+    );
+    let at_top_level = is_unknown_lane_width
+        && serde_saphyr::from_str::<serde_json::Value>(yaml_content)
+            .is_ok_and(|document| document.get("lane_width").is_some());
+    if at_top_level {
+        ScenarioGenError::InvalidSpec(REMOVED_LANE_WIDTH.to_string())
+    } else {
+        ScenarioGenError::YamlParse(error)
     }
 }
 
@@ -94,7 +103,7 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
     })?;
 
     let Some(imports) = document.remove("imports") else {
-        return serde_saphyr::from_str(yaml_content).map_err(yaml_error);
+        return serde_saphyr::from_str(yaml_content).map_err(|e| yaml_error(e, yaml_content));
     };
 
     if document.contains_key("lane_width") {

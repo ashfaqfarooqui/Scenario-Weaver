@@ -1817,17 +1817,31 @@ mod tests {
     }
 
     /// The top-level `lane_width` was removed (D10). A file that still sets it
-    /// gets an error that names the replacement, not a silent ignore.
+    /// gets an error that names the replacement, not a silent ignore. The same
+    /// key inside an actor is an ordinary unknown field and keeps serde's error.
     #[test]
     fn test_top_level_lane_width_is_rejected_with_the_replacement() {
-        let yaml = format!(
-            "{}\nlane_width: 3.5\n",
-            include_str!("../../examples/cut_in_left.yaml")
-        );
-        let err = crate::dsl::parse_yaml(&yaml)
-            .expect_err("a top-level lane_width must be rejected")
-            .to_string();
-        assert!(err.contains("use road.lane_width"), "got: {err}");
+        let base = include_str!("../../examples/cut_in_left.yaml");
+        let nested = base.replacen("    role: ego\n", "    role: ego\n    lane_width: 3.5\n", 1);
+        assert_ne!(nested, base, "the nested row must change the YAML");
+        let rows = [
+            ("top level", format!("{base}\nlane_width: 3.5\n"), true),
+            ("inside an actor", nested, false),
+        ];
+        for (case, yaml, wants_replacement) in rows {
+            let err = crate::dsl::parse_yaml(&yaml)
+                .expect_err("a lane_width key here must be rejected")
+                .to_string();
+            assert_eq!(
+                err.contains("use road.lane_width"),
+                wants_replacement,
+                "{case}: {err}"
+            );
+            assert!(
+                wants_replacement || err.contains("unknown field `lane_width`"),
+                "{case}: {err}"
+            );
+        }
     }
 
     /// A `ScenarioSpec` mutation and the message substring `validate()` must
