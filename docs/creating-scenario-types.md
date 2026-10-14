@@ -131,8 +131,9 @@ can silently report `min_ttc: null` for a scenario that "enforced" it.
   `head_on` has a distinguished pair. `pedestrian_crossing` has a non-longitudinal safety region.
 - **If you override `generate_safety`**, call `push_speed_bounds` and `push_lateral_distance_bound`
   yourself. If you do not, the fields `max_velocity`, `min_velocity`, `max_relative_velocity` and
-  `min_lateral_distance` do nothing in your scenario type. `head_on` calls both helpers and does
-  not call `push_constraint`. `pedestrian_crossing` calls both helpers too. Do not write the
+  `min_lateral_distance` do nothing in your scenario type. `head_on` and
+  `pedestrian_crossing` both call the two helpers. `head_on` does not call `push_constraint`:
+  its `add_pair_constraints` has its own `match` on the mode for `min_ttc` and `min_distance`. Do not write the
   enforce/violate/ignore `match` again.
 
 ## Reference walkthrough: `cut_in_left`

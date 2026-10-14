@@ -51,8 +51,9 @@ fn test_adversarial_all_from_file() {
 /// `generate_example` runs it. This test owns the other half: the report.
 ///
 /// SW-31: `compute_validation_metrics` did not measure `VelocityLT`
-/// (`max_velocity`), `RelativeVelocityGT` (`max_relative_velocity`) or
-/// `LateralDistanceGT` (`min_lateral_distance`). These three examples are
+/// (`max_velocity`), `RelativeVelocityGT` (`max_relative_velocity`) or the
+/// lateral check of `min_lateral_distance` (then a separate proposition, which
+/// SWT-45 removed; now the guarded `RectangularDistanceGT`). These three examples are
 /// built to violate exactly those fields, and each one reported
 /// `all_constraints_satisfied: true` with no violations recorded. Verified
 /// pre-fix: `all_ok=true violations=[]` on `speed_limit_violation.yaml` and

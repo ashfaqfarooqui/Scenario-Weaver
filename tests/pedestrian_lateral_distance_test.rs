@@ -1,5 +1,7 @@
 //! `min_lateral_distance` on a pedestrian crossing: encoded, guarded on
-//! longitudinal relevance, and measured the same way.
+//! longitudinal relevance, and measured the same way. SWT-45 moved the guard
+//! to `scenarios::lateral_relevance_window`, and it now applies to every
+//! actor pair of every scenario type, not only to pedestrians.
 //!
 //! **SW-32** made `PedestrianCrossingModel::generate_safety` stop silently
 //! dropping the field — before it, a spec that set `min_lateral_distance` in
@@ -36,7 +38,7 @@
 //! G( |dx| <= W  =>  |dy| >= min_lateral_distance )
 //! ```
 //!
-//! with `W = pedestrian_crossing::lateral_relevance_window(spec)` — lowered as
+//! with `W = scenarios::lateral_relevance_window(spec)` (`src/scenarios/mod.rs`) — lowered as
 //! the equivalent box `RectangularDistanceGT { threshold_x: W, threshold_y: d }`.
 //!
 //! `pedestrian_wide_road.yaml` is used for most cases rather than
@@ -66,8 +68,8 @@ fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintMo
 /// The longitudinal relevance window the encoder used for this spec.
 ///
 /// Re-derived from the spec rather than imported, because
-/// `lateral_relevance_window` is `pub(crate)` — an integration test crate
-/// cannot see it. Keeping the arithmetic here in one place and asserting
+/// `scenarios::lateral_relevance_window` is `pub(crate)` — an integration test
+/// crate cannot see it. Keeping the arithmetic here in one place and asserting
 /// against it is the closest an integration test gets to the coupling check
 /// `metrics.rs::test_pedestrian_box_thresholds_share_one_definition` does for
 /// the other box; if the two ever disagree, every case below that leans on the
