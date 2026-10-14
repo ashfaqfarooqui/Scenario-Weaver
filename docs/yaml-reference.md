@@ -155,7 +155,7 @@ one direction. Nested under the top-level `road` key.
 |---|---|---|---|---|
 | `num_lanes` | integer | yes | n/a | Total number of lanes across both directions. Must be at least 1. |
 | `lane_width` | float (m) | yes | n/a | Width of every lane. Must be within `[1.0, 20.0]`. |
-| `lane_directions` | list of int | no | `[1, 1]` | One entry per lane: `+1` for forward (+x), `-1` for backward (-x). Its length must equal `num_lanes`. See the rule below. |
+| `lane_directions` | list of int | no | all `+1` | One entry per lane: `+1` for forward (+x), `-1` for backward (-x). Its length must equal `num_lanes`. If you omit it, every lane is forward. See the rule below. |
 | `road_length` | float (m) | no | auto | Length of the road. If omitted, it is computed as `duration * 30.0` (assuming a 30 m/s ceiling). Must be positive if set. |
 
 **The `lane_directions` rule.** The list must have exactly `num_lanes` entries,
@@ -169,9 +169,8 @@ interleaved layout would place a lane a full lane-width away from where its
 trajectories actually drive, so the parser rejects it rather than emit a road
 that disagrees with the motion on it.
 
-The default `[1, 1]` describes two forward lanes. If your road has any other
-lane count, you must set `lane_directions` explicitly – an omitted list on a
-three-lane road is a length mismatch and fails validation.
+If you omit `lane_directions`, every lane is forward. A three-lane road
+without the key gets `[1, 1, 1]`.
 
 ## `ActorSpec`
 

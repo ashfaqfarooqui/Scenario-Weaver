@@ -706,7 +706,7 @@ impl ScenarioType {
 /// Bidirectional traffic is modeled by assigning `+1` (forward) or `-1` (backward)
 /// to each lane in `lane_directions`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "RoadSpecInput")]
 pub struct RoadSpec {
     /// Number of lanes (total, both directions)
     pub num_lanes: usize,
@@ -715,9 +715,8 @@ pub struct RoadSpec {
     pub lane_width: f64,
 
     /// Direction of each lane: +1 for forward (+x), -1 for backward (-x)
-    /// Length must equal num_lanes
+    /// Length must equal num_lanes. If omitted in YAML, every lane is forward.
     /// Example: [1, 1, -1, -1] for 4 lanes (2 forward, 2 backward)
-    #[serde(default = "default_lane_directions")]
     pub lane_directions: Vec<i32>,
 
     /// Length of the road in meters (optional, will be calculated if not provided)
@@ -740,9 +739,7 @@ impl RoadSpec {
     pub fn validate(&self) -> Result<(), String> {
         if self.lane_directions.len() != self.num_lanes {
             return Err(format!(
-                "lane_directions length ({}) must equal num_lanes ({}). \
-                 If lane_directions was omitted it defaults to 2 forward lanes; \
-                 set it explicitly for roads with != 2 lanes",
+                "lane_directions length ({}) must equal num_lanes ({})",
                 self.lane_directions.len(),
                 self.num_lanes
             ));
@@ -798,9 +795,29 @@ impl RoadSpec {
     }
 }
 
-/// Default lane directions: all forward (backward compatible)
-fn default_lane_directions() -> Vec<i32> {
-    vec![1; 2] // Default to 2 forward lanes
+/// The YAML shape of [`RoadSpec`]. An omitted `lane_directions` depends on
+/// `num_lanes`, which a serde field default cannot read, so it is filled here.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoadSpecInput {
+    num_lanes: usize,
+    lane_width: f64,
+    lane_directions: Option<Vec<i32>>,
+    road_length: Option<f64>,
+}
+
+impl From<RoadSpecInput> for RoadSpec {
+    fn from(input: RoadSpecInput) -> Self {
+        RoadSpec {
+            num_lanes: input.num_lanes,
+            lane_width: input.lane_width,
+            // Omitted means all lanes forward (backward compatible)
+            lane_directions: input
+                .lane_directions
+                .unwrap_or_else(|| vec![1; input.num_lanes]),
+            road_length: input.road_length,
+        }
+    }
 }
 
 /// Specification of a single actor (ego vehicle, NPC vehicle, or pedestrian).
@@ -2320,6 +2337,32 @@ num_scenarios: 1
         assert_eq!(spec.get_lane_width(), 3.5);
         assert_eq!(spec.get_lane_direction(0), 1);
         assert_eq!(spec.get_lane_direction(2), -1);
+    }
+
+    /// An omitted `lane_directions` means every declared lane drives forward.
+    #[test]
+    fn test_road_spec_parse_resolves_lane_directions_against_num_lanes() {
+        let rows: &[(&str, &str, &[i32])] = &[
+            (
+                "omitted, 3 lanes",
+                "num_lanes: 3\nlane_width: 3.5",
+                &[1, 1, 1],
+            ),
+            ("omitted, 1 lane", "num_lanes: 1\nlane_width: 3.5", &[1]),
+            (
+                "given, kept as written",
+                "num_lanes: 4\nlane_width: 3.5\nlane_directions: [1, 1, -1, -1]",
+                &[1, 1, -1, -1],
+            ),
+        ];
+
+        for (name, yaml, expected) in rows {
+            let road: RoadSpec = serde_saphyr::from_str(yaml)
+                .unwrap_or_else(|e| panic!("row '{name}' must parse: {e}"));
+            road.validate()
+                .unwrap_or_else(|e| panic!("row '{name}' must be valid: {e}"));
+            assert_eq!(road.lane_directions, *expected, "row '{name}'");
+        }
     }
 
     /// The minimum turn radius is the exact kinematic
