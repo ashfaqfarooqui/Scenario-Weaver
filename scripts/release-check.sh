@@ -9,14 +9,12 @@
 # Steps:
 #   1. scripts/check.sh               gating
 #   2. cargo doc --no-deps            gating (DOCS_CLEAN=1 since SWT-35)
-#   3. ignored tests                  report-only (see DEFECT PROOFS below)
-#   4. cargo publish --dry-run        gating; also fails on "yanked" and "manifest has no"
+#   3. ignored tests                  gating
+#   4. cargo publish --dry-run        gating; also fails on "yanked", "manifest has no"
+#                                     and a package file list that differs from D4
 #   5. cargo audit (RUSTSEC)          gating
 #   6. MSRV build                     gating; the version comes from Cargo.toml
 #   7. cargo tarpaulin                report-only; prints the src/ total
-#
-# DEFECT PROOFS: two ignored tests in tests/constraint_modes_test.rs prove open
-# defects (SWT-25, SWT-26) and fail on purpose. Make step 3 gating when they pass.
 #
 # Tools: cargo-nextest, cargo-tarpaulin and cargo-audit are in the dev shell
 # (flake.nix). Run `nix develop` first.
@@ -136,30 +134,41 @@ else
   fi
 fi
 
-# 3. ignored tests (report only, see DEFECT PROOFS above)
+# 3. ignored tests (gating). No test is ignored now, so the run finds 0 tests.
 if need_tool "cargo nextest run --run-ignored only" cargo-nextest; then
-  run_capture "cargo nextest run --run-ignored only" cargo nextest run --run-ignored only --no-fail-fast
+  run_capture "cargo nextest run --run-ignored only" cargo nextest run --run-ignored only --no-fail-fast --no-tests=pass
   ignored_summary="$(grep -E 'Summary \[' <<<"$LAST_OUTPUT" | sed -E 's/^ *Summary \[[^]]*\] *//' || true)"
   if [[ $LAST_STATUS -eq 0 ]]; then
-    record "cargo nextest run --run-ignored only" pass 0 "$ignored_summary"
+    record "cargo nextest run --run-ignored only" pass 1 "$ignored_summary"
   else
-    record "cargo nextest run --run-ignored only" report 0 "$ignored_summary"
+    record "cargo nextest run --run-ignored only" fail 1 "$ignored_summary"
   fi
 fi
 
 # 4. cargo publish --dry-run (gating)
 # Fails on a non-zero exit, on a yanked package, and on missing manifest fields.
-# It does not fail because the package ships extra files: the `include` list is
-# decision D4 and is not set yet.
+# It also fails when the top-level paths of the package differ from the D4 set.
+# The check uses the top-level path of each file, so a new file under src/ or
+# docs/ does not break it. Update D4_TOP_LEVEL when D4 changes `include` in Cargo.toml.
+# `--allow-dirty` only lets the list run on a dirty tree. The dry-run below does not use it.
+D4_TOP_LEVEL=".cargo_vcs_info.json Cargo.lock Cargo.toml Cargo.toml.orig LICENSE README.md assets docs examples roads src"
 run_capture "cargo publish --dry-run" cargo publish --dry-run --locked
 publish_yanked="$(grep -ci 'yanked' <<<"$LAST_OUTPUT" || true)"
 publish_missing="$(grep -ci 'manifest has no' <<<"$LAST_OUTPUT" || true)"
-if [[ $LAST_STATUS -ne 0 ]]; then
-  record "cargo publish --dry-run" fail 1 "exit code $LAST_STATUS"
+publish_status=$LAST_STATUS
+package_list="$(cargo package --list --locked --allow-dirty 2>/dev/null)"
+package_top="$(cut -d/ -f1 <<<"$package_list" | LC_ALL=C sort -u | paste -sd' ')"
+package_expected="$(printf '%s\n' $D4_TOP_LEVEL | LC_ALL=C sort -u | paste -sd' ')"
+if [[ $publish_status -ne 0 ]]; then
+  record "cargo publish --dry-run" fail 1 "exit code $publish_status"
+elif [[ "$package_top" != "$package_expected" ]]; then
+  echo "package top-level paths: $package_top"
+  echo "D4 top-level paths:      $package_expected"
+  record "cargo publish --dry-run" fail 1 "package paths differ from D4: $package_top"
 elif [[ "$publish_yanked" -gt 0 || "$publish_missing" -gt 0 ]]; then
   record "cargo publish --dry-run" fail 1 "${publish_yanked} 'yanked' line(s), ${publish_missing} 'manifest has no' line(s)"
 else
-  record "cargo publish --dry-run" pass 1 "0 yanked, 0 'manifest has no'"
+  record "cargo publish --dry-run" pass 1 "0 yanked, 0 'manifest has no', file list matches D4"
 fi
 
 # 5. RUSTSEC audit (gating). cargo-audit exits non-zero when it finds a
