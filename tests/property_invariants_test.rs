@@ -128,7 +128,6 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
             if let Some(road) = spec.road.as_mut() {
                 road.lane_width = lane_width;
             }
-            spec.lane_width = lane_width;
         }
         Axis::EgoSpeedMin(ego_speed_min) => {
             let ego = spec

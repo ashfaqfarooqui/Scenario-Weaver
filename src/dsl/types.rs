@@ -907,9 +907,10 @@ pub struct ScenarioSpec {
     /// Road specification (optional, for bidirectional traffic)
     #[serde(default)]
     pub road: Option<RoadSpec>,
-    /// Lane width (deprecated, use road.lane_width instead)
-    #[serde(default = "default_lane_width")]
-    pub lane_width: f64, // meters
+    /// The removed top-level `lane_width` key. It exists only so that `validate`
+    /// can reject a file that still sets it; nothing reads its value.
+    #[serde(default, rename = "lane_width", skip_serializing)]
+    pub removed_lane_width: Option<serde_json::Value>,
     pub num_scenarios: usize, // 1 for single, N for multiple
     /// Constraint enforcement modes (optional, defaults to enforce_all)
     #[serde(default)]
@@ -946,11 +947,6 @@ pub struct ScenarioSpec {
     /// Bicycle model configuration (optional, provides default parameters for all actors)
     #[serde(default)]
     pub bicycle_config: Option<BicycleConfig>,
-}
-
-/// Default lane width for backward compatibility
-fn default_lane_width() -> f64 {
-    3.5
 }
 
 /// Default maximum lateral acceleration for lane changes
@@ -1085,9 +1081,9 @@ impl ScenarioSpec {
         self.actors.iter().find(|a| a.id == id)
     }
 
-    /// Get lane width (backward compatible)
+    /// Get lane width (3.5 m when the spec has no road)
     pub fn get_lane_width(&self) -> f64 {
-        self.road.as_ref().map_or(self.lane_width, |r| r.lane_width)
+        self.road.as_ref().map_or(3.5, |r| r.lane_width)
     }
 
     /// Get lane direction (backward compatible)
@@ -1111,6 +1107,10 @@ impl ScenarioSpec {
 
     /// Validate the specification
     pub fn validate(&self) -> Result<(), String> {
+        if self.removed_lane_width.is_some() {
+            return Err("lane_width at the top level was removed; use road.lane_width".to_string());
+        }
+
         // Ensure road specification is present
         if self.road.is_none() {
             return Err("road specification is required".to_string());
@@ -1824,6 +1824,20 @@ mod tests {
         );
     }
 
+    /// The top-level `lane_width` was removed (D10). A file that still sets it
+    /// gets an error that names the replacement, not a silent ignore.
+    #[test]
+    fn test_top_level_lane_width_is_rejected_with_the_replacement() {
+        let yaml = format!(
+            "{}\nlane_width: 3.5\n",
+            include_str!("../../examples/cut_in_left.yaml")
+        );
+        let err = crate::dsl::parse_yaml(&yaml)
+            .expect_err("a top-level lane_width must be rejected")
+            .to_string();
+        assert!(err.contains("use road.lane_width"), "got: {err}");
+    }
+
     /// A `ScenarioSpec` mutation and the message substring `validate()` must
     /// answer it with.
     type SpecRow = (&'static str, fn(&mut ScenarioSpec), &'static str);
@@ -2305,7 +2319,6 @@ mod tests {
         acceleration: [-8.0, 3.0]
     min_ttc: 3.0
     min_distance: 5.0
-    lane_width: 3.5
     num_scenarios: 1
 "#;
 

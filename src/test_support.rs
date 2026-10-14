@@ -55,7 +55,7 @@ pub(crate) fn spec(scenario_type: ScenarioType, actors: Vec<ActorSpec>) -> Scena
         min_ttc: 3.0,
         min_distance: 5.0,
         road: None,
-        lane_width: 3.5,
+        removed_lane_width: None,
         num_scenarios: 1,
         constraint_modes: ConstraintModes::default(),
         optimization_target: OptimizationTarget::None,

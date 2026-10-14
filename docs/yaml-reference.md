@@ -66,7 +66,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 | `max_acceleration` | float (m/s²) | no | none | **Report-only.** Must be positive if set. See the caveat below. |
 | `max_deceleration` | float (m/s²) | no | none | **Report-only.** Must be negative if set. See the caveat below. |
 | `bicycle_config` | `BicycleConfig` | no | none | Scenario-level default bicycle parameters. Only valid when `coordinate_system: bicycle`; rejected otherwise. See [`BicycleConfig`](#bicycleconfig). |
-| `lane_width` | float (m) | no | `3.5` | **Deprecated.** Use `road.lane_width` instead. Read only as a fallback when no `road` is given, and validation requires a road, so this field is effectively dead. |
+| `lane_width` | n/a | n/a | n/a | **Removed.** A top-level `lane_width` is a validation error: use `road.lane_width`. |
 
 ### `min_lateral_distance` on a pedestrian crossing
 
