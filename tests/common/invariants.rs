@@ -358,7 +358,7 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// | `min_distance` | `DistanceGT`: same lane ⟹ `\|dx\| ≥ min_distance` | `validation.min_distance` |
 /// | `max_velocity` | `VelocityLT`, each actor: `\|vx\| ≤ max_velocity` | largest `\|vx\|` of any actor |
 /// | `min_velocity` | `VelocityGT`, each actor: `\|vx\| ≥ min_velocity` | smallest `\|vx\|` of any actor |
-/// | `min_lateral_distance` | `LateralDistanceGT`, each pair, no lane guard: `\|dy\| ≥ d` | smallest `\|dy\|` of any pair |
+/// | `min_lateral_distance` | `RectangularDistanceGT`, each pair: `\|dx\| ≥ W ∨ \|dy\| ≥ d`, `W` from [`lateral_relevance_window`] | smallest `max(\|dx\| − W, \|dy\| − d)` of any pair |
 /// | `max_relative_velocity` | `¬RelativeVelocityGT`, each pair: `\|vx1 − vx2\| ≤ v` | largest `\|vx1 − vx2\|` of any pair |
 ///
 /// `max_velocity`, `min_velocity`, `min_lateral_distance` and
@@ -385,9 +385,10 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// `push_lateral_distance_bound` (SWT-26). `head_on` requires a `Violate` of
 /// `min_ttc` and `min_distance` for the ego–oncoming pair only; the scalars are
 /// minimums over all pairs, so the check above still applies.
-/// `pedestrian_crossing` lowers `min_distance`, `min_ttc` and
-/// `min_lateral_distance` as different atoms; see
-/// [`check_pedestrian_constraint_modes`].
+/// `pedestrian_crossing` lowers `min_distance` and `min_ttc` as different
+/// atoms; see [`check_pedestrian_constraint_modes`]. It lowers
+/// `min_lateral_distance` with the same guarded atom as the other types, so
+/// the table row applies to it too.
 ///
 /// # Decision rule
 ///
@@ -537,9 +538,8 @@ fn per_pair(
 /// The fields of the table on [`check_constraint_modes`] that this check
 /// re-derives from the trajectories, step by step.
 ///
-/// `min_lateral_distance` is left to [`check_pedestrian_constraint_modes`] for
-/// a `pedestrian_crossing` spec, because that scenario type lowers it with a
-/// longitudinal guard.
+/// `min_lateral_distance` has the same longitudinal guard for every scenario
+/// type (SWT-45), so this check applies to a `pedestrian_crossing` spec too.
 fn check_per_step_constraint_modes(
     scenario: &Scenario,
     spec: &ScenarioSpec,
@@ -548,6 +548,7 @@ fn check_per_step_constraint_modes(
     let modes = &spec.constraint_modes;
     let vx = |s: &State| s.velocity().vx.abs();
     let dvx = |s1: &State, s2: &State| (s1.velocity().vx - s2.velocity().vx).abs();
+    let dx = |s1: &State, s2: &State| (s1.position().x - s2.position().x).abs();
     let dy = |s1: &State, s2: &State| (s1.position().y - s2.position().y).abs();
 
     if let Some(vmax) = spec.max_velocity {
@@ -593,17 +594,30 @@ fn check_per_step_constraint_modes(
         judge(scenario, out, "max_relative_velocity", mode, &bound, worst);
     }
     if let Some(dmin) = spec.min_lateral_distance {
-        if spec.scenario_type != ScenarioType::PedestrianCrossing {
-            let worst = per_pair(
-                scenario,
-                |s1, s2| dy(s1, s2) - dmin,
-                |s1, s2| format!("|dy| = {:.9}", dy(s1, s2)),
-            );
-            let bound = format!("|dy| >= {dmin} m");
-            let mode = modes.min_lateral_distance();
-            judge(scenario, out, "min_lateral_distance", mode, &bound, worst);
-        }
+        // The guarded bound `|dx| < W  =>  |dy| >= d` is the box
+        // `|dx| >= W  OR  |dy| >= d`, so its slack is the larger of the two
+        // margins. A breach needs both `|dx| < W` and `|dy| < d`.
+        let window = lateral_relevance_window(spec);
+        let worst = per_pair(
+            scenario,
+            |s1, s2| (dx(s1, s2) - window).max(dy(s1, s2) - dmin),
+            |s1, s2| format!("|dx| = {:.9}, |dy| = {:.9}", dx(s1, s2), dy(s1, s2)),
+        );
+        let bound = format!("|dx| < {window} m => |dy| >= {dmin} m");
+        let mode = modes.min_lateral_distance();
+        judge(scenario, out, "min_lateral_distance", mode, &bound, worst);
     }
+}
+
+/// The longitudinal window `W` of the guarded `min_lateral_distance` bound:
+/// `max(min_ttc · ego top speed, min_distance / 2)`.
+///
+/// `src/scenarios/mod.rs::lateral_relevance_window` gives the same number to
+/// the encoder and to the validator. It is `pub(crate)`, so this test crate
+/// derives the number again from the spec.
+pub fn lateral_relevance_window(spec: &ScenarioSpec) -> f64 {
+    let ego = spec.ego().expect("a validated spec has an ego");
+    (spec.min_ttc * ego.speed.max()).max(spec.min_distance / 2.0)
 }
 
 /// Apply the decision rule of [`check_constraint_modes`] to one field.

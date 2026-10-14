@@ -41,6 +41,12 @@ against its negation rather than the atom directly. The effect at the YAML level
 somewhere" – this is only an implementation detail worth knowing if you are reading
 `push_constraint` in `src/scenarios/mod.rs`.
 
+`min_lateral_distance` applies only while a pair is longitudinally close, inside a window `W`.
+`W` comes from `min_ttc` and the top speed of the ego (see
+[yaml-reference.md](yaml-reference.md)). So `enforce` lets two actors share a lane when they
+are far apart. `violate` asks for a real near miss: one step with the pair inside the window and
+closer laterally than the bound.
+
 `max_lateral_acceleration` has no `constraint_modes` entry. The encoder always applies it as a
 bound on the lateral acceleration during lane changes.
 

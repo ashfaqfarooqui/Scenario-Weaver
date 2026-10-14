@@ -94,7 +94,7 @@ cargo run --release -- -i examples/unsafe_following.yaml -o output/
 ```
 
 ### multi_lane_safety.yaml
-NPC lane change violates the lateral distance threshold (`min_lateral_distance: violate`) while TTC and longitudinal distance stay enforced. Demonstrates `LateralDistanceGT` proposition.
+NPC lane change violates the lateral distance threshold (`min_lateral_distance: violate`) while TTC and longitudinal distance stay enforced. The breach is a real near miss: at one step the pair is closer than 1.5 m laterally and inside the longitudinal window `W = max(min_ttc · ego top speed, min_distance / 2) = 60 m`. Demonstrates the `RectangularDistanceGT` proposition.
 ```bash
 cargo run --release -- -i examples/multi_lane_safety.yaml -o output/
 ```

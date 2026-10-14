@@ -4,8 +4,9 @@
 //! [`ScenarioModel`] to define its behavioral LTL formula and validation rules.
 
 use crate::dsl::types::{ConstraintMode, ScenarioSpec};
-use crate::error::Result;
+use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, Proposition};
+use pedestrian_crossing::PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
 
 /// Trait for scenario-specific LTL generation and validation
 ///
@@ -33,7 +34,7 @@ pub trait ScenarioModel: Send + Sync {
     /// Default implementation generates pairwise safety constraints for all actor pairs.
     /// Override if a scenario needs different safety behavior.
     fn generate_safety(&self, spec: &ScenarioSpec) -> Result<LTLFormula> {
-        Ok(generate_default_safety(spec))
+        generate_default_safety(spec)
     }
 
     /// Add scenario-specific Z3 constraints (optional, has default)
@@ -155,7 +156,7 @@ fn cut_in_conflict(
 /// Ignore triple — `Enforce` keeps the safe formula, `Violate` demands its
 /// negation eventually hold, `Ignore` adds nothing — except which of "the
 /// atom" or "its negation" *is* the safe formula differs by atom. `TTCGT`,
-/// `DistanceGT`, `LateralDistanceGT`, `VelocityLT` and `VelocityGT` all name
+/// `DistanceGT`, `RectangularDistanceGT`, `VelocityLT` and `VelocityGT` all name
 /// the safe condition directly (e.g. "TTC is greater than the minimum" is
 /// safe). `RelativeVelocityGT` instead names the unsafe one — staying under
 /// the limit is `NOT (relative velocity > max)` — so its polarity is
@@ -225,22 +226,77 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
         .collect()
 }
 
+/// The longitudinal window inside which lateral separation between two actors
+/// is a *safety* property, in metres (D11).
+///
+/// `min_lateral_distance` means `G( |dx| < W  =>  |dy| >= d )` for every actor
+/// pair, vehicles and pedestrians alike. Without the guard the bound is
+/// `|dy| >= d` at every step, and any pair that is ever in one lane breaks
+/// it: a cut-in ends with the npc in the ego's lane, an overtake and a head-on
+/// start the pair in one lane, and a crossing pedestrian passes through
+/// `py_ego`. So an unguarded `enforce` was UNSAT on every built-in scenario
+/// type (SWT-45). For the pedestrian it held only as an artifact of the
+/// sampling rate: the largest `d` that could hold was the half-hop
+/// `(v_ped × time_step) / 2` the pedestrian takes between two samples (SW-51).
+/// Two actors that are far apart along the road can share a lane safely;
+/// lateral clearance matters only while they are longitudinally close.
+///
+/// **Where the number comes from.** `min_ttc × the ego's declared top speed`
+/// is the distance the ego can cover in its own time-to-collision budget, so
+/// "longitudinally close" means "less than `min_ttc` away at the fastest the
+/// spec allows". That is the notion of relevance `PedestrianTTCGT` uses
+/// (`distance >= ttc · vx_ego`), with the *declared* speed bound in place of
+/// the solver's `vx`, so the window is a constant: a product of two variables
+/// would leave QF_LRA and break `Optimize`.
+///
+/// **Floored at the pedestrian box's `threshold_x`** (`min_distance / 2`), so
+/// a spec with `min_ttc: 0` still gets a window rather than a silently dropped
+/// constraint. For a pedestrian pair, a window no wider than `threshold_x`
+/// would make the guarded bound vacuous whenever the `min_distance` box is
+/// enforced (the SW-22 "live but vacuous" failure mode). On the shipped
+/// pedestrian examples `W` is 24.0 m against a `threshold_x` of 1.0 m
+/// (`pedestrian_crossing.yaml`) and 18.0 m against 0.75 m
+/// (`pedestrian_wide_road.yaml`).
+///
+/// The encoder ([`push_lateral_distance_bound`]) and the validator
+/// (`scenario/metrics.rs`, `compute_validation_metrics`) both call this
+/// function. Two copies of a number are one edit from disagreeing.
+pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
+    let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
+    let reachable_in_ttc = spec.min_ttc * ego.speed.max();
+    let box_threshold_x = spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
+    Ok(reachable_in_ttc.max(box_threshold_x))
+}
+
 /// Lower `min_lateral_distance` over every actor pair, if the spec sets it.
-pub(super) fn push_lateral_distance_bound(spec: &ScenarioSpec, constraints: &mut Vec<LTLFormula>) {
+///
+/// The bound is guarded on longitudinal relevance, `|dx| < W => |dy| >= d`
+/// with `W` from [`lateral_relevance_window`]. That implication is the box
+/// `|dx| >= W OR |dy| >= d`, which is what
+/// `RectangularDistanceGT { threshold_x: W, threshold_y: d }` lowers to
+/// (`ltl/encode.rs`, both comparisons non-strict). `Violate` asserts its
+/// negation, `|dx| < W AND |dy| < d`: a real near miss at one step.
+pub(super) fn push_lateral_distance_bound(
+    spec: &ScenarioSpec,
+    constraints: &mut Vec<LTLFormula>,
+) -> Result<()> {
     if let Some(min_lat_dist) = spec.min_lateral_distance {
+        let window = lateral_relevance_window(spec)?;
         push_constraint(
             constraints,
             spec.constraint_modes.min_lateral_distance(),
             actor_pairs(spec).into_iter().map(|(a1, a2)| {
-                LTLFormula::Atom(Proposition::LateralDistanceGT {
+                LTLFormula::Atom(Proposition::RectangularDistanceGT {
                     actor1: a1.to_string(),
                     actor2: a2.to_string(),
-                    distance: min_lat_dist,
+                    threshold_x: window,
+                    threshold_y: min_lat_dist,
                 })
             }),
             AtomPolarity::Positive,
         );
     }
+    Ok(())
 }
 
 /// Lower `max_relative_velocity` over every actor pair, and `max_velocity`
@@ -301,7 +357,7 @@ pub(super) fn push_speed_bounds(spec: &ScenarioSpec, constraints: &mut Vec<LTLFo
 /// This function generates pairwise TTC and distance constraints based on
 /// the constraint modes (Enforce/Violate/Ignore) specified in the scenario.
 /// Also includes velocity and lateral distance constraints.
-fn generate_default_safety(spec: &ScenarioSpec) -> LTLFormula {
+fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     let mut constraints = Vec::new();
     let pairs = actor_pairs(spec);
 
@@ -331,10 +387,10 @@ fn generate_default_safety(spec: &ScenarioSpec) -> LTLFormula {
         AtomPolarity::Positive,
     );
 
-    push_lateral_distance_bound(spec, &mut constraints);
+    push_lateral_distance_bound(spec, &mut constraints)?;
     push_speed_bounds(spec, &mut constraints);
 
-    LTLFormula::conjunction(constraints)
+    Ok(LTLFormula::conjunction(constraints))
 }
 
 pub(crate) mod cut_in_left;

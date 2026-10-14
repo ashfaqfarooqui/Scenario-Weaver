@@ -680,11 +680,10 @@ Source: `src/ltl/formula.rs` (the `Proposition` enum), `src/ltl/encode.rs`
 | `Approaching(follower,leader)` | `px_lead > px_follow ∧ (vx_follow - vx_lead) > ε` | LRA |
 | `OnSidewalk(a, side)` | `py` inside the sidewalk strip on the named side | LRA |
 | `CrossingRoad(a)` | `0 ≤ py[a][t] ≤ road_width` | LRA |
-| `RectangularDistanceGT(a1,a2,tx,ty)` | `\|dx\| ≥ tx ∨ \|dy\| ≥ ty` | LRA |
+| `RectangularDistanceGT(a1,a2,tx,ty)` | `\|dx\| ≥ tx ∨ \|dy\| ≥ ty`; the pedestrian `min_distance` box, and `min_lateral_distance` for every pair with `tx = W` (see `docs/yaml-reference.md`) | LRA |
 | `PedestrianTTCGT(ego,ped,ttc)` | guarded TTC bound for perpendicular crossing | LRA |
 | `PedestrianTTCGuard(ego,ped)` | the antecedent of `PedestrianTTCGT`, named standalone | LRA |
 | `VelocityGT(a,v)` / `VelocityLT(a,v)` | `\|vx[a][t]\| ≥ v` / `≤ v` | LRA |
-| `LateralDistanceGT(a1,a2,d)` | `\|py1-py2\| ≥ d` | LRA |
 | `RelativeVelocityGT(a1,a2,v)` | `\|vx1-vx2\| > v` | LRA |
 
 **Every proposition in the current catalog is linear.** This is a change

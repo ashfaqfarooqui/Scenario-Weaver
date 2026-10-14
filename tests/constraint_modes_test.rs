@@ -17,7 +17,7 @@ use common::invariants::{
 use common::Expect;
 use scenario_weaver::dsl::types::{
     Constraint, ConstraintMode, ConstraintModes, ConstraintShorthand, OptimizationTarget,
-    ScenarioSpec,
+    ScenarioSpec, ValueOrRange,
 };
 
 // ---------------------------------------------------------------------------
@@ -405,7 +405,8 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
             },
             ModeRow {
                 field: Constraint::MinLateralDistance,
-                why_unsat: "after its lane change the npc is in the ego's lane, |dy| = 0",
+                why_unsat: "at t = 6 s the npc is in the ego's lane, |dy| = 0, and \
+                            |dx| = 10 m is inside the window W = 1 s · 20 m/s = 20 m",
                 set_bound: |s| s.min_lateral_distance = Some(1.0),
             },
             ModeRow {
@@ -426,11 +427,14 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
 /// equals its measured value, 5 m/s, so a check that adds the tolerance with
 /// the wrong operator, or flips a sign in the difference, reports a breach.
 ///
-/// A lateral bound cannot be both `enforce`d and kept. `cut_in_left` needs the
-/// npc to end in the ego's lane, where `|dy| = 0`, and the other vehicle types
-/// start the pair in one lane. So the lateral row is `ignore`d and sets the
-/// smallest valid bound, 1e-9 m. The measured `|dy| = 0` is within
-/// `METRIC_TOL` of it, and the validator must not call that a breach.
+/// The lateral bound applies only while `|dx| < W`, with
+/// `W = max(min_ttc · ego top speed, min_distance / 2)` (SWT-45). The lateral
+/// row sets `min_ttc` to 0.5 s, so `W` is 0.5 s · 20 m/s = 10 m. The npc is in
+/// the ego's lane, `|dy| = 0`, only at t = 6 s, where `|dx|` is 10 m. That is
+/// exactly `W`, and the bound is `|dx| >= W OR |dy| >= d`, so the step is
+/// safe. A validator that measures `|dy|` without the window, or that flips
+/// the boundary of the window, reports a breach. Before SWT-45 the encoder
+/// had no window, and this row was UNSAT.
 #[test]
 fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
     let rows: [(Constraint, ConstraintMode, fn(&mut ScenarioSpec)); 4] = [
@@ -449,9 +453,10 @@ fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
         ),
         (
             Constraint::MinLateralDistance,
-            ConstraintMode::Ignore,
+            ConstraintMode::Enforce,
             |s| {
-                s.min_lateral_distance = Some(1e-9);
+                s.min_ttc = 0.5;
+                s.min_lateral_distance = Some(2.0);
             },
         ),
     ];
@@ -473,6 +478,42 @@ fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
         wrong.is_empty(),
         "the validator reported a breach on a compliant scenario:\n  {}",
         wrong.join("\n  ")
+    );
+}
+
+/// `min_lateral_distance: violate` on a vehicle pair asks for a real near
+/// miss: one step with `|dx| < W` and `|dy| < d` (SWT-45).
+///
+/// `multi_lane_safety.yaml` with every other mode ignored, the ego pinned at
+/// 30 m and the npc at 60 m, and `min_ttc` set to 1 s, so
+/// `W = max(1 s · 20 m/s, 5 m / 2) = 20 m`. Without the window, `violate`
+/// asks only for `|dy| < 1.5 m` at some step. The cut-in puts the npc in the
+/// ego's lane anyway, so the solver gave that with the pair 23.7 m to 26.2 m
+/// apart. The `ConstraintModes` invariant reads the breach inside the window;
+/// this test reads the validator report.
+#[test]
+fn test_violate_of_min_lateral_distance_is_a_near_miss_inside_the_window() {
+    let mut spec = with_every_mode_ignored(common::parse_example("multi_lane_safety.yaml"));
+    set_mode(
+        &mut spec.constraint_modes,
+        Constraint::MinLateralDistance,
+        ConstraintMode::Violate,
+    );
+    spec.min_ttc = 1.0;
+    for (actor, px) in spec.actors.iter_mut().zip([30.0, 60.0]) {
+        actor.position = ValueOrRange::Value(px);
+    }
+    let scenario = common::generate_spec_or_fail(spec);
+    let report = &scenario.validation;
+    assert!(
+        !report.all_constraints_satisfied
+            && report
+                .safety_violations
+                .iter()
+                .any(|v| v.contains("Lateral distance violation")),
+        "the validator must report the lateral near miss: satisfied = {}, violations = {:?}",
+        report.all_constraints_satisfied,
+        report.safety_violations
     );
 }
 
@@ -534,6 +575,10 @@ fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
 /// `head_on.rs` overrides `generate_safety` and lowered only `min_ttc` and
 /// `min_distance`. So `enforce` on the other four fields added nothing: the
 /// solver returned a model that broke the bound (SWT-26).
+///
+/// The lateral row sets `min_ttc` to 100 s. Its mode stays `ignore`, so the
+/// value only widens the window `W` of the lateral bound (SWT-45) past the
+/// whole scenario.
 #[test]
 fn test_head_on_lowers_the_speed_and_lateral_bounds() {
     assert_each_mode_does_what_it_promises(
@@ -551,8 +596,12 @@ fn test_head_on_lowers_the_speed_and_lateral_bounds() {
             },
             ModeRow {
                 field: Constraint::MinLateralDistance,
-                why_unsat: "the ego and slow_npc start in lane 0, |dy| = 0",
-                set_bound: |s| s.min_lateral_distance = Some(1.0),
+                why_unsat: "the ego and slow_npc start in lane 0, |dy| = 0, and the window \
+                            W = 100 s · 15 m/s = 1500 m covers the whole scenario",
+                set_bound: |s| {
+                    s.min_ttc = 100.0;
+                    s.min_lateral_distance = Some(1.0);
+                },
             },
             ModeRow {
                 field: Constraint::MaxRelativeVelocity,

@@ -99,14 +99,6 @@ pub enum Proposition {
     /// `vx_abs <= max_velocity + METRIC_TOL` safe reading.
     VelocityLT { actor: String, velocity: f64 },
 
-    /// Lateral (perpendicular) distance between actors exceeds threshold
-    /// Linear constraint: |py1 - py2| > distance
-    LateralDistanceGT {
-        actor1: String,
-        actor2: String,
-        distance: f64,
-    },
-
     /// `follower` is strictly behind `leader` and **actually gaining on it**:
     ///
     /// ```text

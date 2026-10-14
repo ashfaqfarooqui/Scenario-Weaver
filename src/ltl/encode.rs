@@ -416,8 +416,8 @@ fn encode_proposition(
 
         // PedestrianTTCGT: Time-to-collision for perpendicular crossing
         //
-        // This is the same boundary shape as `DistanceGT` and
-        // `LateralDistanceGT` above, in a guarded implication rather than a plain comparison.
+        // This is the same boundary shape as `DistanceGT` above, in a
+        // guarded implication rather than a plain comparison.
         // `¬(A ⟹ B)` is `A ∧ ¬B`; the antecedent `A`
         // (`ped_on_road ∧ approaching`) is unaffected by the strictness
         // of the consequent, so the question reduces to the same one
@@ -515,39 +515,6 @@ fn encode_proposition(
             z3::ast::Bool::and(&[&upper_bound, &lower_bound])
         }
 
-        // LateralDistanceGT: Lateral distance between actors exceeds threshold
-        // Linear constraint: |py1 - py2| >= distance
-        //
-        // Same boundary shape as `DistanceGT` above.
-        // `compute_validation_metrics`
-        // reports a breach only at `lateral < min_lat - METRIC_TOL`
-        // (encoder.rs, `compute_validation_metrics`), i.e. it calls
-        // `lateral >= min_lat` safe. Asserting the strict `>` here instead
-        // would mean under `Violate` the negation `!(d > min_lat)` is `d <=
-        // min_lat`, satisfiable at `d == min_lat` exactly — a point the
-        // validator does not consider a breach. Non-strict here makes
-        // `Violate`'s negation `d < min_lat` strictly, matching the
-        // validator's own boundary exactly, as `DistanceGT` does
-        // above.
-        Proposition::LateralDistanceGT {
-            actor1,
-            actor2,
-            distance,
-        } => {
-            let py1 = accessor.get_lateral_pos(actor1, time);
-            let py2 = accessor.get_lateral_pos(actor2, time);
-            let dist_val = real_from_f64(*distance);
-
-            // |py1 - py2| >= d is equivalent to: (py1 - py2 >= d) OR (py2 - py1 >= d)
-            let diff_pos = py1 - py2;
-            let diff_neg = py2 - py1;
-
-            let pos_case = diff_pos.ge(&dist_val);
-            let neg_case = diff_neg.ge(&dist_val);
-
-            z3::ast::Bool::or(&[&pos_case, &neg_case])
-        }
-
         // RelativeVelocityGT: Relative longitudinal velocity exceeds threshold
         // Linear constraint: |vx1 - vx2| > velocity
         Proposition::RelativeVelocityGT {
@@ -592,7 +559,7 @@ mod strictness_coverage_impl {
     /// file guard against independently (`Violate` settling on `distance == threshold`
     /// exactly, and the validator, testing non-strictly, calling that safe).
     ///
-    /// This `match` has **no wildcard arm** on purpose: adding a 13th
+    /// This `match` has **no wildcard arm** on purpose: adding a 14th
     /// `Proposition` variant without adding a line here is a compile error, not
     /// a silently-skipped case. See `test_strictness_coverage_is_exhaustive_and_documented`
     /// for the classification of every current variant, and
@@ -668,7 +635,6 @@ mod strictness_coverage_impl {
             // `encode_proposition` for why its strictness is what it is.
             Proposition::DistanceGT { .. }
             | Proposition::TTCGT { .. }
-            | Proposition::LateralDistanceGT { .. }
             | Proposition::RelativeVelocityGT { .. }
             | Proposition::RectangularDistanceGT { .. }
             | Proposition::PedestrianTTCGT { .. }
@@ -976,119 +942,12 @@ mod tests {
         });
     }
 
-    #[test]
-    fn test_proposition_lateral_distance_gt() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            use crate::ltl::formula::{LTLFormula, Proposition};
-
-            // Encode: LateralDistanceGT(ego, npc, 2.0) at time 0
-            let formula = LTLFormula::Atom(Proposition::LateralDistanceGT {
-                actor1: "ego".to_string(),
-                actor2: "npc".to_string(),
-                distance: 2.0,
-            });
-            let encoder =
-                encoder_with_formula(two_actor_diff_lane_spec(), SolverBackend::new(), &formula);
-
-            assert_eq!(encoder.check(), SatResult::Sat);
-
-            let model = encoder.get_model().unwrap();
-            let ego_lat = extract_real(&model, encoder.get_lateral_pos("ego", 0)).unwrap();
-            let npc_lat = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
-
-            let lat_dist = (ego_lat - npc_lat).abs();
-            assert!(
-                lat_dist > 2.0,
-                "Lateral distance {} should be > 2.0",
-                lat_dist
-            );
-
-            // The lane centres are 3.5 m apart, so a threshold of 5 m must not hold.
-            let farther = Proposition::LateralDistanceGT {
-                actor1: "ego".to_string(),
-                actor2: "npc".to_string(),
-                distance: 5.0,
-            };
-            assert_eq!(
-                check_atom(two_actor_diff_lane_spec(), farther),
-                SatResult::Unsat
-            );
-        });
-    }
-
-    /// If `LateralDistanceGT` lowered to a
-    /// *strict* `|py1 - py2| > d`, `Violate` mode would assert its negation
-    /// `|py1 - py2| <= d` — satisfiable **at exactly `d`**, a point
-    /// `compute_validation_metrics` (`lateral < min_lat - METRIC_TOL`) does
-    /// not consider a breach. This test guards against that regression.
-    ///
-    /// `create_two_actor_diff_lane_spec` places ego in lane 1 and npc in lane
-    /// 0 on a 3.5 m-wide road, and with no `lane_changes` configured for
-    /// either actor, `py` is pinned to its lane centre at every time step
-    /// (`encode_lane_position_coupling_at_time`) rather than left free — so
-    /// `|py_ego - py_npc|` is exactly `3.5` by construction, not a value Z3
-    /// chooses. That rigidity is what makes this deterministic: the atom's
-    /// negation is tested at a distance equal to that fixed gap, so whether
-    /// it is satisfiable is entirely decided by whether the lowering is
-    /// strict or not, with no solver freedom to launder the result either
-    /// way.
-    ///
-    /// This is deliberately a single time step, not `eventually` over a full
-    /// scenario. Every scenario type wiring `min_lateral_distance` through
-    /// `generate_default_safety` (`CutInLeft`, `CutInRight`, `OvertakeLeft`,
-    /// `HeadOn`) also mandates at least one `lane_changes` entry, which
-    /// drives `|py1 - py2|` towards 0 regardless of this constraint — so a
-    /// corpus example cannot isolate this defect from that unrelated
-    /// convergence.
-    #[test]
-    fn test_lateral_distance_violate_mode_is_strict_at_the_boundary() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            use crate::ltl::formula::{LTLFormula, Proposition};
-
-            let spec = two_actor_diff_lane_spec();
-            // Variables and initial conditions only: the UNSAT must come from the
-            // boundary alone, not from a constraint of a later step.
-            let mut encoder = Z3Encoder::new(spec);
-            encoder.create_variables();
-            encoder.encode_initial_conditions();
-
-            // ego (lane 1, py=5.25) and npc (lane 0, py=1.75) are exactly
-            // 3.5 m apart — the road's lane_width — at every time step.
-            let boundary = 3.5;
-
-            // `Violate` asserts the negation of `LateralDistanceGT`. A
-            // non-strict lowering would make that negation `|py1 - py2| <= boundary`,
-            // satisfied by the fixed 3.5 m gap exactly.
-            let formula = LTLFormula::Atom(Proposition::LateralDistanceGT {
-                actor1: "ego".to_string(),
-                actor2: "npc".to_string(),
-                distance: boundary,
-            })
-            .negate();
-            encoder.encode_ltl(&formula);
-
-            // The actual lowering makes the negation `|py1 - py2| < boundary`, strict,
-            // which the rigid 3.5 m gap cannot satisfy — correctly UNSAT,
-            // rather than accepting the boundary as a violation the
-            // validator would go on to call safe.
-            assert_eq!(
-                encoder.check(),
-                SatResult::Unsat,
-                "violate mode must not be satisfiable by the exact \
-                 threshold distance ({boundary:.4} m) — that is the boundary \
-                 the validator calls safe, not a breach"
-            );
-        });
-    }
-
     /// `PedestrianTTCGT` lowers to a guarded implication,
     /// `ped_on_road ∧ approaching ⟹ ttc_safe`, and `ttc_safe` is the
     /// non-strict `distance >= ttc * ego_vx` (encoder.rs `encode_proposition`).
     /// The guard changes the *shape* of the negation relative to
-    /// `DistanceGT` and `LateralDistanceGT`, which negate plain
-    /// comparisons, but not the conclusion: `¬(A ⟹ B)` is `A ∧ ¬B`, and the
+    /// `DistanceGT`, which negates a plain
+    /// comparison, but not the conclusion: `¬(A ⟹ B)` is `A ∧ ¬B`, and the
     /// antecedent `A` (`ped_on_road ∧ approaching`) is untouched by the
     /// strictness of `B` (`ttc_safe`) — so once `A` holds, whether the
     /// negation is satisfiable at the boundary reduces to exactly the same
@@ -1238,8 +1097,8 @@ mod tests {
     }
 
     /// Checking `RectangularDistanceGT`'s negation is not
-    /// vacuous for `Violate` — same boundary shape as `DistanceGT`,
-    /// `LateralDistanceGT`, and `PedestrianTTCGT` above. If the box's `dx`/`dy` comparisons were
+    /// vacuous for `Violate` — same boundary shape as `DistanceGT`
+    /// and `PedestrianTTCGT` above. If the box's `dx`/`dy` comparisons were
     /// strict `>`/`<`, `.negate()` (De Morgan) would give the non-strict
     /// conjunction `dx <= tx AND dy <= ty`, satisfiable with `dx == tx`
     /// exactly — a point `compute_validation_metrics`'s
@@ -1382,7 +1241,7 @@ mod tests {
     //
     // `test_strictness_coverage_is_exhaustive_and_documented` is the other
     // half: it pins down, per variant, whether this test below applies at
-    // all — so a 13th `Proposition` variant either gets a `Measured` boundary
+    // all — so a 14th `Proposition` variant either gets a `Measured` boundary
     // case here or is explicitly filed as `Unmeasured`/`NotApplicable`,
     // never silently skipped.
 
@@ -1466,18 +1325,6 @@ mod tests {
                     },
                     negated_polarity: false,
                     pins: vec![("ego", 0, 109.0, 0.0, 10.0), ("npc", 0, 100.0, 0.0, 13.0)],
-                },
-                // LateralDistanceGT (min_lateral_distance, Positive).
-                // Unguarded; |py1-py2| exactly at the threshold.
-                Case {
-                    name: "LateralDistanceGT",
-                    prop: Proposition::LateralDistanceGT {
-                        actor1: "ego".to_string(),
-                        actor2: "npc".to_string(),
-                        distance: 2.0,
-                    },
-                    negated_polarity: false,
-                    pins: vec![("ego", 0, 0.0, 2.0, 0.0), ("npc", 0, 0.0, 0.0, 0.0)],
                 },
                 // RelativeVelocityGT (max_relative_velocity, Negated — the
                 // atom names the unsafe condition). |vx1-vx2| exactly at the
@@ -1580,7 +1427,7 @@ mod tests {
     /// Every `Proposition` variant must be classified — this is the
     /// compiler-enforced half of the invariant. If this test compiles, the
     /// `match` in `strictness_coverage` has no wildcard arm covering it, so a
-    /// 13th variant added without a corresponding line here is a build
+    /// 14th variant added without a corresponding line here is a build
     /// failure, not a silent gap. The assertions pin down *today's*
     /// classification so a change to it is a deliberate, reviewed edit.
     #[test]
@@ -1666,14 +1513,6 @@ mod tests {
                 Measured,
             ),
             (
-                Proposition::LateralDistanceGT {
-                    actor1: s("a"),
-                    actor2: s("b"),
-                    distance: 1.0,
-                },
-                Measured,
-            ),
-            (
                 Proposition::Approaching {
                     follower: s("a"),
                     leader: s("b"),
@@ -1702,9 +1541,9 @@ mod tests {
 
         let measured_count = cases.iter().filter(|(_, c)| *c == Measured).count();
         assert_eq!(
-            measured_count, 8,
-            "expected exactly 8 Measured propositions today (DistanceGT, TTCGT, \
-             LateralDistanceGT, RelativeVelocityGT, RectangularDistanceGT, \
+            measured_count, 7,
+            "expected exactly 7 Measured propositions today (DistanceGT, TTCGT, \
+             RelativeVelocityGT, RectangularDistanceGT, \
              PedestrianTTCGT, VelocityGT, VelocityLT); if this \
              assertion fails because that number changed, update it deliberately, \
              not by deleting the assertion"

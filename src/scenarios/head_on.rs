@@ -235,7 +235,7 @@ impl ScenarioModel for HeadOnModel {
 
         // The other four fields have no head-on reading of their own, so they
         // are lowered as for every other scenario type (SWT-26).
-        super::push_lateral_distance_bound(spec, &mut constraints);
+        super::push_lateral_distance_bound(spec, &mut constraints)?;
         super::push_speed_bounds(spec, &mut constraints);
 
         Ok(LTLFormula::conjunction(constraints))

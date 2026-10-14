@@ -12,7 +12,10 @@
 #
 # Key Features:
 #   - NPC performs right lane change into ego's lane
-#   - Lateral distance constraint (1.5m) set to violate mode (adversarial)
+#   - Lateral distance constraint (1.5m) set to violate mode (adversarial):
+#     at one step the pair is closer than 1.5m laterally and less than
+#     W = max(min_ttc * ego top speed, min_distance / 2) = 60m apart
+#     longitudinally (see docs/yaml-reference.md, `min_lateral_distance`)
 #   - TTC and longitudinal distance remain enforced for safety
 #
 # Safety Constraints:
@@ -57,8 +60,9 @@ road:
 min_ttc: 3.0
 min_distance: 5.0
 
-# Minimum lateral distance: 1.5 meters (vehicles must maintain this separation)
-# During the lane change, vehicles will get closer laterally
+# Minimum lateral distance: 1.5 meters, while the vehicles are less than
+# W = 60m apart longitudinally. During the lane change, the vehicles get
+# closer laterally.
 min_lateral_distance: 1.5
 
 # Constraint modes: violate lateral distance (adversarial - demonstrate proposition)

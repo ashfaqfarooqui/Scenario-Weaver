@@ -76,12 +76,11 @@ behavioral requirement beyond kinematics (`head_on` is one, see below) returns `
 | `DistanceGT { actor1, actor2, distance }` | longitudinal gap exceeds the threshold |
 | `TTCGT { actor1, actor2, ttc }` | time-to-collision exceeds the threshold |
 | `Approaching { follower, leader }` | follower is behind leader and gaining (the antecedent that makes an `enforce`d TTC non-vacuous, see below) |
-| `LateralDistanceGT { actor1, actor2, distance }` | lateral (side-by-side) gap exceeds the threshold |
 | `RelativeVelocityGT { actor1, actor2, velocity }` | speed difference exceeds the threshold |
 | `VelocityGT` / `VelocityLT { actor, velocity }` | longitudinal speed above/below a threshold |
 | `OnSidewalk { actor, side }` | pedestrian is off the road, on the named side |
 | `CrossingRoad { actor }` | pedestrian is actively crossing |
-| `RectangularDistanceGT { actor1, actor2, threshold_x, threshold_y }` | `\|dx\| > threshold_x ∨ \|dy\| > threshold_y` (the pedestrian safety box) |
+| `RectangularDistanceGT { actor1, actor2, threshold_x, threshold_y }` | `\|dx\| ≥ threshold_x ∨ \|dy\| ≥ threshold_y` (the pedestrian safety box, and `min_lateral_distance` with `threshold_x = W`) |
 | `PedestrianTTCGT { ego, pedestrian, ttc }` | perpendicular-crossing TTC exceeds the threshold |
 | `PedestrianTTCGuard { ego, pedestrian }` | the guard under which a pedestrian TTC is defined at all |
 
@@ -120,9 +119,12 @@ can silently report `min_ttc: null` for a scenario that "enforced" it.
 - **`push_speed_bounds(spec, constraints)`** and **`push_lateral_distance_bound(spec, constraints)`**
   lower the optional fields of the spec. `push_speed_bounds` handles `max_relative_velocity` (each
   pair), `max_velocity` and `min_velocity` (each actor). `push_lateral_distance_bound` handles
-  `min_lateral_distance` (each pair). Each one reads the `ConstraintMode` of its field and does
-  nothing if the spec does not set the field. They are `pub(super)`.
-- **`generate_default_safety(spec) -> LTLFormula`** is what the default `generate_safety` of
+  `min_lateral_distance` (each pair). It applies the bound only inside the longitudinal window
+  `W` of `lateral_relevance_window(spec)`, as the box `RectangularDistanceGT { threshold_x: W,
+  threshold_y: min_lateral_distance }`, and returns a `Result`, because `W` needs the ego. Each
+  helper reads the `ConstraintMode` of its field and does nothing if the spec does not set the
+  field. They are `pub(super)`.
+- **`generate_default_safety(spec) -> Result<LTLFormula>`** is what the default `generate_safety` of
   `ScenarioModel` calls. It calls `push_constraint` for `min_ttc` and `min_distance` over every
   actor pair. Then it calls `push_lateral_distance_bound` and `push_speed_bounds`. Override
   `generate_safety` only when the "every pair, same predicate" shape of the default does not fit.
@@ -130,8 +132,8 @@ can silently report `min_ttc: null` for a scenario that "enforced" it.
 - **If you override `generate_safety`**, call `push_speed_bounds` and `push_lateral_distance_bound`
   yourself. If you do not, the fields `max_velocity`, `min_velocity`, `max_relative_velocity` and
   `min_lateral_distance` do nothing in your scenario type. `head_on` calls both helpers and does
-  not call `push_constraint`. `pedestrian_crossing` calls `push_speed_bounds`. It lowers
-  `min_lateral_distance` with its own atom through `push_constraint`. Do not write the enforce/violate/ignore `match` again.
+  not call `push_constraint`. `pedestrian_crossing` calls both helpers too. Do not write the
+  enforce/violate/ignore `match` again.
 
 ## Reference walkthrough: `cut_in_left`
 
