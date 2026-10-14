@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn test_cut_in_left_validate_rejections() {
         type Mutate<'a> = &'a dyn Fn(&mut ScenarioSpec);
-        let rows: Vec<(&str, Mutate, &str)> = vec![
+        let rows: Vec<(&str, Mutate<'_>, &str)> = vec![
             (
                 "three actors",
                 &|s| {
