@@ -48,12 +48,17 @@ containing "max".
 
 Every objective is scored over the same "same lane" test and the same closing-speed floor that
 `compute_validation_metrics` uses when it reports `min_distance` and `min_ttc` for a generated
-scenario. This is what makes the optimized number and the reported metric the same number – an
-optimizer that quietly used a narrower or different same-lane test than the validator would
-optimize one quantity and report another, which defeats the purpose of asking for a boundary
-scenario at all. If you optimize for `min-distance` and the tool reports `min_distance: 5.0` in
-the output, that 5.0 is the value the objective actually converged on, not an independent
-re-measurement.
+scenario. The two numbers agree because both use one predicate. An optimizer that used a narrower or
+different same-lane test than the validator would optimize one quantity and report another. That
+defeats the purpose of asking for a boundary scenario.
+
+The output holds two separate fields:
+
+- `optimization.optimal_value` is the objective value that Z3 found.
+- `validation.min_distance` is an independent re-measurement. The validator computes it in plain
+  arithmetic from the trajectories, not from the solver.
+
+If you optimize for `min-distance`, the two fields show the same number.
 
 ## Why TTC needs a level ladder
 

@@ -72,7 +72,10 @@ solver produced, with nothing lost to a lossy export step.
     "min_ttc": 3.5,
     "min_distance": 8.2,
     "all_constraints_satisfied": true,
-    "safety_violations": []
+    "safety_violations": [],
+    "max_acceleration": 3.0,
+    "max_deceleration": -8.0,
+    "acceleration_violations": []
   }
 }
 ```
@@ -88,11 +91,15 @@ solver produced, with nothing lost to a lossy export step.
   heading θ and steering angle δ are load-bearing during solving but are not exported here. Their
   effect shows up only through `x`, `y`, `vx`, and `vy`. See
   [coordinate-systems.md](coordinate-systems.md) for why.
-- **`validation`**: `min_ttc` and `min_distance` are `Option<f64>`. `null` in the JSON means the
-  metric was never evaluated (no pair of actors was ever in a comparable configuration), which is
-  a distinct case from "very safe" and should not be read as one. `all_constraints_satisfied` and
-  `safety_violations` (with timestamps) matter most for adversarial runs, where some violation is
-  expected and the JSON is how you find exactly when it happened.
+- **`validation`**: `min_ttc` and `min_distance` are `Option<f64>`. If the metric was not
+  evaluated (no pair of actors was ever in a comparable configuration), the key is absent from the
+  JSON. This is a different case from "very safe". Do not read a missing key as a safe result.
+  `all_constraints_satisfied` and `safety_violations` (with timestamps) matter most for
+  adversarial runs, where some violation is expected and the JSON shows when it happened.
+  `max_acceleration` (m/s²), `max_deceleration` (m/s², a negative value) and
+  `acceleration_violations` are always present. They report the acceleration bounds. For their
+  meaning, see
+  [Acceleration fields](yaml-reference.md#acceleration-fields-report-only-versus-solver-enforced).
 
 Use this format for post-processing, analysis pipelines, or feeding trajectories into your own
 tools – it is the only format that carries every field the solver produced.
@@ -285,10 +292,15 @@ programmatically), you can generate directly from it and skip the YAML round-tri
 
 ```rust
 use scenario_weaver::generate_single_scenario_from_spec;
-use scenario_weaver::dsl::parser::parse_yaml;
+use scenario_weaver::dsl::parser::parse_yaml_file;
+use std::path::Path;
 
-let yaml = std::fs::read_to_string("scenario.yaml")?;
-let spec = parse_yaml(&yaml)?;
+let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
 // Modify spec programmatically if needed...
 let scenario = generate_single_scenario_from_spec(spec)?;
 ```
+
+`parse_yaml_file` resolves `imports:` and is the function that the CLI uses. `parse_yaml` and
+`generate_single_scenario` take a YAML string and do not resolve `imports:`. A spec with an
+`imports:` key fails with these two functions. See
+[yaml-reference.md](yaml-reference.md#imports).
