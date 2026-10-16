@@ -112,10 +112,22 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
         ));
     }
 
-    let import_paths: Vec<&str> = imports
-        .as_array()
-        .map(|entries| entries.iter().filter_map(|entry| entry.as_str()).collect())
-        .unwrap_or_default();
+    let entries = imports.as_array().ok_or_else(|| {
+        ScenarioGenError::InvalidSpec(format!(
+            "`imports` must be a list of file paths, got: {imports}"
+        ))
+    })?;
+    let import_paths = entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            entry.as_str().ok_or_else(|| {
+                ScenarioGenError::InvalidSpec(format!(
+                    "import entry {index} must be a string path, got: {entry}"
+                ))
+            })
+        })
+        .collect::<Result<Vec<&str>>>()?;
 
     for import_path in import_paths {
         let full_path = base_dir.join(import_path);
@@ -142,7 +154,9 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
         } else if imported.get("num_lanes").is_some() {
             imported
         } else {
-            continue;
+            return Err(ScenarioGenError::InvalidSpec(format!(
+                "Import '{import_path}' has no `road:` key and no `num_lanes`"
+            )));
         };
         document.entry("road").or_insert(road);
     }

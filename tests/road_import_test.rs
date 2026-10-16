@@ -45,6 +45,11 @@ impl ImportFixture {
         std::fs::write(&yaml, original.replace(default_line, import_line)).unwrap();
         Self { _dir: dir, yaml }
     }
+
+    /// Write `content` to `<tmp>/roads/<name>`, next to the copied road file.
+    fn write_road_file(&self, name: &str, content: &str) {
+        std::fs::write(self._dir.path().join("roads").join(name), content).unwrap();
+    }
 }
 
 #[test]
@@ -82,17 +87,44 @@ fn test_road_files_are_valid_yaml() {
     }
 }
 
+/// Each row breaks the `imports:` block of the valid `with_import.yaml` in one way, so only
+/// the import can fail. Every rejection is an `InvalidSpec` that names the import.
 #[test]
-fn test_import_nonexistent_road_file() {
-    // The rest of the spec is the valid `with_import.yaml`, so only the import can fail.
-    let fixture = ImportFixture::new("  - ../roads/nonexistent_road.yaml");
+fn test_bad_import_is_rejected() {
+    let rows = [
+        (
+            "missing file",
+            "  - ../roads/nonexistent_road.yaml",
+            "Failed to read import '../roads/nonexistent_road.yaml'",
+        ),
+        (
+            "value is not a list",
+            "  road_file: ../roads/4_lane_bidirectional.yaml",
+            "`imports` must be a list of file paths",
+        ),
+        (
+            "entry is not a string",
+            "  - 42",
+            "import entry 0 must be a string path",
+        ),
+        (
+            "file has no road",
+            "  - ../roads/no_road.yaml",
+            "Import '../roads/no_road.yaml' has no `road:` key and no `num_lanes`",
+        ),
+    ];
 
-    let err = parse_yaml_file(&fixture.yaml).expect_err("a missing import must be rejected");
-    assert!(
-        matches!(&err, ScenarioGenError::InvalidSpec(msg)
-            if msg.contains("Failed to read import '../roads/nonexistent_road.yaml'")),
-        "expected InvalidSpec naming the missing import path, got: {err:?}"
-    );
+    for (name, import_line, expected) in rows {
+        let fixture = ImportFixture::new(import_line);
+        fixture.write_road_file("no_road.yaml", "name: not a road\n");
+
+        let err = parse_yaml_file(&fixture.yaml)
+            .expect_err(&format!("{name}: a bad import must be rejected"));
+        assert!(
+            matches!(&err, ScenarioGenError::InvalidSpec(msg) if msg.contains(expected)),
+            "{name}: expected InvalidSpec containing {expected:?}, got: {err:?}"
+        );
+    }
 }
 
 #[test]

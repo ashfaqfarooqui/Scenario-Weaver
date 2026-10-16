@@ -430,5 +430,15 @@ level is `num_lanes`, `lane_width`, and `lane_directions`); both are recognized.
 The `imports` key itself is stripped before parsing, so it does not collide with
 `deny_unknown_fields`.
 
+The parser rejects three kinds of bad import with an `InvalidSpec` error that
+names the import:
+
+- The value of `imports` is not a list.
+- An entry of the list is not a string.
+- An imported file has no `road:` key and no `num_lanes`.
+
+An error in a file with `imports:` has no line and column. A file with no
+`imports:` keeps them.
+
 This is the one mechanism by which the effectively-required `road` may be absent
 from the main document: it can arrive entirely through an import.
