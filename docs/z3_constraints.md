@@ -63,8 +63,10 @@ expressing something that looks, and drives, like a real vehicle.
 
 ## 2. Encoding Pipeline
 
-Both encoders are driven through the same call sequence from `src/lib.rs`
-(the single-scenario and multi-scenario entry points call it identically):
+Both encoders use one call sequence: `encode_standard_pipeline` in
+`src/solver/multi_solve.rs`. The single-scenario entry points in `src/lib.rs`
+and the multi-scenario solves in `src/solver/multi_solve.rs` all call it, for
+the SAT backend and for the optimizer backend:
 
 ```
 Step 1  encoder.create_variables()
@@ -718,17 +720,30 @@ breaks the antisymmetry these scenario types depend on.
 
 ### 5.3 Constraint Modes
 
+A mode applies to a YAML field, not to one atom. `push_constraint()`
+(`src/scenarios/mod.rs`) gets all the atoms of one field: one atom for each
+actor, or one atom for each actor pair. For each atom, `safeᵢ` is the safe
+formula and `breachᵢ` is its negation.
+
 ```
-enforce (default)   G(atom)              -- must hold at every step
-violate              F(NOT atom)          -- must fail at some step
-ignore                (nothing asserted)
+enforce (default)   G(safe₁), G(safe₂), …            -- every atom holds at every step
+violate             F(breach₁ ∨ breach₂ ∨ …)          -- one breach at one step
+ignore              (nothing asserted)
 ```
 
-`push_constraint()` (`src/scenarios/mod.rs`) additionally tracks each atom's
-polarity (`Positive`/`Negated`) so that, e.g., a `min_velocity` bound, whose
-*safe* condition is "speed at or above the floor", negates correctly under
-`violate` even though the atom itself is phrased as the safe condition
-rather than the unsafe one. `ignore` returns without pushing anything.
+- `Enforce` adds one `G(safeᵢ)` for each atom.
+- `Violate` adds one `F` over the disjunction of the breaches. One actor or
+  one pair that breaks the bound at one step is enough.
+- `Ignore` adds nothing.
+- If the field has no atoms, no mode adds a formula. An example is a pair
+  field on a spec with one actor.
+
+The polarity (`AtomPolarity`) tells which formula is safe. For a `Positive`
+atom, the atom is `safeᵢ`. For a `Negated` atom, the negation of the atom
+is `safeᵢ`. Most fields are `Positive`: `min_velocity` uses `VelocityGT`,
+and the speed above the floor is the safe condition. `max_relative_velocity`
+is `Negated`. Its atom `RelativeVelocityGT` names the unsafe condition, so
+`violate` asserts the atom itself at one step.
 
 ---
 
@@ -736,8 +751,11 @@ rather than the unsafe one. `ignore` returns without pushing anything.
 
 Source: `src/solver/multi_solve.rs` (`create_blocking_clause()`)
 
-Between scenarios in `num_scenarios > 1` mode, a blocking clause rules out
-regenerating a near-duplicate of a prior scenario. For every non-ego actor:
+If `num_scenarios > 1`, each solve gets one blocking clause for each prior
+scenario of the batch. The clause blocks a near duplicate of the prior
+scenario, not only an exact copy. The clause looks at every actor, the ego
+included, at `t = 0`. The tolerance is 0.5 m on the position and 0.2 m/s on
+the velocity. For every actor:
 
 ```
 px_close = |px[a][0] - prev_px[a][0]| <= 0.5     LRA
@@ -751,12 +769,16 @@ py_close = |py[a][0] - prev_py[a][0]| <= 0.5     LRA
 vy_close = |vy[a][0] - prev_vy[a][0]| <= 0.2     LRA
 ```
 
-and the actor counts as "close to the prior solution" only if all of
-`px_close, vx_close, py_close, vy_close` hold; a vehicle actor uses only the
-longitudinal pair. The overall blocking clause is the disjunction of
-`NOT(all axes close)` across every non-ego actor – at least one actor must
-differ from the previous scenario on the axes checked for its role. All
-LRA; adds a handful of assertions per prior scenario.
+A pedestrian is close to the prior scenario only if all four of `px_close`,
+`vx_close`, `py_close` and `vy_close` hold. A vehicle, the ego included, uses
+only `px_close` and `vx_close`. The blocking clause is the disjunction of
+`NOT(all axes close)` over every actor. Thus at least one actor must move out
+of its tolerance box. The clause is LRA and adds a small number of assertions
+for each prior scenario.
+
+The blocking clause does not spread the batch. It only stops a near repeat.
+The stratified sampling in `src/solver/diversity.rs` spreads the batch over
+the declared ranges of the initial conditions.
 
 ---
 
