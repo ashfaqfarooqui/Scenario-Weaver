@@ -107,10 +107,10 @@ read back from the solver. This is a deliberate audit: it is the only place a
 generated scenario is checked against its spec independently of the solver that
 produced it, so a bug in the encoding cannot certify its own output as safe.
 
-`src/scenario/extractor.rs` is a thin public wrapper around this logic. It exposes a
-stable `extract_scenario_from_model` entry point and exists as an extension point;
-the real work is in the `GenericEncoder::extract_scenario` implementation that
-`metrics.rs` provides.
+`src/scenario/extractor.rs` is a private module. It holds a helper,
+`extract_scenario_from_model`, that is `#[cfg(test)]` only and calls
+`GenericEncoder::extract_scenario`. It is not part of the public API. The real work is in
+`GenericEncoder::extract_scenario`, which `metrics.rs` provides.
 
 The validation code carries one caveat that matters for spec authors. The top-level
 `max_acceleration` and `max_deceleration` fields are report-only: the
@@ -322,7 +322,7 @@ src/
     model.rs                 Scenario, ActorTrajectory, State, ValidationInfo
     lane_ids.rs              Lane-id mapping shared by the XOSC and XODR exporters
     visualization_common.rs  Viewport, colour and projection helpers shared by SVG and GIF
-    extractor.rs             Thin public wrapper around extract_scenario
+    extractor.rs             Test-only helper around extract_scenario (private module)
     metrics.rs               Extraction + independent metric re-derivation
     xosc_exporter.rs         OpenSCENARIO export
     xodr_exporter.rs         OpenDRIVE export
