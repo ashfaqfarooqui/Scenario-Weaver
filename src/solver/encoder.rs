@@ -1041,7 +1041,7 @@ mod tests {
 
     // ===== Group 2: TTC constraint encoding =====
 
-    /// `G(TTCGT(ego, npc, 3))` on a same-lane pair where the ego closes at 5 m/s.
+    /// `G(Ttcgt(ego, npc, 3))` on a same-lane pair where the ego closes at 5 m/s.
     /// A 50 m gap gives TTC 10 s at t = 0 (SAT). A 10 m gap gives TTC 2 s at
     /// t = 0 (UNSAT). The `True` row proves that the 10 m spec is SAT without
     /// the TTC bound.
@@ -1049,7 +1049,7 @@ mod tests {
     fn test_ttc_constraint_same_lane_approaching() {
         use crate::ltl::formula::Proposition;
 
-        let ttc_gt_3 = LTLFormula::Atom(Proposition::TTCGT {
+        let ttc_gt_3 = LTLFormula::Atom(Proposition::Ttcgt {
             actor1: "ego".to_string(),
             actor2: "npc".to_string(),
             ttc: 3.0,
@@ -1085,7 +1085,7 @@ mod tests {
 
             // Actors in different lanes — TTC constraint is trivially satisfied.
             // Always TTC > 100.0 (very high threshold, but different lanes so no issue)
-            let formula = LTLFormula::Atom(Proposition::TTCGT {
+            let formula = LTLFormula::Atom(Proposition::Ttcgt {
                 actor1: "ego".to_string(),
                 actor2: "npc".to_string(),
                 ttc: 100.0,

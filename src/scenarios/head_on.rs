@@ -268,7 +268,7 @@ impl HeadOnModel {
         match ttc_mode {
             ConstraintMode::Enforce => {
                 constraints.push(
-                    LTLFormula::Atom(Proposition::TTCGT {
+                    LTLFormula::Atom(Proposition::Ttcgt {
                         actor1: actor1.to_string(),
                         actor2: actor2.to_string(),
                         ttc: min_ttc,
@@ -278,7 +278,7 @@ impl HeadOnModel {
             }
             ConstraintMode::Violate => {
                 constraints.push(
-                    LTLFormula::Atom(Proposition::TTCGT {
+                    LTLFormula::Atom(Proposition::Ttcgt {
                         actor1: actor1.to_string(),
                         actor2: actor2.to_string(),
                         ttc: min_ttc,

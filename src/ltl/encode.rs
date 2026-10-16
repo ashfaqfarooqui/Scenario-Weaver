@@ -305,8 +305,8 @@ fn encode_proposition(
             same_lane.implies(&distance_safe)
         }
 
-        // TTCGT(actor1, actor2, ttc): TTC > ttc (if collision possible)
-        Proposition::TTCGT {
+        // Ttcgt(actor1, actor2, ttc): TTC > ttc (if collision possible)
+        Proposition::Ttcgt {
             actor1,
             actor2,
             ttc,
@@ -316,7 +316,7 @@ fn encode_proposition(
 
         // Approaching(follower, leader): leader in front, follower gaining — the
         // lane-free half of the state in which a TTC exists at all. See the
-        // proposition's doc comment for why `TTCGT` needs this to mean
+        // proposition's doc comment for why `Ttcgt` needs this to mean
         // anything, and why the lane test is the caller's antecedent, not part of
         // this atom.
         Proposition::Approaching { follower, leader } => {
@@ -634,7 +634,7 @@ mod strictness_coverage_impl {
             // per-proposition setup and the doc comment on each arm of
             // `encode_proposition` for why its strictness is what it is.
             Proposition::DistanceGT { .. }
-            | Proposition::TTCGT { .. }
+            | Proposition::Ttcgt { .. }
             | Proposition::RelativeVelocityGT { .. }
             | Proposition::RectangularDistanceGT { .. }
             | Proposition::PedestrianTTCGT { .. }
@@ -1314,11 +1314,11 @@ mod tests {
                     negated_polarity: false,
                     pins: vec![("ego", 0, 105.0, 0.0, 0.0), ("npc", 0, 100.0, 0.0, 0.0)],
                 },
-                // TTCGT (min_ttc, Positive). Same lane, ego ahead by 9 m,
+                // Ttcgt (min_ttc, Positive). Same lane, ego ahead by 9 m,
                 // npc closing at 3 m/s: TTC = 9/3 = 3.0 s exactly.
                 Case {
-                    name: "TTCGT",
-                    prop: Proposition::TTCGT {
+                    name: "Ttcgt",
+                    prop: Proposition::Ttcgt {
                         actor1: "ego".to_string(),
                         actor2: "npc".to_string(),
                         ttc: 3.0,
@@ -1459,7 +1459,7 @@ mod tests {
                 Measured,
             ),
             (
-                Proposition::TTCGT {
+                Proposition::Ttcgt {
                     actor1: s("a"),
                     actor2: s("b"),
                     ttc: 1.0,
@@ -1542,7 +1542,7 @@ mod tests {
         let measured_count = cases.iter().filter(|(_, c)| *c == Measured).count();
         assert_eq!(
             measured_count, 7,
-            "expected exactly 7 Measured propositions today (DistanceGT, TTCGT, \
+            "expected exactly 7 Measured propositions today (DistanceGT, Ttcgt, \
              RelativeVelocityGT, RectangularDistanceGT, \
              PedestrianTTCGT, VelocityGT, VelocityLT); if this \
              assertion fails because that number changed, update it deliberately, \

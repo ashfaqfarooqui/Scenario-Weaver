@@ -69,7 +69,7 @@ mod tests {
     /// `cut_in_left_spec()`'s npc (12-14 m/s, 60-80 m ahead) is faster than
     /// the ego and simply drives away, so whether a TTC ever gets computed
     /// depends on which satisfying model Z3 happens to return —
-    /// `Always(TTCGT(..))` is a guarded implication and says nothing when
+    /// `Always(Ttcgt(..))` is a guarded implication and says nothing when
     /// nobody closes. The spec here puts a *slower* npc in front of the ego
     /// instead, so a closing conflict exists by construction and the metric
     /// has to be evaluated for any model at all.

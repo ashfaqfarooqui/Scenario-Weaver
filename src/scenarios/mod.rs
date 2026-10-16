@@ -56,7 +56,7 @@ pub trait ScenarioModel: Send + Sync {
 /// in front and the ego is gaining on it.
 ///
 /// **Why a scenario model asserts anything about closing at all.** An `enforce`d
-/// `min_ttc` lowers to `G(TTCGT(ego, npc, T))`, and `TTCGT` is a *guarded implication* —
+/// `min_ttc` lowers to `G(Ttcgt(ego, npc, T))`, and `Ttcgt` is a *guarded implication* —
 /// "whenever this pair is converging, its TTC exceeds `T`". Nothing required a pair to
 /// converge, so Z3 was free to answer with traffic that never does, and
 /// `compute_validation_metrics` then reported `min_ttc: null`, "never evaluated" — every
@@ -155,7 +155,7 @@ fn cut_in_conflict(
 /// Every safety atom below reduces to the same Enforce/Violate/
 /// Ignore triple — `Enforce` keeps the safe formula, `Violate` demands its
 /// negation eventually hold, `Ignore` adds nothing — except which of "the
-/// atom" or "its negation" *is* the safe formula differs by atom. `TTCGT`,
+/// atom" or "its negation" *is* the safe formula differs by atom. `Ttcgt`,
 /// `DistanceGT`, `RectangularDistanceGT`, `VelocityLT` and `VelocityGT` all name
 /// the safe condition directly (e.g. "TTC is greater than the minimum" is
 /// safe). `RelativeVelocityGT` instead names the unsafe one — staying under
@@ -365,7 +365,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
         &mut constraints,
         spec.constraint_modes.min_ttc(),
         pairs.iter().map(|&(a1, a2)| {
-            LTLFormula::Atom(Proposition::TTCGT {
+            LTLFormula::Atom(Proposition::Ttcgt {
                 actor1: a1.to_string(),
                 actor2: a2.to_string(),
                 ttc: spec.min_ttc,

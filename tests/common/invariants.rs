@@ -353,7 +353,7 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 ///
 /// | Field | `safe` atom, per step | Measured here |
 /// |---|---|---|
-/// | `min_ttc` | `TTCGT`: same lane ∧ closing ⟹ `gap ≥ min_ttc · closing` | `validation.min_ttc` |
+/// | `min_ttc` | `Ttcgt`: same lane ∧ closing ⟹ `gap ≥ min_ttc · closing` | `validation.min_ttc` |
 /// | `min_distance` | `DistanceGT`: same lane ⟹ `\|dx\| ≥ min_distance` | `validation.min_distance` |
 /// | `max_velocity` | `VelocityLT`, each actor: `\|vx\| ≤ max_velocity` | largest `\|vx\|` of any actor |
 /// | `min_velocity` | `VelocityGT`, each actor: `\|vx\| ≥ min_velocity` | smallest `\|vx\|` of any actor |

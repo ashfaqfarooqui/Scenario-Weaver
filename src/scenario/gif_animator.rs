@@ -28,7 +28,7 @@ pub enum Resolution {
 }
 
 impl Resolution {
-    fn width(&self) -> u32 {
+    fn width(self) -> u32 {
         match self {
             Resolution::High => 1200,
             Resolution::Medium => 900,
@@ -36,7 +36,7 @@ impl Resolution {
         }
     }
 
-    fn height(&self) -> u32 {
+    fn height(self) -> u32 {
         match self {
             Resolution::High => 600,
             Resolution::Medium => 450,
@@ -44,7 +44,7 @@ impl Resolution {
         }
     }
 
-    fn margin(&self) -> u32 {
+    fn margin(self) -> u32 {
         match self {
             Resolution::High => 80,
             Resolution::Medium => 60,
@@ -52,7 +52,7 @@ impl Resolution {
         }
     }
 
-    fn metrics_height(&self) -> u32 {
+    fn metrics_height(self) -> u32 {
         match self {
             Resolution::High => 120,
             Resolution::Medium => 90,

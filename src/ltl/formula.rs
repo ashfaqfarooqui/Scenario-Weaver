@@ -62,7 +62,7 @@ pub enum Proposition {
     },
 
     /// Time-To-Collision between actors > threshold
-    TTCGT {
+    Ttcgt {
         actor1: String,
         actor2: String,
         ttc: f64,
@@ -114,9 +114,9 @@ pub enum Proposition {
     ///
     /// Together with the pair sharing a lane, this is exactly the state in which
     /// `compute_validation_metrics` evaluates a time-to-collision. It exists because
-    /// `TTCGT` alone cannot require one to be evaluated: `TTCGT` is a *guarded
+    /// `Ttcgt` alone cannot require one to be evaluated: `Ttcgt` is a *guarded
     /// implication* — "whenever this pair is converging, its TTC exceeds the threshold" —
-    /// so `G(TTCGT(..))` is satisfied vacuously by traffic that never converges, and an
+    /// so `G(Ttcgt(..))` is satisfied vacuously by traffic that never converges, and an
     /// `enforce`d `min_ttc` then constrains nothing. `Approaching` is the missing
     /// *antecedent*.
     ///

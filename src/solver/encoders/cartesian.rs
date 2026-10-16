@@ -260,7 +260,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         actor_id: &str,
         start_step: usize,
         end_step: usize,
-        direction: &crate::dsl::types::LaneChangeDirection,
+        direction: crate::dsl::types::LaneChangeDirection,
     ) -> bool {
         // Defense-in-depth: skip encoding if lane change is beyond horizon.
         //
@@ -583,7 +583,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
                             &actor_id,
                             lc.start_step,
                             lc.end_step,
-                            &lc.direction,
+                            lc.direction,
                         );
 
                         // A window the transition declined to encode is not a
