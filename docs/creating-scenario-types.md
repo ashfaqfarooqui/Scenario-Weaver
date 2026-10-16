@@ -27,7 +27,7 @@ pub trait ScenarioModel: Send + Sync {
     /// TTC, distance, lateral distance, relative velocity, and per-actor velocity
     /// constraints across every actor pair, one per constraint mode in the spec.
     fn generate_safety(&self, spec: &ScenarioSpec) -> Result<LTLFormula> {
-        Ok(generate_default_safety(spec))
+        generate_default_safety(spec)
     }
 
     /// Add scenario-specific Z3 assertions beyond the LTL encoding. Default: none.
@@ -296,6 +296,7 @@ human-readable output.
 
 ```yaml
 scenario_type: lane_change
+num_scenarios: 1
 time_step: 0.5
 duration: 10.0
 
@@ -308,6 +309,7 @@ actors:
   - id: ego
     role: ego
     lane: 0
+    direction: 1
     position: 50.0
     speed: 15.0
     acceleration: [-8.0, 3.0]
@@ -315,6 +317,7 @@ actors:
   - id: npc
     role: npc
     lane: 1
+    direction: 1
     position: [60.0, 80.0]
     speed: [12.0, 14.0]
     acceleration: [-8.0, 3.0]
@@ -332,10 +335,13 @@ cargo run --release -- -i examples/lane_change.yaml -o output/ -n 5
 ```
 
 A unit test on the model itself (`validate`, `generate_ltl`) belongs in a `#[cfg(test)] mod
-tests` block at the bottom of `lane_change.rs`, following the pattern in `cut_in_left.rs`,
-`head_on.rs`, and the other four models: a `create_test_spec()` helper building a minimal valid
-`ScenarioSpec`, then one test per validation failure mode and one confirming the generated
-formula's shape.
+tests` block at the bottom of `lane_change.rs`. Build the fixtures with the helpers in
+`src/test_support.rs` (`spec`, `actor`, `road`).
+
+Write one rejection table for `validate`, not one test for each failure mode. Each row has a
+name, a change to a valid spec, and the exact error message that `validate` must return. See
+`test_cut_in_right_validate_rejections` in `src/scenarios/cut_in_right.rs`. Add one test that
+checks the shape of the generated formula.
 
 That completes the addition: `cargo build` picks up the new variant, and
 `cargo run -- -i examples/lane_change.yaml -o output/` exercises the full pipeline, parsing,
