@@ -29,6 +29,13 @@ pub enum LTLFormula {
     Implies(Box<LTLFormula>, Box<LTLFormula>),
 
     /// Next (X phi) -- holds at the immediately following time step.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the tests of `ltl::encode` build an X formula"
+        )
+    )]
     Next(Box<LTLFormula>),
     /// Eventually (F phi) -- holds at some future time step.
     Eventually(Box<LTLFormula>),
@@ -207,6 +214,7 @@ impl LTLFormula {
     }
 
     /// Next (X φ) - true in next time step
+    #[cfg(test)]
     pub fn next(self) -> Self {
         LTLFormula::Next(Box::new(self))
     }

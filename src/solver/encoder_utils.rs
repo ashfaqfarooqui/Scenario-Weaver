@@ -402,6 +402,10 @@ pub fn lane_overlap_threshold(lane_width: f64) -> f64 {
 /// same disjunction and the same boundary policy as the exact side, so the
 /// validator cannot report on a pair the encoder left unconstrained. See
 /// [`LANE_OVERLAP_EPS`] for the boundary decision and the residual.
+// Not API (D7): `pub` and hidden only for the test oracle. Users:
+// `tests/common/invariants.rs` (`check_extraction_agreement`) and
+// `tests/optimizer_test.rs` (`same_lane`).
+#[doc(hidden)]
 #[must_use]
 pub fn same_lane_f64(lane1: usize, lane2: usize, py1: f64, py2: f64, lane_width: f64) -> bool {
     lane1 == lane2 || (py1 - py2).abs() < lane_overlap_threshold(lane_width)

@@ -131,7 +131,4 @@ pub trait CoordinateEncoder<B: Z3Backend> {
 
     /// Get mutable reference to the Z3 backend
     fn backend_mut(&mut self) -> &mut B;
-
-    /// Get reference to the scenario specification
-    fn spec(&self) -> &ScenarioSpec;
 }

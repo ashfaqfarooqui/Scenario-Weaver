@@ -41,8 +41,7 @@ use scenario_weaver::dsl::types::{
     PEDESTRIAN_MAX_DECELERATION, PEDESTRIAN_RUN_MAX_SPEED, PEDESTRIAN_WALK_MAX_SPEED,
 };
 use scenario_weaver::scenario::model::{ActorTrajectory, Scenario, State};
-use scenario_weaver::solver::encoder::SIDEWALK_WIDTH;
-use scenario_weaver::solver::encoder_utils::same_lane_f64;
+use scenario_weaver::{same_lane_f64, SIDEWALK_WIDTH};
 
 /// Numeric tolerance for every comparison in this module.
 ///

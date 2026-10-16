@@ -195,16 +195,6 @@ impl Scenario {
     pub fn get_actor(&self, id: &str) -> Option<&ActorTrajectory> {
         self.actors.iter().find(|a| a.id == id)
     }
-
-    /// No-op placeholder. Validation is performed during extraction.
-    #[deprecated(
-        note = "Validation is performed by GenericEncoder::compute_validation_metrics() during extraction"
-    )]
-    pub fn compute_validation(&mut self, _min_ttc_required: f64, _min_dist_required: f64) {
-        // This will be implemented in Phase 9 when we have actual trajectories
-        // For now, just placeholder
-        self.validation.all_constraints_satisfied = true;
-    }
 }
 
 impl ActorTrajectory {
@@ -212,7 +202,7 @@ impl ActorTrajectory {
     ///
     /// `role` is a string (`"ego"`/`"npc"`/`"pedestrian"`) rather than an
     /// [`ActorRole`] directly so callers can keep passing the same string
-    /// [`crate::solver::coordinate_encoder::CoordinateEncoder::extract_actor_trajectory`]
+    /// that the crate-internal `CoordinateEncoder::extract_actor_trajectory`
     /// already threads through; it is parsed here. An unrecognised string
     /// (never produced by any caller in this crate) falls back to `Npc`
     /// rather than panicking.

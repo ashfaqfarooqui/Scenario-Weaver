@@ -4,9 +4,6 @@ pub mod bicycle;
 pub mod cartesian;
 pub mod pedestrian;
 
-pub use bicycle::BicycleEncoder;
-pub use cartesian::CartesianEncoder;
-
 /// Lateral/longitudinal velocity ratio during a lane change: `|vy| <= k * |vx|`.
 ///
 /// The Cartesian and bicycle encoders both use this one value. It corresponds to

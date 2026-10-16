@@ -84,7 +84,7 @@ pub const MAX_LANE_WIDTH: f64 = 20.0;
 /// identical to this predicate today, but a fourth call site should route
 /// through it too if that fence is ever lifted.
 #[must_use]
-pub const fn lane_change_start_past_horizon(start_step: usize, horizon: usize) -> bool {
+pub(crate) const fn lane_change_start_past_horizon(start_step: usize, horizon: usize) -> bool {
     start_step >= horizon
 }
 
@@ -99,7 +99,7 @@ pub const fn lane_change_start_past_horizon(start_step: usize, horizon: usize) -
 /// outright; a "stopped for at most half the steps" cardinality constraint
 /// would say precisely the right thing but needs one Boolean indicator per
 /// step and turns propagation into search. One inequality per actor does not.
-pub const MIN_FORWARD_PROGRESS_FRACTION: f64 = 0.5;
+pub(crate) const MIN_FORWARD_PROGRESS_FRACTION: f64 = 0.5;
 
 /// Fraction of an actor's declared initial speed that its longitudinal speed
 /// must be back up to *at the final step of the horizon*.
@@ -130,7 +130,7 @@ pub const MIN_FORWARD_PROGRESS_FRACTION: f64 = 0.5;
 /// (`speed.max() + a_along_max * duration >= TERMINAL_SPEED_FRACTION *
 /// speed.min()`); an actor that could hold its speed and merely prefers not to
 /// — the coasting oncoming vehicle this constant exists for — is unaffected.
-pub const TERMINAL_SPEED_FRACTION: f64 = 0.5;
+pub(crate) const TERMINAL_SPEED_FRACTION: f64 = 0.5;
 
 /// The only `ActorSpec.behavior` keys anything in the crate reads.
 ///
@@ -249,6 +249,7 @@ pub enum LaneChangeDirection {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaneChangeConfig {
+    /// Direction of the lane change, relative to the heading of the actor.
     pub direction: LaneChangeDirection,
     /// Start time (can be a fixed value or range for solver to choose)
     pub start_time: ValueOrRange,
@@ -371,11 +372,17 @@ impl BicycleConfig {
 /// and elsewhere — removing them would be a breaking rename.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
+    /// The `min_ttc` constraint.
     MinTtc,
+    /// The `min_distance` constraint.
     MinDistance,
+    /// The `max_velocity` constraint.
     MaxVelocity,
+    /// The `min_velocity` constraint.
     MinVelocity,
+    /// The `min_lateral_distance` constraint.
     MinLateralDistance,
+    /// The `max_relative_velocity` constraint.
     MaxRelativeVelocity,
 }
 
@@ -404,12 +411,20 @@ pub enum Constraint {
 #[serde(untagged)]
 pub enum ConstraintModes {
     /// Individual mode per constraint (e.g., enforce TTC but violate distance).
+    ///
+    /// In YAML, a key that the mapping does not give gets `enforce`.
     Detailed {
+        /// Mode of the `min_ttc` constraint.
         min_ttc: ConstraintMode,
+        /// Mode of the `min_distance` constraint.
         min_distance: ConstraintMode,
+        /// Mode of the `max_velocity` constraint.
         max_velocity: ConstraintMode,
+        /// Mode of the `min_velocity` constraint.
         min_velocity: ConstraintMode,
+        /// Mode of the `min_lateral_distance` constraint.
         min_lateral_distance: ConstraintMode,
+        /// Mode of the `max_relative_velocity` constraint.
         max_relative_velocity: ConstraintMode,
     },
     /// Bulk mode string: `"violate_all"`, `"ignore_all"`, or `"enforce_all"`.
@@ -427,10 +442,13 @@ pub enum ConstraintModes {
 /// the invalid state unrepresentable instead.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 pub enum ConstraintShorthand {
+    /// `violate_all`: each constraint gets [`ConstraintMode::Violate`].
     #[serde(rename = "violate_all")]
     ViolateAll,
+    /// `ignore_all`: each constraint gets [`ConstraintMode::Ignore`].
     #[serde(rename = "ignore_all")]
     IgnoreAll,
+    /// `enforce_all`: each constraint gets [`ConstraintMode::Enforce`].
     #[serde(rename = "enforce_all")]
     EnforceAll,
 }
@@ -655,8 +673,8 @@ impl std::fmt::Display for ActorRole {
 
 /// The type of driving scenario to generate.
 ///
-/// Each variant maps to a [`ScenarioModel`](crate::scenarios::ScenarioModel) implementation
-/// that defines behavioral LTL and validation rules.
+/// Each variant has its own scenario model in the crate. The model gives the behavioral
+/// LTL and the validation rules of that scenario type.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ScenarioType {
@@ -686,7 +704,7 @@ impl std::fmt::Display for ScenarioType {
 
 impl ScenarioType {
     /// Get the scenario model for this scenario type
-    pub fn get_model(&self) -> Box<dyn crate::scenarios::ScenarioModel> {
+    pub(crate) fn get_model(&self) -> Box<dyn crate::scenarios::ScenarioModel> {
         match self {
             ScenarioType::CutInLeft => Box::new(crate::scenarios::cut_in_left::CutInLeftModel),
             ScenarioType::CutInRight => Box::new(crate::scenarios::cut_in_right::CutInRightModel),
@@ -827,11 +845,21 @@ impl From<RoadSpecInput> for RoadSpec {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActorSpec {
+    /// Identifier of the actor. The output trajectory has the same `id`.
     pub id: String,
+    /// Role of the actor.
     pub role: ActorRole,
+    /// Index of the lane at the start, from 0. Lane 0 has the lowest y.
     pub lane: usize,
+    /// Longitudinal position x at the start (m).
     pub position: ValueOrRange,
+    /// Speed at the start (m/s), as a magnitude. For a vehicle, `direction` gives the sign
+    /// of `vx`. For a pedestrian, this is the crossing speed, capped at the pedestrian
+    /// limit of its walking mode.
     pub speed: ValueOrRange,
+    /// Bounds of the acceleration (m/s²) at each step. For a vehicle, the bounds apply to
+    /// the longitudinal acceleration. For a pedestrian, they apply to both axes, clamped
+    /// to [`PEDESTRIAN_MAX_DECELERATION`] and [`PEDESTRIAN_MAX_ACCELERATION`].
     pub acceleration: ValueOrRange,
     /// Direction of travel: +1 for forward (+x), -1 for backward (-x)
     pub direction: i32,
@@ -898,16 +926,24 @@ impl ActorSpec {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScenarioSpec {
+    /// Type of the scenario.
     pub scenario_type: ScenarioType,
-    pub time_step: f64, // seconds per discretization step
-    pub duration: f64,  // total scenario duration (seconds)
+    /// Length of one time step (s). It must be at least [`MIN_TIME_STEP`].
+    pub time_step: f64,
+    /// Total duration of the scenario (s). It must be at most [`MAX_DURATION`].
+    pub duration: f64,
+    /// The actors. The spec must have exactly one ego actor.
     pub actors: Vec<ActorSpec>,
-    pub min_ttc: f64,      // minimum time-to-collision (seconds)
-    pub min_distance: f64, // minimum longitudinal distance (meters)
+    /// Minimum time-to-collision (s). It must be positive.
+    pub min_ttc: f64,
+    /// Minimum longitudinal distance (m). It must be positive.
+    pub min_distance: f64,
     /// Road specification (optional, for bidirectional traffic)
     #[serde(default)]
     pub road: Option<RoadSpec>,
-    pub num_scenarios: usize, // 1 for single, N for multiple
+    /// Number of scenarios to generate. It must be at least 1. The CLI uses this value
+    /// if `--num` is not given. The library functions do not read it for the count.
+    pub num_scenarios: usize,
     /// Constraint enforcement modes (optional, defaults to enforce_all)
     #[serde(default)]
     pub constraint_modes: ConstraintModes,

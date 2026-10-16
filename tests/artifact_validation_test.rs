@@ -403,7 +403,7 @@ fn xodr_driving_lane_ids_match_lane_ids_helper() {
         let mut expected_right = Vec::new();
         let mut expected_left = Vec::new();
         for (i, &direction) in road.lane_directions.iter().enumerate() {
-            let id = scenario_weaver::scenario::lane_ids::lane_index_to_xodr_id(road, i);
+            let id = scenario_weaver::scenario::lane_index_to_xodr_id(road, i);
             if direction == 1 {
                 expected_right.push(id);
             } else {

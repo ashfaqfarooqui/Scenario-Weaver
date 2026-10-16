@@ -864,10 +864,6 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
     fn backend_mut(&mut self) -> &mut B {
         &mut self.backend
     }
-
-    fn spec(&self) -> &ScenarioSpec {
-        &self.spec
-    }
 }
 
 #[cfg(test)]

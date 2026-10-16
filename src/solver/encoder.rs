@@ -27,6 +27,11 @@ use crate::solver::encoders::cartesian::CartesianEncoder;
 /// of this width so the two agree. 2.0 m is a conventional urban sidewalk width and
 /// comfortably covers the corpus's measured excursions (pedestrian_running/pedestrian_crossing
 /// ~2.0 m; pedestrian_wide_road ~0.44 m).
+// Not API (D7): `pub` and hidden only for the test oracle. Users:
+// `tests/common/invariants.rs` (`check_containment`, `check_pedestrian_crossing_liveness`)
+// and `tests/pedestrian_physics_test.rs` (`test_pedestrian_arrives_and_settles_on_the_far_kerb`,
+// `test_crossing_direction_and_walking_mode_are_honoured`).
+#[doc(hidden)]
 pub const SIDEWALK_WIDTH: f64 = 2.0;
 
 /// Trait providing read-only access to Z3 variables for scenario-specific constraints.
@@ -114,12 +119,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         }
     }
 
-    /// Get the scenario specification
-    pub fn spec(&self) -> &ScenarioSpec {
-        &self.spec
-    }
-
     /// Get the time horizon
+    #[cfg(test)]
     pub fn horizon(&self) -> usize {
         self.horizon
     }

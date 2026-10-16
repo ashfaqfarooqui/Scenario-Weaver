@@ -44,6 +44,9 @@ pub const XODR_ROAD_ID: &str = "0";
 /// derivation of `lane` from `py` should never produce) falls back to the
 /// outermost lane on the side implied by `RoadSpec::get_lane_direction`,
 /// rather than panicking.
+// Not API (D7): `pub` and hidden only for the test oracle. User:
+// `tests/artifact_validation_test.rs` (`xodr_driving_lane_ids_match_lane_ids_helper`).
+#[doc(hidden)]
 #[must_use]
 pub fn lane_index_to_xodr_id(road: &RoadSpec, lane: usize) -> i64 {
     let n_forward: i64 = road

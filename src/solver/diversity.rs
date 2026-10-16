@@ -43,7 +43,8 @@
 
 use crate::dsl::types::{ActorRole, ScenarioSpec, ValueOrRange};
 
-/// Seed used when the caller does not pass `--seed`.
+/// The diversity seed of [`generate_multiple_scenarios_from_spec`](crate::generate_multiple_scenarios_from_spec),
+/// and of the CLI when the user does not give `--seed`.
 ///
 /// Fixed, not drawn from the clock: with a fixed seed the whole tool stays
 /// deterministic, so two runs of the same command still produce byte-identical

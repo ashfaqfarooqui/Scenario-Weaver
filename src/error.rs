@@ -3,7 +3,10 @@
 use thiserror::Error;
 
 /// All errors that can occur during scenario generation, export, or validation.
+///
+/// A later version can add a variant. Thus a `match` on this enum needs a wildcard arm.
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum ScenarioGenError {
     /// The input YAML could not be deserialized into a [`ScenarioSpec`](crate::dsl::types::ScenarioSpec).
     #[error("Failed to parse YAML: {0}")]

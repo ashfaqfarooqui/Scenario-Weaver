@@ -1,15 +1,16 @@
 //! Scenario extraction from Z3 models
 //!
-//! This module provides a public helper for extracting scenario data from a Z3
-//! model via [`GenericEncoder::extract_scenario`](crate::solver::encoder::GenericEncoder).
-//! The primary extraction logic lives in the encoder itself; this module exists
-//! to expose a stable public API and as an extension point.
+//! The extraction logic is in
+//! [`GenericEncoder::extract_scenario`](crate::solver::encoder::GenericEncoder).
+//! This module is private. Only its tests use the wrapper below (SWD-12).
 
+#[cfg(test)]
 use crate::scenario::model::Scenario;
 
 /// Extract scenario from a Z3 model using the given encoder.
 ///
 /// Delegates to [`GenericEncoder::extract_scenario`](crate::solver::encoder::GenericEncoder::extract_scenario).
+#[cfg(test)]
 pub fn extract_scenario_from_model(
     encoder: &crate::solver::encoder::Z3Encoder,
     model: &z3::Model,

@@ -58,7 +58,7 @@ struct Cli {
     /// ranges. The same seed gives the same scenarios, identical apart from `scenario_id`.
     /// A different seed gives a different, equally valid batch. Defaults to a fixed
     /// constant.
-    #[arg(long, default_value_t = scenario_weaver::solver::DEFAULT_DIVERSITY_SEED)]
+    #[arg(long, default_value_t = scenario_weaver::DEFAULT_DIVERSITY_SEED)]
     seed: u64,
 }
 
@@ -196,28 +196,28 @@ fn write_scenario(
     // Write XODR first so the filename is ready for the XOSC reference
     let xodr_filename = format!("{}.xodr", base);
     let xodr_path = output_dir.join(&xodr_filename);
-    let xodr_xml = scenario_weaver::scenario::export_to_xodr(scenario)?;
+    let xodr_xml = scenario_weaver::export_scenario_to_xodr(scenario)?;
     std::fs::write(&xodr_path, xodr_xml)?;
     tracing::debug!("Wrote XODR to: {:?}", xodr_path);
 
     let xosc_path = output_dir.join(format!("{}.xosc", base));
     let xosc_xml =
-        scenario_weaver::scenario::export_to_xosc_with_road_file(scenario, &xodr_filename)?;
+        scenario_weaver::export_scenario_to_xosc_with_road_file(scenario, &xodr_filename)?;
     std::fs::write(&xosc_path, xosc_xml)?;
     tracing::debug!("Wrote XOSC to: {:?}", xosc_path);
 
     let svg_path = output_dir.join(format!("{}.svg", base));
-    let svg = scenario_weaver::scenario::export_to_svg(scenario)?;
+    let svg = scenario_weaver::export_scenario_to_svg(scenario)?;
     std::fs::write(&svg_path, svg)?;
     tracing::debug!("Wrote SVG to: {:?}", svg_path);
 
     let gif_path = output_dir.join(format!("{}.gif", base));
-    let gif_bytes = scenario_weaver::scenario::export_to_gif(scenario)?;
+    let gif_bytes = scenario_weaver::export_scenario_to_gif(scenario)?;
     std::fs::write(&gif_path, gif_bytes)?;
     tracing::debug!("Wrote GIF to: {:?}", gif_path);
 
     let openlabel_path = output_dir.join(format!("{}.ol.json", base));
-    let openlabel = scenario_weaver::scenario::export_to_openlabel(scenario)?;
+    let openlabel = scenario_weaver::export_scenario_to_openlabel(scenario)?;
     std::fs::write(&openlabel_path, openlabel)?;
     tracing::debug!("Wrote OpenLabel to: {:?}", openlabel_path);
 

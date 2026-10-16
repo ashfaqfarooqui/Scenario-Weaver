@@ -170,7 +170,7 @@ mod objective {
     /// encoder (SW-49 tightened it from `lane_width` to `lane_width / 2`).
     fn same_lane(scenario: &Scenario, a: usize, b: usize, t: usize) -> bool {
         let (s1, s2) = (&scenario.actors[a].states[t], &scenario.actors[b].states[t]);
-        scenario_weaver::solver::encoder_utils::same_lane_f64(
+        scenario_weaver::same_lane_f64(
             s1.lane(),
             s2.lane(),
             s1.position().y,

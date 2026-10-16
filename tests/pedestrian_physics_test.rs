@@ -113,7 +113,7 @@ fn test_pedestrian_crossing_speed_is_the_lateral_crossing_speed() {
 /// is settled there across the tail, for all three examples.
 #[test]
 fn test_pedestrian_arrives_and_settles_on_the_far_kerb() {
-    use scenario_weaver::solver::encoder::SIDEWALK_WIDTH;
+    use scenario_weaver::SIDEWALK_WIDTH;
 
     for (file, ped_id) in [
         ("pedestrian_crossing.yaml", "pedestrian"),
@@ -446,7 +446,7 @@ const HESITATE_SLOW_SPEED: f64 = 0.2;
 ///   mode promises.
 #[test]
 fn test_crossing_direction_and_walking_mode_are_honoured() {
-    use scenario_weaver::solver::encoder::SIDEWALK_WIDTH;
+    use scenario_weaver::SIDEWALK_WIDTH;
 
     for (direction, walking_mode) in [("right_to_left", "walk"), ("left_to_right", "hesitate")] {
         let row = format!("{direction}/{walking_mode}");

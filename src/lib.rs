@@ -5,10 +5,16 @@
 
 pub mod dsl;
 pub mod error;
-pub mod ltl;
+mod ltl;
 pub mod scenario;
-pub mod scenarios;
-pub mod solver;
+mod scenarios;
+mod solver;
+
+pub use solver::DEFAULT_DIVERSITY_SEED;
+
+// Only the tests in `tests/` use these two items (D7). They are not part of the API.
+pub use solver::encoder::SIDEWALK_WIDTH;
+pub use solver::encoder_utils::same_lane_f64;
 
 #[cfg(test)]
 mod test_support;
@@ -56,8 +62,8 @@ pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
 /// Use this when you have already parsed and possibly modified the spec,
 /// to avoid a fragile YAML round-trip.
 ///
-/// Validation is performed inside [`ltl::generator::LTLGenerator::generate`],
-/// which is the single canonical validation point for all generation paths.
+/// The function validates the spec before it generates. All generation paths use the
+/// same validation.
 ///
 /// The function always gives one scenario. It does not read `spec.num_scenarios` for
 /// the count. Validation still rejects a value of 0.
@@ -182,9 +188,8 @@ fn generate_with_optimizer(
 /// Generate multiple diverse scenarios from YAML specification
 ///
 /// Stratified sampling spreads the batch: each scenario gets its own stratum of the
-/// free initial-condition ranges of every actor, the ego included (see
-/// [`solver::diversity`]). Blocking clauses make sure that no two scenarios are
-/// near-duplicates.
+/// free initial-condition ranges of every actor, the ego included. Blocking clauses make
+/// sure that no two scenarios are near-duplicates.
 ///
 /// # Arguments
 /// * `yaml_content` - YAML specification string
@@ -218,7 +223,7 @@ where
 /// Use this when you have already parsed and possibly modified the spec,
 /// to avoid a fragile YAML round-trip.
 ///
-/// Uses [`solver::DEFAULT_DIVERSITY_SEED`]; call
+/// Uses [`DEFAULT_DIVERSITY_SEED`]; call
 /// [`generate_multiple_scenarios_from_spec_seeded`] to choose the seed.
 ///
 /// The `num_scenarios` argument sets the count. The function does not read
@@ -246,9 +251,8 @@ where
 /// diversity seed.
 ///
 /// `seed` drives the Latin-hypercube stratum permutations that spread the batch across
-/// the spec's declared ranges (see [`solver::diversity`]). The same seed and spec reproduce the same batch; a
-/// different seed gives a different,
-/// equally valid one. This is the only control surface for diversity — there is no YAML
+/// the spec's declared ranges. The same seed and spec reproduce the same batch; a
+/// different seed gives a different, equally valid one. This is the only control surface for diversity — there is no YAML
 /// schema for it.
 ///
 /// The `num_scenarios` argument sets the count. The function does not read
