@@ -134,9 +134,10 @@ num_scenarios: 5
 `min_ttc` and `min_distance` are the safety thresholds: at least three seconds
 of time-to-collision and at least five meters of longitudinal gap. By default
 these are enforced – the solver must keep them satisfied throughout. `num_scenarios: 5`
-asks for five distinct scenarios rather than one; the generator adds blocking
-clauses between solutions so that each is meaningfully different from the last,
-which is how you get diversity out of the ranges you wrote.
+asks for five distinct scenarios rather than one. Stratified sampling of your
+ranges spreads the five scenarios. This is how you get diversity out of the
+ranges you wrote. See
+[architecture.md](architecture.md#constraint-modes-and-multi-scenario-diversity).
 
 ### Generating it
 
@@ -209,7 +210,8 @@ the solver an interval and asking for five distinct points that each satisfy
 every constraint. Before generation starts, every such range on every actor,
 ego included, is cut into five strata, and a seeded Latin hypercube confines
 each of the five scenarios to one stratum per range; a plain blocking clause
-still runs underneath to rule out an exact repeat. On `cut_in_left.yaml` this
+still runs underneath to rule out a near duplicate (0.5 m / 0.2 m/s at `t = 0`;
+see [z3_constraints.md](z3_constraints.md#6-multi-scenario-blocking-clauses)). On `cut_in_left.yaml` this
 takes the NPC's initial position from 1.86 m of its declared 60 m range to
 48 m, and the ego's from bit-identical to 33 m of its 55 m range (measured at
 `e851b9b`, `-n 5`). The wider your ranges, the more room there is to spread;
@@ -226,7 +228,7 @@ different seed a different one, and there is no separate YAML field for it:
 the ranges you already declare are what gets sampled. A stratum can turn out
 to have no solution at all (`cut_in_left` requires the NPC ahead of the ego,
 so the ego-high/NPC-low corner is empty); the solver relaxes it and logs a
-`warn!` rather than failing the run, so a batch can be less evenly spread than
+`tracing::warn!` rather than failing the run, so a batch can be less evenly spread than
 requested without being wrong.
 
 Diversity is one way to explore the feasible region. Optimization is the other.

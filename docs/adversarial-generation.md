@@ -26,7 +26,9 @@ Each of the six controllable constraints (`min_ttc`, `min_distance`, `max_veloci
 | `ignore` | – | The constraint is omitted from the formula entirely. |
 
 `enforce` and `violate` are not complements of each other over the whole trajectory – `violate`
-only asks for one bad instant, not a trajectory that is unsafe throughout. A scenario with
+only asks for one bad instant, not a trajectory that is unsafe throughout. One actor, or one
+pair of actors, at one time step is enough. See
+[z3_constraints.md](z3_constraints.md#53-constraint-modes). A scenario with
 `min_ttc: violate` can still spend most of its duration at a safe following distance; it just
 has to dip under the threshold somewhere. This is deliberate: it is what makes `violate` on one
 constraint and `enforce` on another simultaneously satisfiable, which is the whole point of
@@ -64,9 +66,7 @@ message, and the bulk shorthand has no effect on the two fields.
 **Bulk shorthand** sets every constraint to the same mode:
 
 ```yaml
-constraint_modes: violate_all   # every constraint must be violated somewhere
-constraint_modes: ignore_all    # every constraint is omitted (maximum freedom)
-constraint_modes: enforce_all   # every constraint is enforced (the default; can be omitted)
+constraint_modes: violate_all   # or ignore_all (omit every constraint), or enforce_all (the default)
 ```
 
 **Per-constraint mapping** sets each of the six independently:
@@ -110,10 +110,10 @@ every actor pair, and most scenario types use it unmodified. Two do not:
 - **`head_on`** overrides `generate_safety`. The scenario has three actors (ego, a slow vehicle
   the ego is overtaking, and an oncoming vehicle in the passing lane), and `enforce` still
   applies to every pair, since safety is a property of the whole scene. `violate`, though, is
-  scoped to the ego-oncoming pair only: demanding that *every* pair breach its TTC or distance
-  threshold, including the ego and the slow vehicle it is simply following, makes the scenario
-  unsatisfiable. Only the ego-oncoming pair is what "head-on" refers to, so `violate` is
-  scoped to that pair; the rest fall back to `ignore` for that constraint.
+  scoped to the ego-oncoming pair only. One breach satisfies `violate`, so the scenario does not
+  need a breach on every pair. The adversarial pair of a head-on scenario is ego and oncoming
+  (`src/scenarios/head_on.rs:203-209`), so the code requires the violation of that pair. The
+  other pairs fall back to `ignore` for that constraint.
 - **`pedestrian_crossing`** replaces the pairwise TTC/distance test with a rectangular safety
   box around the ego and the pedestrian (`RectangularDistanceGT`, longitudinal and lateral
   thresholds derived from `min_distance`), because "same lane" has no meaning for a pedestrian
@@ -123,7 +123,7 @@ every actor pair, and most scenario types use it unmodified. Two do not:
 
 Any new scenario type that overrides `generate_safety` should keep this shape – respect the
 declared mode per constraint, and be explicit in code (and in a comment) about which pairs
-`violate` is scoped to when "every pair" would make the spec unsatisfiable. See
+`violate` is scoped to, when one pair is the adversarial pair. See
 [creating-scenario-types.md](creating-scenario-types.md) for the trait this hangs off of.
 
 ## Use cases
