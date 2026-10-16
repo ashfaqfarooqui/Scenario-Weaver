@@ -26,7 +26,7 @@ flowchart TD
 
     subgraph SW["Two orthogonal switches, one shared encode pipeline"]
         direction LR
-        S1["single ⟷ multi<br/>(blocking clauses)"]
+        S1["single ⟷ multi<br/>(stratified sampling)"]
         S2["SAT ⟷ Optimize<br/>(objective)"]
     end
     SW -.feeds.-> ENCODE
@@ -52,7 +52,7 @@ The entry point parses arguments with `clap`, loads the specification through
 `parse_yaml_file`, and applies two possible overrides before anything else runs:
 `--adversarial` rewrites `constraint_modes` to the `ViolateAll` shorthand, and
 `--optimize` sets the `optimization_target`. It then dispatches to
-`generate_single_scenario_from_spec` or `generate_multiple_scenarios_from_spec`
+`generate_single_scenario_from_spec` or `generate_multiple_scenarios_from_spec_seeded`
 and writes each result to disk. See the [user guide](user-guide.md) for the full
 CLI reference.
 
@@ -237,13 +237,16 @@ Each controllable safety constraint carries a mode, set either in bulk or per
 constraint (see the [YAML reference](yaml-reference.md)):
 
 - **Enforce** lowers the constraint to `G(c)`: it must hold at every step.
-- **Violate** lowers it to `F(¬c)`: its negation must hold at some step.
+- **Violate** lowers the whole field to one `F(¬c₁ ∨ ¬c₂ ∨ …)`: one actor (or pair) must
+  break the bound at some step.
 - **Ignore** omits the constraint entirely.
 
-A single helper, `push_constraint`, turns each `(mode, atom)` pair into the right
-formula, so all controllable constraints share one implementation. Adversarial
-generation is simply every mode set to Violate, which the `--adversarial` flag does
-by selecting the `violate_all` shorthand; there is no separate adversarial code path.
+A single helper, `push_constraint`, takes one field and all its atoms (one for each actor
+or pair). `Enforce` adds one `G` for each atom. `Violate` adds one `F` over the disjunction of
+the breaches. The full rule is in
+[constraint modes](z3_constraints.md#53-constraint-modes). Adversarial
+generation is every mode set to Violate. The `--adversarial` flag selects the
+`violate_all` shorthand. There is no separate adversarial code path.
 See [adversarial generation](adversarial-generation.md).
 
 When more than one scenario is requested, diversity comes primarily from **stratified
@@ -253,16 +256,18 @@ ego included) is cut into `N` strata, and a seeded Latin hypercube assigns scena
 `i` one stratum per dimension (`--seed`, default `0x5745_4156_4552`; see
 [`src/solver/diversity.rs`](../src/solver/diversity.rs)). This is what actually spreads
 a batch: at `e851b9b`, `-n 5` on `cut_in_left.yaml` moved the NPC's initial `position_x`
-from 1.86 m of its declared 60 m range to 48 m, and the ego's from bit-identical
+from 1.86 m of its declared 60 m range to 48 m, and the ego's from no spread
 (0 m of 55 m) to 33 m. `cargo run`'s own printed diversity report for the same batch
 shows the aggregate effect: min pairwise L∞ distance rose from 0.0108 to 0.4000, mean
 from 0.0516 to 0.6950.
 
-The pre-existing **blocking clause** stays underneath as a safety net, not the primary
-mechanism – after each solve it asserts a clause excluding the exact solution just
-found, so two scenarios can never be bit-identical even if their strata collapse under
-the fallback ladder described below. It does not by itself produce spread, and it does
-not touch anything beyond `t = 0` position and velocity.
+The **blocking clause** stays underneath as a safety net. It is not the primary
+mechanism. After each solve it asserts a clause that excludes a near duplicate
+(0.5 m / 0.2 m/s at `t = 0`) of the solution just found. Two scenarios then cannot be
+near duplicates, even if their strata collapse under the fallback ladder described below.
+The clause does not by itself produce spread, and it does not touch anything beyond the
+`t = 0` position and velocity. See
+[blocking clauses](z3_constraints.md#6-multi-scenario-blocking-clauses).
 
 Neither mechanism reaches manoeuvre structure. `distinct_lane_sequences` on the same
 run is `1/5` before and after: every scenario still performs the same lane change at
@@ -274,7 +279,8 @@ that: making the timing a solver variable is separate, still-pending work.
 A stratum cell can be genuinely infeasible – `cut_in_left` requires the NPC ahead of
 the ego, so the ego-high/NPC-low corner has no solution. On that outcome the solver
 relaxes one dimension's stratum at a time (narrowest declared range first) and finally
-drops stratification for that scenario, logging each step at `warn!`. A spec that pins
+drops stratification for that scenario, logging each step with `tracing::warn!`. A library user must install a
+`tracing` subscriber to see these messages. A spec that pins
 every value still produces one scenario regardless of `num_scenarios`, because there is
 nothing left to sample.
 
@@ -285,6 +291,7 @@ src/
   main.rs                    CLI entry point
   lib.rs                     Public API, single/multi and SAT/optimizer dispatch
   error.rs                   Error types
+  test_support.rs            ScenarioSpec fixtures for unit tests (test builds only)
   dsl/
     types.rs                 ScenarioSpec, ActorSpec, RoadSpec, ScenarioType, ConstraintModes
     parser.rs                YAML parsing, import preprocessing, validation
@@ -301,7 +308,8 @@ src/
       pedestrian.rs          Shared pedestrian point-mass sub-model
     encoder_utils.rs         Shared helpers: lane-change resolution, value extraction
     objectives.rs            Optimizer objective encoding (GenericEncoder<OptimizerBackend>)
-    multi_solve.rs           encode_standard_pipeline + blocking-clause diversity
+    diversity.rs             Stratified (Latin-hypercube) sampling of initial-condition ranges
+    multi_solve.rs           encode_standard_pipeline, the solve loop and the blocking clause
     backend.rs               SolverBackend / OptimizerBackend traits
   scenarios/
     mod.rs                   ScenarioModel trait + default safety
@@ -312,6 +320,8 @@ src/
     head_on.rs
   scenario/
     model.rs                 Scenario, ActorTrajectory, State, ValidationInfo
+    lane_ids.rs              Lane-id mapping shared by the XOSC and XODR exporters
+    visualization_common.rs  Viewport, colour and projection helpers shared by SVG and GIF
     extractor.rs             Thin public wrapper around extract_scenario
     metrics.rs               Extraction + independent metric re-derivation
     xosc_exporter.rs         OpenSCENARIO export
