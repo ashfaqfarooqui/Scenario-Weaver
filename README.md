@@ -16,12 +16,14 @@ Automatically generate diverse, safety-critical driving test scenarios from high
 - **Per-constraint control** — enforce, violate, or ignore each constraint independently
 - **Multiple coordinate systems** — Cartesian (x, y) and kinematic Bicycle (x, y, θ, v)
 - **Multi-scenario diversity** — stratified sampling gives each scenario its own part of each range. A seed makes a batch reproducible
-- **Six output** — JSON, OpenSCENARIO, OpenDRIVE, SVG, GIF, OpenLabel
+- **Six output formats** — JSON, OpenSCENARIO, OpenDRIVE, SVG, GIF, OpenLabel
 
 ## Requirements
 
 - `C` toolchain, Z3 and libxml2 (install on Ubuntu 24.04 via `sudo apt install build-essential clang libclang-dev pkg-config libz3-dev libxml2-dev`)
-  - `libclang-dev` is needed by `z3-sys`'s bindgen; `libxml2-dev` is needed transitively via `openscenario-rs` → `libxml`
+  - `libclang-dev` is necessary for the bindgen of `libxml`, which `openscenario-rs` uses. `libxml2-dev` is necessary for the same crate.
+- The program links to the Z3 shared library (`libz3.so`) at run time. If you ship a binary, ship `libz3` with it.
+- The full prerequisite text is in [docs/user-guide.md](docs/user-guide.md#prerequisites).
 - Rust 1.90+ and Cargo (install from <https://doc.rust-lang.org/cargo/getting-started/installation.html>)
 
 ## Install
@@ -114,6 +116,8 @@ road:
 
 min_ttc: 3.0
 min_distance: 5.0
+
+num_scenarios: 1
 ```
 
 **Value formats:**
