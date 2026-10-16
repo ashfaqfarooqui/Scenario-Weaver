@@ -10,7 +10,7 @@ scenario types that already exist, see [authoring-scenarios.md](authoring-scenar
 
 Every scenario type is a struct implementing `ScenarioModel` (`src/scenarios/mod.rs`):
 
-```rust
+```rust,ignore
 pub trait ScenarioModel: Send + Sync {
     /// Validate scenario-specific requirements (actor count, required lane changes,
     /// required behavior keys, ...). Default: no extra checks.
@@ -180,7 +180,7 @@ conflict requirement, as a worked example. Substitute your own scenario's behavi
 
 ### 1. Create `src/scenarios/lane_change.rs`
 
-```rust
+```rust,ignore
 //! Lane change scenario: NPC changes lanes on a timer, independent of the ego.
 
 use crate::dsl::types::{LaneChangeDirection, ScenarioSpec};
@@ -250,7 +250,7 @@ impl ScenarioModel for LaneChangeModel {
 
 In `src/scenarios/mod.rs`, add:
 
-```rust
+```rust,ignore
 pub(crate) mod lane_change;
 ```
 
@@ -260,7 +260,7 @@ alongside the other five `pub(crate) mod` declarations at the bottom of the file
 
 In `src/dsl/types.rs`, add a variant to the enum:
 
-```rust
+```rust,ignore
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ScenarioType {
@@ -275,13 +275,13 @@ pub enum ScenarioType {
 
 Add the matching `Display` arm:
 
-```rust
+```rust,ignore
 ScenarioType::LaneChange => write!(f, "lane_change"),
 ```
 
 Add the matching `get_model` arm:
 
-```rust
+```rust,ignore
 ScenarioType::LaneChange => Box::new(crate::scenarios::lane_change::LaneChangeModel),
 ```
 
@@ -294,7 +294,7 @@ human-readable output.
 
 `examples/lane_change.yaml`:
 
-```yaml
+```yaml new-type
 scenario_type: lane_change
 num_scenarios: 1
 time_step: 0.5

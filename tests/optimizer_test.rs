@@ -495,25 +495,3 @@ fn test_all_optimization_target_values_parse_from_yaml() {
         println!("optimization_target: {cli_value} -> rejected (CLI spelling)");
     }
 }
-
-/// The `docs/optimizer.md` YAML snippet, verbatim, must parse.
-///
-/// The doc used to show `min-distance`; this reads the fence out of the document
-/// itself so the two cannot drift apart again.
-#[test]
-fn test_optimizer_doc_yaml_snippet_parses() {
-    let doc = std::fs::read_to_string("docs/optimizer.md").expect("docs/optimizer.md should exist");
-    let snippet = doc
-        .lines()
-        .find(|l| l.trim_start().starts_with("optimization_target:"))
-        .expect("docs/optimizer.md should show an `optimization_target:` line");
-
-    let base = std::fs::read_to_string("examples/cut_in_left.yaml")
-        .expect("examples/cut_in_left.yaml should be readable");
-    let yaml = format!("{base}\n{snippet}\n");
-
-    scenario_weaver::dsl::parser::parse_yaml(&yaml).unwrap_or_else(|e| {
-        panic!("the YAML snippet in docs/optimizer.md does not parse: `{snippet}`: {e}")
-    });
-    println!("docs/optimizer.md snippet parses: `{snippet}`");
-}

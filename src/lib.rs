@@ -13,6 +13,18 @@ pub mod solver;
 #[cfg(test)]
 mod test_support;
 
+// The Rust blocks of these docs run as doctests. `cargo doc` does not see this module.
+// The blocks of `creating-scenario-types.md` are `ignore`: they are code inside this crate
+// (`crate::` paths), and a doctest is an external crate.
+#[cfg(doctest)]
+mod docs_examples {
+    #[doc = include_str!("../docs/output-formats.md")]
+    pub struct OutputFormats;
+
+    #[doc = include_str!("../docs/creating-scenario-types.md")]
+    pub struct CreatingScenarioTypes;
+}
+
 use dsl::types::OptimizationTarget;
 use error::{Result, ScenarioGenError};
 use scenario::model::Scenario;

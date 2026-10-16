@@ -78,7 +78,7 @@ The model is chosen once, at the top level of the scenario:
 coordinate_system: cartesian   # the default; may be omitted entirely
 ```
 
-```yaml
+```yaml skip
 coordinate_system: bicycle
 ```
 
@@ -98,7 +98,7 @@ bicycle_config:
 
 **Per-actor parameters** override the defaults for a single vehicle:
 
-```yaml
+```yaml skip
 actors:
   - id: npc
     role: npc

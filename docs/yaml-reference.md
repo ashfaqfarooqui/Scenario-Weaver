@@ -31,7 +31,7 @@ range are the two ways you control how much freedom the solver gets; a file
 that fixes everything asks for one specific scenario, while a file built from
 ranges asks for a family of them.
 
-```yaml
+```yaml skip
 speed: 15.0          # fixed: exactly 15 m/s
 speed: [14.0, 16.0]  # range: solver chooses anywhere in [14, 16]
 ```
@@ -414,7 +414,7 @@ A scenario file may pull its road definition from another file, which lets a
 library of roads be reused across scenarios. The top-level `imports` key is a
 list of paths, each resolved relative to the importing file's own directory.
 
-```yaml
+```yaml fragment
 imports:
   - ../roads/4_lane_bidirectional.yaml
 

@@ -34,7 +34,7 @@ lane into the ego's lane ahead of it. This is the scenario shipped as
 
 Every file opens by naming the behavioral model and the time frame.
 
-```yaml
+```yaml fragment
 scenario_type: cut_in_left
 
 time_step: 0.1
@@ -70,7 +70,7 @@ dynamics of the bicycle model (see [coordinate-systems.md](coordinate-systems.md
 
 ### The ego
 
-```yaml
+```yaml skip
 actors:
   - id: ego
     role: ego
@@ -92,7 +92,7 @@ up to 3 m/s².
 
 ### The NPC and its cut-in
 
-```yaml
+```yaml skip
   - id: npc
     role: npc
     lane: 0
