@@ -32,8 +32,8 @@ that fixes everything asks for one specific scenario, while a file built from
 ranges asks for a family of them.
 
 ```yaml skip
-speed: 15.0          # fixed: exactly 15 m/s
-speed: [14.0, 16.0]  # range: solver chooses anywhere in [14, 16]
+speed: 15.0            # fixed: exactly 15 m/s
+# speed: [14.0, 16.0]  # range: solver chooses anywhere in [14, 16]
 ```
 
 **deny_unknown_fields.** As above, unknown keys are rejected everywhere. When a
