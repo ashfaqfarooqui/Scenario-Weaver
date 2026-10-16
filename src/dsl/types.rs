@@ -704,7 +704,7 @@ impl std::fmt::Display for ScenarioType {
 
 impl ScenarioType {
     /// Get the scenario model for this scenario type
-    pub(crate) fn get_model(&self) -> Box<dyn crate::scenarios::ScenarioModel> {
+    pub(crate) fn get_model(self) -> Box<dyn crate::scenarios::ScenarioModel> {
         match self {
             ScenarioType::CutInLeft => Box::new(crate::scenarios::cut_in_left::CutInLeftModel),
             ScenarioType::CutInRight => Box::new(crate::scenarios::cut_in_right::CutInRightModel),
