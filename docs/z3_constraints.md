@@ -98,7 +98,10 @@ Step 8  encoder.encode_ltl(formula)
 Step 9  encoder.encode_scenario_specific_constraints(model)
         -> delegates to the ScenarioModel's own add_z3_constraints()
 
-Step 10 [blocking clauses, one per prior scenario in multi-scenario mode]
+Step 10 [multi-scenario mode: assert_strata() confines the scenario to its stratum cell;
+        see src/solver/diversity.rs]
+
+Step 11 [blocking clauses, one per prior scenario in multi-scenario mode; see section 6]
 ```
 
 Steps 4 and 5 look identical from the call site, since the `CoordinateEncoder`
