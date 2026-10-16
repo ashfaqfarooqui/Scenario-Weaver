@@ -28,11 +28,12 @@ use z3::SatResult;
 /// # Returns
 /// A single generated scenario with actor trajectories
 ///
+/// The function always gives one scenario. It does not read `num_scenarios` from the
+/// YAML for the count. Validation still rejects a value of 0.
+///
 /// # Errors
-/// Returns error if:
-/// - YAML parsing fails
-/// - Specification is invalid
-/// - Z3 solver returns UNSAT (no solution exists)
+/// - [`ScenarioGenError::YamlParse`] if the YAML text does not parse into a spec.
+/// - Each error of [`generate_single_scenario_from_spec`].
 pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
     let spec = dsl::parser::parse_yaml(yaml_content)?;
     generate_single_scenario_from_spec(spec)
@@ -45,6 +46,18 @@ pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
 ///
 /// Validation is performed inside [`ltl::generator::LTLGenerator::generate`],
 /// which is the single canonical validation point for all generation paths.
+///
+/// The function always gives one scenario. It does not read `spec.num_scenarios` for
+/// the count. Validation still rejects a value of 0.
+///
+/// # Errors
+/// - [`ScenarioGenError::InvalidSpec`] if the spec or its scenario type is not valid.
+/// - [`ScenarioGenError::Unsatisfiable`] if Z3 proves that no scenario satisfies the spec.
+/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (timeout or incompleteness).
+/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`],
+///   [`ScenarioGenError::ActorNotFound`] or [`ScenarioGenError::ValidationFailed`] if
+///   the scenario-specific encoding or the extraction of the Z3 model fails. These are
+///   internal errors.
 pub fn generate_single_scenario_from_spec(spec: dsl::types::ScenarioSpec) -> Result<Scenario> {
     let scenario_model = spec.scenario_type.get_model();
 
@@ -156,20 +169,26 @@ fn generate_with_optimizer(
 
 /// Generate multiple diverse scenarios from YAML specification
 ///
-/// Uses blocking clauses to ensure each generated scenario is structurally
-/// different from the previous ones (diversity based on NPC initial position
-/// and velocity).
+/// Stratified sampling spreads the batch: each scenario gets its own stratum of the
+/// free initial-condition ranges of every actor, the ego included (see
+/// [`solver::diversity`]). Blocking clauses make sure that no two scenarios are
+/// near-duplicates.
 ///
 /// # Arguments
 /// * `yaml_content` - YAML specification string
-/// * `num_scenarios` - Number of scenarios to generate
+/// * `num_scenarios` - Number of scenarios to generate. This argument sets the count;
+///   the function does not read `num_scenarios` from the YAML for the count.
 /// * `callback` - Optional callback invoked after each scenario is generated
 ///
 /// # Returns
 /// A vector of generated scenarios
 ///
 /// # Errors
-/// Returns error if YAML parsing or specification validation fails
+/// - [`ScenarioGenError::YamlParse`] if the YAML text does not parse into a spec.
+/// - [`ScenarioGenError::Unsatisfiable`] or [`ScenarioGenError::SolverUnknown`] if Z3
+///   does not find the first scenario.
+/// - Each error of [`generate_multiple_scenarios_from_spec_seeded`]. That list also
+///   tells when a batch with fewer scenarios than `num_scenarios` comes back as `Ok`.
 pub fn generate_multiple_scenarios<F>(
     yaml_content: &str,
     num_scenarios: usize,
@@ -189,6 +208,12 @@ where
 ///
 /// Uses [`solver::DEFAULT_DIVERSITY_SEED`]; call
 /// [`generate_multiple_scenarios_from_spec_seeded`] to choose the seed.
+///
+/// The `num_scenarios` argument sets the count. The function does not read
+/// `spec.num_scenarios` for the count.
+///
+/// # Errors
+/// Each error of [`generate_multiple_scenarios_from_spec_seeded`].
 pub fn generate_multiple_scenarios_from_spec<F>(
     spec: dsl::types::ScenarioSpec,
     num_scenarios: usize,
@@ -213,8 +238,23 @@ where
 /// equally valid one. This is the only control surface for diversity — there is no YAML
 /// schema for it.
 ///
+/// The `num_scenarios` argument sets the count. The function does not read
+/// `spec.num_scenarios` for the count. Validation still rejects a `spec.num_scenarios`
+/// of 0.
+///
 /// # Errors
-/// Returns error if specification validation or solving fails.
+/// - [`ScenarioGenError::InvalidSpec`] if `num_scenarios` is 0, or if the spec or its
+///   scenario type is not valid.
+/// - [`ScenarioGenError::Unsatisfiable`] if Z3 finds no scenario. If Z3 stops after one
+///   or more scenarios, the function returns those scenarios as `Ok`.
+/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (timeout or
+///   incompleteness) before it finds the first scenario. After one or more scenarios,
+///   the function returns those scenarios as `Ok`.
+/// - The error that `callback` returns. The first callback error stops the batch.
+/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`],
+///   [`ScenarioGenError::ActorNotFound`] or [`ScenarioGenError::ValidationFailed`] if
+///   the scenario-specific encoding, a blocking clause or the extraction of the Z3 model
+///   fails. These are internal errors.
 pub fn generate_multiple_scenarios_from_spec_seeded<F>(
     spec: dsl::types::ScenarioSpec,
     num_scenarios: usize,
