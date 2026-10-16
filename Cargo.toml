@@ -89,8 +89,9 @@ quick-xml = "0.42"
 insta = { version = "1.48.0", features = ["json", "redactions", "filters"] }
 
 [package.metadata.docs.rs]
-# docs.rs has no network. Build one target only, because the system Z3 and
-# libxml2 are known to exist on the default Linux target (see docs.rs/about/metadata).
+# docs.rs has no network. Build one target only (see docs.rs/about/metadata).
+# Z3 is not in the docs.rs package list. The doc build still passes without Z3,
+# because rustdoc does not link.
 targets = ["x86_64-unknown-linux-gnu"]
 
 [lints.rust]

@@ -55,9 +55,9 @@ struct Cli {
     /// Seed for multi-scenario diversity (`-n` > 1).
     ///
     /// Drives the Latin-hypercube strata that spread a batch across the spec's declared
-    /// ranges. The same seed reproduces the same batch;
-    /// a different seed gives a different, equally valid one. Defaults to a fixed
-    /// constant, so a plain re-run is still byte-identical.
+    /// ranges. The same seed gives the same scenarios, identical apart from `scenario_id`.
+    /// A different seed gives a different, equally valid batch. Defaults to a fixed
+    /// constant.
     #[arg(long, default_value_t = scenario_weaver::solver::DEFAULT_DIVERSITY_SEED)]
     seed: u64,
 }

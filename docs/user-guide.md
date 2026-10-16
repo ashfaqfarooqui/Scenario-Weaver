@@ -26,8 +26,8 @@ difference between the two coordinate systems, see
   sudo apt install build-essential clang libclang-dev pkg-config libz3-dev libxml2-dev
   ```
 
-  `libclang-dev` is needed by `z3-sys`'s bindgen; `libxml2-dev` is needed transitively via
-  `openscenario-rs` → `libxml`. On macOS, `brew install z3` covers the solver, though you may
+  `libclang-dev` is necessary for the bindgen of `libxml` (through `openscenario-rs`).
+  `libxml2-dev` is necessary for the same crate. On macOS, `brew install z3` covers the solver, though you may
   still need Xcode's command-line tools for the rest of the toolchain.
 - Rust 1.90+ and Cargo. Install from
   [doc.rust-lang.org/cargo/getting-started/installation.html](https://doc.rust-lang.org/cargo/getting-started/installation.html).
@@ -35,8 +35,8 @@ difference between the two coordinate systems, see
 ### Build
 
 ```bash
-git clone <repo-url>
-cd <repo-name>
+git clone https://github.com/ashfaqfarooqui/Scenario-Weaver
+cd Scenario-Weaver
 cargo build --release
 ```
 
@@ -50,9 +50,12 @@ The binary lands at `target/release/scenario-weaver`. The examples below use `ca
 --release --` in its place; swap in the binary path once you have built it, or drop `--release`
 for a faster (but slower-running) debug build during iteration.
 
-If Cargo reports `could not find native static library z3` during the build, the Z3 development
-library is missing – reinstall it per the prerequisites above rather than looking further; this is
-the one error the build reliably surfaces this way.
+If the Z3 library is missing, the build fails at the link step with a linker error that names
+`z3` (for example `unable to find library -lz3`). The linker decides the exact message. Install
+the Z3 development package from the prerequisites above.
+
+The binary links to `libz3.so` at run time. Ship `libz3.so` with a binary that you copy to
+another machine.
 
 ---
 
@@ -82,7 +85,7 @@ contains and how the formats relate to one another.
 A few more entry points into the same spec:
 
 ```bash
-# Ten structurally distinct scenarios from one spec (blocking clauses force diversity)
+# Ten scenarios from one spec, spread over the declared ranges (stratified sampling)
 cargo run --release -- -i examples/cut_in_left.yaml -o scenarios/ -n 10
 
 # Adversarial: override every constraint mode to "violate"
@@ -94,6 +97,9 @@ cargo run --release -- -i examples/bicycle_lane_change.yaml -o output/
 # Verbose logging, useful when a spec comes back UNSAT
 cargo run --release -- -i examples/cut_in_left.yaml -o output/ -v
 ```
+
+The `-n 10` run spreads the scenarios over the declared ranges. All ten have the same manoeuvre.
+See [architecture.md](architecture.md#constraint-modes-and-multi-scenario-diversity).
 
 In multi-scenario mode (`-n N`), the six files above are named `scenario_0.*` .. `scenario_{N-1}.*`
 in the output directory rather than `scenario.*`.
@@ -141,8 +147,8 @@ configuration file or environment variable behind any of these flags.
 - `--seed <SEED>` governs how a batch (`-n` > 1) is spread across its declared ranges – it seeds
   the Latin-hypercube strata described in
   [architecture.md](architecture.md#constraint-modes-and-multi-scenario-diversity), not Z3 itself.
-  The same seed reproduces the same batch (modulo each scenario's UUID); a different seed gives a
-  different, equally valid one. Omit it and re-runs stay byte-identical, as they always have.
+  The same seed gives the same scenarios, identical apart from `scenario_id`. A different seed
+  gives a different, equally valid batch. If you omit the seed, the default is a fixed constant.
 
 ---
 
