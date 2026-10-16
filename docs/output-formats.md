@@ -127,13 +127,15 @@ DSL does not yet carry per-actor sizing. As a direct consequence, `min_distance`
 block is centre-to-centre, not bumper-to-bumper; a reported minimum distance of 5m does not mean 5m
 of physical clearance.
 
-**Programmatic export:**
+**Programmatic export:** the export snippets use `parse_yaml_file`, so `imports:` work. See [Parsing a spec](#parsing-a-spec-without-re-reading-yaml).
 
 ```rust
-use scenario_weaver::{generate_single_scenario, export_scenario_to_xosc};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_xosc};
+use scenario_weaver::dsl::parser::parse_yaml_file;
+use std::path::Path;
 
-let yaml = std::fs::read_to_string("scenario.yaml")?;
-let scenario = generate_single_scenario(&yaml)?;
+let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
+let scenario = generate_single_scenario_from_spec(spec)?;
 let xosc_xml = export_scenario_to_xosc(&scenario)?;
 std::fs::write("scenario.xosc", xosc_xml)?;
 ```
@@ -164,10 +166,12 @@ nominal edge) rather than a fixed width that a wide crossing could exceed.
 **Programmatic export:**
 
 ```rust
-use scenario_weaver::{generate_single_scenario, export_scenario_to_xodr};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_xodr};
+use scenario_weaver::dsl::parser::parse_yaml_file;
+use std::path::Path;
 
-let yaml = std::fs::read_to_string("scenario.yaml")?;
-let scenario = generate_single_scenario(&yaml)?;
+let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
+let scenario = generate_single_scenario_from_spec(spec)?;
 let xodr_xml = export_scenario_to_xodr(&scenario)?;
 std::fs::write("scenario.xodr", xodr_xml)?;
 ```
@@ -191,10 +195,12 @@ artifacts – a reasonable default for reports and documentation where a GIF wou
 **Programmatic export:**
 
 ```rust
-use scenario_weaver::{generate_single_scenario, export_scenario_to_svg};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_svg};
+use scenario_weaver::dsl::parser::parse_yaml_file;
+use std::path::Path;
 
-let yaml = std::fs::read_to_string("scenario.yaml")?;
-let scenario = generate_single_scenario(&yaml)?;
+let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
+let scenario = generate_single_scenario_from_spec(spec)?;
 let svg = export_scenario_to_svg(&scenario)?;
 std::fs::write("scenario.svg", svg)?;
 ```
@@ -221,10 +227,12 @@ into a browser, Slack, GitHub, or email without a hosting step.
 **Programmatic export:**
 
 ```rust
-use scenario_weaver::{generate_single_scenario, export_scenario_to_gif};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_gif};
+use scenario_weaver::dsl::parser::parse_yaml_file;
+use std::path::Path;
 
-let yaml = std::fs::read_to_string("scenario.yaml")?;
-let scenario = generate_single_scenario(&yaml)?;
+let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
+let scenario = generate_single_scenario_from_spec(spec)?;
 let gif_bytes = export_scenario_to_gif(&scenario)?;
 std::fs::write("scenario.gif", gif_bytes)?;
 ```
@@ -275,10 +283,12 @@ absence of a tag beats a tag that might be lying.
 **Programmatic export:**
 
 ```rust
-use scenario_weaver::{generate_single_scenario, export_scenario_to_openlabel};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_openlabel};
+use scenario_weaver::dsl::parser::parse_yaml_file;
+use std::path::Path;
 
-let yaml = std::fs::read_to_string("scenario.yaml")?;
-let scenario = generate_single_scenario(&yaml)?;
+let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
+let scenario = generate_single_scenario_from_spec(spec)?;
 let openlabel_json = export_scenario_to_openlabel(&scenario)?;
 std::fs::write("scenario.ol.json", openlabel_json)?;
 ```
