@@ -198,9 +198,19 @@ where
 /// A vector of unique scenarios
 ///
 /// # Errors
-/// Returns `InvalidSpec` if `num_scenarios` is 0: a request for no scenarios is not a
-/// proof that none exist. Returns error if specification is invalid, initial setup
-/// fails, or (for an unrecognised optimization target) the target cannot be mapped to a backend target.
+/// - [`ScenarioGenError::InvalidSpec`] if `num_scenarios` is 0: a request for no
+///   scenarios is not a proof that none exist. This function does not validate the
+///   spec itself.
+/// - [`ScenarioGenError::Unsatisfiable`] if Z3 finds no scenario. If Z3 stops after one
+///   or more scenarios, the function returns those scenarios as `Ok`.
+/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (timeout or
+///   incompleteness) before it finds the first scenario. After one or more scenarios,
+///   the function returns those scenarios as `Ok`.
+/// - The error that `callback` returns. The first callback error stops the batch.
+/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`],
+///   [`ScenarioGenError::ActorNotFound`] or [`ScenarioGenError::ValidationFailed`] if
+///   the scenario-specific encoding, a blocking clause or the extraction of the Z3 model
+///   fails. These are internal errors.
 pub fn generate_scenarios<F>(
     spec: &ScenarioSpec,
     ltl_formula: &LTLFormula,

@@ -234,7 +234,8 @@ where
 /// diversity seed.
 ///
 /// `seed` drives the Latin-hypercube stratum permutations that spread the batch across
-/// the spec's declared ranges (see [`solver::diversity`]). The same seed and spec reproduce the same batch; a different seed gives a different,
+/// the spec's declared ranges (see [`solver::diversity`]). The same seed and spec reproduce the same batch; a
+/// different seed gives a different,
 /// equally valid one. This is the only control surface for diversity — there is no YAML
 /// schema for it.
 ///
