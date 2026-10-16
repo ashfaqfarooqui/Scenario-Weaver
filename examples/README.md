@@ -1,6 +1,6 @@
 # Examples
 
-This directory contains 20 YAML scenario specifications covering the full range of ScenarioWeaver features.
+This directory contains 23 YAML scenario specifications covering the full range of ScenarioWeaver features.
 
 ## Running an Example
 
@@ -34,9 +34,21 @@ cargo run --release -- -i examples/overtake_left.yaml -o output/
 ```
 
 ### pedestrian_crossing.yaml
-Pedestrian crosses a two-lane road while the ego vehicle approaches. The only pedestrian scenario type.
+Pedestrian crosses a two-lane road while the ego vehicle approaches. The pedestrian walks at 0.8-1.5 m/s.
 ```bash
 cargo run --release -- -i examples/pedestrian_crossing.yaml -o output/
+```
+
+### pedestrian_running.yaml
+Pedestrian runs across a two-lane road while the ego vehicle approaches. Tests the shared pedestrian encoder with the `run` walking mode.
+```bash
+cargo run --release -- -i examples/pedestrian_running.yaml -o output/
+```
+
+### pedestrian_wide_road.yaml
+Pedestrian walks across a wider 3-lane road (10.5 m) while the ego vehicle drives in the middle lane. Tests pedestrian dynamics over a longer crossing distance.
+```bash
+cargo run --release -- -i examples/pedestrian_wide_road.yaml -o output/
 ```
 
 ---
@@ -76,7 +88,7 @@ cargo run --release -- -i examples/cut_in_left_adversarial_ttc.yaml -o output/
 ```
 
 ### head_on_collision.yaml
-Oncoming NPC on a 4-lane bidirectional road changes into the ego's lane with safety constraints violated. Closing speed ~40 m/s.
+On a 2-lane bidirectional road (`[1, -1]`), the ego overtakes a slow vehicle and enters the oncoming lane. An oncoming NPC creates the head-on risk. The scenario violates the safety constraints. The closing speed is about 27-30 m/s.
 ```bash
 cargo run --release -- -i examples/head_on_collision.yaml -o output/
 ```
@@ -110,13 +122,19 @@ cargo run --release -- -i examples/simple_bidirectional.yaml -o output/
 ```
 
 ### head_on_near_miss.yaml
-Oncoming NPC on a bidirectional road changes lanes with safety enforced — the safe counterpart to `head_on_collision.yaml`.
+The ego overtakes a slow vehicle on a 2-lane bidirectional road and enters the oncoming lane. An oncoming NPC creates head-on risk, but the solver enforces the safety constraints. This is the safe counterpart to `head_on_collision.yaml`.
 ```bash
 cargo run --release -- -i examples/head_on_near_miss.yaml -o output/
 ```
 
+### head_on_near_miss_bicycle.yaml
+Bicycle-model twin of `head_on_near_miss.yaml`, with an oncoming actor (`direction: -1`). The solver enforces the safety constraints.
+```bash
+cargo run --release -- -i examples/head_on_near_miss_bicycle.yaml -o output/
+```
+
 ### overtake_with_opposite.yaml
-NPC cuts into ego's lane on a 3-lane road with one oncoming lane. Tests mixed-direction lane configurations.
+The ego overtakes a slow lead vehicle on a 3-lane road and enters the oncoming lane (`scenario_type: head_on`). An oncoming NPC creates head-on risk, and the solver enforces the safety constraints. It is a variant of `head_on_near_miss.yaml` with a wider road.
 ```bash
 cargo run --release -- -i examples/overtake_with_opposite.yaml -o output/
 ```
@@ -125,28 +143,28 @@ cargo run --release -- -i examples/overtake_with_opposite.yaml -o output/
 
 ## Optimizer Scenarios
 
-These use Z3 `Optimize` to find extremal scenarios rather than arbitrary satisfying assignments. Each targets a different metric. Note: multi-scenario diversity (`-n`) is not supported in optimizer mode.
+These use Z3 `Optimize` to find extremal scenarios rather than arbitrary satisfying assignments. Each targets a different metric. The `-n` option works with `--optimize`: see [optimizer.md](../docs/optimizer.md#interaction-with--n).
 
 ### cut_in_left_optimize_min_distance.yaml
-Finds the closest possible physical approach between ego and NPC during a cut-in while satisfying all constraints.
+Minimizes the smallest same-lane gap (closest approach) between ego and NPC during a cut-in while satisfying all constraints.
 ```bash
 cargo run --release -- -i examples/cut_in_left_optimize_min_distance.yaml -o output/ --optimize min-distance
 ```
 
 ### cut_in_left_optimize_min_ttc.yaml
-Finds the scenario with the worst (lowest) time-to-collision proxy — small gap combined with fast approach.
+Minimizes the smallest same-lane time-to-collision (worst near-miss).
 ```bash
 cargo run --release -- -i examples/cut_in_left_optimize_min_ttc.yaml -o output/ --optimize min-ttc
 ```
 
 ### cut_in_left_optimize_max_severity.yaml
-Finds the most severe interaction — highest relative approach speed when actors share a lane.
+Maximizes the highest same-lane closing speed (most severe interaction). To find the safest scenario, use `max-ttc`.
 ```bash
 cargo run --release -- -i examples/cut_in_left_optimize_max_severity.yaml -o output/ --optimize max-severity
 ```
 
 ### cut_in_left_optimize_max_ttc.yaml
-Finds the safest scenario — largest minimum gap between actors during the manoeuvre.
+Maximizes the smallest same-lane time-to-collision (safest scenario by TTC). This is not the same as the largest gap.
 ```bash
 cargo run --release -- -i examples/cut_in_left_optimize_max_ttc.yaml -o output/ --optimize max-ttc
 ```
@@ -170,7 +188,7 @@ All examples use one of two coordinate systems set via `coordinate_system` in th
 | System | Variables | Use case |
 |--------|-----------|----------|
 | `cartesian` (default) | x, y, vx, vy | General scenarios, fast solving |
-| `bicycle` | x, y, θ, v, δ | Realistic dynamics with heading and steering |
+| `bicycle` | x, y, vx, vy, plus heading θ and steering δ | Realistic dynamics with heading and steering |
 
 The bicycle model requires a `bicycle_config` block:
 ```yaml
@@ -185,14 +203,18 @@ bicycle_config:
 
 ## Output Format
 
-All scenarios (both coordinate systems) produce Cartesian output for compatibility with visualization and simulation tools:
+All scenarios (both coordinate systems) produce Cartesian output for compatibility with visualization and simulation tools. Each state has a `time` and a `cartesian` object:
 
 ```json
 {
   "time": 1.0,
-  "position": {"x": 65.0, "y": 1.75},
-  "velocity": {"vx": 15.0, "vy": 0.0},
-  "acceleration": {"ax": 0.0, "ay": 0.0},
-  "lane": 1
+  "cartesian": {
+    "position": {"x": 65.0, "y": 1.75},
+    "velocity": {"vx": 15.0, "vy": 0.0},
+    "acceleration": {"ax": 0.0, "ay": 0.0},
+    "lane": 1
+  }
 }
 ```
+
+See [output-formats.md](../docs/output-formats.md#json-json) for the full file.
