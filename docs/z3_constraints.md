@@ -102,6 +102,8 @@ Step 10 [multi-scenario mode: assert_strata() confines the scenario to its strat
         see src/solver/diversity.rs]
 
 Step 11 [blocking clauses, one per prior scenario in multi-scenario mode; see section 6]
+
+Step 12 [optimizer backend only: encoder.encode_objective(); see docs/optimizer.md]
 ```
 
 Steps 4 and 5 look identical from the call site, since the `CoordinateEncoder`
