@@ -169,15 +169,6 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         // the predicate, with the rounding budget the exact side does not
         // need; see `encoder_utils::LANE_OVERLAP_EPS`.
         let lane_width = self.spec.get_lane_width();
-        let same_lane = |s1: &crate::scenario::model::State, s2: &crate::scenario::model::State| {
-            same_lane_f64(
-                s1.lane(),
-                s2.lane(),
-                s1.position().y,
-                s2.position().y,
-                lane_width,
-            )
-        };
 
         // Road width for the pedestrian `ped_on_road` guard below — the same
         // `lane_width * num_lanes` formula `OnSidewalk`/`CrossingRoad`/
@@ -387,68 +378,37 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                             }
                         }
                     } else {
-                        // Check minimum distance violation
-                        if same_lane(state1, state2)
-                            && distance < self.spec.min_distance - METRIC_TOL
-                        {
-                            let time = t as f64 * self.spec.time_step;
-                            violations.push(Violation {
-                                time,
-                                actors: vec![id1.clone(), id2.clone()],
-                                kind: ViolationKind::Distance,
-                                message: format!(
-                                    "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
-                                    time, id1, id2, distance, self.spec.min_distance
-                                ),
-                            });
+                        // Check minimum distance violation. `step.distance` is
+                        // `Some` only if the pair is in the same lane.
+                        if let Some(d) = step.distance {
+                            if d < self.spec.min_distance - METRIC_TOL {
+                                let time = t as f64 * self.spec.time_step;
+                                violations.push(Violation {
+                                    time,
+                                    actors: vec![id1.clone(), id2.clone()],
+                                    kind: ViolationKind::Distance,
+                                    message: format!(
+                                        "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
+                                        time, id1, id2, d, self.spec.min_distance
+                                    ),
+                                });
+                            }
                         }
 
-                        // TTC violation (only when in same lane and approaching).
-                        // The scalar `min_ttc` accumulation above already
-                        // recomputes the same directed relative velocity;
-                        // this only decides whether *this* step is reported.
-                        if same_lane(state1, state2) {
-                            let epsilon = TTC_CLOSING_SPEED_EPSILON;
-
-                            // Case 1: state1 ahead, state2 behind, state2 faster (catching up)
-                            if state1.position().x > state2.position().x {
-                                let rel_vel = state2.velocity().vx - state1.velocity().vx;
-                                if rel_vel > epsilon {
-                                    let ttc = distance / rel_vel;
-                                    if ttc < self.spec.min_ttc - METRIC_TOL {
-                                        let time = t as f64 * self.spec.time_step;
-                                        violations.push(Violation {
-                                            time,
-                                            actors: vec![id1.clone(), id2.clone()],
-                                            kind: ViolationKind::Ttc,
-                                            message: format!(
-                                                "TTC violation at t={:.1}s: {}-{}: \
-                                                 {:.2}s < {:.2}s",
-                                                time, id1, id2, ttc, self.spec.min_ttc
-                                            ),
-                                        });
-                                    }
-                                }
-                            }
-                            // Case 2: state2 ahead, state1 behind, state1 faster (catching up)
-                            else if state2.position().x > state1.position().x {
-                                let rel_vel = state1.velocity().vx - state2.velocity().vx;
-                                if rel_vel > epsilon {
-                                    let ttc = distance / rel_vel;
-                                    if ttc < self.spec.min_ttc - METRIC_TOL {
-                                        let time = t as f64 * self.spec.time_step;
-                                        violations.push(Violation {
-                                            time,
-                                            actors: vec![id1.clone(), id2.clone()],
-                                            kind: ViolationKind::Ttc,
-                                            message: format!(
-                                                "TTC violation at t={:.1}s: {}-{}: \
-                                                 {:.2}s < {:.2}s",
-                                                time, id1, id2, ttc, self.spec.min_ttc
-                                            ),
-                                        });
-                                    }
-                                }
+                        // TTC violation. `step.ttc` is `Some` only if the pair
+                        // is in the same lane and the rear actor is closing.
+                        if let Some(ttc) = step.ttc {
+                            if ttc < self.spec.min_ttc - METRIC_TOL {
+                                let time = t as f64 * self.spec.time_step;
+                                violations.push(Violation {
+                                    time,
+                                    actors: vec![id1.clone(), id2.clone()],
+                                    kind: ViolationKind::Ttc,
+                                    message: format!(
+                                        "TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
+                                        time, id1, id2, ttc, self.spec.min_ttc
+                                    ),
+                                });
                             }
                         }
                     }
