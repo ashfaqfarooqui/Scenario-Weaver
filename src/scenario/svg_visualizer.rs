@@ -354,32 +354,27 @@ impl<'a> SvgVisualizer<'a> {
             }
         }
 
-        // Add violation highlighting if present
-        if !self.scenario.validation.safety_violations.is_empty() {
-            for violation in &self.scenario.validation.safety_violations {
-                // Parse time from violation string (format: "at t=X.Xs")
-                if let Some(time) = visualization_common::parse_violation_time(violation) {
-                    // Find positions at this time for all actors
-                    // Use dynamic tolerance based on time_step (matching GIF animator)
-                    let tolerance = self.scenario.time_step / 2.0;
-                    for actor in &self.scenario.actors {
-                        if let Some(state) = actor
-                            .states
-                            .iter()
-                            .find(|s| (s.time - time).abs() < tolerance)
-                        {
-                            let (svg_x, svg_y) =
-                                self.transform_coords(state.position().x, state.position().y);
-                            let marker = Circle::new()
-                                .set("cx", svg_x)
-                                .set("cy", svg_y)
-                                .set("r", 8)
-                                .set("fill", "none")
-                                .set("stroke", COLOR_VIOLATION)
-                                .set("stroke-width", 3);
-                            group = group.add(marker);
-                        }
-                    }
+        // Add violation highlighting if present: circle every actor at the
+        // time of each violation. Use dynamic tolerance based on time_step
+        // (matching GIF animator).
+        let tolerance = self.scenario.time_step / 2.0;
+        for violation in &self.scenario.validation.violations {
+            for actor in &self.scenario.actors {
+                if let Some(state) = actor
+                    .states
+                    .iter()
+                    .find(|s| (s.time - violation.time).abs() < tolerance)
+                {
+                    let (svg_x, svg_y) =
+                        self.transform_coords(state.position().x, state.position().y);
+                    let marker = Circle::new()
+                        .set("cx", svg_x)
+                        .set("cy", svg_y)
+                        .set("r", 8)
+                        .set("fill", "none")
+                        .set("stroke", COLOR_VIOLATION)
+                        .set("stroke-width", 3);
+                    group = group.add(marker);
                 }
             }
         }
@@ -685,6 +680,7 @@ mod tests {
                 min_distance: Some(10.0),
                 all_constraints_satisfied: true,
                 safety_violations: vec![],
+                violations: vec![],
                 max_acceleration: 2.0,
                 max_deceleration: -3.0,
                 acceleration_violations: vec![],

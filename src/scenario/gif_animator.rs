@@ -5,7 +5,7 @@
 
 use super::visualization_common::{self, ActorVisualRole, Projection, ViewportBounds};
 use crate::error::{Result, ScenarioGenError};
-use crate::scenario::model::{Scenario, Velocity};
+use crate::scenario::model::{ActorTrajectory, Scenario, Velocity};
 use ab_glyph::{FontArc, PxScale};
 use gif::{Encoder, Frame, Repeat};
 use image::{Rgb, RgbImage};
@@ -480,53 +480,30 @@ impl<'a> GifAnimator<'a> {
 
     /// Draw violation markers
     fn draw_violations(&self, image: &mut RgbImage, frame_idx: usize) {
+        for actor in self.violation_actors_at(frame_idx) {
+            let state = &actor.states[frame_idx];
+            let (px, py) = self.transform_coords(state.position().x, state.position().y);
+            draw_hollow_circle_mut(image, (px, py), 15, COLOR_VIOLATION);
+        }
+    }
+
+    /// The actors to circle at `frame_idx`: one entry for each actor of each
+    /// violation at that frame. An actor matches a violation only if its ID is
+    /// equal to one of the actor IDs of the violation.
+    fn violation_actors_at(&self, frame_idx: usize) -> Vec<&ActorTrajectory> {
         let current_time = frame_idx as f64 * self.scenario.time_step;
+        let mut marked = Vec::new();
 
-        for violation in &self.scenario.validation.safety_violations {
-            if let Some(violation_time) = self.parse_violation_time(violation) {
-                // Check if this frame is at the violation time
-                if (violation_time - current_time).abs() < self.scenario.time_step * 0.5 {
-                    // Parse which actors are involved in this violation
-                    let involved_actors = self.parse_violation_actors(violation);
-
-                    // Only draw circles around actors involved in the violation
-                    for actor in &self.scenario.actors {
-                        // Check if this actor is involved in the violation
-                        let is_involved = involved_actors.is_empty()
-                            || involved_actors
-                                .iter()
-                                .any(|a| actor.id.to_lowercase().contains(&a.to_lowercase()));
-
-                        if is_involved && frame_idx < actor.states.len() {
-                            let state = &actor.states[frame_idx];
-                            let (px, py) =
-                                self.transform_coords(state.position().x, state.position().y);
-                            draw_hollow_circle_mut(image, (px, py), 15, COLOR_VIOLATION);
-                        }
+        for violation in &self.scenario.validation.violations {
+            if (violation.time - current_time).abs() < self.scenario.time_step * 0.5 {
+                for actor in &self.scenario.actors {
+                    if violation.actors.contains(&actor.id) && frame_idx < actor.states.len() {
+                        marked.push(actor);
                     }
                 }
             }
         }
-    }
-
-    /// Parse violation time from violation string
-    fn parse_violation_time(&self, violation: &str) -> Option<f64> {
-        visualization_common::parse_violation_time(violation)
-    }
-
-    /// Parse actor names from violation string
-    /// Format: "TTC violation at t=3.5s: ego-npc: 2.1s < 3.0s"
-    fn parse_violation_actors(&self, violation: &str) -> Vec<String> {
-        // Look for pattern "actor1-actor2:" after the time
-        if let Some(after_time) = violation.split("s: ").nth(1) {
-            if let Some(actors_pair) = after_time.split(':').next() {
-                return actors_pair
-                    .split('-')
-                    .map(|s| s.trim().to_string())
-                    .collect();
-            }
-        }
-        vec![]
+        marked
     }
 
     /// Draw metrics overlay
@@ -624,6 +601,7 @@ mod tests {
     use crate::dsl::types::ActorRole;
     use crate::scenario::model::{
         Acceleration, ActorTrajectory, Position, Scenario, State, ValidationInfo, Velocity,
+        Violation, ViolationKind,
     };
 
     fn create_test_scenario() -> Scenario {
@@ -689,6 +667,7 @@ mod tests {
                 min_distance: Some(10.0),
                 all_constraints_satisfied: true,
                 safety_violations: vec![],
+                violations: vec![],
                 max_acceleration: 2.0,
                 max_deceleration: -3.0,
                 acceleration_violations: vec![],
@@ -755,14 +734,32 @@ mod tests {
         assert!(distance.is_none());
     }
 
+    /// An actor ID with a `-` must not mark other actors. A violation of the
+    /// pair `ego`/`npc-1` circles those two actors and not `npc-2`.
     #[test]
-    fn test_violation_time_parsing() {
-        let scenario = create_test_scenario();
-        let animator = GifAnimator::new(&scenario, Resolution::Medium).unwrap();
+    fn test_violation_circles_only_the_actors_of_the_violation() {
+        let mut scenario = create_test_scenario();
+        scenario.actors[1].id = "npc-1".to_string();
+        let mut npc2 = scenario.actors[1].clone();
+        npc2.id = "npc-2".to_string();
+        scenario.actors.push(npc2);
+        let violation = Violation {
+            time: 0.0,
+            actors: vec!["ego".to_string(), "npc-1".to_string()],
+            kind: ViolationKind::Distance,
+            message: "Distance violation at t=0.0s: ego-npc-1: 2.00m < 5.00m".to_string(),
+        };
+        scenario.validation.safety_violations = vec![violation.to_string()];
+        scenario.validation.violations = vec![violation];
 
-        let violation = "TTC violation at t=3.5s: ego-npc: 2.1s < 3.0s";
-        let time = animator.parse_violation_time(violation);
-        assert_eq!(time, Some(3.5));
+        let animator = GifAnimator::new(&scenario, Resolution::Medium).unwrap();
+        let marked: Vec<&str> = animator
+            .violation_actors_at(0)
+            .iter()
+            .map(|a| a.id.as_str())
+            .collect();
+        assert_eq!(marked, ["ego", "npc-1"]);
+        assert!(animator.violation_actors_at(1).is_empty());
     }
 
     /// Decodes the GIF with the `gif` crate (docs.rs/gif/0.14, `DecodeOptions::read_info`).

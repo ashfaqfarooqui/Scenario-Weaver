@@ -611,6 +611,7 @@ mod tests {
                 min_distance: None,
                 all_constraints_satisfied: true,
                 safety_violations: vec![],
+                violations: vec![],
                 max_acceleration: 0.0,
                 max_deceleration: 0.0,
                 acceleration_violations: vec![],

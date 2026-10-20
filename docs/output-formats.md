@@ -100,6 +100,14 @@ solver produced, with nothing lost to a lossy export step.
   `acceleration_violations` are always present. They report the acceleration bounds. For their
   meaning, see
   [Acceleration fields](yaml-reference.md#acceleration-fields-report-only-versus-solver-enforced).
+- **`validation.violations`**: `safety_violations` is a list of text lines. `violations` gives
+  the same violations as data, in the same order. Each entry has a `time` in seconds, the
+  `actors` (a list of actor IDs), a `kind` and the `message`. The `message` is the text line of
+  `safety_violations`. The `kind` is one of `distance`, `ttc`, `lateral_distance`,
+  `relative_velocity`, `velocity`, `pedestrian_distance_box`, `pedestrian_box_tunnelling` and
+  `pedestrian_ttc`.
+  - If there is no violation, the JSON does not have the `violations` key.
+  - Use `violations` in a program. Do not parse the text of `safety_violations`.
 
 Use this format for post-processing, analysis pipelines, or feeding trajectories into your own
 tools – it is the only format that carries every field the solver produced.

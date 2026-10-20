@@ -7,6 +7,7 @@
 //! of the solver that produced it — see `GenericEncoder::compute_validation_metrics`
 //! for the full audit of which `Proposition` each check corresponds to.
 
+use crate::scenario::model::{Violation, ViolationKind};
 use crate::scenarios::lateral_relevance_window;
 use crate::scenarios::pedestrian_crossing::{
     PEDESTRIAN_BOX_LATERAL_DIVISOR, PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR,
@@ -275,17 +276,17 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         let box_safe =
                             dx > threshold_x - METRIC_TOL || dy > threshold_y - METRIC_TOL;
                         if !box_safe {
-                            violations.push(format!(
-                                "Pedestrian distance-box violation at t={:.1}s: {}-{}: \
-                                 |dx|={:.2}m (limit {:.2}m), |dy|={:.2}m (limit {:.2}m)",
-                                t as f64 * self.spec.time_step,
-                                other_id,
-                                ped_id,
-                                dx,
-                                threshold_x,
-                                dy,
-                                threshold_y
-                            ));
+                            let time = t as f64 * self.spec.time_step;
+                            violations.push(Violation {
+                                time,
+                                actors: vec![other_id.clone(), ped_id.clone()],
+                                kind: ViolationKind::PedestrianDistanceBox,
+                                message: format!(
+                                    "Pedestrian distance-box violation at t={:.1}s: {}-{}: \
+                                     |dx|={:.2}m (limit {:.2}m), |dy|={:.2}m (limit {:.2}m)",
+                                    time, other_id, ped_id, dx, threshold_x, dy, threshold_y
+                                ),
+                            });
                         }
 
                         // The box above is *sampled*, and the ego covers
@@ -333,20 +334,27 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                             let laterally_clear = (clear(dy_signed) && clear(dy_next))
                                 || (clear(-dy_signed) && clear(-dy_next));
                             if passes && !laterally_clear {
-                                violations.push(format!(
-                                    "Pedestrian box tunnelling between t={:.1}s and t={:.1}s: \
-                                     {}-{}: dx {:.2}m → {:.2}m crosses the pedestrian with \
-                                     dy {:.2}m → {:.2}m inside the {:.2}m lateral half-box",
-                                    t as f64 * self.spec.time_step,
-                                    (t + 1) as f64 * self.spec.time_step,
-                                    other_id,
-                                    ped_id,
-                                    dx_signed,
-                                    dx_next,
-                                    dy_signed,
-                                    dy_next,
-                                    threshold_y
-                                ));
+                                let time = t as f64 * self.spec.time_step;
+                                violations.push(Violation {
+                                    time,
+                                    actors: vec![other_id.clone(), ped_id.clone()],
+                                    kind: ViolationKind::PedestrianBoxTunnelling,
+                                    message: format!(
+                                        "Pedestrian box tunnelling between t={:.1}s and \
+                                         t={:.1}s: {}-{}: dx {:.2}m → {:.2}m crosses the \
+                                         pedestrian with dy {:.2}m → {:.2}m inside the {:.2}m \
+                                         lateral half-box",
+                                        time,
+                                        (t + 1) as f64 * self.spec.time_step,
+                                        other_id,
+                                        ped_id,
+                                        dx_signed,
+                                        dx_next,
+                                        dy_signed,
+                                        dy_next,
+                                        threshold_y
+                                    ),
+                                });
                             }
                         }
 
@@ -365,14 +373,17 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         if ped_on_road && ego_behind && ego_vx > TTC_CLOSING_SPEED_EPSILON {
                             let ttc = dx / ego_vx;
                             if ttc < self.spec.min_ttc - METRIC_TOL {
-                                violations.push(format!(
-                                    "Pedestrian TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
-                                    t as f64 * self.spec.time_step,
-                                    other_id,
-                                    ped_id,
-                                    ttc,
-                                    self.spec.min_ttc
-                                ));
+                                let time = t as f64 * self.spec.time_step;
+                                violations.push(Violation {
+                                    time,
+                                    actors: vec![other_id.clone(), ped_id.clone()],
+                                    kind: ViolationKind::PedestrianTtc,
+                                    message: format!(
+                                        "Pedestrian TTC violation at t={:.1}s: {}-{}: \
+                                         {:.2}s < {:.2}s",
+                                        time, other_id, ped_id, ttc, self.spec.min_ttc
+                                    ),
+                                });
                             }
                         }
                     } else {
@@ -380,14 +391,16 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         if same_lane(state1, state2)
                             && distance < self.spec.min_distance - METRIC_TOL
                         {
-                            violations.push(format!(
-                                "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
-                                t as f64 * self.spec.time_step,
-                                id1,
-                                id2,
-                                distance,
-                                self.spec.min_distance
-                            ));
+                            let time = t as f64 * self.spec.time_step;
+                            violations.push(Violation {
+                                time,
+                                actors: vec![id1.clone(), id2.clone()],
+                                kind: ViolationKind::Distance,
+                                message: format!(
+                                    "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
+                                    time, id1, id2, distance, self.spec.min_distance
+                                ),
+                            });
                         }
 
                         // TTC violation (only when in same lane and approaching).
@@ -403,14 +416,17 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                 if rel_vel > epsilon {
                                     let ttc = distance / rel_vel;
                                     if ttc < self.spec.min_ttc - METRIC_TOL {
-                                        violations.push(format!(
-                                            "TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
-                                            t as f64 * self.spec.time_step,
-                                            id1,
-                                            id2,
-                                            ttc,
-                                            self.spec.min_ttc
-                                        ));
+                                        let time = t as f64 * self.spec.time_step;
+                                        violations.push(Violation {
+                                            time,
+                                            actors: vec![id1.clone(), id2.clone()],
+                                            kind: ViolationKind::Ttc,
+                                            message: format!(
+                                                "TTC violation at t={:.1}s: {}-{}: \
+                                                 {:.2}s < {:.2}s",
+                                                time, id1, id2, ttc, self.spec.min_ttc
+                                            ),
+                                        });
                                     }
                                 }
                             }
@@ -420,14 +436,17 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                 if rel_vel > epsilon {
                                     let ttc = distance / rel_vel;
                                     if ttc < self.spec.min_ttc - METRIC_TOL {
-                                        violations.push(format!(
-                                            "TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
-                                            t as f64 * self.spec.time_step,
-                                            id1,
-                                            id2,
-                                            ttc,
-                                            self.spec.min_ttc
-                                        ));
+                                        let time = t as f64 * self.spec.time_step;
+                                        violations.push(Violation {
+                                            time,
+                                            actors: vec![id1.clone(), id2.clone()],
+                                            kind: ViolationKind::Ttc,
+                                            message: format!(
+                                                "TTC violation at t={:.1}s: {}-{}: \
+                                                 {:.2}s < {:.2}s",
+                                                time, id1, id2, ttc, self.spec.min_ttc
+                                            ),
+                                        });
                                     }
                                 }
                             }
@@ -455,17 +474,17 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         let lateral = (state1.position().y - state2.position().y).abs();
                         let laterally_relevant = distance <= lateral_window - METRIC_TOL;
                         if laterally_relevant && lateral < min_lat - METRIC_TOL {
-                            violations.push(format!(
-                                "Lateral distance violation at t={:.1}s: {}-{}: {:.2}m < \
-                                 {:.2}m while longitudinally within {:.2}m (|dx|={:.2}m)",
-                                t as f64 * self.spec.time_step,
-                                id1,
-                                id2,
-                                lateral,
-                                min_lat,
-                                lateral_window,
-                                distance
-                            ));
+                            let time = t as f64 * self.spec.time_step;
+                            violations.push(Violation {
+                                time,
+                                actors: vec![id1.clone(), id2.clone()],
+                                kind: ViolationKind::LateralDistance,
+                                message: format!(
+                                    "Lateral distance violation at t={:.1}s: {}-{}: {:.2}m < \
+                                     {:.2}m while longitudinally within {:.2}m (|dx|={:.2}m)",
+                                    time, id1, id2, lateral, min_lat, lateral_window, distance
+                                ),
+                            });
                         }
                     }
 
@@ -479,14 +498,17 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     if let Some(max_rel_vel) = self.spec.max_relative_velocity {
                         let rel_vel = (state1.velocity().vx - state2.velocity().vx).abs();
                         if rel_vel > max_rel_vel + METRIC_TOL {
-                            violations.push(format!(
-                                "Relative velocity violation at t={:.1}s: {}-{}: {:.2}m/s > {:.2}m/s",
-                                t as f64 * self.spec.time_step,
-                                id1,
-                                id2,
-                                rel_vel,
-                                max_rel_vel
-                            ));
+                            let time = t as f64 * self.spec.time_step;
+                            violations.push(Violation {
+                                time,
+                                actors: vec![id1.clone(), id2.clone()],
+                                kind: ViolationKind::RelativeVelocity,
+                                message: format!(
+                                    "Relative velocity violation at t={:.1}s: {}-{}: \
+                                     {:.2}m/s > {:.2}m/s",
+                                    time, id1, id2, rel_vel, max_rel_vel
+                                ),
+                            });
                         }
                     }
                 }
@@ -515,18 +537,28 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
 
                 if let Some(max_vel) = self.spec.max_velocity {
                     if vx_abs > max_vel + METRIC_TOL {
-                        violations.push(format!(
-                            "Velocity violation at t={:.1}s: {}: |vx|={:.2}m/s > {:.2}m/s",
-                            t, actor.id, vx_abs, max_vel
-                        ));
+                        violations.push(Violation {
+                            time: t,
+                            actors: vec![actor.id.clone()],
+                            kind: ViolationKind::Velocity,
+                            message: format!(
+                                "Velocity violation at t={:.1}s: {}: |vx|={:.2}m/s > {:.2}m/s",
+                                t, actor.id, vx_abs, max_vel
+                            ),
+                        });
                     }
                 }
                 if let Some(min_vel) = self.spec.min_velocity {
                     if vx_abs < min_vel - METRIC_TOL {
-                        violations.push(format!(
-                            "Velocity violation at t={:.1}s: {}: |vx|={:.2}m/s < {:.2}m/s",
-                            t, actor.id, vx_abs, min_vel
-                        ));
+                        violations.push(Violation {
+                            time: t,
+                            actors: vec![actor.id.clone()],
+                            kind: ViolationKind::Velocity,
+                            message: format!(
+                                "Velocity violation at t={:.1}s: {}: |vx|={:.2}m/s < {:.2}m/s",
+                                t, actor.id, vx_abs, min_vel
+                            ),
+                        });
                     }
                 }
             }
@@ -581,7 +613,9 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         scenario.validation.min_distance = min_distance;
         scenario.validation.all_constraints_satisfied =
             violations.is_empty() && !has_accel_violations;
-        scenario.validation.safety_violations = violations;
+        scenario.validation.safety_violations =
+            violations.iter().map(ToString::to_string).collect();
+        scenario.validation.violations = violations;
 
         Ok(())
     }

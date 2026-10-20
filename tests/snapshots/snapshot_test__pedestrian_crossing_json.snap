@@ -1299,6 +1299,35 @@ expression: json
       "Pedestrian TTC violation at t=1.5s: ego-pedestrian: 0.59s < 2.00s",
       "Pedestrian TTC violation at t=1.8s: ego-pedestrian: 0.29s < 2.00s"
     ],
+    "violations": [
+      {
+        "time": 1.2,
+        "actors": [
+          "ego",
+          "pedestrian"
+        ],
+        "kind": "pedestrian_ttc",
+        "message": "Pedestrian TTC violation at t=1.2s: ego-pedestrian: 0.89s < 2.00s"
+      },
+      {
+        "time": 1.5,
+        "actors": [
+          "ego",
+          "pedestrian"
+        ],
+        "kind": "pedestrian_ttc",
+        "message": "Pedestrian TTC violation at t=1.5s: ego-pedestrian: 0.59s < 2.00s"
+      },
+      {
+        "time": 1.7999999999999998,
+        "actors": [
+          "ego",
+          "pedestrian"
+        ],
+        "kind": "pedestrian_ttc",
+        "message": "Pedestrian TTC violation at t=1.8s: ego-pedestrian: 0.29s < 2.00s"
+      }
+    ],
     "max_acceleration": 0.0,
     "max_deceleration": -5.0,
     "acceleration_violations": []

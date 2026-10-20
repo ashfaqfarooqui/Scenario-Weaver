@@ -146,9 +146,15 @@ pub struct ValidationInfo {
     /// Whether all constraints were satisfied
     pub all_constraints_satisfied: bool,
 
-    /// List of any safety violations detected
+    /// List of any safety violations detected, as text. Each entry is the
+    /// `Display` text of the entry at the same index of [`Self::violations`].
     #[serde(default)]
     pub safety_violations: Vec<String>,
+
+    /// The safety violations as data: time, actor IDs, kind and message.
+    /// Absent from the JSON when there is no violation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub violations: Vec<Violation>,
 
     /// Maximum acceleration observed (m/s²)
     #[serde(default)]
@@ -161,6 +167,51 @@ pub struct ValidationInfo {
     /// List of acceleration constraint violations
     #[serde(default)]
     pub acceleration_violations: Vec<String>,
+}
+
+/// One safety violation that the validator found.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Violation {
+    /// The time of the violation (seconds). For a violation between two steps,
+    /// the time of the first step.
+    pub time: f64,
+
+    /// The IDs of the actors in the violation, in the order of the message.
+    pub actors: Vec<String>,
+
+    /// The check that failed.
+    pub kind: ViolationKind,
+
+    /// The full text of the violation, as in `safety_violations`.
+    pub message: String,
+}
+
+impl std::fmt::Display for Violation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// The check that a [`Violation`] failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ViolationKind {
+    /// The longitudinal gap of a same-lane pair is below `min_distance`.
+    Distance,
+    /// The TTC of a same-lane pair is below `min_ttc`.
+    Ttc,
+    /// The lateral gap of a pair is below `min_lateral_distance`.
+    LateralDistance,
+    /// The speed difference of a pair is above `max_relative_velocity`.
+    RelativeVelocity,
+    /// The speed of an actor is outside `min_velocity` or `max_velocity`.
+    Velocity,
+    /// An actor is inside the distance box around a pedestrian.
+    PedestrianDistanceBox,
+    /// An actor passes through the distance box of a pedestrian between two steps.
+    PedestrianBoxTunnelling,
+    /// The TTC of an actor to a pedestrian is below `min_ttc`.
+    PedestrianTtc,
 }
 
 impl Scenario {
@@ -179,6 +230,7 @@ impl Scenario {
                 min_distance: None,
                 all_constraints_satisfied: false,
                 safety_violations: Vec::new(),
+                violations: Vec::new(),
                 max_acceleration: 0.0,
                 max_deceleration: 0.0,
                 acceleration_violations: Vec::new(),

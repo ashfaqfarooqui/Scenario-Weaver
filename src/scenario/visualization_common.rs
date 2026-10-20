@@ -1,7 +1,7 @@
 //! Shared visualization utilities for GIF and SVG exporters.
 //!
-//! Contains common logic for viewport computation, actor color mapping,
-//! projection into pixel/canvas space, and violation time parsing.
+//! Contains common logic for viewport computation, actor color mapping, and
+//! projection into pixel/canvas space.
 //!
 //! `svg_visualizer.rs` and `gif_animator.rs` render the same trajectory data
 //! into two different targets (an SVG `&str` colour and an `image::Rgb<u8>`
@@ -192,19 +192,6 @@ impl Projection {
     }
 }
 
-/// Parse the time value from a violation string.
-///
-/// Expects format: `"... t=X.Xs ..."` (e.g., `"TTC violation at t=3.5s: ego-npc: 2.1s < 3.0s"`)
-pub fn parse_violation_time(violation: &str) -> Option<f64> {
-    violation
-        .split("t=")
-        .nth(1)?
-        .split('s')
-        .next()?
-        .parse::<f64>()
-        .ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,19 +242,5 @@ mod tests {
         assert!((y_top - 5.0).abs() < 1e-9);
         let (_, y_bottom) = projection.transform(0.0, 0.0, 5.0, 5.0);
         assert!((y_bottom - 105.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn test_parse_violation_time() {
-        assert_eq!(
-            parse_violation_time("TTC violation at t=3.5s: ego-npc: 2.1s < 3.0s"),
-            Some(3.5)
-        );
-        assert_eq!(
-            parse_violation_time("Distance violation at t=7.0s: ego-npc: 3.2m < 5.0m"),
-            Some(7.0)
-        );
-        assert_eq!(parse_violation_time("no time here"), None);
-        assert_eq!(parse_violation_time(""), None);
     }
 }
