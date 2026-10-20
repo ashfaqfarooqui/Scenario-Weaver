@@ -124,13 +124,13 @@ impl OptimizerBackend {
     /// Extract optimal value from model
     pub fn extract_optimal_value(&mut self, model: &Model) {
         if let Some(ref obj_var) = self.objective_var {
-            if let Some(val) = model.eval(obj_var, true) {
-                let val_str = val.to_string();
-                self.optimal_value = parse_z3_real(&val_str).or_else(|| {
-                    tracing::warn!("Failed to parse Z3 optimal value: {}", val_str);
+            self.optimal_value = match crate::solver::encoder_utils::extract_real(model, obj_var) {
+                Ok(value) => Some(value),
+                Err(err) => {
+                    tracing::warn!("Failed to read Z3 optimal value: {}", err);
                     None
-                });
-            }
+                }
+            };
         }
     }
 }
@@ -149,61 +149,9 @@ impl Z3Backend for OptimizerBackend {
     }
 }
 
-/// Parse a Z3 real value string to f64
-/// Handles formats like "5.0", "5/2", "(/ 5 2)", "(- 5)", "(- / 5 2)"
-fn parse_z3_real(s: &str) -> Option<f64> {
-    let cleaned = s.replace(['(', ')'], "");
-    let parts: Vec<&str> = cleaned.split_whitespace().collect();
-
-    if parts.is_empty() {
-        return None;
-    }
-
-    // Format: "- / numerator denominator" -> negative fraction
-    if parts.len() >= 4 && parts[0] == "-" && parts[1] == "/" {
-        let numerator: f64 = parts[2].parse().ok()?;
-        let denominator: f64 = parts[3].parse().ok()?;
-        return Some(-(numerator / denominator));
-    }
-
-    // Format: "/ numerator denominator" -> positive fraction
-    if parts.len() >= 3 && parts[0] == "/" {
-        let numerator: f64 = parts[1].parse().ok()?;
-        let denominator: f64 = parts[2].parse().ok()?;
-        return Some(numerator / denominator);
-    }
-
-    // Format: "- value" -> simple negative
-    if parts.len() == 2 && parts[0] == "-" {
-        let value: f64 = parts[1].parse().ok()?;
-        return Some(-value);
-    }
-
-    // Format: "numerator/denominator"
-    if parts.len() == 1 && parts[0].contains('/') {
-        let frac_parts: Vec<&str> = parts[0].split('/').collect();
-        let numerator: f64 = frac_parts[0].parse().ok()?;
-        let denominator: f64 = frac_parts[1].parse().ok()?;
-        return Some(numerator / denominator);
-    }
-
-    // Simple number
-    parts[0].parse().ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_parse_z3_real() {
-        assert_eq!(parse_z3_real("5"), Some(5.0));
-        assert_eq!(parse_z3_real("5.5"), Some(5.5));
-        assert_eq!(parse_z3_real("5/2"), Some(2.5));
-        assert_eq!(parse_z3_real("(/ 5 2)"), Some(2.5));
-        assert_eq!(parse_z3_real("(- 5)"), Some(-5.0));
-        assert_eq!(parse_z3_real("(- / 5 2)"), Some(-2.5));
-    }
 
     #[test]
     fn test_solver_backend() {
