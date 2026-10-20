@@ -354,8 +354,7 @@ fn build_init_actions(
         })?;
 
         // Calculate speed from velocity magnitude
-        let speed =
-            (initial_state.velocity().vx.powi(2) + initial_state.velocity().vy.powi(2)).sqrt();
+        let speed = initial_state.velocity().speed();
 
         // Calculate heading from velocity
         let heading = compute_heading(initial_state);

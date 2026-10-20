@@ -13,6 +13,7 @@ use imageproc::drawing::{
     draw_filled_circle_mut, draw_filled_rect_mut, draw_hollow_circle_mut, draw_line_segment_mut,
     draw_text_mut,
 };
+use imageproc::pixelops::interpolate;
 use imageproc::rect::Rect;
 
 // Canvas dimensions - configurable via Resolution preset
@@ -402,7 +403,7 @@ impl<'a> GifAnimator<'a> {
                 };
 
                 // Blend trail color with background
-                let faded_color = self.blend_color(trail_color, alpha);
+                let faded_color = interpolate(trail_color, COLOR_BACKGROUND, alpha as f32);
 
                 // Draw small circle at this position
                 if px >= 0
@@ -414,16 +415,6 @@ impl<'a> GifAnimator<'a> {
                 }
             }
         }
-    }
-
-    /// Blend color with background using alpha
-    fn blend_color(&self, color: Rgb<u8>, alpha: f64) -> Rgb<u8> {
-        let bg = COLOR_BACKGROUND;
-        Rgb([
-            (color[0] as f64 * alpha + bg[0] as f64 * (1.0 - alpha)) as u8,
-            (color[1] as f64 * alpha + bg[1] as f64 * (1.0 - alpha)) as u8,
-            (color[2] as f64 * alpha + bg[2] as f64 * (1.0 - alpha)) as u8,
-        ])
     }
 
     /// Draw vehicles at current frame position
@@ -467,7 +458,7 @@ impl<'a> GifAnimator<'a> {
         _color: Rgb<u8>,
     ) {
         // Calculate heading from velocity
-        let speed = (velocity.vx * velocity.vx + velocity.vy * velocity.vy).sqrt();
+        let speed = velocity.speed();
         if speed < 0.1 {
             return; // Don't draw arrow if nearly stationary
         }

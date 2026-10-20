@@ -307,7 +307,7 @@ impl Position {
 
     /// Compute Euclidean distance to another position
     pub fn distance_to(&self, other: &Position) -> f64 {
-        ((self.x - other.x).powi(2) + (self.y - other.y).powi(2)).sqrt()
+        (self.x - other.x).hypot(self.y - other.y)
     }
 
     /// Longitudinal distance (x-axis only)
@@ -329,7 +329,7 @@ impl Velocity {
 
     /// Compute speed (magnitude of velocity)
     pub fn speed(&self) -> f64 {
-        (self.vx.powi(2) + self.vy.powi(2)).sqrt()
+        self.vx.hypot(self.vy)
     }
 }
 
@@ -341,7 +341,7 @@ impl Acceleration {
 
     /// Compute acceleration magnitude
     pub fn magnitude(&self) -> f64 {
-        (self.ax.powi(2) + self.ay.powi(2)).sqrt()
+        self.ax.hypot(self.ay)
     }
 }
 
