@@ -667,8 +667,8 @@ pub(crate) fn directed_conflict(
 }
 /// Closing-speed floor, in m/s, below which a pair is not treated as approaching.
 ///
-/// Mirrors the `epsilon = 0.01` in `compute_validation_metrics`
-/// (`src/scenario/metrics.rs`): the objective must define TTC over exactly the states
+/// `pair_step_metrics` (`src/scenario/metrics.rs`) uses this constant for the validator and
+/// for the GIF overlay. The objective must define TTC over exactly the states
 /// the validator then measures it on, or the tool optimises one quantity and reports
 /// another.
 pub(crate) const TTC_CLOSING_SPEED_EPSILON: f64 = 0.01;
