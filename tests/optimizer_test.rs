@@ -149,8 +149,8 @@ mod objective {
         25.0, 30.0, 40.0, 60.0,
     ];
 
-    /// `src/solver/encoder.rs::TTC_CLOSING_SPEED_EPSILON`, which itself mirrors the
-    /// `epsilon` in `compute_validation_metrics`.
+    /// `src/solver/encoder.rs::TTC_CLOSING_SPEED_EPSILON`. The validator uses the
+    /// same value through `pair_step_metrics` (`src/scenario/metrics.rs`).
     const CLOSING_SPEED_EPSILON: f64 = 0.01;
 
     /// Slack for the rational→`f64` rounding described by `Encoder::METRIC_TOL`.
