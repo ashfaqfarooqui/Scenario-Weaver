@@ -599,18 +599,17 @@ impl<'a> GifAnimator<'a> {
                 let state1 = &self.scenario.actors[i].states[frame_idx];
                 let state2 = &self.scenario.actors[j].states[frame_idx];
 
-                // Only compute metrics if in same lane
-                if state1.lane() == state2.lane() {
-                    // Compute distance
-                    let distance = (state1.position().x - state2.position().x).abs();
-                    min_distance = Some(min_distance.map_or(distance, |m: f64| m.min(distance)));
-
-                    // Compute TTC
-                    let rel_vel = (state1.velocity().vx - state2.velocity().vx).abs();
-                    if rel_vel > 0.01 {
-                        let ttc = distance / rel_vel;
-                        min_ttc = Some(min_ttc.map_or(ttc, |m: f64| m.min(ttc)));
-                    }
+                // The validator formula, so the overlay agrees with `scenario.validation`.
+                let step = crate::scenario::metrics::pair_step_metrics(
+                    state1,
+                    state2,
+                    self.scenario.road.lane_width,
+                );
+                if let Some(d) = step.distance {
+                    min_distance = Some(min_distance.map_or(d, |m: f64| m.min(d)));
+                }
+                if let Some(ttc) = step.ttc {
+                    min_ttc = Some(min_ttc.map_or(ttc, |m: f64| m.min(ttc)));
                 }
             }
         }

@@ -228,29 +228,15 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     // not the pedestrian box. What *does* change for a
                     // pedestrian pair is which formula decides whether this
                     // step is reported as a **violation** — see below.
-                    if same_lane(state1, state2) {
-                        min_distance =
-                            Some(min_distance.map_or(distance, |m: f64| m.min(distance)));
-
-                        // `TTC_CLOSING_SPEED_EPSILON`, not a second `0.01` literal:
-                        // a value repeated by hand is one edit away from
-                        // disagreeing with itself (see that constant's doc for
-                        // why `tests/common/invariants.rs` and `tests/optimizer_test.rs`
-                        // still carry their own copies rather than importing this one).
-                        let epsilon = TTC_CLOSING_SPEED_EPSILON;
-                        let rel_vel = if state1.position().x > state2.position().x {
-                            Some(state2.velocity().vx - state1.velocity().vx)
-                        } else if state2.position().x > state1.position().x {
-                            Some(state1.velocity().vx - state2.velocity().vx)
-                        } else {
-                            None
-                        };
-                        if let Some(rel_vel) = rel_vel {
-                            if rel_vel > epsilon {
-                                let ttc = distance / rel_vel;
-                                min_ttc = Some(min_ttc.map_or(ttc, |m: f64| m.min(ttc)));
-                            }
-                        }
+                    // `pair_step_metrics` is the one per-step reading of the
+                    // pair. The GIF overlay calls it too, so the two cannot
+                    // disagree.
+                    let step = pair_step_metrics(state1, state2, lane_width);
+                    if let Some(d) = step.distance {
+                        min_distance = Some(min_distance.map_or(d, |m: f64| m.min(d)));
+                    }
+                    if let Some(ttc) = step.ttc {
+                        min_ttc = Some(min_ttc.map_or(ttc, |m: f64| m.min(ttc)));
                     }
 
                     if pedestrian_pair {
@@ -598,6 +584,61 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         scenario.validation.safety_violations = violations;
 
         Ok(())
+    }
+}
+
+/// The distance and the TTC of one actor pair at one time step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PairStepMetrics {
+    /// The longitudinal gap `|x1 - x2|`. `None` if the pair is not in the same lane.
+    pub(crate) distance: Option<f64>,
+    /// The gap divided by the closing speed of the rear actor. `None` if the pair is
+    /// not in the same lane, or if the rear actor does not close faster than
+    /// [`TTC_CLOSING_SPEED_EPSILON`].
+    pub(crate) ttc: Option<f64>,
+}
+
+/// Measures the distance and the TTC of one actor pair at one time step.
+///
+/// The validator (`compute_validation_metrics`) and the GIF overlay both use this
+/// function. "Same lane" is [`same_lane_f64`]: a lane match or a lateral overlap.
+/// The closing speed is the speed of the rear actor minus the speed of the front
+/// actor. If the two actors are at the same `x`, the pair has no TTC.
+pub(crate) fn pair_step_metrics(
+    state1: &crate::scenario::model::State,
+    state2: &crate::scenario::model::State,
+    lane_width: f64,
+) -> PairStepMetrics {
+    if !same_lane_f64(
+        state1.lane(),
+        state2.lane(),
+        state1.position().y,
+        state2.position().y,
+        lane_width,
+    ) {
+        return PairStepMetrics {
+            distance: None,
+            ttc: None,
+        };
+    }
+
+    let x1 = state1.position().x;
+    let x2 = state2.position().x;
+    let distance = (x1 - x2).abs();
+    let closing_speed = if x1 > x2 {
+        Some(state2.velocity().vx - state1.velocity().vx)
+    } else if x2 > x1 {
+        Some(state1.velocity().vx - state2.velocity().vx)
+    } else {
+        None
+    };
+    let ttc = closing_speed
+        .filter(|&speed| speed > TTC_CLOSING_SPEED_EPSILON)
+        .map(|speed| distance / speed);
+
+    PairStepMetrics {
+        distance: Some(distance),
+        ttc,
     }
 }
 
@@ -1343,5 +1384,67 @@ mod tests {
             scenario.validation.safety_violations
         );
         assert!(!scenario.validation.all_constraints_satisfied);
+    }
+
+    /// The one per-step reading of a pair, which the validator and the GIF overlay
+    /// share. Each row is `(name, (x1, y1, vx1, lane1), (x2, y2, vx2, lane2),
+    /// expected distance, expected ttc)`, with lane width 3.5 m.
+    #[test]
+    fn test_pair_step_metrics_gates_on_same_lane_and_closing_speed() {
+        use super::{pair_step_metrics, PairStepMetrics};
+        use crate::scenario::model::{Acceleration, Position, State, Velocity};
+
+        type Actor = (f64, f64, f64, usize);
+        let state = |(x, y, vx, lane): Actor| {
+            State::new(
+                0.0,
+                Position::new(x, y),
+                Velocity::new(vx, 0.0),
+                Acceleration::new(0.0, 0.0),
+                lane,
+            )
+        };
+        let rows: [(&str, Actor, Actor, Option<f64>, Option<f64>); 4] = [
+            // Rear actor 2 is 5 m/s faster over a 20 m gap.
+            (
+                "same lane, rear closes",
+                (40.0, 5.25, 10.0, 1),
+                (20.0, 5.25, 15.0, 1),
+                Some(20.0),
+                Some(4.0),
+            ),
+            // Rear actor 2 is 5 m/s slower: the gap opens, so there is no TTC.
+            (
+                "same lane, move apart",
+                (40.0, 5.25, 15.0, 1),
+                (20.0, 5.25, 10.0, 1),
+                Some(20.0),
+                None,
+            ),
+            // Lanes differ, but |dy| = 0.5 m < 3.5 / 2: a lateral overlap mid lane change.
+            // Here actor 1 is the rear actor.
+            (
+                "lateral overlap, rear closes",
+                (30.0, 4.75, 15.0, 0),
+                (40.0, 5.25, 10.0, 1),
+                Some(10.0),
+                Some(2.0),
+            ),
+            // Adjacent lane centres, |dy| = 3.5 m: not the same lane.
+            (
+                "different lanes",
+                (40.0, 5.25, 10.0, 1),
+                (30.0, 1.75, 15.0, 0),
+                None,
+                None,
+            ),
+        ];
+        for (name, a1, a2, distance, ttc) in rows {
+            assert_eq!(
+                pair_step_metrics(&state(a1), &state(a2), 3.5),
+                PairStepMetrics { distance, ttc },
+                "{name}"
+            );
+        }
     }
 }
