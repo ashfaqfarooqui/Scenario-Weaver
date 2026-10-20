@@ -144,18 +144,10 @@ fn gcd_i128(a: i128, b: i128) -> i128 {
 #[must_use]
 pub fn real_from_f64(value: f64) -> Real {
     let (num, den) = rational_from_f64(value);
-    // NOT `Real::from_rational`: despite its `i64` parameters that constructor
-    // casts both to C `int` on the way to `Z3_mk_real`, so anything outside
-    // i32 wraps silently. `pi/6` at full precision is 261799387799/500000000000
-    // and came back out of Z3 as a wrapped-around number, turning
-    // `bicycle_lane_change` UNSAT. `from_rational_str` goes through
-    // `Z3_mk_numeral`, which parses the literal at arbitrary precision.
-    Real::from_rational_str(&num.to_string(), &den.to_string()).unwrap_or_else(|| {
-        // Unreachable: `Z3_mk_numeral` only rejects a malformed literal, and
-        // "<i64> / <i64>" never is. The i32-clamped constructor is exact for
-        // every value that fits it, which is the whole realistic range.
-        Real::from_rational(num, den)
-    })
+    // `from_rational` uses `Z3_mk_real_int64` in z3 0.21.1. Before that it
+    // truncated both arguments to C `int`. The regression test is
+    // `test_real_from_f64_survives_denominators_beyond_i32`.
+    Real::from_rational(num, den)
 }
 
 /// Extract a real value from Z3 model
@@ -652,12 +644,11 @@ mod tests {
         });
     }
 
-    /// `Real::from_rational` takes `i64` but casts both arguments to C `int`
-    /// on the way to `Z3_mk_real`, so a rational outside i32 wraps silently.
-    /// `real_from_f64` must not do that: `pi/6` reduces to
-    /// 261799387799/500000000000, and building it with `from_rational` turned
-    /// `bicycle_lane_change` UNSAT because the heading bound came back as a
-    /// wrapped-around number.
+    /// Guards against a `z3` downgrade. Before z3 0.21.1, `Real::from_rational`
+    /// cast both `i64` arguments to C `int`, so a rational outside i32 wrapped
+    /// silently. `pi/6` reduces to 261799387799/500000000000, and the wrapped
+    /// heading bound turned `bicycle_lane_change` UNSAT. `real_from_f64` must
+    /// keep every such value exact.
     #[test]
     fn test_real_from_f64_survives_denominators_beyond_i32() {
         let cfg = Config::new();
