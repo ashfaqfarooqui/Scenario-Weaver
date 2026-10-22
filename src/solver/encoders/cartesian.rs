@@ -619,12 +619,14 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
     }
 
     fn encode_initial_conditions(&mut self) {
-        // Pedestrians go through the shared point-mass helper: same px range,
-        // same lane-centre py, the spec's speed range capped by the walking or
-        // running limit, the acceleration range clamped to the pedestrian
-        // limits, and vy[0]/ay[0] left free so they can already be crossing.
-        // The vehicle block below would instead force vy[0] = ay[0] = 0 and
-        // lock vx[0] to the sign of `direction`.
+        // Pedestrians go through the shared point-mass helper
+        // (`encode_pedestrian_initial_state`): the same px range, py[0] pinned
+        // to a sidewalk (the side opposite the crossing target), vx[0] = 0,
+        // the `initial_speed:` range, capped by the walking or running limit
+        // and signed by the crossing direction, on vy[0], and the
+        // acceleration range clamped to the pedestrian limits for ax[0].
+        // Only ay[0] is left free. The vehicle block below would instead
+        // force vy[0] = ay[0] = 0 and lock vx[0] to the sign of `direction`.
         //
         // Cloned so the `&mut self` calls in the loop do not collide with a
         // borrow of `self.spec`, the same reason the vehicle path collects its
@@ -660,9 +662,9 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
             // kerb. Pinning py[0] to the lane centre here (the old behaviour)
             // both put the pedestrian in the middle of the road and, now that
             // the helper starts it on the sidewalk, directly contradicts it.
-            // Per-step py is already left free for pedestrians (the octagon
-            // and lateral-containment path above), so this was the only step
-            // that coupled them at all.
+            // Per-step py has no lane coupling for pedestrians. The lateral
+            // containment bound above limits it to the road plus the sidewalk
+            // margin, so this was the only step that coupled them at all.
         }
 
         // Collect all actor data upfront to avoid borrow checker issues
