@@ -617,12 +617,20 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// declared. Note that `actor.initial_speed` is an *initial condition* — treating
     /// its max as a ceiling is exactly the H4 bug this issue fixes — so it is
     /// only the starting point here.
+    ///
+    /// When the actor sets `speed_limits: [min, max]`, the span is also clipped to
+    /// that range, because `GenericEncoder::encode_speed_limits` holds the speed in it
+    /// at every step (D6).
     fn reachable_speed_span(&self, actor: &ActorSpec) -> (f64, f64) {
         let t_end = self.horizon as f64 * self.spec.time_step;
-        let lo = (actor.initial_speed.min() + actor.acceleration.min() * t_end).max(0.0);
+        let mut lo = (actor.initial_speed.min() + actor.acceleration.min() * t_end).max(0.0);
         let mut hi = actor.initial_speed.max() + actor.acceleration.max() * t_end;
         if let Some(v_max) = self.spec.max_velocity {
             hi = hi.min(v_max);
+        }
+        if let Some(limits) = &actor.speed_limits {
+            lo = lo.max(limits.min());
+            hi = hi.min(limits.max());
         }
         (lo, hi.max(lo))
     }
@@ -1851,6 +1859,33 @@ mod tests {
                 assert_eq!(hits, 1, "v={v} landed in {hits} buckets");
             }
         });
+    }
+
+    /// `speed_limits` holds at every step, so the reachable span is clipped to it (D6).
+    /// The npc starts in `[10, 20]` m/s with acceleration `[-8, 3]` m/s² over 10 s,
+    /// so without limits the span is `[max(10 - 80, 0), 20 + 30]` = `[0, 50]`.
+    #[test]
+    fn test_reachable_speed_span_is_clipped_to_speed_limits() {
+        let rows = [
+            (None, None, (0.0, 50.0)),
+            (Some([5.0, 25.0]), None, (5.0, 25.0)),
+            (Some([5.0, 25.0]), Some(22.0), (5.0, 22.0)),
+        ];
+        for (speed_limits, max_velocity, expected) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let mut spec = create_bicycle_spec();
+                spec.actors[1].speed_limits = speed_limits.map(ValueOrRange::Range);
+                spec.max_velocity = max_velocity;
+                let encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+                let (lo, hi) = encoder.reachable_speed_span(&spec.actors[1]);
+                assert!(
+                    (lo - expected.0).abs() < 1e-9 && (hi - expected.1).abs() < 1e-9,
+                    "speed_limits {speed_limits:?}, max_velocity {max_velocity:?}: \
+                     span ({lo}, {hi}), expected {expected:?}"
+                );
+            });
+        }
     }
 
     #[test]

@@ -609,14 +609,20 @@ fn check_per_step_constraint_modes(
 }
 
 /// The longitudinal window `W` of the guarded `min_lateral_distance` bound:
-/// `max(min_ttc · ego top speed, min_distance / 2)`.
+/// `max(min_ttc · ego top speed, min_distance / 2)`. The top speed is
+/// `speed_limits.max()` when the ego sets `speed_limits`, else
+/// `initial_speed.max()`.
 ///
 /// `src/scenarios/mod.rs::lateral_relevance_window` gives the same number to
 /// the encoder and to the validator. It is `pub(crate)`, so this test crate
 /// derives the number again from the spec.
 pub fn lateral_relevance_window(spec: &ScenarioSpec) -> f64 {
     let ego = spec.ego().expect("a validated spec has an ego");
-    (spec.min_ttc * ego.initial_speed.max()).max(spec.min_distance / 2.0)
+    let top_speed = ego
+        .speed_limits
+        .as_ref()
+        .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
+    (spec.min_ttc * top_speed).max(spec.min_distance / 2.0)
 }
 
 /// Apply the decision rule of [`check_constraint_modes`] to one field.

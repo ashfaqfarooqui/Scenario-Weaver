@@ -129,7 +129,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="51.515"
+                                    s="51.46"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -139,7 +139,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="53.06"
+                                    s="52.84"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -149,7 +149,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="54.635"
+                                    s="54.14"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -159,7 +159,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="56.24"
+                                    s="55.36"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -169,7 +169,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="57.875"
+                                    s="56.5"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -179,7 +179,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="59.54"
+                                    s="57.56"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -189,7 +189,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="61.235"
+                                    s="58.54"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -199,7 +199,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="62.96"
+                                    s="59.44"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -209,7 +209,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="64.715"
+                                    s="60.26"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -219,7 +219,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="66.5"
+                                    s="61"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -229,7 +229,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="68.315"
+                                    s="61.66"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -239,7 +239,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="70.16"
+                                    s="62.24"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -249,7 +249,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="72.035"
+                                    s="62.74"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -259,7 +259,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="73.885"
+                                    s="63.18865"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -269,7 +269,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="75.655"
+                                    s="63.64095"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -279,7 +279,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="77.4"
+                                    s="64.12325"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -289,7 +289,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="79.175"
+                                    s="64.63555"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -299,7 +299,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="80.98"
+                                    s="65.17785"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -309,7 +309,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="82.815"
+                                    s="65.75015"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -319,7 +319,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="84.68"
+                                    s="66.35245"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -329,7 +329,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="86.575"
+                                    s="66.98475"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -339,7 +339,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="88.5"
+                                    s="67.64705"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -349,7 +349,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="90.455"
+                                    s="68.33935"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -359,7 +359,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="92.44"
+                                    s="69.06165"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -369,7 +369,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="94.455"
+                                    s="69.81395"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -379,7 +379,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="96.5"
+                                    s="70.59625"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -389,7 +389,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="98.575"
+                                    s="71.40855"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -399,7 +399,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="100.68"
+                                    s="72.25085"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -409,7 +409,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="102.76"
+                                    s="73.12315"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -419,7 +419,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="104.76"
+                                    s="74.02545"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -429,7 +429,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="106.68"
+                                    s="74.95775"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -439,7 +439,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="108.5720483905"
+                                    s="75.92005"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -449,7 +449,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="110.4361451716"
+                                    s="76.91235"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -459,7 +459,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="112.22024195269421"
+                                    s="77.93465"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -469,7 +469,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="113.9243387337"
+                                    s="78.98695"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -479,7 +479,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="115.55804770536227"
+                                    s="80.06925"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -489,7 +489,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="117.1763688674"
+                                    s="81.18155"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -499,7 +499,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="118.8246900295"
+                                    s="82.32385"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -509,7 +509,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="120.5030111916"
+                                    s="83.49615"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -519,7 +519,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="122.2113323537"
+                                    s="84.69845"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -529,7 +529,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="123.94965351587756"
+                                    s="85.93075"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -539,7 +539,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="125.7179746779"
+                                    s="87.19305"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -549,7 +549,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="127.51629584"
+                                    s="88.48535"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -559,7 +559,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="129.3446170021"
+                                    s="89.80765"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -569,7 +569,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="131.2029381642"
+                                    s="91.15995"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -579,7 +579,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="133.09125932639287"
+                                    s="92.54225"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -589,7 +589,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="135.0095804884"
+                                    s="93.95455"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -599,7 +599,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="136.9579016505"
+                                    s="95.39685"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -609,7 +609,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="138.9362228127"
+                                    s="96.86915"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -619,7 +619,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="140.9445439748"
+                                    s="98.37145"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -629,7 +629,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="142.98286513690817"
+                                    s="99.90375"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -639,7 +639,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="145.0026491641"
+                                    s="101.46605"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -649,7 +649,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="146.9488960565"
+                                    s="103.05835"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -659,7 +659,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="148.8401429489"
+                                    s="104.66565"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -669,7 +669,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="150.7163898414059"
+                                    s="106.28795"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -679,7 +679,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="152.5926367338"
+                                    s="107.94025"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -689,7 +689,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="154.4688836262"
+                                    s="109.62255"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -699,7 +699,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="156.3451305186"
+                                    s="111.27985"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -709,7 +709,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="158.221377411"
+                                    s="112.89215"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -719,7 +719,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="160.09762430347192"
+                                    s="114.49945"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -729,7 +729,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="161.9738711958"
+                                    s="116.10675"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -739,7 +739,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="163.8501180882"
+                                    s="117.71405"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -749,7 +749,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="165.7288649807"
+                                    s="119.32135"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -759,7 +759,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="167.6251118731"
+                                    s="120.92865"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -769,7 +769,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="169.55135876553794"
+                                    s="122.53595"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -779,7 +779,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="171.50760565795113"
+                                    s="124.14325"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -789,7 +789,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="173.4938525503"
+                                    s="125.76555"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -799,7 +799,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="175.5100994427"
+                                    s="127.41785"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -809,7 +809,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="177.5263463351"
+                                    s="129.10015"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -819,7 +819,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="179.52759322760394"
+                                    s="130.81245"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -829,7 +829,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="181.52884012001715"
+                                    s="132.55475"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -839,7 +839,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="183.5300870124"
+                                    s="134.32705"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -849,7 +849,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="185.5313339048"
+                                    s="136.12935"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -859,7 +859,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="187.5325807972"
+                                    s="137.96165"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -869,7 +869,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="189.53382768966998"
+                                    s="139.82395"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -879,7 +879,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="191.535074582"
+                                    s="141.71625"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -889,7 +889,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="193.5363214744"
+                                    s="143.63855"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -899,7 +899,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="195.52256836690955"
+                                    s="145.59085"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -909,7 +909,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="197.5088152593"
+                                    s="147.57315"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -919,7 +919,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="199.47006215173596"
+                                    s="149.58545"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -929,7 +929,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="201.4013090441"
+                                    s="151.62775"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -939,7 +939,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="203.3575559365"
+                                    s="153.70005"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -949,7 +949,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="205.34380282897556"
+                                    s="155.80235"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -959,7 +959,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="207.3300497213"
+                                    s="157.93465"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -969,7 +969,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="209.31629661380197"
+                                    s="160.09695"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -979,7 +979,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="211.2775435062"
+                                    s="162.28925"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -989,7 +989,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="213.1637903986"
+                                    s="164.51155"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -999,7 +999,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="215.030037291"
+                                    s="166.76385"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1009,7 +1009,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="216.9262841834"
+                                    s="169.04615"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1019,7 +1019,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="218.85253107586797"
+                                    s="171.35845"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1029,7 +1029,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="220.8087779682"
+                                    s="173.70075"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1039,7 +1039,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="222.7950248606"
+                                    s="176.07305"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1049,7 +1049,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="224.7562717531"
+                                    s="178.47535"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1059,7 +1059,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="226.6375186455"
+                                    s="180.90765"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1069,7 +1069,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="228.438765537934"
+                                    s="183.36995"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1079,7 +1079,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="230.1600124303"
+                                    s="185.86225"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1089,7 +1089,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="231.8012593227"
+                                    s="188.36699682539682"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1099,7 +1099,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="233.4025062151"
+                                    s="190.88419047619047"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1109,7 +1109,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="235.00375310758682"
+                                    s="193.41708587041373"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1119,7 +1119,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="236.62"
+                                    s="195.91068300806663"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1376,7 +1376,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="95.2025"
+                                    s="95.2"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1386,7 +1386,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="96.8225"
+                                    s="96.8"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1396,7 +1396,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="98.4725"
+                                    s="98.4"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1406,7 +1406,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="100.1525"
+                                    s="100"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1416,7 +1416,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="101.8625"
+                                    s="101.6"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1426,7 +1426,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="103.6025"
+                                    s="103.2"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1436,7 +1436,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="105.3725"
+                                    s="104.8"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1446,7 +1446,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="107.1725"
+                                    s="106.4"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1456,7 +1456,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="109.0025"
+                                    s="108"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1466,357 +1466,357 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="110.8625"
-                                    offset="-0.00043206172310328306"
+                                    s="109.6"
+                                    offset="0.010000000000000009"
                                   ><Orientation
-                                      h="-0.00046086580534799513"
+                                      h="0.012499349019361679"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.2"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="112.7225"
-                                    offset="-0.0011727389627089746"
+                                    s="111.2"
+                                    offset="0.040000000000000036"
                                   ><Orientation
-                                      h="-0.00033454255283370287"
+                                      h="0.02499479361892016"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.3000000000000003"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="114.5825"
-                                    offset="0.008210030004286217"
+                                    s="112.8"
+                                    offset="0.09000000000000008"
                                   ><Orientation
-                                      h="0.010337108573276861"
+                                      h="0.037482436691661486"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.4000000000000004"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="116.4575"
-                                    offset="0.018333476210887323"
+                                    s="114.4"
+                                    offset="0.15999999999999992"
                                   ><Orientation
-                                      h="0.00046086580534799513"
+                                      h="0.049958395721942765"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.5"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="118.3325"
-                                    offset="0.029197599657093898"
+                                    s="116"
+                                    offset="0.25"
                                   ><Orientation
-                                      h="0.011127073261060648"
+                                      h="0.06241880999595735"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.6"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="120.2075"
-                                    offset="0.040061723103300695"
+                                    s="117.6"
+                                    offset="0.33999999999999986"
                                   ><Orientation
-                                      h="0.00046086580534799513"
+                                      h="0.049958395721942765"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.7"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="122.0825"
-                                    offset="0.040061723103300695"
+                                    s="119.2"
+                                    offset="0.41000000000000014"
                                   ><Orientation
-                                      h="-0.00046086580534799513"
+                                      h="0.037482436691661486"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.8000000000000003"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="123.9575"
-                                    offset="0.049197599657093916"
+                                    s="120.8"
+                                    offset="0.45999999999999996"
                                   ><Orientation
-                                      h="0.010205446510971107"
+                                      h="0.02499479361892016"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.9000000000000004"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="125.8325"
-                                    offset="0.07833347621088738"
+                                    s="122.4"
+                                    offset="0.4900000000000002"
                                   ><Orientation
-                                      h="0.02086943718839759"
+                                      h="0.012499349019361679"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="127.7075"
-                                    offset="0.10801800257179583"
+                                    s="124"
+                                    offset="0.52"
                                   ><Orientation
-                                      h="0.010790608460582744"
+                                      h="0.02499479361892016"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.1000000000000005"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="129.5825"
-                                    offset="0.13825117873981996"
+                                    s="125.6"
+                                    offset="0.5699999999999998"
                                   ><Orientation
-                                      h="0.021454401591625448"
+                                      h="0.037482436691661486"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.2"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="131.4575"
-                                    offset="0.1884843549078441"
+                                    s="127.2"
+                                    offset="0.6400000000000001"
                                   ><Orientation
-                                      h="0.03211331695272829"
+                                      h="0.049958395721942765"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.3"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="133.3325"
-                                    offset="0.25871753107586803"
+                                    s="128.8"
+                                    offset="0.7288888888888887"
                                   ><Orientation
-                                      h="0.0427649381287573"
+                                      h="0.06103520658968899"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.4"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="135.2075"
-                                    offset="0.34895070724389177"
+                                    s="130.4"
+                                    offset="0.8166666666666669"
                                   ><Orientation
-                                      h="0.05340685862829853"
+                                      h="0.0485728753061326"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.5"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="137.0825"
-                                    offset="0.4591838834119164"
+                                    s="132"
+                                    offset="0.8844444444444446"
                                   ><Orientation
-                                      h="0.06403668512611971"
+                                      h="0.03609542693579678"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.6000000000000005"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="138.9575"
-                                    offset="0.5894170595799402"
+                                    s="133.6"
+                                    offset="0.9500000000000002"
                                   ><Orientation
-                                      h="0.07465204066109198"
+                                      h="0.04580127978157396"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.7"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="140.8325"
-                                    offset="0.739650235747964"
+                                    s="135.2"
+                                    offset="1.0333333333333332"
                                   ><Orientation
-                                      h="0.08525056777899982"
+                                      h="0.0582673029695334"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.800000000000001"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="142.7075"
-                                    offset="0.9098834119159882"
+                                    s="136.8"
+                                    offset="1.1366666666666667"
                                   ><Orientation
-                                      h="0.09582993161001174"
+                                      h="0.07071522321994635"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.9"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="144.5825"
-                                    offset="1.1"
+                                    s="138.4"
+                                    offset="1.2599999999999998"
                                   ><Orientation
-                                      h="0.10626486289107881"
+                                      h="0.08314123188844122"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="146.4575"
-                                    offset="1.2999999999999998"
+                                    s="140"
+                                    offset="1.4033333333333333"
                                   ><Orientation
-                                      h="0.10626486289107881"
+                                      h="0.09554156077690333"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.1000000000000005"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="148.3325"
-                                    offset="1.5"
+                                    s="141.6"
+                                    offset="1.5666666666666669"
                                   ><Orientation
-                                      h="0.10626486289107881"
+                                      h="0.10791248881667652"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.2"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-2"
-                                    s="150.2075"
-                                    offset="1.7000000000000002"
+                                    s="143.2"
+                                    offset="1.75"
                                   ><Orientation
-                                      h="0.10626486289107881"
+                                      h="0.12025034853771445"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.300000000000001"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="152.0975"
-                                    offset="-1.6"
+                                    s="144.8"
+                                    offset="-1.5666666666666669"
                                   ><Orientation
-                                      h="0.10460367736253082"
+                                      h="0.10791248881667652"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.4"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="153.9875"
-                                    offset="-1.4"
+                                    s="146.4"
+                                    offset="-1.3900000000000001"
                                   ><Orientation
-                                      h="0.10626486289107881"
+                                      h="0.11202896242598788"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.5"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="155.8625"
+                                    s="148.015"
                                     offset="-1.2000000000000002"
                                   ><Orientation
-                                      h="0.10626486289107881"
+                                      h="0.12208913739729797"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.6000000000000005"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="157.7375"
+                                    s="149.66"
                                     offset="-1"
                                   ><Orientation
-                                      h="0.10626486289107881"
+                                      h="0.11990398536502389"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.7"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="159.6125"
+                                    s="151.335"
                                     offset="-0.8099999999999996"
                                   ><Orientation
-                                      h="0.0957067080868037"
+                                      h="0.10610884448217234"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.800000000000001"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="161.4875"
+                                    s="152.985"
                                     offset="-0.6399999999999997"
                                   ><Orientation
-                                      h="0.08512710747734047"
+                                      h="0.09905364641863895"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.9"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="163.3625"
+                                    s="154.59"
                                     offset="-0.4900000000000002"
                                   ><Orientation
-                                      h="0.07452837066112011"
+                                      h="0.08727771294946145"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="165.2375"
+                                    s="156.19"
                                     offset="-0.3600000000000003"
                                   ><Orientation
-                                      h="0.06391283278873403"
+                                      h="0.07485984771076686"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.1000000000000005"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="167.1125"
+                                    s="157.79"
                                     offset="-0.25"
                                   ><Orientation
-                                      h="0.05328285155969236"
+                                      h="0.06241880999595735"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.2"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="168.9875"
+                                    s="159.39"
                                     offset="-0.16000000000000014"
                                   ><Orientation
-                                      h="0.04264080414413413"
+                                      h="0.049958395721942765"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.300000000000001"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="170.865"
+                                    s="160.99"
                                     offset="-0.08999999999999986"
                                   ><Orientation
-                                      h="0.03190406448502242"
+                                      h="0.037482436691661486"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.4"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="172.76"
+                                    s="162.59"
                                     offset="-0.040000000000000036"
                                   ><Orientation
-                                      h="0.020939347510708764"
+                                      h="0.02499479361892016"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.5"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="174.685"
+                                    s="164.19"
                                     offset="-0.009999999999999787"
                                   ><Orientation
-                                      h="0.010308913146243286"
+                                      h="0.012499349019361679"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.6000000000000005"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="176.64"
+                                    s="165.79"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1826,7 +1826,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="178.61"
+                                    s="167.39"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1836,7 +1836,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="180.58"
+                                    s="168.99"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1846,7 +1846,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="182.565"
+                                    s="170.59"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1856,7 +1856,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="184.565"
+                                    s="172.19"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1866,7 +1866,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="186.565"
+                                    s="173.79"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1876,7 +1876,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="188.565"
+                                    s="175.39"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1886,7 +1886,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="190.565"
+                                    s="176.99"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1896,7 +1896,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="192.565"
+                                    s="178.59"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1906,7 +1906,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="194.565"
+                                    s="180.19"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1916,7 +1916,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="196.565"
+                                    s="181.79"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1926,7 +1926,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="198.565"
+                                    s="183.39"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1936,7 +1936,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="200.55"
+                                    s="184.99"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1946,7 +1946,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="202.535"
+                                    s="186.59"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1956,7 +1956,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="204.495"
+                                    s="188.19"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1966,7 +1966,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="206.425"
+                                    s="189.79"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1976,7 +1976,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="208.38"
+                                    s="191.39"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1986,7 +1986,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="210.365"
+                                    s="192.99"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -1996,7 +1996,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="212.35"
+                                    s="194.59"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2006,7 +2006,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="214.335"
+                                    s="196.19"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2016,7 +2016,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="216.295"
+                                    s="197.79"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2026,7 +2026,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="218.18"
+                                    s="199.39"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2036,7 +2036,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="220.045"
+                                    s="200.99"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2046,7 +2046,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="221.94"
+                                    s="202.59"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2056,7 +2056,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="223.865"
+                                    s="204.19"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2066,7 +2066,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="225.82"
+                                    s="205.79"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2076,7 +2076,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="227.805"
+                                    s="207.39"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2086,7 +2086,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="229.765"
+                                    s="208.99"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2096,7 +2096,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="231.645"
+                                    s="210.59"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2106,7 +2106,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="233.445"
+                                    s="212.19"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2116,7 +2116,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="235.165"
+                                    s="213.79"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2126,7 +2126,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="236.805"
+                                    s="215.405"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2136,7 +2136,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="238.405"
+                                    s="217.05"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2146,7 +2146,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="240.005"
+                                    s="218.725"
                                     offset="0"
                                   ><Orientation
                                       h="0"
@@ -2156,7 +2156,7 @@ Duration: 10s, Time step: 0.1s"
                               ><Position><LanePosition
                                     roadId="0"
                                     laneId="-1"
-                                    s="241.62"
+                                    s="220.388829461273"
                                     offset="0"
                                   ><Orientation
                                       h="0"

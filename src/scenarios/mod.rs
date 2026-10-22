@@ -247,7 +247,9 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
 /// spec allows". That is the notion of relevance `PedestrianTTCGT` uses
 /// (`distance >= ttc · vx_ego`), with the *declared* speed bound in place of
 /// the solver's `vx`, so the window is a constant: a product of two variables
-/// would leave QF_LRA and break `Optimize`.
+/// would leave QF_LRA and break `Optimize`. The declared top speed is
+/// `speed_limits.max()` when the ego sets `speed_limits`, because that bound holds
+/// at every step. Else it is `initial_speed.max()` (D6).
 ///
 /// **Floored at the pedestrian box's `threshold_x`** (`min_distance / 2`), so
 /// a spec with `min_ttc: 0` still gets a window rather than a silently dropped
@@ -263,7 +265,13 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
 /// function. Two copies of a number are one edit from disagreeing.
 pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
     let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
-    let reachable_in_ttc = spec.min_ttc * ego.initial_speed.max();
+    // `speed_limits` holds at every step, so its max is the ego's top speed when the
+    // ego sets it (D6). Without it, the start range is the only declared speed.
+    let top_speed = ego
+        .speed_limits
+        .as_ref()
+        .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
+    let reachable_in_ttc = spec.min_ttc * top_speed;
     let box_threshold_x = spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
     Ok(reachable_in_ttc.max(box_threshold_x))
 }
@@ -398,3 +406,28 @@ pub(crate) mod cut_in_right;
 pub(crate) mod head_on;
 pub(crate) mod overtake_left;
 pub(crate) mod pedestrian_crossing;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dsl::types::ValueOrRange;
+    use crate::test_support::cut_in_left_spec;
+
+    /// The window is `min_ttc` times the ego's top speed. `speed_limits` holds at
+    /// every step, so its max is that top speed when the ego sets it (D6). The ego
+    /// starts at 15 m/s and `min_ttc` is 3 s; `min_distance / 2` is 2.5 m.
+    #[test]
+    fn test_lateral_relevance_window_uses_ego_speed_limits() {
+        for (speed_limits, expected) in [(None, 45.0), (Some([10.0, 20.0]), 60.0)] {
+            let mut spec = cut_in_left_spec();
+            spec.actors[0].speed_limits = speed_limits.map(ValueOrRange::Range);
+            let Ok(window) = lateral_relevance_window(&spec) else {
+                panic!("the spec has an ego, so the window must exist");
+            };
+            assert!(
+                (window - expected).abs() < 1e-9,
+                "speed_limits {speed_limits:?}: window {window}, expected {expected}"
+            );
+        }
+    }
+}

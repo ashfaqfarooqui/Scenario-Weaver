@@ -503,7 +503,9 @@ For steps where `t` or `t+1` falls in a lane change:
 span's upper end (the initial speed range widened by the acceleration band
 over the whole horizon, clipped to `max_velocity` when declared – not the
 initial `speed.max()` alone, which would understate how fast a still-
-accelerating vehicle can turn) and `R_min = wheelbase / tan(delta_max)` is
+accelerating vehicle can turn). When the actor sets `speed_limits`, the span
+is also clipped to that range. §3.7 holds the speed in that range at every
+step. `R_min = wheelbase / tan(delta_max)` is
 the exact minimum turn radius. Both are Rust `f64` constants computed once
 per actor before any Z3 term is built, so the bound stays linear.
 

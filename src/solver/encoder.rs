@@ -211,6 +211,16 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// displacement is near zero by design, and `PEDESTRIAN_*` already bounds
     /// their speed on both axes.
     ///
+    /// The base speed of both floors is `speed_limits.min()` when the actor sets
+    /// `speed_limits`, else `initial_speed.min()` (D6, variant B). The start range
+    /// can be higher than the floor that the author gives. For example,
+    /// `initial_speed: [8, 10]` and `speed_limits: [2, 15]` would require a mean speed
+    /// and a final speed of 4 m/s, but the author permits 2 m/s. With `speed_limits`,
+    /// the two floors are 1 m/s. The per-step floor `min` of
+    /// [`Self::encode_speed_limits`] already gives both, so the two floors do not
+    /// change the set of solutions. They stay because they make the solve faster:
+    /// without them, `head_on_near_miss_bicycle` is 8x slower (1.8 s to 14.6 s).
+    ///
     /// A second, narrower floor applies alongside the displacement one: the
     /// longitudinal speed at the *final* step must be back up to
     /// `TERMINAL_SPEED_FRACTION` of the actor's declared initial speed. The
@@ -256,8 +266,14 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             .filter(|a| a.role != ActorRole::Pedestrian)
             .filter_map(|a| {
                 let dir = f64::from(a.direction);
+                // `speed_limits.min()` holds at every step, so it replaces the start
+                // range as the base speed of both floors (D6, variant B).
+                let floor_speed = a
+                    .speed_limits
+                    .as_ref()
+                    .map_or_else(|| a.initial_speed.min(), |limits| limits.min());
                 let displacement_required =
-                    MIN_FORWARD_PROGRESS_FRACTION * a.initial_speed.min() * duration * dir;
+                    MIN_FORWARD_PROGRESS_FRACTION * floor_speed * duration * dir;
 
                 // The terminal-speed floor is asserted only where the
                 // actor's own declared dynamics can actually meet it. The
@@ -288,13 +304,12 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     } else {
                         -a.acceleration.min()
                     };
-                let terminal_speed_required = TERMINAL_SPEED_FRACTION * a.initial_speed.min();
+                let terminal_speed_required = TERMINAL_SPEED_FRACTION * floor_speed;
                 let terminal_speed_reachable = a.initial_speed.max() + a_along_max * duration;
                 let terminal_bound = (terminal_speed_reachable >= terminal_speed_required)
                     .then_some(terminal_speed_required * dir);
 
-                (a.initial_speed.min() > 0.0)
-                    .then(|| (a.id.clone(), displacement_required, terminal_bound))
+                (floor_speed > 0.0).then(|| (a.id.clone(), displacement_required, terminal_bound))
             })
             .collect();
 
@@ -334,7 +349,9 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// `initial_speed` bounds only `v[0]`. `encode_forward_progress` above bounds the
     /// mean speed over the horizon and the speed at the last step. Nothing else bounds
     /// the steps between them, so the solver can give a vehicle that leaves the speed
-    /// range of the author. Each step gets two linear bounds:
+    /// range of the author. For an actor with `speed_limits`, the two bounds above
+    /// read `min` and follow from the per-step floor below. Each step gets two linear
+    /// bounds:
     ///
     /// ```text
     /// direction * v_long[t]  >=  min
@@ -1011,6 +1028,55 @@ mod tests {
                 encoder.encode_ltl(&formula);
                 assert_eq!(encoder.check(), expected, "{formula:?}");
             });
+        }
+    }
+
+    /// The forward-progress floor and the terminal-speed floor read `speed_limits.min()`
+    /// when the actor sets it (D6, variant B). The npc starts in `[8, 10]` m/s. Without
+    /// `speed_limits`, the floors ask for a mean of 4 m/s over 5 s (20 m) and a final
+    /// speed of 4 m/s. With `speed_limits: [2, 15]`, the author permits 2 m/s at every
+    /// step and the floors ask for 1 m/s, so a slow npc is SAT. Each row adds one
+    /// bound that only a slow npc meets.
+    #[test]
+    fn test_forward_progress_floors_yield_to_speed_limits() {
+        type SlowBound = fn(&Z3Encoder) -> Bool;
+        let travels_at_most_15_m = |encoder: &Z3Encoder| {
+            let start = encoder.get_longitudinal_pos("npc", 0).clone();
+            let end = encoder.get_longitudinal_pos("npc", encoder.horizon).clone();
+            (&end - &start).le(real_from_f64(15.0))
+        };
+        let ends_at_most_3_m_s = |encoder: &Z3Encoder| {
+            encoder
+                .get_longitudinal_vel("npc", encoder.horizon)
+                .le(real_from_f64(3.0))
+        };
+        let slow_bounds: [(&str, SlowBound); 2] = [
+            ("displacement <= 15 m", travels_at_most_15_m),
+            ("final speed <= 3 m/s", ends_at_most_3_m_s),
+        ];
+        for (name, slow_bound) in slow_bounds {
+            for (speed_limits, expected) in [
+                (None, SatResult::Unsat),
+                (Some(ValueOrRange::Range([2.0, 15.0])), SatResult::Sat),
+            ] {
+                let cfg = Config::new();
+                z3::with_z3_config(&cfg, || {
+                    let mut spec = two_actor_diff_lane_spec();
+                    spec.actors[1].initial_speed = ValueOrRange::Range([8.0, 10.0]);
+                    spec.actors[1].speed_limits = speed_limits.clone();
+                    // The npc has no lane change, so the spec is not a valid cut-in:
+                    // use the full pipeline with no LTL goal.
+                    let mut encoder =
+                        encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::True);
+                    let bound = slow_bound(&encoder);
+                    encoder.coord_encoder.backend_mut().assert(&bound);
+                    assert_eq!(
+                        encoder.check(),
+                        expected,
+                        "{name}, speed_limits {speed_limits:?}"
+                    );
+                });
+            }
         }
     }
 
