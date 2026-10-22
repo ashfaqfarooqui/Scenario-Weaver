@@ -18,7 +18,9 @@
 #   - ego: lane 0, 12 m/s forward, starting at 0m
 #         performs overtake: right lane change (lane 0 -> 1), left lane change (lane 1 -> 0)
 #   - slow_npc: lane 0, 6-8 m/s forward, starting at 30-50m (ahead of ego)
+#         speed_limits [6, 8]: it stays in that range at every step
 #   - oncoming_npc: lane 1 (backward), 10-12 m/s, starting at 250-280m
+#         speed_limits [10, 12]: it stays in that range at every step
 #
 # Road: 2 lanes, 3.5m wide, bidirectional [1, -1]
 # Coordinate System: bicycle
@@ -83,26 +85,20 @@ actors:
     lane: 0                     # Same lane as ego (being overtaken)
     position: [30.0, 50.0]     # Ahead of ego
     initial_speed: [6.0, 8.0]          # Slow vehicle motivating overtake
+    # The slow vehicle stays slow at every step. See head_on_near_miss.yaml.
+    speed_limits: [6.0, 8.0]
     direction: 1                # Forward (+x)
     acceleration: [-3.0, 1.0]
-    behavior:
-      # Hold the declared band for the whole horizon, not just at t=0 --
-      # otherwise the "slow" vehicle accelerates out of its own band and the
-      # overtake loses its motivation. See head_on_near_miss.yaml.
-      speed_retention: 1.0
 
   - id: oncoming_npc
     role: npc
     lane: 1                     # Oncoming lane (backward traffic)
     position: [250.0, 280.0]   # Far enough to allow safe overtake
     initial_speed: [10.0, 12.0]        # Oncoming speed
+    # The oncoming vehicle keeps its speed at every step. See head_on_near_miss.yaml.
+    speed_limits: [10.0, 12.0]
     direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
-    behavior:
-      # The closing speed is what makes this a head-on near miss; without this
-      # the oncoming car coasts down towards the terminal-speed floor and the
-      # near miss is bought by it getting out of the way.
-      speed_retention: 1.0
 
 # Safety constraints - ENFORCE to maintain safety for all pairs
 min_ttc: 2.0

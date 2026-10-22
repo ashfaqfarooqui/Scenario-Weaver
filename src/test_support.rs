@@ -27,6 +27,7 @@ pub(crate) fn actor(
         position,
         initial_speed: speed,
         acceleration: ValueOrRange::Range([-8.0, 3.0]),
+        speed_limits: None,
         direction: 1,
         behavior: HashMap::new(),
         lane_changes: vec![],

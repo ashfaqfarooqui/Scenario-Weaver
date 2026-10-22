@@ -173,11 +173,11 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     }
 
     /// Encode lane-based velocity constraints, plus the forward-progress floor
-    /// and the opt-in per-actor speed-retention band.
+    /// and the opt-in per-actor `speed_limits`.
     pub fn encode_lane_velocity_constraints(&mut self) {
         self.coord_encoder.encode_lane_velocity_constraints();
         self.encode_forward_progress();
-        self.encode_speed_retention();
+        self.encode_speed_limits();
     }
 
     /// Require every vehicle to actually traverse the scenario.
@@ -328,57 +328,35 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         }
     }
 
-    /// Hold an actor inside its declared `initial_speed:` band for the whole horizon,
-    /// where — and only where — the actor asked for it.
+    /// Hold each actor that sets `speed_limits: [min, max]` inside that range at every
+    /// step, from `t = 0` to the horizon.
     ///
-    /// `initial_speed:` is an initial condition everywhere else: it pins `v[0]` and is
-    /// never mentioned again. `encode_forward_progress` above bounds the
-    /// *average* over the horizon and the *final* step, and nothing bounds the
-    /// steps in between, so the cheapest satisfying assignment rides whichever
-    /// of those bounds is closest. Measured on the shipped corpus at `2c7c8fc`,
-    /// every non-pedestrian actor in 16 of the 19 vehicle examples left its
-    /// declared band at some step: `head_on_near_miss`'s oncoming vehicle decayed
-    /// to 4.1 m/s against `[10.0, 12.0]` (riding `TERMINAL_SPEED_FRACTION`), and
-    /// its "slow vehicle motivating overtake" reached 13.5 m/s against
-    /// `[6.0, 8.0]` — the overtake was still enforced, but the reason for it had
-    /// evaporated.
-    ///
-    /// With `behavior.speed_retention: f` (`0 < f <= 1`) on an actor, every step
-    /// gets two constant-vs-variable inequalities:
+    /// `initial_speed` bounds only `v[0]`. `encode_forward_progress` above bounds the
+    /// mean speed over the horizon and the speed at the last step. Nothing else bounds
+    /// the steps between them, so the solver can give a vehicle that leaves the speed
+    /// range of the author. Each step gets two linear bounds:
     ///
     /// ```text
-    /// direction * v_long[t]  >=  f * speed.min()
-    /// direction * v_long[t]  <=  speed.max() / f
+    /// direction * v_long[t]  >=  min
+    /// direction * v_long[t]  <=  max
     /// ```
     ///
-    /// Both bounds are compile-time constants and `direction` is `±1`, so this
-    /// is a pair of linear bounds per actor per step — QF_LRA, exactly like the
-    /// two floors above; no products of variables are introduced.
+    /// Both bounds are constants and `direction` is `±1`, so this is a pair of linear
+    /// bounds for each actor and step: QF_LRA, the same as the two floors above.
     ///
-    /// The ceiling is not decoration. The floor half is bounded below by a
-    /// bound that at least exists (the terminal floor); the ceiling half is
-    /// unbounded above except by the acceleration band, which is why the
-    /// slow vehicle could exceed its declared maximum by 69% and outrun the
-    /// ego's own declared speed.
+    /// The key is opt-in for each actor. A per-step floor on all actors is what
+    /// `encode_forward_progress` does not do: a vehicle that brakes to a stop for a
+    /// pedestrian is correct driving. The author tells which vehicles are traffic that
+    /// holds a speed and which vehicle is under test.
     ///
-    /// **Opt-in per actor, defaulted off.** A per-step floor asserted on every
-    /// actor is precisely what `encode_forward_progress`'s doc comment refuses:
-    /// braking to a standstill for a pedestrian in the road is legitimate
-    /// driving, and SW-40 already had to narrow the terminal floor for a
-    /// declared braking manoeuvre. Per actor, the author states which vehicles
-    /// are background traffic that holds a speed and which is the vehicle under
-    /// test that may do anything. No corpus example changes unless it opts in.
+    /// `get_longitudinal_vel` is the signed along-track velocity in both coordinate
+    /// systems (Cartesian `vx`; the bicycle model's `longitudinal_vel = direction *
+    /// speed_v`). Thus the bound times `direction` does not depend on the frame.
     ///
-    /// `get_longitudinal_vel` is the *signed* along-track velocity in both
-    /// coordinate systems (Cartesian `vx`; the bicycle model's
-    /// `longitudinal_vel = direction * speed_v`), so multiplying the bound by
-    /// `direction` is frame-independent — unlike `a_along_max` above, which
-    /// has to know which frame bounds the acceleration.
-    ///
-    /// Pedestrians are excluded, and `ScenarioSpec::validate` rejects the key on
-    /// one: since SW-45 a pedestrian's authored speed governs `vy` and its `vx`
-    /// is pinned to zero, so an along-track band would be unsatisfiable.
-    fn encode_speed_retention(&mut self) {
+    /// Pedestrians are not included, and `ScenarioSpec::validate` rejects the key on
+    /// one. The speed of a pedestrian is its crossing speed `vy`, and its `vx` is zero,
+    /// so an along-track range is UNSAT.
+    fn encode_speed_limits(&mut self) {
         use crate::dsl::types::ActorRole;
 
         let horizon = self.horizon;
@@ -388,13 +366,9 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             .iter()
             .filter(|a| a.role != ActorRole::Pedestrian)
             .filter_map(|a| {
-                let fraction = a.speed_retention()?;
+                let limits = a.speed_limits.as_ref()?;
                 let dir = f64::from(a.direction);
-                Some((
-                    a.id.clone(),
-                    fraction * a.initial_speed.min() * dir,
-                    (a.initial_speed.max() / fraction) * dir,
-                ))
+                Some((a.id.clone(), limits.min() * dir, limits.max() * dir))
             })
             .collect();
 
