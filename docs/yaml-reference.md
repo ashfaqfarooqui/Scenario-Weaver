@@ -21,8 +21,8 @@ each of which rejects input it does not recognize.
 
 Two conventions recur throughout the schema and are defined here once.
 
-**ValueOrRange.** Several numeric fields (an actor's `position`, `initial_speed`, and
-`acceleration`, and a lane change's `start_time` and `duration`) accept either
+**ValueOrRange.** Several numeric fields (an actor's `position`, `initial_speed`,
+`speed_limits`, and `acceleration`, and a lane change's `start_time` and `duration`) accept either
 a scalar or a two-element `[min, max]` array. A scalar fixes the value: the
 solver is handed an equality and must honor it exactly. An array gives the
 solver a closed interval to choose from, and it will pick any value inside
@@ -184,10 +184,11 @@ satisfy the scenario's constraints.
 | `role` | enum | yes | n/a | `ego`, `npc`, or `pedestrian`. Exactly one `ego` is required; pedestrians use a simplified point-mass model with no steering. |
 | `lane` | integer | yes | n/a | Starting lane index, `0`-based. Must be less than `num_lanes`. |
 | `position` | ValueOrRange (m) | yes | n/a | Initial longitudinal position along the road. A range gives the solver a spawn window. |
-| `initial_speed` | ValueOrRange (m/s) | yes | n/a | Initial speed. Must be non-negative. |
+| `initial_speed` | ValueOrRange (m/s) | yes | n/a | Speed at `t = 0`, as a magnitude. Must be non-negative. For a vehicle, it is a start state only: see [`speed_limits`](#speed_limits). For a pedestrian, it is the start range of the crossing speed. Its maximum is also the ceiling of that speed at every step. |
+| `speed_limits` | number or `[min, max]` (m/s) | no | none | Vehicles only. The along-track speed stays inside this range at every step. One number `v` means `[v, v]`. `initial_speed` must be inside it. Rejected on a pedestrian. See [`speed_limits`](#speed_limits). |
 | `acceleration` | ValueOrRange (m/s²) | yes | n/a | Longitudinal acceleration bound for this actor. This is the real per-actor acceleration constraint the solver enforces. |
 | `direction` | int | yes | n/a | `+1` forward or `-1` backward. Must equal `lane_directions[lane]`; see the rule below. |
-| `behavior` | map | no | `{}` | Scenario-specific behavior parameters. Only three keys are accepted; see [Behavior keys](#behavior-keys). |
+| `behavior` | map | no | `{}` | Scenario-specific behavior parameters. Only two keys are accepted; see [Behavior keys](#behavior-keys). |
 | `lane_changes` | list of `LaneChangeConfig` | no | `[]` | Zero or more lane changes, applied in order. Presence in the list means enabled, with no separate on/off flag. |
 | `bicycle_params` | `BicycleParams` | no | none | Per-actor bicycle parameters, overriding `bicycle_config`. Only valid under `coordinate_system: bicycle`; rejected otherwise. See [`BicycleParams`](#bicycleparams). |
 
@@ -201,7 +202,7 @@ lane whose direction you want.
 ### Behavior keys
 
 The `behavior` map is untyped, so it is validated against a small allowlist
-rather than a per-scenario-type schema. Only three keys are accepted; any other
+rather than a per-scenario-type schema. Only two keys are accepted; any other
 key is a parse error, which turns a typo such as `walking_moad` into an
 immediate failure rather than a silently-defaulted behavior. Each accepted key
 is range-checked too, so a well-spelled key holding a nonsense value is also an
@@ -211,46 +212,63 @@ error rather than a silent default.
 |---|---|---|
 | `walking_mode` | `walk`, `run`, `hesitate` | Pedestrian gait. `walk` caps speed at 2.0 m/s, `run` at 5.0 m/s, `hesitate` introduces pauses during the crossing. |
 | `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. |
-| `speed_retention` | number in `(0, 1]` | Vehicles only. Hold the declared `initial_speed:` band for the whole horizon instead of only at `t = 0`. |
 
-The first two keys are meaningful only for pedestrian actors; `speed_retention`
-is rejected on a pedestrian. For vehicles, the behavioral pattern otherwise
-comes from `scenario_type` and `lane_changes`, not from `behavior`.
+Both keys are meaningful only for pedestrian actors. For vehicles, the behavioral
+pattern comes from `scenario_type` and `lane_changes`, not from `behavior`.
+The key `behavior.speed_retention` no longer exists. If a spec sets it, validation
+fails with a message that names the replacement: the actor key `speed_limits`.
 
-#### `speed_retention`
+#### `speed_limits`
 
-`initial_speed:` is an **initial condition**: it pins the actor's speed at `t = 0` and
-nothing else refers to it again. Between the first and last step an actor's
-speed is bounded only by its own `acceleration:` band, by the net-displacement
-floor, and by the terminal-step floor (see
-[`docs/z3_constraints.md`](z3_constraints.md)), so the solver is free to return
-a vehicle that drifts far outside the band it declared — an oncoming car that
-sheds speed to 41% of its declared minimum, or a "slow" vehicle that ends up
-69% above its declared maximum.
+`initial_speed:` is a start state. It pins the speed of the actor at `t = 0`
+and nothing else refers to it again. Between the first and last step, only the
+`acceleration:` band of the actor, the net-displacement floor and the
+terminal-step floor bound its speed (see
+[`docs/z3_constraints.md`](z3_constraints.md)). Thus, without `speed_limits`, an
+actor can leave its start range. In `examples/cut_in_left.yaml`, the `npc` starts
+at `[16, 20]` m/s, and a solved scenario takes it down to 5.4 m/s and up to
+32.9 m/s.
 
-`speed_retention: f` says the band means *hold this*, for this actor only. At
-every step the actor's along-track speed must satisfy
+`speed_limits: [min, max]` is an actor key, next to `initial_speed`. It bounds the
+speed of this actor at every step. With `direction` as `+1` or `-1`, the along-track
+speed must satisfy
 
 ```text
-f * speed.min()  <=  direction * v_long[t]  <=  speed.max() / f
+min  <=  direction * v_long[t]  <=  max          for t = 0 .. horizon
 ```
 
-`f = 1.0` is the declared band exactly. Smaller values widen it by the same
-relative factor on each side: `speed_retention: 0.8` on `initial_speed: [10.0, 12.0]`
-admits `[8.0, 15.0]`.
+One number `v` means `[v, v]`: the actor holds an exact speed. Validation
+rejects these specs:
 
-It is **off by default and opt-in per actor**, deliberately. A speed floor on
-every actor at every step would forbid braking hard — to a standstill, briefly —
-for a pedestrian in the road, which is legitimate driving and the point of an
-entire scenario type. Per actor, you state which vehicles are background traffic
-holding a speed and which is the vehicle under test that may do anything. Both
-head-on examples set it on `slow_npc` and `oncoming_npc` and leave the ego free.
+- `speed_limits` on a pedestrian. The crossing speed of a pedestrian comes from
+  `initial_speed` and `walking_mode`.
+- A value that is not finite, or not `0 <= min <= max`.
+- An `initial_speed` range that is not inside `speed_limits`.
 
-Both bounds are compile-time constants against a single solver variable, so this
-stays in QF_LRA. Note that it can make a spec unsatisfiable, exactly as intended:
-if the retained band contradicts what the scenario's safety constraints require,
-the generator reports UNSAT rather than quietly returning a vehicle that ignores
-its declared speed.
+The key is off by default. You opt in for each actor, on purpose. A speed
+floor on every actor at every step would forbid hard braking, and the ego must
+brake for a pedestrian in the road. In that scenario type, the braking is the
+point. For each actor, you state which vehicles are background traffic that
+holds a speed and which vehicle is under test and can do anything. Both head-on
+examples set `speed_limits` on `slow_npc` and `oncoming_npc` and leave the ego free.
+
+Both bounds are constants against one solver variable, so the encoding stays in
+QF_LRA. The key can make a spec unsatisfiable. If the limits contradict what the
+safety constraints need, the generator reports UNSAT. It does not return a
+vehicle that ignores its limits.
+
+A pedestrian has no `speed_limits`, but its `initial_speed` already acts as a
+limit. The maximum of `initial_speed` is the ceiling of the crossing speed at
+every step, and the range is also the start range.
+
+`speed_limits` is not the same as the spec-wide `max_velocity` and
+`min_velocity`:
+
+| | `speed_limits` | `max_velocity` / `min_velocity` |
+|---|---|---|
+| Scope | One actor | All actors in the spec |
+| Enforcement | Always a hard constraint | Set by `constraint_modes` (`enforce`, `ignore`, `violate`) |
+| Mode | None | Yes |
 
 ## `LaneChangeConfig`
 

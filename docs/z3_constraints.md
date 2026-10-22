@@ -310,6 +310,18 @@ declared lane change:
 An ego with no `lane_changes` declared is exempt from the jump constraint – it never needs it, since lane coupling already pins it to one lane for the
 whole run.
 
+**Speed limits (`encode_speed_limits()`, both encoders).** Source:
+`src/solver/encoder.rs`. For each non-pedestrian actor that declares
+`speed_limits`, and for every step `t = 0 .. horizon`, the encoder asserts
+
+```
+min * direction  ≤  vx[t]  ≤  max * direction     LRA
+```
+
+When `direction` is `-1`, the two bounds swap, so the lower bound is the
+smaller number. Without `speed_limits`, `initial_speed` bounds the speed only
+at `t = 0`. See [`speed_limits`](yaml-reference.md#speed_limits).
+
 ### 3.8 Lateral Velocity Bounds (`encode_lateral_velocity_bounds()`)
 
 Applied to every NPC and to an ego with declared lane changes:
