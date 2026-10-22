@@ -166,16 +166,20 @@ from the same method:
 |----------|---------|------------|
 | `lane[0]` | `lane[0] = lane_spec` (LIA) | `lane[0] = lane_spec` (LIA) |
 | `px[0]` | fixed or ranged from `actor.position` (LRA) | same, from `actor.position` (LRA) |
-| `vx[0]` | signed by `direction`, from `actor.initial_speed` (LRA) | signed by `direction`, intersected with the walk/run speed cap (LRA) |
-| `vy[0]` | `= 0` (not changing lanes at t=0) | **unconstrained** – a pedestrian may already be mid-crossing |
+| `vx[0]` | signed by `direction`, from `actor.initial_speed` (LRA) | `= 0` (a crossing pedestrian has no along-road velocity) |
+| `vy[0]` | `= 0` (not changing lanes at t=0) | the `actor.initial_speed` range, signed by `behavior.direction` and capped by the walk/run speed (LRA) |
 | `ax[0]` | fixed or ranged from `actor.acceleration` (LRA) | ranged from `actor.acceleration`, clamped to `[-1.0, 1.0]` m/s² |
-| `ay[0]` | `= 0` | **unconstrained** |
-| `py[0]` | via `encode_lane_position_coupling_at_time(0)`: `py[0] = to_real(lane[0])·lw + lw/2` (mixed LIA+LRA) | `py[0] = lane·lw + lw/2`, a constant (LRA) |
+| `ay[0]` | `= 0` | no initial-state constraint. The per-step bound `[-1.0, 1.0]` m/s² still applies at `t=0` |
+| `py[0]` | via `encode_lane_position_coupling_at_time(0)`: `py[0] = to_real(lane[0])·lw + lw/2` (mixed LIA+LRA) | `-SIDEWALK_WIDTH/2` for a `left_to_right` crossing, `road_width + SIDEWALK_WIDTH/2` for `right_to_left`, a constant (LRA) |
 
-The pedestrian path leaving `vy[0]`/`ay[0]` free is deliberate, not an
-oversight: a pedestrian crossing spec often wants the pedestrian already in
-motion laterally at `t=0`, and pinning them to zero the way a vehicle is
-pinned would make that unreachable.
+For a pedestrian, `initial_speed` is the crossing speed. It goes on `vy`,
+the lateral (crossing) axis, because a crossing is defined by predicates on
+`py`. The sign comes from `behavior.direction` (default `left_to_right`).
+`vx[0]` is pinned to 0, so the authored speed does not become an
+along-road drift.
+
+The pedestrian path leaves `ay[0]` without an initial-state constraint on
+purpose. The per-step acceleration bound of §3.3 still limits it.
 
 ### 3.3 Kinematics (`encode_kinematics()`)
 
@@ -242,6 +246,18 @@ and is asserted unconditionally at every step, not only where an
 `OnSidewalk` proposition happens to pin one instant – otherwise a pedestrian
 is free to drift arbitrarily far past the sidewalk strip everywhere the LTL
 formula doesn't literally say otherwise.
+
+On top of the octagon, a crossing model holds at every step
+(`encode_pedestrian_bounds_step()`):
+
+```
+vx[t] = 0                                                                  LRA
+0 ≤ vy[t] ≤ initial_speed.max   (left_to_right)                            LRA
+-initial_speed.max ≤ vy[t] ≤ 0  (right_to_left)                            LRA
+```
+
+`initial_speed.max` is capped by `v_max_ped`. For a pedestrian, the maximum
+of `initial_speed` is thus also a per-step limit on the crossing speed.
 
 Lane-position coupling for non-pedestrian actors is handled separately, in
 two forms:
