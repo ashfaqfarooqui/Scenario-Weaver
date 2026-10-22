@@ -145,7 +145,7 @@ pub const ALLOWED_BEHAVIOR_KEYS: &[&str] = &["direction", "walking_mode", "speed
 
 /// The widest `behavior.speed_retention` fraction that still means anything.
 ///
-/// `1.0` pins the actor inside its declared `speed:` band at every step;
+/// `1.0` pins the actor inside its declared `initial_speed:` band at every step;
 /// smaller values widen the band multiplicatively on both sides (see
 /// [`ActorSpec::speed_retention`]). Values above `1.0` would invert the band
 /// — floor above `speed.min()` *and* ceiling below `speed.max()`, so the
@@ -853,10 +853,10 @@ pub struct ActorSpec {
     pub lane: usize,
     /// Longitudinal position x at the start (m).
     pub position: ValueOrRange,
-    /// Speed at the start (m/s), as a magnitude. For a vehicle, `direction` gives the sign
+    /// Speed at `t = 0` (m/s), as a magnitude. The YAML key is `initial_speed`. For a vehicle, `direction` gives the sign
     /// of `vx`. For a pedestrian, this is the crossing speed, capped at the pedestrian
     /// limit of its walking mode.
-    pub speed: ValueOrRange,
+    pub initial_speed: ValueOrRange,
     /// Bounds of the acceleration (m/s²) at each step. For a vehicle, the bounds apply to
     /// the longitudinal acceleration. For a pedestrian, they apply to both axes, clamped
     /// to [`PEDESTRIAN_MAX_DECELERATION`] and [`PEDESTRIAN_MAX_ACCELERATION`].
@@ -878,7 +878,7 @@ pub struct ActorSpec {
 impl ActorSpec {
     /// The actor's opt-in speed-retention fraction, if it declared one.
     ///
-    /// `speed:` is an **initial condition** everywhere else in this crate: it
+    /// `initial_speed:` is an **initial condition** everywhere else in this crate: it
     /// pins `v[0]` and is never referred to again, so between step 1 and the
     /// horizon an actor's speed is bounded only by its acceleration band and
     /// by the two floors in `encode_forward_progress` (net displacement, and
@@ -991,9 +991,9 @@ fn default_max_lateral_acceleration() -> f64 {
 /// `Deserialize` is hand-written rather than derived from
 /// `#[serde(untagged)]`. The derived untagged form buffers the value into a
 /// generic `Content` tree and retries each variant against it, which loses
-/// the original deserializer's position tracking — `speed: "fast"` used to
+/// the original deserializer's position tracking — `initial_speed: "fast"` used to
 /// report `data did not match any variant of untagged enum ValueOrRange` at
-/// the line/column of the *start of the actor mapping*, not the `speed:` key,
+/// the line/column of the *start of the actor mapping*, not the `initial_speed:` key,
 /// and named an internal type the user has never heard of. Visiting the value
 /// directly (no buffering) keeps the deserializer's real position, and a
 /// custom `expecting` message states the accepted shapes in DSL terms instead
@@ -1272,7 +1272,7 @@ impl ScenarioSpec {
         // NEW: Validate all actor parameters
         let num_lanes = self.get_num_lanes();
         for actor in &self.actors {
-            if actor.speed.min() < 0.0 {
+            if actor.initial_speed.min() < 0.0 {
                 return Err(format!("{} speed must be non-negative", actor.id));
             }
             if actor.acceleration.min() > actor.acceleration.max() {
@@ -1283,7 +1283,7 @@ impl ScenarioSpec {
                     return Err(format!("{} position range invalid: min >= max", actor.id));
                 }
             }
-            if let ValueOrRange::Range([min, max]) = actor.speed {
+            if let ValueOrRange::Range([min, max]) = actor.initial_speed {
                 if min >= max {
                     return Err(format!("{} speed range invalid: min >= max", actor.id));
                 }
@@ -1384,11 +1384,11 @@ impl ScenarioSpec {
                         actor.id
                     ));
                 }
-                if actor.speed.min() <= 0.0 {
+                if actor.initial_speed.min() <= 0.0 {
                     return Err(format!(
                         "Actor {}: behavior.speed_retention requires a positive speed.min(), got {}",
                         actor.id,
-                        actor.speed.min()
+                        actor.initial_speed.min()
                     ));
                 }
             }
@@ -1880,6 +1880,40 @@ mod tests {
         }
     }
 
+    /// SWS-01: the actor key `speed` was renamed to `initial_speed`. A file that still
+    /// sets `speed` in an actor gets an error that names the replacement. The same key in
+    /// another mapping is an ordinary unknown field and keeps serde's error.
+    #[test]
+    fn test_actor_speed_is_rejected_with_the_replacement() {
+        let base = include_str!("../../examples/cut_in_left.yaml");
+        let in_actor = base.replacen(
+            "    initial_speed: [14.0, 16.0]\n",
+            "    speed: [14.0, 16.0]\n",
+            1,
+        );
+        let in_road = base.replacen("  num_lanes: 3\n", "  num_lanes: 3\n  speed: 10.0\n", 1);
+        assert_ne!(in_actor, base, "the actor row must change the YAML");
+        assert_ne!(in_road, base, "the road row must change the YAML");
+        let rows = [
+            ("inside an actor", in_actor, true),
+            ("inside the road", in_road, false),
+        ];
+        for (case, yaml, wants_replacement) in rows {
+            let err = crate::dsl::parse_yaml(&yaml)
+                .expect_err("a speed key here must be rejected")
+                .to_string();
+            assert_eq!(
+                err.contains("use initial_speed"),
+                wants_replacement,
+                "{case}: {err}"
+            );
+            assert!(
+                wants_replacement || err.contains("unknown field `speed`"),
+                "{case}: {err}"
+            );
+        }
+    }
+
     /// A `ScenarioSpec` mutation and the message substring `validate()` must
     /// answer it with.
     type SpecRow = (&'static str, fn(&mut ScenarioSpec), &'static str);
@@ -1982,7 +2016,7 @@ mod tests {
             ),
             (
                 "negative speed",
-                |s| s.actors[1].speed = ValueOrRange::Value(-1.0),
+                |s| s.actors[1].initial_speed = ValueOrRange::Value(-1.0),
                 "npc speed must be non-negative",
             ),
             (
@@ -1997,7 +2031,7 @@ mod tests {
             ),
             (
                 "inverted speed range",
-                |s| s.actors[1].speed = ValueOrRange::Range([14.0, 12.0]),
+                |s| s.actors[1].initial_speed = ValueOrRange::Range([14.0, 12.0]),
                 "npc speed range invalid",
             ),
             (
@@ -2037,7 +2071,7 @@ mod tests {
             (
                 "speed_retention with zero speed",
                 |s| {
-                    s.actors[1].speed = ValueOrRange::Range([0.0, 14.0]);
+                    s.actors[1].initial_speed = ValueOrRange::Range([0.0, 14.0]);
                     s.actors[1]
                         .behavior
                         .insert("speed_retention".to_string(), serde_json::json!(0.8));
@@ -2349,14 +2383,14 @@ mod tests {
         role: ego
         lane: 0
         position: 50.0
-        speed: 15.0
+        initial_speed: 15.0
         direction: 1
         acceleration: [-8.0, 3.0]
       - id: npc
         role: npc
         lane: 1
         position: 60.0
-        speed: 13.0
+        initial_speed: 13.0
         direction: 1
         acceleration: [-8.0, 3.0]
     min_ttc: 3.0
@@ -2385,14 +2419,14 @@ actors:
     role: ego
     lane: 0
     position: 50.0
-    speed: 20.0
+    initial_speed: 20.0
     direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 2
     position: 150.0
-    speed: 20.0
+    initial_speed: 20.0
     direction: 1
     acceleration: [-8.0, 3.0]
 min_ttc: 3.0

@@ -194,7 +194,7 @@ road surface to settle on the far kerb; `behavior.direction` (`left_to_right` or
 `right_to_left`) chooses which pair of kerbs those are.
 
 Because the road runs along the longitudinal axis, a crossing is lateral motion,
-and it is the lateral velocity that the authored `speed:` governs: the pedestrian
+and it is the lateral velocity that the authored `initial_speed:` governs: the pedestrian
 crosses at its walking speed, not drifting along the road. The speed is capped by
 a walking mode, selected with `behavior.walking_mode`, walking by default or
 running when set to `run`. A pedestrian may begin the scenario already in motion

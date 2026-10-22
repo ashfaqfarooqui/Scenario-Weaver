@@ -251,7 +251,7 @@ See [adversarial generation](adversarial-generation.md).
 
 When more than one scenario is requested, diversity comes primarily from **stratified
 sampling**. Before generation starts, every free initial-condition range in the spec
-(each actor's `position:` or `speed:` given as a range rather than a fixed value, the
+(each actor's `position:` or `initial_speed:` given as a range rather than a fixed value, the
 ego included) is cut into `N` strata, and a seeded Latin hypercube assigns scenario
 `i` one stratum per dimension (`--seed`, default `0x5745_4156_4552`; see
 [`src/solver/diversity.rs`](../src/solver/diversity.rs)). This is what actually spreads

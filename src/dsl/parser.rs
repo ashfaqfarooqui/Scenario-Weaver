@@ -15,22 +15,38 @@ pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
 /// The message for a file that still sets the removed top-level `lane_width`.
 const REMOVED_LANE_WIDTH: &str = "lane_width at the top level was removed; use road.lane_width";
 
-/// Wrap a YAML error. serde reports the removed top-level `lane_width` key as an
-/// unknown field, and it gives the same error for a `lane_width` key in a nested
-/// mapping. This function gives the message that names the replacement only when
-/// the key is at the top level of `yaml_content`.
+/// The message for a file that still sets the removed actor key `speed`.
+const REMOVED_ACTOR_SPEED: &str = "speed was renamed; use initial_speed";
+
+/// True if an actor of `document` sets the removed key `speed`.
+fn has_actor_speed(document: &serde_json::Map<String, serde_json::Value>) -> bool {
+    document
+        .get("actors")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|actors| actors.iter().any(|actor| actor.get("speed").is_some()))
+}
+
+/// Wrap a YAML error. serde reports a removed key as an unknown field, and it gives
+/// the same error for a key of the same name in a nested mapping. This function gives
+/// the message that names the replacement only when the key is where the removed key
+/// was: `lane_width` at the top level of `yaml_content`, or `speed` in an actor.
 fn yaml_error(error: serde_saphyr::Error, yaml_content: &str) -> ScenarioGenError {
-    let is_unknown_lane_width = matches!(
-        error.without_snippet(),
-        serde_saphyr::Error::SerdeUnknownField { field, .. } if field == "lane_width"
-    );
-    let at_top_level = is_unknown_lane_width
-        && serde_saphyr::from_str::<serde_json::Value>(yaml_content)
-            .is_ok_and(|document| document.get("lane_width").is_some());
-    if at_top_level {
-        ScenarioGenError::InvalidSpec(REMOVED_LANE_WIDTH.to_string())
-    } else {
-        ScenarioGenError::YamlParse(error)
+    let unknown_field = match error.without_snippet() {
+        serde_saphyr::Error::SerdeUnknownField { field, .. } => Some(field.clone()),
+        _ => None,
+    };
+    let message = unknown_field.and_then(|field| {
+        let value = serde_saphyr::from_str::<serde_json::Value>(yaml_content).ok()?;
+        let document = value.as_object()?;
+        match field.as_str() {
+            "lane_width" => document.get("lane_width").map(|_| REMOVED_LANE_WIDTH),
+            "speed" => has_actor_speed(document).then_some(REMOVED_ACTOR_SPEED),
+            _ => None,
+        }
+    });
+    match message {
+        Some(message) => ScenarioGenError::InvalidSpec(message.to_string()),
+        None => ScenarioGenError::YamlParse(error),
     }
 }
 
@@ -112,6 +128,12 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
         ));
     }
 
+    if has_actor_speed(document) {
+        return Err(ScenarioGenError::InvalidSpec(
+            REMOVED_ACTOR_SPEED.to_string(),
+        ));
+    }
+
     let entries = imports.as_array().ok_or_else(|| {
         ScenarioGenError::InvalidSpec(format!(
             "`imports` must be a list of file paths, got: {imports}"
@@ -187,7 +209,7 @@ actors:
     role: ego
     lane: 1
     position: 50.0
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: [-8.0, 3.0]
 
@@ -195,7 +217,7 @@ actors:
     role: npc
     lane: 0
     position: 60.0
-    speed: 13.0
+    initial_speed: 13.0
     direction: 1
     acceleration: [-8.0, 3.0]
 min_ttc: 3.0
@@ -232,14 +254,14 @@ actors:
     role: ego
     lane: 0
     position: 50.0
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 1
     position: 65.0
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: [-2.0, 0.0]
 
@@ -271,14 +293,14 @@ actors:
     role: ego
     lane: 0
     position: [0.0, 55.0]
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 1
     position: [20.0, 80.0]
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: [-2.0, 0.0]
 
@@ -296,7 +318,7 @@ num_scenarios: 1
         assert!(!ego.position.is_fixed());
         assert_eq!(ego.position.min(), 0.0);
         assert_eq!(ego.position.max(), 55.0);
-        assert!(ego.speed.is_fixed());
+        assert!(ego.initial_speed.is_fixed());
     }
 
     /// The scenario that the import rows below share. Lanes 0 and 1 drive forward in
@@ -309,14 +331,14 @@ actors:
     role: ego
     lane: 0
     position: 50.0
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 1
     position: 60.0
-    speed: 13.0
+    initial_speed: 13.0
     direction: 1
     acceleration: [-8.0, 3.0]
 min_ttc: 3.0
@@ -389,6 +411,22 @@ num_scenarios: 1
             .expect_err("a top-level lane_width must be rejected")
             .to_string();
         assert!(err.contains("use road.lane_width"), "got: {err}");
+    }
+
+    /// An actor `speed` key in a file with `imports:` gets the same error that `parse_yaml`
+    /// gives, because this path deserializes from the merged value.
+    /// `dsl::types::tests::test_actor_speed_is_rejected_with_the_replacement` owns the other path.
+    #[test]
+    fn test_parse_yaml_file_rejects_actor_speed_with_imports() {
+        let scenario = format!(
+            "imports:\n  - road.yaml\n{}",
+            IMPORT_SCENARIO.replacen("    initial_speed: 15.0\n", "    speed: 15.0\n", 1)
+        );
+        let road = "num_lanes: 2\nlane_width: 3.0\nlane_directions: [1, 1]\n";
+        let err = parse_in_dir(&[("scenario.yaml", &scenario), ("road.yaml", road)])
+            .expect_err("an actor speed key must be rejected")
+            .to_string();
+        assert!(err.contains("use initial_speed"), "got: {err}");
     }
 
     /// A scenario file whose top level is not a mapping cannot hold `imports:` or a road

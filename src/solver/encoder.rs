@@ -227,7 +227,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// The terminal floor is narrowed to the actors that can meet it. "A dip,
     /// not an ending state" covers a stop in the middle of the horizon and says
     /// nothing about a stop *at* it, and a spec can demand exactly that: with
-    /// `speed: 20.0` and `acceleration: [-5.0, -1.9]` the declared band forces
+    /// `initial_speed: 20.0` and `acceleration: [-5.0, -1.9]` the declared band forces
     /// the actor to shed at least 1.9 m/s² at every step, so it reaches the
     /// horizon at 1 m/s at the very fastest — a braking manoeuvre that ends at
     /// rest, which is the whole scenario. The displacement floor accepts it
@@ -257,7 +257,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             .filter_map(|a| {
                 let dir = f64::from(a.direction);
                 let displacement_required =
-                    MIN_FORWARD_PROGRESS_FRACTION * a.speed.min() * duration * dir;
+                    MIN_FORWARD_PROGRESS_FRACTION * a.initial_speed.min() * duration * dir;
 
                 // The terminal-speed floor is asserted only where the
                 // actor's own declared dynamics can actually meet it. The
@@ -288,12 +288,13 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     } else {
                         -a.acceleration.min()
                     };
-                let terminal_speed_required = TERMINAL_SPEED_FRACTION * a.speed.min();
-                let terminal_speed_reachable = a.speed.max() + a_along_max * duration;
+                let terminal_speed_required = TERMINAL_SPEED_FRACTION * a.initial_speed.min();
+                let terminal_speed_reachable = a.initial_speed.max() + a_along_max * duration;
                 let terminal_bound = (terminal_speed_reachable >= terminal_speed_required)
                     .then_some(terminal_speed_required * dir);
 
-                (a.speed.min() > 0.0).then(|| (a.id.clone(), displacement_required, terminal_bound))
+                (a.initial_speed.min() > 0.0)
+                    .then(|| (a.id.clone(), displacement_required, terminal_bound))
             })
             .collect();
 
@@ -327,10 +328,10 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         }
     }
 
-    /// Hold an actor inside its declared `speed:` band for the whole horizon,
+    /// Hold an actor inside its declared `initial_speed:` band for the whole horizon,
     /// where — and only where — the actor asked for it.
     ///
-    /// `speed:` is an initial condition everywhere else: it pins `v[0]` and is
+    /// `initial_speed:` is an initial condition everywhere else: it pins `v[0]` and is
     /// never mentioned again. `encode_forward_progress` above bounds the
     /// *average* over the horizon and the *final* step, and nothing bounds the
     /// steps in between, so the cheapest satisfying assignment rides whichever
@@ -391,8 +392,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 let dir = f64::from(a.direction);
                 Some((
                     a.id.clone(),
-                    fraction * a.speed.min() * dir,
-                    (a.speed.max() / fraction) * dir,
+                    fraction * a.initial_speed.min() * dir,
+                    (a.initial_speed.max() / fraction) * dir,
                 ))
             })
             .collect();
@@ -743,9 +744,9 @@ mod tests {
     fn oncoming_spec(coord: crate::dsl::types::CoordinateSystem) -> ScenarioSpec {
         let mut spec = two_actor_same_lane_spec();
         spec.coordinate_system = coord;
-        spec.actors[0].speed = ValueOrRange::Value(10.0);
+        spec.actors[0].initial_speed = ValueOrRange::Value(10.0);
         spec.actors[0].direction = 1;
-        spec.actors[1].speed = ValueOrRange::Value(8.0);
+        spec.actors[1].initial_speed = ValueOrRange::Value(8.0);
         spec.actors[1].direction = -1;
         spec.actors[1].position = ValueOrRange::Value(100.0);
         spec

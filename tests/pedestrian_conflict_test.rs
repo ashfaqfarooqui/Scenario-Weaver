@@ -35,14 +35,14 @@ actors:
     role: ego
     lane: 0
     position: [0.0, 40.0]
-    speed: [8.0, 12.0]
+    initial_speed: [8.0, 12.0]
     direction: 1
     acceleration: [-5.0, 2.0]
   - id: pedestrian
     role: pedestrian
     lane: 0
     position: [10.0, 60.0]
-    speed: [0.8, 1.5]
+    initial_speed: [0.8, 1.5]
     direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
@@ -144,7 +144,10 @@ fn test_enforced_pedestrian_ttc_a_crossing_cannot_meet_is_infeasible() {
         .replace("lane_directions: [1, 1]", "lane_directions: [1, 1, 1]")
         .replace("time_step: 0.3", "time_step: 0.5")
         .replace("    position: [0.0, 40.0]\n", "    position: 0.0\n")
-        .replace("    speed: [8.0, 12.0]\n", "    speed: 12.0\n")
+        .replace(
+            "    initial_speed: [8.0, 12.0]\n",
+            "    initial_speed: 12.0\n",
+        )
         .replace("    acceleration: [-5.0, 2.0]\n", "    acceleration: 0.0\n");
 
     let spec = scenario_weaver::dsl::parser::parse_yaml(&yaml)

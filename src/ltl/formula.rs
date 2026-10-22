@@ -94,14 +94,14 @@ pub enum Proposition {
 
     /// Actor's longitudinal speed exceeds threshold (linear constraint: |vx| >= velocity)
     /// Uses absolute value of longitudinal velocity (vx), not vector magnitude.
-    /// Matches YAML "speed" semantics which sets vx (signed by lane direction).
+    /// Matches YAML "initial_speed" semantics which sets vx (signed by lane direction).
     /// Non-strict at the boundary, matching `compute_validation_metrics`'s
     /// `vx_abs >= min_velocity - METRIC_TOL` safe reading.
     VelocityGT { actor: String, velocity: f64 },
 
     /// Actor's longitudinal speed is below threshold (linear constraint: |vx| <= velocity)
     /// Uses absolute value of longitudinal velocity (vx), not vector magnitude.
-    /// Matches YAML "speed" semantics which sets vx (signed by lane direction).
+    /// Matches YAML "initial_speed" semantics which sets vx (signed by lane direction).
     /// Non-strict at the boundary, matching `compute_validation_metrics`'s
     /// `vx_abs <= max_velocity + METRIC_TOL` safe reading.
     VelocityLT { actor: String, velocity: f64 },

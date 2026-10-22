@@ -35,12 +35,12 @@ fn generate_from_file(name: &str) -> (Scenario, scenario_weaver::dsl::types::Sce
 
 // ─── Basic pedestrian crossing (walk mode) ───
 
-/// SW-45: the authored `speed:` governs the *crossing* (the lateral velocity
+/// SW-45: the authored `initial_speed:` governs the *crossing* (the lateral velocity
 /// `vy`), not an along-road drift, and the along-road velocity `vx` of a
 /// crossing pedestrian is ≈0.
 ///
 /// Before the fix the crossing ran at the raw walk cap (2.0 m/s) regardless of
-/// the authored `speed:` [0.8, 1.5], the authored speed was pinned to `vx`
+/// the authored `initial_speed:` [0.8, 1.5], the authored speed was pinned to `vx`
 /// where it decayed to a standstill and could sign-flip (a pedestrian walking
 /// backwards along the road), and `vy` was free of the authored bound
 /// entirely. Concretely, before: `vx: 0.8 → 0.5 → 0.2 → 0 …` and
@@ -53,8 +53,8 @@ fn test_pedestrian_crossing_speed_is_the_lateral_crossing_speed() {
         .iter()
         .find(|a| a.role == ActorRole::Pedestrian)
         .expect("pedestrian in spec");
-    let authored_max = ped_spec.speed.max();
-    let authored_min = ped_spec.speed.min();
+    let authored_max = ped_spec.initial_speed.max();
+    let authored_min = ped_spec.initial_speed.min();
 
     let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");
 
@@ -178,8 +178,8 @@ fn test_pedestrian_running_speed_bounds() {
         .iter()
         .find(|a| a.role == ActorRole::Pedestrian)
         .expect("runner in spec");
-    let authored_min = runner_spec.speed.min();
-    let authored_max = runner_spec.speed.max();
+    let authored_min = runner_spec.initial_speed.min();
+    let authored_max = runner_spec.initial_speed.max();
     assert!(
         authored_max > PEDESTRIAN_WALK_MAX_SPEED,
         "pedestrian_running must author a speed above the walk cap for run mode to matter"
@@ -349,14 +349,14 @@ actors:
     role: ego
     lane: 0
     position: 0.0
-    speed: 20.0
+    initial_speed: 20.0
     direction: 1
     acceleration: [-5.0, -1.9]
   - id: ped
     role: pedestrian
     lane: 0
     position: 110.0
-    speed: [0.8, 1.4]
+    initial_speed: [0.8, 1.4]
     direction: 1
     acceleration: [-0.8, 0.8]
     behavior:

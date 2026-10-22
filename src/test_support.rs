@@ -25,7 +25,7 @@ pub(crate) fn actor(
         role,
         lane,
         position,
-        speed,
+        initial_speed: speed,
         acceleration: ValueOrRange::Range([-8.0, 3.0]),
         direction: 1,
         behavior: HashMap::new(),
@@ -239,7 +239,7 @@ pub(crate) fn pedestrian_boundary_spec(ped_position: f64) -> ScenarioSpec {
     spec.road = Some(road(vec![1]));
     spec.actors[1].behavior = HashMap::new();
     spec.actors[1].position = ValueOrRange::Value(ped_position);
-    spec.actors[1].speed = ValueOrRange::Value(1.0);
+    spec.actors[1].initial_speed = ValueOrRange::Value(1.0);
     spec
 }
 

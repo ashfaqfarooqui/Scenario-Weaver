@@ -760,7 +760,7 @@ fn continuous_features(
             }
         }
 
-        if let ValueOrRange::Range([lo, hi]) = actor_spec.speed {
+        if let ValueOrRange::Range([lo, hi]) = actor_spec.initial_speed {
             let range = hi - lo;
             if range > 0.0 {
                 for idx in sample_indices {

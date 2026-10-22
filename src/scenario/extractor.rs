@@ -82,7 +82,7 @@ mod tests {
         // No choice the solver makes later can leave the metric unevaluated.
         spec.actors[1].lane = 1;
         spec.actors[1].position = ValueOrRange::Value(80.0);
-        spec.actors[1].speed = ValueOrRange::Value(9.0);
+        spec.actors[1].initial_speed = ValueOrRange::Value(9.0);
         // Two lane changes that cancel. `CutInLeftModel::validate` requires
         // the npc to declare at least one, and also requires them to *end*
         // in the ego's lane. A single `Left` change would satisfy the first

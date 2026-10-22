@@ -157,7 +157,7 @@ actors:
     role: ego
     lane: 1
     position: 50.0
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: [-8.0, 3.0]
 
@@ -165,7 +165,7 @@ actors:
     role: npc
     lane: 0
     position: [60.0, 80.0]
-    speed: [12.0, 14.0]
+    initial_speed: [12.0, 14.0]
     direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:

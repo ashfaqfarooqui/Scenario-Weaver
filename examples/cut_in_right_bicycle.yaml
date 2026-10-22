@@ -44,7 +44,7 @@ actors:
     role: ego
     lane: 1
     position: [40.0, 60.0]
-    speed: [14.0, 16.0]
+    initial_speed: [14.0, 16.0]
     direction: 1
     acceleration: [-8.0, 3.0]
 
@@ -52,7 +52,7 @@ actors:
     role: npc
     lane: 2                    # right of ego
     position: [50.0, 80.0]
-    speed: [16.0, 20.0]
+    initial_speed: [16.0, 20.0]
     direction: 1
     acceleration: [-8.0, 3.0]
 

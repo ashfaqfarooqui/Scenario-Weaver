@@ -799,7 +799,7 @@ mod tests {
             let mut spec = single_ego_spec();
             spec.actors[0].lane = 0;
             spec.actors[0].position = ValueOrRange::Value(0.0);
-            spec.actors[0].speed = ValueOrRange::Value(20.0);
+            spec.actors[0].initial_speed = ValueOrRange::Value(20.0);
             spec.max_velocity = Some(25.0);
             spec.min_velocity = Some(10.0);
             spec

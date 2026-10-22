@@ -76,7 +76,7 @@ fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintMo
 /// guard's *position* fails rather than silently passing.
 fn relevance_window(spec: &ScenarioSpec) -> f64 {
     let ego = spec.ego().expect("ego actor");
-    (spec.min_ttc * ego.speed.max()).max(spec.min_distance / 2.0)
+    (spec.min_ttc * ego.initial_speed.max()).max(spec.min_distance / 2.0)
 }
 
 /// `(|dx|, |dy|)` between the pedestrian and the ego at every step.

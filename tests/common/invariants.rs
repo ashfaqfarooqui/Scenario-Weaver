@@ -616,7 +616,7 @@ fn check_per_step_constraint_modes(
 /// derives the number again from the spec.
 pub fn lateral_relevance_window(spec: &ScenarioSpec) -> f64 {
     let ego = spec.ego().expect("a validated spec has an ego");
-    (spec.min_ttc * ego.speed.max()).max(spec.min_distance / 2.0)
+    (spec.min_ttc * ego.initial_speed.max()).max(spec.min_distance / 2.0)
 }
 
 /// Apply the decision rule of [`check_constraint_modes`] to one field.

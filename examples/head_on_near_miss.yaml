@@ -46,7 +46,7 @@ actors:
     role: ego
     lane: 0                     # Forward lane
     position: 0.0               # Starting at x=0m
-    speed: 12.0                 # 12 m/s forward
+    initial_speed: 12.0                 # 12 m/s forward
     direction: 1                # Forward (+x)
     acceleration: [-5.0, 3.0]
     lane_changes:
@@ -63,7 +63,7 @@ actors:
     role: npc
     lane: 0                     # Same lane as ego (being overtaken)
     position: [30.0, 50.0]     # Ahead of ego
-    speed: [6.0, 8.0]          # Slow vehicle motivating overtake
+    initial_speed: [6.0, 8.0]          # Slow vehicle motivating overtake
     direction: 1                # Forward (+x)
     acceleration: [-2.0, 1.0]
     behavior:
@@ -77,7 +77,7 @@ actors:
     role: npc
     lane: 1                     # Oncoming lane (backward traffic)
     position: [200.0, 220.0]   # Far enough to allow safe overtake
-    speed: [10.0, 12.0]        # Oncoming speed
+    initial_speed: [10.0, 12.0]        # Oncoming speed
     direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
     behavior:

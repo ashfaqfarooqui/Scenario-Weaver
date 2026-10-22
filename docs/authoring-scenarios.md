@@ -76,7 +76,7 @@ actors:
     role: ego
     lane: 1
     position: [0.0, 55.0]
-    speed: [14.0, 16.0]
+    initial_speed: [14.0, 16.0]
     direction: 1
     acceleration: [-8.0, 3.0]
 ```
@@ -97,7 +97,7 @@ up to 3 m/s².
     role: npc
     lane: 0
     position: [20.0, 80.0]
-    speed: [16.0, 20.0]
+    initial_speed: [16.0, 20.0]
     direction: 1
     acceleration: [-8.0, 3.0]
 
@@ -205,7 +205,7 @@ encodes, how violation interacts with the LTL, and when to reach for each) see
 The cut-in above already uses ranges to get five different scenarios. It is
 worth seeing why that works, and what the alternative gives you.
 
-When you write `speed: [14.0, 16.0]` and ask for five scenarios, you are handing
+When you write `initial_speed: [14.0, 16.0]` and ask for five scenarios, you are handing
 the solver an interval and asking for five distinct points that each satisfy
 every constraint. Before generation starts, every such range on every actor,
 ego included, is cut into five strata, and a seeded Latin hypercube confines

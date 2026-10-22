@@ -879,7 +879,7 @@ mod tests {
 
     fn create_test_spec() -> ScenarioSpec {
         let mut spec = cut_in_left_spec();
-        spec.actors[1].speed = ValueOrRange::Range([10.0, 20.0]);
+        spec.actors[1].initial_speed = ValueOrRange::Range([10.0, 20.0]);
         spec
     }
 
@@ -1008,7 +1008,7 @@ mod tests {
                 role: ActorRole::Ego,
                 lane: 0,
                 position: ValueOrRange::Value(0.0),
-                speed: ValueOrRange::Value(10.0),
+                initial_speed: ValueOrRange::Value(10.0),
                 acceleration: ValueOrRange::Range([-2.0, 2.0]),
                 direction: 1,
                 behavior: HashMap::new(),
@@ -1054,7 +1054,7 @@ mod tests {
                 role: ActorRole::Ego,
                 lane: 0,
                 position: ValueOrRange::Value(100.0),
-                speed: ValueOrRange::Value(10.0),
+                initial_speed: ValueOrRange::Value(10.0),
                 acceleration: ValueOrRange::Range([-2.0, 2.0]),
                 direction: -1,
                 behavior: HashMap::new(),
@@ -1095,7 +1095,7 @@ mod tests {
                 role: ActorRole::Npc,
                 lane: 0,
                 position: ValueOrRange::Value(50.0),
-                speed: ValueOrRange::Value(15.0),
+                initial_speed: ValueOrRange::Value(15.0),
                 acceleration: ValueOrRange::Range([-2.0, 2.0]),
                 direction: 1,
                 behavior: HashMap::new(),
@@ -1160,7 +1160,7 @@ mod tests {
                 role: ActorRole::Ego,
                 lane: 0,
                 position: ValueOrRange::Value(0.0),
-                speed: ValueOrRange::Value(10.0),
+                initial_speed: ValueOrRange::Value(10.0),
                 acceleration: ValueOrRange::Range([0.0, 0.0]),
                 direction: 1,
                 behavior: HashMap::new(),

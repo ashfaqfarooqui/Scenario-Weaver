@@ -614,13 +614,13 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// Derived from the spec, not from a single field: the initial speed range
     /// widened by the acceleration band over the full horizon, clipped below at
     /// zero (`v >= 0` is asserted) and above at `spec.max_velocity` when one is
-    /// declared. Note that `actor.speed` is an *initial condition* — treating
+    /// declared. Note that `actor.initial_speed` is an *initial condition* — treating
     /// its max as a ceiling is exactly the H4 bug this issue fixes — so it is
     /// only the starting point here.
     fn reachable_speed_span(&self, actor: &ActorSpec) -> (f64, f64) {
         let t_end = self.horizon as f64 * self.spec.time_step;
-        let lo = (actor.speed.min() + actor.acceleration.min() * t_end).max(0.0);
-        let mut hi = actor.speed.max() + actor.acceleration.max() * t_end;
+        let lo = (actor.initial_speed.min() + actor.acceleration.min() * t_end).max(0.0);
+        let mut hi = actor.initial_speed.max() + actor.acceleration.max() * t_end;
         if let Some(v_max) = self.spec.max_velocity {
             hi = hi.min(v_max);
         }
@@ -1208,12 +1208,12 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
     }
 
     fn encode_velocity_constraints(&mut self) {
-        // `actor.speed` is the *initial condition* — `ValueOrRange`, the band
+        // `actor.initial_speed` is the *initial condition* — `ValueOrRange`, the band
         // Z3 may pick the starting speed from — and must not be conflated
         // with the declared velocity ceiling, `spec.max_velocity`, which is
         // what `tests/common/invariants.rs` checks and what
         // `src/scenarios/mod.rs` lowers to a `VelocityLT` proposition.
-        // Asserting `v[t] <= actor.speed.max()` at every step instead would
+        // Asserting `v[t] <= actor.initial_speed.max()` at every step instead would
         // cap acceleration to non-positive for the whole run whenever the
         // initial speed sits at the top of its band, regardless of the
         // declared `acceleration` range.
@@ -1487,7 +1487,7 @@ mod tests {
 
     fn create_bicycle_spec() -> ScenarioSpec {
         let mut spec = cut_in_left_spec();
-        spec.actors[1].speed = ValueOrRange::Range([10.0, 20.0]);
+        spec.actors[1].initial_speed = ValueOrRange::Range([10.0, 20.0]);
         for actor in &mut spec.actors {
             actor.bicycle_params = Some(BicycleParams {
                 wheelbase: 2.7,
@@ -1673,10 +1673,10 @@ mod tests {
         encoder.encode_lateral_velocity_bounds();
     }
 
-    /// `actor.speed` is an initial condition, not a ceiling.
+    /// `actor.initial_speed` is an initial condition, not a ceiling.
     ///
-    /// The ego declares `speed: 15.0` and `acceleration: [-8.0, 3.0]`.
-    /// Asserting `v[t] <= actor.speed.max() = 15.0` at every step instead
+    /// The ego declares `initial_speed: 15.0` and `acceleration: [-8.0, 3.0]`.
+    /// Asserting `v[t] <= actor.initial_speed.max() = 15.0` at every step instead
     /// would make no positive acceleration consistent with the kinematics,
     /// leaving the actor able only to coast or brake.
     #[test]
@@ -1684,7 +1684,11 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
-            assert_eq!(spec.actors[0].speed.max(), 15.0, "ego starts at 15 m/s");
+            assert_eq!(
+                spec.actors[0].initial_speed.max(),
+                15.0,
+                "ego starts at 15 m/s"
+            );
             assert!(spec.max_velocity.is_none(), "no declared velocity ceiling");
 
             let mut encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());

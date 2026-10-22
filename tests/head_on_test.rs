@@ -38,7 +38,7 @@ actors:
     role: ego
     lane: 0
     position: 0.0
-    speed: [8.0, 10.0]
+    initial_speed: [8.0, 10.0]
     direction: 1
     acceleration: [-5.0, 3.0]
     lane_changes:
@@ -52,14 +52,14 @@ actors:
     role: npc
     lane: 0
     position: [20.0, 30.0]
-    speed: [8.0, 10.0]
+    initial_speed: [8.0, 10.0]
     direction: 1
     acceleration: [-5.0, 3.0]
   - id: oncoming_npc
     role: npc
     lane: 1
     position: [150.0, 180.0]
-    speed: [10.0, 12.0]
+    initial_speed: [10.0, 12.0]
     direction: -1
     acceleration: [-2.0, 1.0]
 min_ttc: 0.5
@@ -185,8 +185,8 @@ fn test_head_on_speed_retention_holds_the_declared_band_at_every_step() {
             };
             actors_checked += 1;
 
-            let floor = fraction * actor_spec.speed.min();
-            let ceiling = actor_spec.speed.max() / fraction;
+            let floor = fraction * actor_spec.initial_speed.min();
+            let ceiling = actor_spec.initial_speed.max() / fraction;
             let direction = f64::from(actor_spec.direction);
             let actor = scenario
                 .get_actor(&actor_spec.id)
@@ -201,8 +201,8 @@ fn test_head_on_speed_retention_holds_the_declared_band_at_every_step() {
                      [{floor:.3}, {ceiling:.3}] m/s at every step — step {step} is \
                      {along_track:.3}; series: {:?}",
                     actor_spec.id,
-                    actor_spec.speed.min(),
-                    actor_spec.speed.max(),
+                    actor_spec.initial_speed.min(),
+                    actor_spec.initial_speed.max(),
                     actor
                         .states
                         .iter()

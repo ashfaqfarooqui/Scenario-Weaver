@@ -21,7 +21,7 @@ each of which rejects input it does not recognize.
 
 Two conventions recur throughout the schema and are defined here once.
 
-**ValueOrRange.** Several numeric fields (an actor's `position`, `speed`, and
+**ValueOrRange.** Several numeric fields (an actor's `position`, `initial_speed`, and
 `acceleration`, and a lane change's `start_time` and `duration`) accept either
 a scalar or a two-element `[min, max]` array. A scalar fixes the value: the
 solver is handed an equality and must honor it exactly. An array gives the
@@ -32,8 +32,8 @@ that fixes everything asks for one specific scenario, while a file built from
 ranges asks for a family of them.
 
 ```yaml skip
-speed: 15.0            # fixed: exactly 15 m/s
-# speed: [14.0, 16.0]  # range: solver chooses anywhere in [14, 16]
+initial_speed: 15.0            # fixed: exactly 15 m/s
+# initial_speed: [14.0, 16.0]  # range: solver chooses anywhere in [14, 16]
 ```
 
 **deny_unknown_fields.** As above, unknown keys are rejected everywhere. When a
@@ -53,7 +53,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 | `actors` | list of `ActorSpec` | yes | n/a | Every actor in the scenario. Exactly one must have `role: ego`, and at least one NPC or pedestrian must be present. |
 | `min_ttc` | float (s) | yes | n/a | Minimum time-to-collision threshold. Must be positive. How it is applied is governed by `constraint_modes.min_ttc`. |
 | `min_distance` | float (m) | yes | n/a | Minimum longitudinal distance threshold. Must be positive. Governed by `constraint_modes.min_distance`. |
-| `num_scenarios` | integer | yes | n/a | How many distinct scenarios to generate. Must be at least 1. Values above 1 stratify every declared `position:`/`speed:` range (any actor, ego included) into that many strata and assign one scenario per stratum, seeded by the CLI's `--seed`; a blocking clause still rules out near duplicates (0.5 m / 0.2 m/s at `t = 0`) underneath; see [z3_constraints.md](z3_constraints.md#6-multi-scenario-blocking-clauses). A spec with no ranges – every value fixed – produces one scenario regardless of this field. See [architecture.md](architecture.md#constraint-modes-and-multi-scenario-diversity). |
+| `num_scenarios` | integer | yes | n/a | How many distinct scenarios to generate. Must be at least 1. Values above 1 stratify every declared `position:`/`initial_speed:` range (any actor, ego included) into that many strata and assign one scenario per stratum, seeded by the CLI's `--seed`; a blocking clause still rules out near duplicates (0.5 m / 0.2 m/s at `t = 0`) underneath; see [z3_constraints.md](z3_constraints.md#6-multi-scenario-blocking-clauses). A spec with no ranges – every value fixed – produces one scenario regardless of this field. See [architecture.md](architecture.md#constraint-modes-and-multi-scenario-diversity). |
 | `road` | `RoadSpec` | effectively yes | none | The road geometry. See [`RoadSpec`](#roadspec). Validation rejects a spec with no road, so this must be present either inline or via `imports`. |
 | `coordinate_system` | enum | no | `cartesian` | Motion model: `cartesian` (2D point mass) or `bicycle` (kinematic bicycle with heading and steering). See [coordinate-systems.md](coordinate-systems.md). |
 | `constraint_modes` | shorthand or mapping | no | `enforce_all` | How each safety constraint is treated. See [Constraint modes](#constraint-modes). |
@@ -184,7 +184,7 @@ satisfy the scenario's constraints.
 | `role` | enum | yes | n/a | `ego`, `npc`, or `pedestrian`. Exactly one `ego` is required; pedestrians use a simplified point-mass model with no steering. |
 | `lane` | integer | yes | n/a | Starting lane index, `0`-based. Must be less than `num_lanes`. |
 | `position` | ValueOrRange (m) | yes | n/a | Initial longitudinal position along the road. A range gives the solver a spawn window. |
-| `speed` | ValueOrRange (m/s) | yes | n/a | Initial speed. Must be non-negative. |
+| `initial_speed` | ValueOrRange (m/s) | yes | n/a | Initial speed. Must be non-negative. |
 | `acceleration` | ValueOrRange (m/s²) | yes | n/a | Longitudinal acceleration bound for this actor. This is the real per-actor acceleration constraint the solver enforces. |
 | `direction` | int | yes | n/a | `+1` forward or `-1` backward. Must equal `lane_directions[lane]`; see the rule below. |
 | `behavior` | map | no | `{}` | Scenario-specific behavior parameters. Only three keys are accepted; see [Behavior keys](#behavior-keys). |
@@ -211,7 +211,7 @@ error rather than a silent default.
 |---|---|---|
 | `walking_mode` | `walk`, `run`, `hesitate` | Pedestrian gait. `walk` caps speed at 2.0 m/s, `run` at 5.0 m/s, `hesitate` introduces pauses during the crossing. |
 | `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. |
-| `speed_retention` | number in `(0, 1]` | Vehicles only. Hold the declared `speed:` band for the whole horizon instead of only at `t = 0`. |
+| `speed_retention` | number in `(0, 1]` | Vehicles only. Hold the declared `initial_speed:` band for the whole horizon instead of only at `t = 0`. |
 
 The first two keys are meaningful only for pedestrian actors; `speed_retention`
 is rejected on a pedestrian. For vehicles, the behavioral pattern otherwise
@@ -219,7 +219,7 @@ comes from `scenario_type` and `lane_changes`, not from `behavior`.
 
 #### `speed_retention`
 
-`speed:` is an **initial condition**: it pins the actor's speed at `t = 0` and
+`initial_speed:` is an **initial condition**: it pins the actor's speed at `t = 0` and
 nothing else refers to it again. Between the first and last step an actor's
 speed is bounded only by its own `acceleration:` band, by the net-displacement
 floor, and by the terminal-step floor (see
@@ -236,7 +236,7 @@ f * speed.min()  <=  direction * v_long[t]  <=  speed.max() / f
 ```
 
 `f = 1.0` is the declared band exactly. Smaller values widen it by the same
-relative factor on each side: `speed_retention: 0.8` on `speed: [10.0, 12.0]`
+relative factor on each side: `speed_retention: 0.8` on `initial_speed: [10.0, 12.0]`
 admits `[8.0, 15.0]`.
 
 It is **off by default and opt-in per actor**, deliberately. A speed floor on

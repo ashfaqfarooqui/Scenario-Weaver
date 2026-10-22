@@ -135,7 +135,7 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
                 .iter_mut()
                 .find(|a| a.id == "ego")
                 .expect("cut_in_left.yaml has an 'ego' actor");
-            ego.speed = ValueOrRange::Range([ego_speed_min, ego_speed_min + 2.0]);
+            ego.initial_speed = ValueOrRange::Range([ego_speed_min, ego_speed_min + 2.0]);
         }
         Axis::NpcSpeedMin(npc_speed_min) => {
             let npc = spec
@@ -143,7 +143,7 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
                 .iter_mut()
                 .find(|a| a.id == "npc")
                 .expect("cut_in_left.yaml has an 'npc' actor");
-            npc.speed = ValueOrRange::Range([npc_speed_min, npc_speed_min + 4.0]);
+            npc.initial_speed = ValueOrRange::Range([npc_speed_min, npc_speed_min + 4.0]);
         }
         Axis::Gap(gap) => {
             let npc = spec

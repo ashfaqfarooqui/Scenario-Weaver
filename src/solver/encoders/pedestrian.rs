@@ -60,13 +60,13 @@ fn pedestrian_crosses_left_to_right(actor: &ActorSpec) -> bool {
 }
 
 /// The authored crossing speed, capped by the walking/running limit. This is
-/// the magnitude the authored `speed:` puts on the lateral (crossing) axis
+/// the magnitude the authored `initial_speed:` puts on the lateral (crossing) axis
 /// `vy`; the sign is applied by the caller from the crossing direction.
 fn pedestrian_crossing_speed_band(actor: &ActorSpec) -> (f64, f64) {
     let max_speed = pedestrian_max_speed(actor);
     (
-        actor.speed.min().min(max_speed),
-        actor.speed.max().min(max_speed),
+        actor.initial_speed.min().min(max_speed),
+        actor.initial_speed.max().min(max_speed),
     )
 }
 
@@ -78,16 +78,16 @@ fn pedestrian_crossing_speed_band(actor: &ActorSpec) -> (f64, f64) {
 ///   sidewalk (`py = road_width + SIDEWALK_WIDTH / 2`) for `right_to_left`.
 ///   A pedestrian has no lane, so its `py` is not a lane centre.
 /// - `vx[0]`: pinned to `0` — the along-road velocity of a *crossing*
-///   pedestrian is ≈0; the authored `speed:` is the crossing speed, not an
+///   pedestrian is ≈0; the authored `initial_speed:` is the crossing speed, not an
 ///   along-road drift.
-/// - `vy[0]`: the authored `speed:` range on the lateral (crossing) axis,
+/// - `vy[0]`: the authored `initial_speed:` range on the lateral (crossing) axis,
 ///   signed by the crossing direction (`behavior.direction`) and capped by the
 ///   walk/run limit. A pedestrian may begin the scenario already in motion
 ///   across the road at walking speed, so this is a range, not a standstill.
 /// - `ax[0]`: bounded by actor acceleration range, clamped to pedestrian limits
 /// - `ay[0]`: left UNCONSTRAINED
 ///
-/// The `speed:` field belongs on `vy`, not `vx`, because a `pedestrian_crossing`
+/// The `initial_speed:` field belongs on `vy`, not `vx`, because a `pedestrian_crossing`
 /// is defined entirely by predicates on `py` (`CrossingRoad`, `OnSidewalk`):
 /// the crossing motion is lateral. Pinning it to `vx` (the old behaviour) let
 /// the authored speed decay to a standstill while the crossing ran at the raw
@@ -131,7 +131,7 @@ pub fn encode_pedestrian_initial_state<B: Z3Backend>(
     backend.assert(&py[0].eq(real_from_f64(py_initial)));
 
     // vx[0]: the along-road velocity of a crossing pedestrian is ≈0. Pinned to
-    // 0, not to `speed:` — `speed:` is the crossing speed and now lives on vy.
+    // 0, not to `initial_speed:` — `initial_speed:` is the crossing speed and now lives on vy.
     backend.assert(&vx[0].eq(real_from_f64(0.0)));
 
     // vy[0]: the authored crossing speed on the lateral axis, signed by the
@@ -272,14 +272,14 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
     //
     // The octagon above is the outer physical envelope. It is not enough on its
     // own: it lets `vy` climb to the raw walk/run cap mid-cross (so the authored
-    // `speed:` only seeds t=0 and the crossing runs at the cap), and it leaves
+    // `initial_speed:` only seeds t=0 and the crossing runs at the cap), and it leaves
     // `vx` free to sign-flip step to step (a pedestrian drifting, even walking
     // backwards, along the road). Both are wrong for a perpendicular crossing.
     //
     // So, at every step:
     //   - `vx = 0`: a crossing pedestrian has no along-road motion.
     //   - `vy` is signed by the crossing direction and bounded by the AUTHORED
-    //     speed, not merely the walk/run cap, so `speed:` governs the crossing
+    //     speed, not merely the walk/run cap, so `initial_speed:` governs the crossing
     //     across the whole horizon rather than only at t=0.
     //
     // The signed bound keeps a slack end at 0 (`vy >= 0` for left-to-right,
@@ -388,7 +388,7 @@ mod tests {
             role: ActorRole::Pedestrian,
             lane,
             position,
-            speed: ValueOrRange::Range([0.5, 1.0]),
+            initial_speed: ValueOrRange::Range([0.5, 1.0]),
             acceleration: ValueOrRange::Range([-0.5, 0.5]),
             direction: 1,
             behavior: HashMap::new(),
@@ -409,7 +409,7 @@ mod tests {
             role: ActorRole::Pedestrian,
             lane,
             position,
-            speed: ValueOrRange::Range([2.0, 3.0]),
+            initial_speed: ValueOrRange::Range([2.0, 3.0]),
             acceleration: ValueOrRange::Range([-1.0, 1.0]),
             direction: 1,
             behavior,

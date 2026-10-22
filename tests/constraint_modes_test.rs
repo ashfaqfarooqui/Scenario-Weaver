@@ -244,14 +244,14 @@ actors:
     role: ego
     lane: 1
     position: 0.0
-    speed: 20.0
+    initial_speed: 20.0
     direction: 1
     acceleration: 0.0
   - id: npc
     role: npc
     lane: 0
     position: 40.0
-    speed: 15.0
+    initial_speed: 15.0
     direction: 1
     acceleration: 0.0
     lane_changes:
@@ -666,14 +666,14 @@ actors:
     role: ego
     lane: 0
     position: 0.0
-    speed: 20.0
+    initial_speed: 20.0
     direction: 1
     acceleration: [-1.0, 1.0]
   - id: pedestrian
     role: pedestrian
     lane: 0
     position: [70.0, 90.0]
-    speed: [0.8, 1.5]
+    initial_speed: [0.8, 1.5]
     direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
@@ -784,7 +784,7 @@ fn test_min_distance_is_lane_guarded() {
         role: ego
         lane: 1
         position: [0.0, 5.0]
-        speed: [15.0, 16.0]
+        initial_speed: [15.0, 16.0]
         direction: 1
         acceleration: [-0.5, 0.5]
 
@@ -792,7 +792,7 @@ fn test_min_distance_is_lane_guarded() {
         role: npc
         lane: 0
         position: [0.0, 5.0]
-        speed: [20.0, 22.0]
+        initial_speed: [20.0, 22.0]
         direction: 1
         acceleration: [-0.5, 0.5]
         lane_changes:

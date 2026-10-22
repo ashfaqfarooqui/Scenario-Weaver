@@ -263,7 +263,7 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
 /// function. Two copies of a number are one edit from disagreeing.
 pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
     let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
-    let reachable_in_ttc = spec.min_ttc * ego.speed.max();
+    let reachable_in_ttc = spec.min_ttc * ego.initial_speed.max();
     let box_threshold_x = spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
     Ok(reachable_in_ttc.max(box_threshold_x))
 }

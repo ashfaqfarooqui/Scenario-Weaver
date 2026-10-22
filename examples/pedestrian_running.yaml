@@ -29,7 +29,7 @@ actors:
     role: ego
     lane: 0
     position: [0.0, 30.0]
-    speed: [10.0, 14.0]
+    initial_speed: [10.0, 14.0]
     direction: 1
     acceleration: [-5.0, 2.0]
 
@@ -37,7 +37,7 @@ actors:
     role: pedestrian
     lane: 0
     position: [15.0, 50.0]
-    speed: [2.0, 3.0]
+    initial_speed: [2.0, 3.0]
     direction: 1
     acceleration: [-1.0, 1.0]
     behavior:

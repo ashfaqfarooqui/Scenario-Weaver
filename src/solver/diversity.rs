@@ -21,7 +21,7 @@
 //!
 //! # What is *not* stratified
 //!
-//! - **Pedestrian `speed:`.** For a pedestrian the declared speed binds to the *lateral*
+//! - **Pedestrian `initial_speed:`.** For a pedestrian the declared speed binds to the *lateral*
 //!   velocity `vy[0]` (`solver::encoders::pedestrian::encode_pedestrian_initial_state`),
 //!   signed by the crossing direction and clamped to the walking/running band, not to
 //!   the longitudinal `vx[0]` this plan asserts on — `vx[0]` is pinned to 0 for a
@@ -130,12 +130,12 @@ impl DiversityPlan {
                 }
             }
 
-            // See the module docs: a pedestrian's `speed:` does not reach `vx[0]`.
+            // See the module docs: a pedestrian's `initial_speed:` does not reach `vx[0]`.
             if actor.role == ActorRole::Pedestrian {
                 continue;
             }
 
-            if let ValueOrRange::Range([lo, hi]) = actor.speed {
+            if let ValueOrRange::Range([lo, hi]) = actor.initial_speed {
                 if hi - lo > f64::EPSILON {
                     // `direction: -1` puts vx[0] in [-hi, -lo]; stratify in the
                     // variable's own signed units so the cells line up with the
@@ -239,7 +239,7 @@ impl DiversityPlan {
         let dim = self.dimensions.get(d)?;
         let what = match dim.kind {
             DimensionKind::LongitudinalPosition => "position",
-            DimensionKind::LongitudinalVelocity => "speed",
+            DimensionKind::LongitudinalVelocity => "initial_speed",
         };
         Some(format!(
             "{}.{what} (declared width {:.3})",

@@ -40,7 +40,7 @@ actors:
     role: ego
     lane: 0                  # left lane
     position: [45.0, 55.0]   # 45-55 meters from start (Z3 chooses)
-    speed: [14.0, 16.0]      # 14-16 m/s (Z3 chooses)
+    initial_speed: [14.0, 16.0]      # 14-16 m/s (Z3 chooses)
     direction: 1
     acceleration: [-8.0, 3.0]  # -8.0 to 3.0 m/s² (emergency braking to moderate acceleration)
 
@@ -49,7 +49,7 @@ actors:
     role: npc
     lane: 1                  # right lane
     position: [60.0, 80.0]   # start 60-80m from start (Z3 chooses)
-    speed: [12.0, 14.0]      # slightly slower (Z3 chooses)
+    initial_speed: [12.0, 14.0]      # slightly slower (Z3 chooses)
     direction: 1
     acceleration: [-8.0, 3.0]  # -8.0 to 3.0 m/s²
 

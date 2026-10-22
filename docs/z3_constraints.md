@@ -166,7 +166,7 @@ from the same method:
 |----------|---------|------------|
 | `lane[0]` | `lane[0] = lane_spec` (LIA) | `lane[0] = lane_spec` (LIA) |
 | `px[0]` | fixed or ranged from `actor.position` (LRA) | same, from `actor.position` (LRA) |
-| `vx[0]` | signed by `direction`, from `actor.speed` (LRA) | signed by `direction`, intersected with the walk/run speed cap (LRA) |
+| `vx[0]` | signed by `direction`, from `actor.initial_speed` (LRA) | signed by `direction`, intersected with the walk/run speed cap (LRA) |
 | `vy[0]` | `= 0` (not changing lanes at t=0) | **unconstrained** – a pedestrian may already be mid-crossing |
 | `ax[0]` | fixed or ranged from `actor.acceleration` (LRA) | ranged from `actor.acceleration`, clamped to `[-1.0, 1.0]` m/s² |
 | `ay[0]` | `= 0` | **unconstrained** |
