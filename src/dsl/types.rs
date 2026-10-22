@@ -1648,7 +1648,12 @@ mod tests {
     /// `initial_speed` range of the actor.
     #[test]
     fn test_speed_limits_accepts_a_number_or_a_range() {
-        let base = include_str!("../../examples/cut_in_left.yaml");
+        // Drop any actor-level `speed_limits` line, so the rows below add the only one.
+        let base: String = include_str!("../../examples/cut_in_left.yaml")
+            .lines()
+            .filter(|line| !line.starts_with("    speed_limits:"))
+            .map(|line| format!("{line}\n"))
+            .collect();
         let npc_speed = "    initial_speed: [16.0, 20.0]\n";
         let rows = [
             (

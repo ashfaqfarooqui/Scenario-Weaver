@@ -86,7 +86,8 @@ enum Axis {
     /// keeping the 2 m/s span.
     EgoSpeedMin(f64),
     /// Base NPC speed range is `[16, 20]`; this perturbs the lower bound,
-    /// keeping the 4 m/s span.
+    /// keeping the 4 m/s span. The NPC `speed_limits` move with it, so the
+    /// limits stay equal to the start range (D5).
     NpcSpeedMin(f64),
     /// Base NPC position range is `[20, 80]` (i.e. a 20 m longitudinal gap
     /// ahead of ego's `[0, 55]`); this perturbs that gap, keeping the 60 m
@@ -143,7 +144,9 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
                 .iter_mut()
                 .find(|a| a.id == "npc")
                 .expect("cut_in_left.yaml has an 'npc' actor");
-            npc.initial_speed = ValueOrRange::Range([npc_speed_min, npc_speed_min + 4.0]);
+            let range = ValueOrRange::Range([npc_speed_min, npc_speed_min + 4.0]);
+            npc.initial_speed = range.clone();
+            npc.speed_limits = Some(range);
         }
         Axis::Gap(gap) => {
             let npc = spec
