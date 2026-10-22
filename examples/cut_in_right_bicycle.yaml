@@ -5,6 +5,7 @@
 # Actors:
 #   - ego: lane 1, 14-16 m/s forward, position 40-60m
 #   - npc: lane 2 (right of ego), 16-20 m/s forward, position 50-80m, cuts left into lane 1
+#         speed_limits [16, 20]: it stays in that range at every step
 #
 # Road: 3 lanes, 3.5m wide, all forward
 # Coordinate System: bicycle
@@ -53,6 +54,7 @@ actors:
     lane: 2                    # right of ego
     position: [50.0, 80.0]
     initial_speed: [16.0, 20.0]
+    speed_limits: [16.0, 20.0]
     direction: 1
     acceleration: [-8.0, 3.0]
 

@@ -5,6 +5,7 @@
 # Actors:
 #   - ego: lane 0 (left), 14-16 m/s forward, position 45-55m
 #   - npc: lane 1 (right), 12-14 m/s forward, position 60-80m
+#         speed_limits [12, 14]: it stays in that range at every step
 #
 # Road: 2 lanes, 3.5m wide, both forward
 # Coordinate System: cartesian (default)
@@ -50,6 +51,7 @@ actors:
     lane: 1                  # right lane
     position: [60.0, 80.0]   # start 60-80m from start (Z3 chooses)
     initial_speed: [12.0, 14.0]      # slightly slower (Z3 chooses)
+    speed_limits: [12.0, 14.0]
     direction: 1
     acceleration: [-8.0, 3.0]  # -8.0 to 3.0 m/s²
 

@@ -11,7 +11,9 @@
 #   - ego: lane 1, 13 m/s forward, starting at 0m
 #         performs overtake: right lane change (lane 1 -> 2), left lane change (lane 2 -> 1)
 #   - slow_npc: lane 1, 7-9 m/s forward, starting at 35-55m (ahead of ego)
+#         speed_limits [7, 9]: it stays in that range at every step
 #   - oncoming_npc: lane 2 (backward), 11-13 m/s, starting at 210-230m
+#         speed_limits [11, 13]: it stays in that range at every step
 #
 # Road: 3 lanes, 3.5m wide; lane 0 forward (unused), lane 1 forward (ego's
 # lane), lane 2 backward (oncoming/passing lane) - kept to distinguish this
@@ -70,6 +72,7 @@ actors:
     lane: 1                     # Same lane as ego (being overtaken)
     position: [35.0, 55.0]     # Ahead of ego
     initial_speed: [7.0, 9.0]          # Slow vehicle motivating overtake
+    speed_limits: [7.0, 9.0]
     direction: 1                # Forward (+x)
     acceleration: [-2.0, 1.0]
 
@@ -78,6 +81,7 @@ actors:
     lane: 2                     # Oncoming lane (backward traffic)
     position: [210.0, 230.0]   # Far enough to allow safe overtake
     initial_speed: [11.0, 13.0]        # Oncoming speed
+    speed_limits: [11.0, 13.0]
     direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
 

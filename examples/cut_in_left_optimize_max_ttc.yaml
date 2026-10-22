@@ -6,6 +6,7 @@
 # Actors:
 #   - ego: lane 1, 14-16 m/s forward, position 0-55m
 #   - npc: lane 0 (left), 16-20 m/s forward, position 20-80m
+#         speed_limits [16, 20]: it stays in that range at every step
 #
 # Road: 3 lanes, 3.5m wide, directions [forward, forward, backward]
 # Duration: 10.0s at 0.5s time steps
@@ -45,6 +46,7 @@ actors:
     lane: 0
     position: [20.0, 80.0]
     initial_speed: [16.0, 20.0]
+    speed_limits: [16.0, 20.0]
     direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:

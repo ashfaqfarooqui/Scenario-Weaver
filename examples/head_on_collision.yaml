@@ -8,7 +8,9 @@
 #   - ego: lane 0, 15 m/s forward, starting at 0m
 #         performs overtake: right lane change (lane 0 → 1), left lane change (lane 1 → 0)
 #   - slow_npc: lane 0, 8-10 m/s forward, starting at 40-60m (ahead of ego)
+#         speed_limits [8, 10]: it stays in that range at every step
 #   - oncoming_npc: lane 1 (backward), 12-15 m/s, starting at 150-180m
+#         speed_limits [12, 15]: it stays in that range at every step
 #
 # Road: 2 lanes, 3.5m wide, bidirectional [1, -1]
 # Coordinate System: cartesian (default)
@@ -63,6 +65,7 @@ actors:
     lane: 0                     # Same lane as ego (being overtaken)
     position: [40.0, 60.0]     # Ahead of ego
     initial_speed: [8.0, 10.0]         # Slow vehicle motivating overtake
+    speed_limits: [8.0, 10.0]
     direction: 1                # Forward (+x)
     acceleration: [-3.0, 1.0]
 
@@ -71,6 +74,7 @@ actors:
     lane: 1                     # Oncoming lane (backward traffic)
     position: [150.0, 180.0]   # Approaching from ahead
     initial_speed: [12.0, 15.0]        # Oncoming speed
+    speed_limits: [12.0, 15.0]
     direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
 

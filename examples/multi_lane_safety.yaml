@@ -5,6 +5,7 @@
 # Actors:
 #   - ego: lane 1, 15-20 m/s forward, mild acceleration
 #   - npc: lane 0, 15-20 m/s forward, right lane change at 4.0-5.5s over 3-4s
+#         speed_limits [15, 20]: it stays in that range at every step
 #
 # Road: 2 lanes, 3.5m wide, all forward
 # Coordinate System: cartesian
@@ -45,6 +46,7 @@ actors:
     lane: 0
     position: [30.0, 50.0]
     initial_speed: [15.0, 20.0]
+    speed_limits: [15.0, 20.0]
     direction: 1
     acceleration: [-4.0, 2.0]
     lane_changes:

@@ -1,6 +1,5 @@
 ---
 source: tests/snapshot_test.rs
-assertion_line: 79
 expression: json
 ---
 {
@@ -268,7 +267,7 @@ expression: json
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -278,15 +277,15 @@ expression: json
           "time": 1.4000000000000001,
           "cartesian": {
             "position": {
-              "x": 73.94,
+              "x": 73.885,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.2,
+              "vx": 18.1,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -296,11 +295,11 @@ expression: json
           "time": 1.5,
           "cartesian": {
             "position": {
-              "x": 75.875,
+              "x": 75.655,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.5,
+              "vx": 17.3,
               "vy": 0.0
             },
             "acceleration": {
@@ -314,11 +313,11 @@ expression: json
           "time": 1.6,
           "cartesian": {
             "position": {
-              "x": 77.84,
+              "x": 77.4,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.8,
+              "vx": 17.6,
               "vy": 0.0
             },
             "acceleration": {
@@ -332,11 +331,11 @@ expression: json
           "time": 1.7000000000000002,
           "cartesian": {
             "position": {
-              "x": 79.835,
+              "x": 79.175,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.1,
+              "vx": 17.9,
               "vy": 0.0
             },
             "acceleration": {
@@ -350,11 +349,11 @@ expression: json
           "time": 1.8,
           "cartesian": {
             "position": {
-              "x": 81.86,
+              "x": 80.98,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.4,
+              "vx": 18.2,
               "vy": 0.0
             },
             "acceleration": {
@@ -368,11 +367,11 @@ expression: json
           "time": 1.9000000000000001,
           "cartesian": {
             "position": {
-              "x": 83.915,
+              "x": 82.815,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.7,
+              "vx": 18.5,
               "vy": 0.0
             },
             "acceleration": {
@@ -386,11 +385,11 @@ expression: json
           "time": 2.0,
           "cartesian": {
             "position": {
-              "x": 86.0,
+              "x": 84.68,
               "y": 5.25
             },
             "velocity": {
-              "vx": 21.0,
+              "vx": 18.8,
               "vy": 0.0
             },
             "acceleration": {
@@ -404,11 +403,11 @@ expression: json
           "time": 2.1,
           "cartesian": {
             "position": {
-              "x": 88.115,
+              "x": 86.575,
               "y": 5.25
             },
             "velocity": {
-              "vx": 21.3,
+              "vx": 19.1,
               "vy": 0.0
             },
             "acceleration": {
@@ -422,11 +421,11 @@ expression: json
           "time": 2.2,
           "cartesian": {
             "position": {
-              "x": 90.26,
+              "x": 88.5,
               "y": 5.25
             },
             "velocity": {
-              "vx": 21.6,
+              "vx": 19.4,
               "vy": 0.0
             },
             "acceleration": {
@@ -440,11 +439,11 @@ expression: json
           "time": 2.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 92.435,
+              "x": 90.455,
               "y": 5.25
             },
             "velocity": {
-              "vx": 21.9,
+              "vx": 19.7,
               "vy": 0.0
             },
             "acceleration": {
@@ -458,11 +457,11 @@ expression: json
           "time": 2.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 94.64,
+              "x": 92.44,
               "y": 5.25
             },
             "velocity": {
-              "vx": 22.2,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
@@ -476,11 +475,11 @@ expression: json
           "time": 2.5,
           "cartesian": {
             "position": {
-              "x": 96.875,
+              "x": 94.455,
               "y": 5.25
             },
             "velocity": {
-              "vx": 22.5,
+              "vx": 20.3,
               "vy": 0.0
             },
             "acceleration": {
@@ -494,11 +493,11 @@ expression: json
           "time": 2.6,
           "cartesian": {
             "position": {
-              "x": 99.14,
+              "x": 96.5,
               "y": 5.25
             },
             "velocity": {
-              "vx": 22.8,
+              "vx": 20.6,
               "vy": 0.0
             },
             "acceleration": {
@@ -512,11 +511,11 @@ expression: json
           "time": 2.7,
           "cartesian": {
             "position": {
-              "x": 101.435,
+              "x": 98.575,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.1,
+              "vx": 20.9,
               "vy": 0.0
             },
             "acceleration": {
@@ -530,15 +529,15 @@ expression: json
           "time": 2.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 103.76,
+              "x": 100.68,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.4,
+              "vx": 21.2,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -548,15 +547,15 @@ expression: json
           "time": 2.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 106.115,
+              "x": 102.76,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.7,
+              "vx": 20.4,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -566,15 +565,15 @@ expression: json
           "time": 3.0,
           "cartesian": {
             "position": {
-              "x": 108.5,
+              "x": 104.76,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.0,
+              "vx": 19.6,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -584,15 +583,15 @@ expression: json
           "time": 3.1,
           "cartesian": {
             "position": {
-              "x": 110.915,
+              "x": 106.68,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.3,
+              "vx": 18.8,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 2.409678107768395,
               "ay": 0.0
             },
             "lane": 1
@@ -602,15 +601,15 @@ expression: json
           "time": 3.2,
           "cartesian": {
             "position": {
-              "x": 113.36,
+              "x": 108.5720483905,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.6,
+              "vx": 19.04096781077684,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -620,15 +619,15 @@ expression: json
           "time": 3.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 115.835,
+              "x": 110.4361451716,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.9,
+              "vx": 18.24096781077684,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -638,15 +637,15 @@ expression: json
           "time": 3.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 118.34,
+              "x": 112.22024195269421,
               "y": 5.25
             },
             "velocity": {
-              "vx": 25.2,
+              "vx": 17.44096781077684,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -656,15 +655,15 @@ expression: json
           "time": 3.5,
           "cartesian": {
             "position": {
-              "x": 120.875,
+              "x": 113.9243387337,
               "y": 5.25
             },
             "velocity": {
-              "vx": 25.5,
+              "vx": 16.64096781077684,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -6.07756189746232,
               "ay": 0.0
             },
             "lane": 1
@@ -674,11 +673,11 @@ expression: json
           "time": 3.6,
           "cartesian": {
             "position": {
-              "x": 123.44,
+              "x": 115.55804770536227,
               "y": 5.25
             },
             "velocity": {
-              "vx": 25.8,
+              "vx": 16.033211621030606,
               "vy": 0.0
             },
             "acceleration": {
@@ -692,11 +691,11 @@ expression: json
           "time": 3.7,
           "cartesian": {
             "position": {
-              "x": 126.035,
+              "x": 117.1763688674,
               "y": 5.25
             },
             "velocity": {
-              "vx": 26.1,
+              "vx": 16.333211621030607,
               "vy": 0.0
             },
             "acceleration": {
@@ -710,11 +709,11 @@ expression: json
           "time": 3.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 128.66,
+              "x": 118.8246900295,
               "y": 5.25
             },
             "velocity": {
-              "vx": 26.4,
+              "vx": 16.633211621030608,
               "vy": 0.0
             },
             "acceleration": {
@@ -728,11 +727,11 @@ expression: json
           "time": 3.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 131.315,
+              "x": 120.5030111916,
               "y": 5.25
             },
             "velocity": {
-              "vx": 26.7,
+              "vx": 16.933211621030605,
               "vy": 0.0
             },
             "acceleration": {
@@ -746,11 +745,11 @@ expression: json
           "time": 4.0,
           "cartesian": {
             "position": {
-              "x": 134.0,
+              "x": 122.2113323537,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.0,
+              "vx": 17.23321162103061,
               "vy": 0.0
             },
             "acceleration": {
@@ -764,11 +763,11 @@ expression: json
           "time": 4.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 136.715,
+              "x": 123.94965351587756,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.3,
+              "vx": 17.53321162103061,
               "vy": 0.0
             },
             "acceleration": {
@@ -782,11 +781,11 @@ expression: json
           "time": 4.2,
           "cartesian": {
             "position": {
-              "x": 139.46,
+              "x": 125.7179746779,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.6,
+              "vx": 17.833211621030607,
               "vy": 0.0
             },
             "acceleration": {
@@ -800,11 +799,11 @@ expression: json
           "time": 4.3,
           "cartesian": {
             "position": {
-              "x": 142.235,
+              "x": 127.51629584,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.9,
+              "vx": 18.133211621030608,
               "vy": 0.0
             },
             "acceleration": {
@@ -818,11 +817,11 @@ expression: json
           "time": 4.4,
           "cartesian": {
             "position": {
-              "x": 145.04,
+              "x": 129.3446170021,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.2,
+              "vx": 18.43321162103061,
               "vy": 0.0
             },
             "acceleration": {
@@ -836,11 +835,11 @@ expression: json
           "time": 4.5,
           "cartesian": {
             "position": {
-              "x": 147.875,
+              "x": 131.2029381642,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.5,
+              "vx": 18.73321162103061,
               "vy": 0.0
             },
             "acceleration": {
@@ -854,11 +853,11 @@ expression: json
           "time": 4.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 150.74,
+              "x": 133.09125932639287,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.8,
+              "vx": 19.03321162103061,
               "vy": 0.0
             },
             "acceleration": {
@@ -872,11 +871,11 @@ expression: json
           "time": 4.7,
           "cartesian": {
             "position": {
-              "x": 153.635,
+              "x": 135.0095804884,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.1,
+              "vx": 19.333211621030607,
               "vy": 0.0
             },
             "acceleration": {
@@ -890,11 +889,11 @@ expression: json
           "time": 4.800000000000001,
           "cartesian": {
             "position": {
-              "x": 156.56,
+              "x": 136.9579016505,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.4,
+              "vx": 19.633211621030608,
               "vy": 0.0
             },
             "acceleration": {
@@ -908,11 +907,11 @@ expression: json
           "time": 4.9,
           "cartesian": {
             "position": {
-              "x": 159.515,
+              "x": 138.9362228127,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.7,
+              "vx": 19.93321162103061,
               "vy": 0.0
             },
             "acceleration": {
@@ -926,11 +925,11 @@ expression: json
           "time": 5.0,
           "cartesian": {
             "position": {
-              "x": 162.5,
+              "x": 140.9445439748,
               "y": 5.25
             },
             "velocity": {
-              "vx": 30.0,
+              "vx": 20.233211621030605,
               "vy": 0.0
             },
             "acceleration": {
@@ -944,15 +943,15 @@ expression: json
           "time": 5.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 165.515,
+              "x": 142.98286513690817,
               "y": 5.25
             },
             "velocity": {
-              "vx": 30.3,
+              "vx": 20.53321162103061,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -6.707426968985885,
               "ay": 0.0
             },
             "lane": 1
@@ -962,15 +961,15 @@ expression: json
           "time": 5.2,
           "cartesian": {
             "position": {
-              "x": 168.56,
+              "x": 145.0026491641,
               "y": 5.25
             },
             "velocity": {
-              "vx": 30.6,
+              "vx": 19.86246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -980,15 +979,15 @@ expression: json
           "time": 5.300000000000001,
           "cartesian": {
             "position": {
-              "x": 171.635,
+              "x": 146.9488960565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 30.9,
+              "vx": 19.06246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -998,15 +997,15 @@ expression: json
           "time": 5.4,
           "cartesian": {
             "position": {
-              "x": 174.74,
+              "x": 148.8401429489,
               "y": 5.25
             },
             "velocity": {
-              "vx": 31.2,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1016,15 +1015,15 @@ expression: json
           "time": 5.5,
           "cartesian": {
             "position": {
-              "x": 177.875,
+              "x": 150.7163898414059,
               "y": 5.25
             },
             "velocity": {
-              "vx": 31.5,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1034,15 +1033,15 @@ expression: json
           "time": 5.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 181.04,
+              "x": 152.5926367338,
               "y": 5.25
             },
             "velocity": {
-              "vx": 31.8,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1052,15 +1051,15 @@ expression: json
           "time": 5.7,
           "cartesian": {
             "position": {
-              "x": 184.235,
+              "x": 154.4688836262,
               "y": 5.25
             },
             "velocity": {
-              "vx": 32.1,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1070,15 +1069,15 @@ expression: json
           "time": 5.800000000000001,
           "cartesian": {
             "position": {
-              "x": 187.46,
+              "x": 156.3451305186,
               "y": 5.25
             },
             "velocity": {
-              "vx": 32.4,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1088,15 +1087,15 @@ expression: json
           "time": 5.9,
           "cartesian": {
             "position": {
-              "x": 190.715,
+              "x": 158.221377411,
               "y": 5.25
             },
             "velocity": {
-              "vx": 32.7,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1106,15 +1105,15 @@ expression: json
           "time": 6.0,
           "cartesian": {
             "position": {
-              "x": 194.0,
+              "x": 160.09762430347192,
               "y": 5.25
             },
             "velocity": {
-              "vx": 33.0,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1124,15 +1123,15 @@ expression: json
           "time": 6.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 197.315,
+              "x": 161.9738711958,
               "y": 5.25
             },
             "velocity": {
-              "vx": 33.3,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1142,15 +1141,15 @@ expression: json
           "time": 6.2,
           "cartesian": {
             "position": {
-              "x": 200.66,
+              "x": 163.8501180882,
               "y": 5.25
             },
             "velocity": {
-              "vx": 33.6,
+              "vx": 18.76246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.5,
               "ay": 0.0
             },
             "lane": 1
@@ -1160,15 +1159,15 @@ expression: json
           "time": 6.300000000000001,
           "cartesian": {
             "position": {
-              "x": 204.035,
+              "x": 165.7288649807,
               "y": 5.25
             },
             "velocity": {
-              "vx": 33.9,
+              "vx": 18.81246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -7.398910452843037,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1178,15 +1177,15 @@ expression: json
           "time": 6.4,
           "cartesian": {
             "position": {
-              "x": 207.3880054477,
+              "x": 167.6251118731,
               "y": 5.25
             },
             "velocity": {
-              "vx": 33.160108954715696,
+              "vx": 19.11246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1196,15 +1195,15 @@ expression: json
           "time": 6.5,
           "cartesian": {
             "position": {
-              "x": 210.6640163432,
+              "x": 169.55135876553794,
               "y": 5.25
             },
             "velocity": {
-              "vx": 32.3601089547157,
+              "vx": 19.41246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1214,15 +1213,15 @@ expression: json
           "time": 6.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 213.86002723867892,
+              "x": 171.50760565795113,
               "y": 5.25
             },
             "velocity": {
-              "vx": 31.560108954715698,
+              "vx": 19.71246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1232,15 +1231,15 @@ expression: json
           "time": 6.7,
           "cartesian": {
             "position": {
-              "x": 216.9760381341,
+              "x": 173.4938525503,
               "y": 5.25
             },
             "velocity": {
-              "vx": 30.76010895471569,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1250,15 +1249,15 @@ expression: json
           "time": 6.800000000000001,
           "cartesian": {
             "position": {
-              "x": 220.0120490296,
+              "x": 175.5100994427,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.960108954715693,
+              "vx": 20.31246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": -3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1268,15 +1267,15 @@ expression: json
           "time": 6.9,
           "cartesian": {
             "position": {
-              "x": 222.9680599250936,
+              "x": 177.5263463351,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.160108954715692,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1286,15 +1285,15 @@ expression: json
           "time": 7.0,
           "cartesian": {
             "position": {
-              "x": 225.8440708205,
+              "x": 179.52759322760394,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.360108954715695,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1304,15 +1303,15 @@ expression: json
           "time": 7.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 228.695081716,
+              "x": 181.52884012001715,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.660108954715696,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1322,15 +1321,15 @@ expression: json
           "time": 7.2,
           "cartesian": {
             "position": {
-              "x": 231.5210926115,
+              "x": 183.5300870124,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.860108954715695,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1340,15 +1339,15 @@ expression: json
           "time": 7.300000000000001,
           "cartesian": {
             "position": {
-              "x": 234.3221035069,
+              "x": 185.5313339048,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.160108954715696,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1358,15 +1357,15 @@ expression: json
           "time": 7.4,
           "cartesian": {
             "position": {
-              "x": 237.1531144024,
+              "x": 187.5325807972,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.460108954715697,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1376,15 +1375,15 @@ expression: json
           "time": 7.5,
           "cartesian": {
             "position": {
-              "x": 240.0141252979,
+              "x": 189.53382768966998,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.760108954715697,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1394,15 +1393,15 @@ expression: json
           "time": 7.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 242.9051361933,
+              "x": 191.535074582,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.060108954715698,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1412,15 +1411,15 @@ expression: json
           "time": 7.7,
           "cartesian": {
             "position": {
-              "x": 245.7711470888,
+              "x": 193.5363214744,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.26010895471569,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": -3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1430,11 +1429,11 @@ expression: json
           "time": 7.800000000000001,
           "cartesian": {
             "position": {
-              "x": 248.5571579843,
+              "x": 195.52256836690955,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.460108954715693,
+              "vx": 19.71246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1448,15 +1447,15 @@ expression: json
           "time": 7.9,
           "cartesian": {
             "position": {
-              "x": 251.3181688798,
+              "x": 197.5088152593,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.760108954715694,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1466,15 +1465,15 @@ expression: json
           "time": 8.0,
           "cartesian": {
             "position": {
-              "x": 254.1091797752,
+              "x": 199.47006215173596,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.060108954715695,
+              "vx": 19.21246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 2.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1484,47 +1483,11 @@ expression: json
           "time": 8.1,
           "cartesian": {
             "position": {
-              "x": 256.9301906707,
+              "x": 201.4013090441,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.360108954715695,
-              "vy": 0.0
-            },
-            "acceleration": {
-              "ax": -8.0,
-              "ay": 0.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 8.200000000000001,
-          "cartesian": {
-            "position": {
-              "x": 259.7262015662,
-              "y": 5.25
-            },
-            "velocity": {
-              "vx": 27.560108954715695,
-              "vy": 0.0
-            },
-            "acceleration": {
-              "ax": -8.0,
-              "ay": 0.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 8.3,
-          "cartesian": {
-            "position": {
-              "x": 262.4422124616,
-              "y": 5.25
-            },
-            "velocity": {
-              "vx": 26.760108954715694,
+              "vx": 19.41246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1535,18 +1498,54 @@ expression: json
           }
         },
         {
-          "time": 8.4,
+          "time": 8.200000000000001,
           "cartesian": {
             "position": {
-              "x": 265.1332233571,
+              "x": 203.3575559365,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.060108954715695,
+              "vx": 19.71246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
+              "ay": 0.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 8.3,
+          "cartesian": {
+            "position": {
+              "x": 205.34380282897556,
+              "y": 5.25
+            },
+            "velocity": {
+              "vx": 20.01246892413202,
+              "vy": 0.0
+            },
+            "acceleration": {
+              "ax": -3.0,
+              "ay": 0.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 8.4,
+          "cartesian": {
+            "position": {
+              "x": 207.3300497213,
+              "y": 5.25
+            },
+            "velocity": {
+              "vx": 19.71246892413202,
+              "vy": 0.0
+            },
+            "acceleration": {
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1556,11 +1555,11 @@ expression: json
           "time": 8.5,
           "cartesian": {
             "position": {
-              "x": 267.7992342526,
+              "x": 209.31629661380197,
               "y": 5.25
             },
             "velocity": {
-              "vx": 26.260108954715694,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1574,15 +1573,15 @@ expression: json
           "time": 8.6,
           "cartesian": {
             "position": {
-              "x": 270.3852451481,
+              "x": 211.2775435062,
               "y": 5.25
             },
             "velocity": {
-              "vx": 25.460108954715693,
+              "vx": 19.21246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": -7.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1592,15 +1591,15 @@ expression: json
           "time": 8.700000000000001,
           "cartesian": {
             "position": {
-              "x": 272.8912560435,
+              "x": 213.1637903986,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.660108954715696,
+              "vx": 18.51246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1610,15 +1609,15 @@ expression: json
           "time": 8.8,
           "cartesian": {
             "position": {
-              "x": 275.317266939,
+              "x": 215.030037291,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.860108954715695,
+              "vx": 18.81246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1628,11 +1627,11 @@ expression: json
           "time": 8.9,
           "cartesian": {
             "position": {
-              "x": 277.6632778345,
+              "x": 216.9262841834,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.060108954715695,
+              "vx": 19.11246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1646,11 +1645,11 @@ expression: json
           "time": 9.0,
           "cartesian": {
             "position": {
-              "x": 279.9842887299,
+              "x": 218.85253107586797,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.360108954715695,
+              "vx": 19.41246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1664,11 +1663,11 @@ expression: json
           "time": 9.1,
           "cartesian": {
             "position": {
-              "x": 282.33529962546817,
+              "x": 220.8087779682,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.660108954715696,
+              "vx": 19.71246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1682,15 +1681,15 @@ expression: json
           "time": 9.200000000000001,
           "cartesian": {
             "position": {
-              "x": 284.7163105209,
+              "x": 222.7950248606,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.960108954715693,
+              "vx": 20.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1700,15 +1699,15 @@ expression: json
           "time": 9.3,
           "cartesian": {
             "position": {
-              "x": 287.1273214164,
+              "x": 224.7562717531,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.260108954715694,
+              "vx": 19.21246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1718,11 +1717,11 @@ expression: json
           "time": 9.4,
           "cartesian": {
             "position": {
-              "x": 289.5683323118,
+              "x": 226.6375186455,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.560108954715695,
+              "vx": 18.412468924132018,
               "vy": 0.0
             },
             "acceleration": {
@@ -1736,11 +1735,11 @@ expression: json
           "time": 9.5,
           "cartesian": {
             "position": {
-              "x": 291.9843432073,
+              "x": 228.438765537934,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.760108954715694,
+              "vx": 17.61246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1754,11 +1753,11 @@ expression: json
           "time": 9.600000000000001,
           "cartesian": {
             "position": {
-              "x": 294.3203541028,
+              "x": 230.1600124303,
               "y": 5.25
             },
             "velocity": {
-              "vx": 22.960108954715693,
+              "vx": 16.81246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1772,15 +1771,15 @@ expression: json
           "time": 9.700000000000001,
           "cartesian": {
             "position": {
-              "x": 296.5763649982,
+              "x": 231.8012593227,
               "y": 5.25
             },
             "velocity": {
-              "vx": 22.160108954715696,
+              "vx": 16.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1790,15 +1789,15 @@ expression: json
           "time": 9.8,
           "cartesian": {
             "position": {
-              "x": 298.7523758937,
+              "x": 233.4025062151,
               "y": 5.25
             },
             "velocity": {
-              "vx": 21.360108954715695,
+              "vx": 16.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -1808,11 +1807,11 @@ expression: json
           "time": 9.9,
           "cartesian": {
             "position": {
-              "x": 300.8483867892,
+              "x": 235.00375310758682,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.560108954715695,
+              "vx": 16.01246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1826,11 +1825,11 @@ expression: json
           "time": 10.0,
           "cartesian": {
             "position": {
-              "x": 302.9193976847,
+              "x": 236.62,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.860108954715695,
+              "vx": 16.31246892413202,
               "vy": 0.0
             },
             "acceleration": {
@@ -1854,11 +1853,11 @@ expression: json
               "y": 1.75
             },
             "velocity": {
-              "vx": 19.55,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1868,15 +1867,15 @@ expression: json
           "time": 0.1,
           "cartesian": {
             "position": {
-              "x": 61.97,
+              "x": 61.6,
               "y": 1.75
             },
             "velocity": {
-              "vx": 19.85,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1886,15 +1885,15 @@ expression: json
           "time": 0.2,
           "cartesian": {
             "position": {
-              "x": 63.97,
+              "x": 63.2,
               "y": 1.75
             },
             "velocity": {
-              "vx": 20.15,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1904,15 +1903,15 @@ expression: json
           "time": 0.30000000000000004,
           "cartesian": {
             "position": {
-              "x": 66.0,
+              "x": 64.8,
               "y": 1.75
             },
             "velocity": {
-              "vx": 20.45,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1922,15 +1921,15 @@ expression: json
           "time": 0.4,
           "cartesian": {
             "position": {
-              "x": 68.06,
+              "x": 66.4,
               "y": 1.75
             },
             "velocity": {
-              "vx": 20.75,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1940,15 +1939,15 @@ expression: json
           "time": 0.5,
           "cartesian": {
             "position": {
-              "x": 70.15,
+              "x": 68.0,
               "y": 1.75
             },
             "velocity": {
-              "vx": 21.05,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1958,15 +1957,15 @@ expression: json
           "time": 0.6000000000000001,
           "cartesian": {
             "position": {
-              "x": 72.27,
+              "x": 69.6,
               "y": 1.75
             },
             "velocity": {
-              "vx": 21.35,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1976,15 +1975,15 @@ expression: json
           "time": 0.7000000000000001,
           "cartesian": {
             "position": {
-              "x": 74.42,
+              "x": 71.2,
               "y": 1.75
             },
             "velocity": {
-              "vx": 21.65,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -1994,15 +1993,15 @@ expression: json
           "time": 0.8,
           "cartesian": {
             "position": {
-              "x": 76.6,
+              "x": 72.8,
               "y": 1.75
             },
             "velocity": {
-              "vx": 21.95,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2012,15 +2011,15 @@ expression: json
           "time": 0.9,
           "cartesian": {
             "position": {
-              "x": 78.81,
+              "x": 74.4,
               "y": 1.75
             },
             "velocity": {
-              "vx": 22.25,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2030,15 +2029,15 @@ expression: json
           "time": 1.0,
           "cartesian": {
             "position": {
-              "x": 81.05,
+              "x": 76.0,
               "y": 1.75
             },
             "velocity": {
-              "vx": 22.55,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2048,15 +2047,15 @@ expression: json
           "time": 1.1,
           "cartesian": {
             "position": {
-              "x": 83.32,
+              "x": 77.6,
               "y": 1.75
             },
             "velocity": {
-              "vx": 22.85,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2066,15 +2065,15 @@ expression: json
           "time": 1.2000000000000002,
           "cartesian": {
             "position": {
-              "x": 85.62,
+              "x": 79.2,
               "y": 1.75
             },
             "velocity": {
-              "vx": 23.15,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2084,15 +2083,15 @@ expression: json
           "time": 1.3,
           "cartesian": {
             "position": {
-              "x": 87.95,
+              "x": 80.8,
               "y": 1.75
             },
             "velocity": {
-              "vx": 23.45,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2102,15 +2101,15 @@ expression: json
           "time": 1.4000000000000001,
           "cartesian": {
             "position": {
-              "x": 90.31,
+              "x": 82.4,
               "y": 1.75
             },
             "velocity": {
-              "vx": 23.75,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2120,15 +2119,15 @@ expression: json
           "time": 1.5,
           "cartesian": {
             "position": {
-              "x": 92.7,
+              "x": 84.0,
               "y": 1.75
             },
             "velocity": {
-              "vx": 24.05,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2138,15 +2137,15 @@ expression: json
           "time": 1.6,
           "cartesian": {
             "position": {
-              "x": 95.12,
+              "x": 85.6,
               "y": 1.75
             },
             "velocity": {
-              "vx": 24.35,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2156,15 +2155,15 @@ expression: json
           "time": 1.7000000000000002,
           "cartesian": {
             "position": {
-              "x": 97.57,
+              "x": 87.2,
               "y": 1.75
             },
             "velocity": {
-              "vx": 24.65,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2174,15 +2173,15 @@ expression: json
           "time": 1.8,
           "cartesian": {
             "position": {
-              "x": 100.05,
+              "x": 88.8,
               "y": 1.75
             },
             "velocity": {
-              "vx": 24.95,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2192,15 +2191,15 @@ expression: json
           "time": 1.9000000000000001,
           "cartesian": {
             "position": {
-              "x": 102.56,
+              "x": 90.4,
               "y": 1.75
             },
             "velocity": {
-              "vx": 25.25,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2210,15 +2209,15 @@ expression: json
           "time": 2.0,
           "cartesian": {
             "position": {
-              "x": 105.1,
+              "x": 92.0,
               "y": 1.75
             },
             "velocity": {
-              "vx": 25.55,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2228,15 +2227,15 @@ expression: json
           "time": 2.1,
           "cartesian": {
             "position": {
-              "x": 107.67,
+              "x": 93.6,
               "y": 1.75
             },
             "velocity": {
-              "vx": 25.85,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.5,
               "ay": 0.0
             },
             "lane": 0
@@ -2246,11 +2245,11 @@ expression: json
           "time": 2.2,
           "cartesian": {
             "position": {
-              "x": 110.27,
+              "x": 95.2025,
               "y": 1.75
             },
             "velocity": {
-              "vx": 26.15,
+              "vx": 16.05,
               "vy": 0.0
             },
             "acceleration": {
@@ -2264,11 +2263,11 @@ expression: json
           "time": 2.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 112.9,
+              "x": 96.8225,
               "y": 1.75
             },
             "velocity": {
-              "vx": 26.45,
+              "vx": 16.35,
               "vy": 0.0
             },
             "acceleration": {
@@ -2282,11 +2281,11 @@ expression: json
           "time": 2.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 115.56,
+              "x": 98.4725,
               "y": 1.75
             },
             "velocity": {
-              "vx": 26.75,
+              "vx": 16.65,
               "vy": 0.0
             },
             "acceleration": {
@@ -2300,11 +2299,11 @@ expression: json
           "time": 2.5,
           "cartesian": {
             "position": {
-              "x": 118.25,
+              "x": 100.1525,
               "y": 1.75
             },
             "velocity": {
-              "vx": 27.05,
+              "vx": 16.95,
               "vy": 0.0
             },
             "acceleration": {
@@ -2318,11 +2317,11 @@ expression: json
           "time": 2.6,
           "cartesian": {
             "position": {
-              "x": 120.97,
+              "x": 101.8625,
               "y": 1.75
             },
             "velocity": {
-              "vx": 27.35,
+              "vx": 17.25,
               "vy": 0.0
             },
             "acceleration": {
@@ -2336,11 +2335,11 @@ expression: json
           "time": 2.7,
           "cartesian": {
             "position": {
-              "x": 123.72,
+              "x": 103.6025,
               "y": 1.75
             },
             "velocity": {
-              "vx": 27.65,
+              "vx": 17.55,
               "vy": 0.0
             },
             "acceleration": {
@@ -2354,11 +2353,11 @@ expression: json
           "time": 2.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 126.5,
+              "x": 105.3725,
               "y": 1.75
             },
             "velocity": {
-              "vx": 27.95,
+              "vx": 17.85,
               "vy": 0.0
             },
             "acceleration": {
@@ -2372,11 +2371,11 @@ expression: json
           "time": 2.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 129.31,
+              "x": 107.1725,
               "y": 1.75
             },
             "velocity": {
-              "vx": 28.25,
+              "vx": 18.15,
               "vy": 0.0
             },
             "acceleration": {
@@ -2390,16 +2389,16 @@ expression: json
           "time": 3.0,
           "cartesian": {
             "position": {
-              "x": 132.15,
+              "x": 109.0025,
               "y": 1.75
             },
             "velocity": {
-              "vx": 28.55,
+              "vx": 18.45,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
-              "ay": 2.0
+              "ay": -0.08641234462066513
             },
             "lane": 0
           }
@@ -2408,16 +2407,16 @@ expression: json
           "time": 3.1,
           "cartesian": {
             "position": {
-              "x": 135.02,
-              "y": 1.76
+              "x": 110.8625,
+              "y": 1.7495679382768967
             },
             "velocity": {
-              "vx": 28.85,
-              "vy": 0.2
+              "vx": 18.75,
+              "vy": -0.008641234462066513
             },
             "acceleration": {
-              "ax": 3.0,
-              "ay": 2.0
+              "ax": -3.0,
+              "ay": 0.02468924132019004
             },
             "lane": 0
           }
@@ -2426,12 +2425,12 @@ expression: json
           "time": 3.2,
           "cartesian": {
             "position": {
-              "x": 137.92,
-              "y": 1.79
+              "x": 112.7225,
+              "y": 1.748827261037291
             },
             "velocity": {
-              "vx": 29.15,
-              "vy": 0.4
+              "vx": 18.45,
+              "vy": -0.00617231033004751
             },
             "acceleration": {
               "ax": 3.0,
@@ -2444,16 +2443,16 @@ expression: json
           "time": 3.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 140.85,
-              "y": 1.84
+              "x": 114.5825,
+              "y": 1.7582100300042862
             },
             "velocity": {
-              "vx": 29.45,
-              "vy": 0.6
+              "vx": 18.75,
+              "vy": 0.19382768966995248
             },
             "acceleration": {
-              "ax": 3.0,
-              "ay": 2.0
+              "ax": 0.0,
+              "ay": -1.8518645520788597
             },
             "lane": 0
           }
@@ -2462,16 +2461,16 @@ expression: json
           "time": 3.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 143.81,
-              "y": 1.91
+              "x": 116.4575,
+              "y": 1.7683334762108873
             },
             "velocity": {
-              "vx": 29.75,
-              "vy": 0.8
+              "vx": 18.75,
+              "vy": 0.008641234462066513
             },
             "acceleration": {
-              "ax": 3.0,
-              "ay": -0.005992509363293941
+              "ax": 0.0,
+              "ay": 2.0
             },
             "lane": 0
           }
@@ -2480,15 +2479,15 @@ expression: json
           "time": 3.5,
           "cartesian": {
             "position": {
-              "x": 146.8,
-              "y": 1.9899700374531832
+              "x": 118.3325,
+              "y": 1.779197599657094
             },
             "velocity": {
-              "vx": 30.05,
-              "vy": 0.7994007490636705
+              "vx": 18.75,
+              "vy": 0.2086412344620665
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": -2.0
             },
             "lane": 0
@@ -2498,16 +2497,16 @@ expression: json
           "time": 3.6,
           "cartesian": {
             "position": {
-              "x": 149.82,
-              "y": 2.0599101123595505
+              "x": 120.2075,
+              "y": 1.7900617231033007
             },
             "velocity": {
-              "vx": 30.35,
-              "vy": 0.5994007490636706
+              "vx": 18.75,
+              "vy": 0.008641234462066513
             },
             "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
+              "ax": 0.0,
+              "ay": -0.17282468924133026
             },
             "lane": 0
           }
@@ -2516,16 +2515,16 @@ expression: json
           "time": 3.7,
           "cartesian": {
             "position": {
-              "x": 152.87,
-              "y": 2.1098501872659177
+              "x": 122.0825,
+              "y": 1.7900617231033007
             },
             "velocity": {
-              "vx": 30.65,
-              "vy": 0.3994007490636706
+              "vx": 18.75,
+              "vy": -0.008641234462066513
             },
             "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
+              "ax": 0.0,
+              "ay": 2.0
             },
             "lane": 0
           }
@@ -2534,16 +2533,16 @@ expression: json
           "time": 3.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 155.95,
-              "y": 2.1397902621722844
+              "x": 123.9575,
+              "y": 1.799197599657094
             },
             "velocity": {
-              "vx": 30.95,
-              "vy": 0.1994007490636706
+              "vx": 18.75,
+              "vy": 0.19135876553793346
             },
             "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
+              "ax": 0.0,
+              "ay": 2.0
             },
             "lane": 0
           }
@@ -2552,16 +2551,16 @@ expression: json
           "time": 3.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 159.06,
-              "y": 2.1497303370786516
+              "x": 125.8325,
+              "y": 1.8283334762108874
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": -0.0005992509363293941
+              "vx": 18.75,
+              "vy": 0.3913587655379335
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 0.7119850187265879
+              "ay": -1.890270038576933
             },
             "lane": 0
           }
@@ -2570,15 +2569,15 @@ expression: json
           "time": 4.0,
           "cartesian": {
             "position": {
-              "x": 162.185,
-              "y": 2.153230337078652
+              "x": 127.7075,
+              "y": 1.8580180025717958
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 0.07059925093632939
+              "vx": 18.75,
+              "vy": 0.20233176168024017
             },
             "acceleration": {
-              "ax": 2.0,
+              "ax": 0.0,
               "ay": 2.0
             },
             "lane": 0
@@ -2588,16 +2587,16 @@ expression: json
           "time": 4.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 165.32,
-              "y": 2.170290262172285
+              "x": 129.5825,
+              "y": 1.88825117873982
             },
             "velocity": {
-              "vx": 31.45,
-              "vy": 0.2705992509363294
+              "vx": 18.75,
+              "vy": 0.40233176168024015
             },
             "acceleration": {
-              "ax": -8.0,
-              "ay": 1.5
+              "ax": 0.0,
+              "ay": 2.0
             },
             "lane": 0
           }
@@ -2606,15 +2605,15 @@ expression: json
           "time": 4.2,
           "cartesian": {
             "position": {
-              "x": 168.425,
-              "y": 2.204850187265918
+              "x": 131.4575,
+              "y": 1.938484354907844
             },
             "velocity": {
-              "vx": 30.65,
-              "vy": 0.4205992509363294
+              "vx": 18.75,
+              "vy": 0.6023317616802402
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 2.0
             },
             "lane": 0
@@ -2624,15 +2623,15 @@ expression: json
           "time": 4.3,
           "cartesian": {
             "position": {
-              "x": 171.505,
-              "y": 2.2569101123595505
+              "x": 133.3325,
+              "y": 2.008717531075868
             },
             "velocity": {
-              "vx": 30.95,
-              "vy": 0.6205992509363294
+              "vx": 18.75,
+              "vy": 0.8023317616802402
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 2.0
             },
             "lane": 0
@@ -2642,16 +2641,16 @@ expression: json
           "time": 4.4,
           "cartesian": {
             "position": {
-              "x": 174.615,
-              "y": 2.3289700374531837
+              "x": 135.2075,
+              "y": 2.0989507072438918
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 0.8205992509363293
+              "vx": 18.75,
+              "vy": 1.00233176168024
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -0.20599250936329394
+              "ay": 2.0
             },
             "lane": 0
           }
@@ -2660,12 +2659,12 @@ expression: json
           "time": 4.5,
           "cartesian": {
             "position": {
-              "x": 177.74,
-              "y": 2.41
+              "x": 137.0825,
+              "y": 2.2091838834119164
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 0.7999999999999999
+              "vx": 18.75,
+              "vy": 1.20233176168024
             },
             "acceleration": {
               "ax": 0.0,
@@ -2678,12 +2677,12 @@ expression: json
           "time": 4.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 180.865,
-              "y": 2.5
+              "x": 138.9575,
+              "y": 2.33941705957994
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 1.0
+              "vx": 18.75,
+              "vy": 1.40233176168024
             },
             "acceleration": {
               "ax": 0.0,
@@ -2696,12 +2695,12 @@ expression: json
           "time": 4.7,
           "cartesian": {
             "position": {
-              "x": 183.99,
-              "y": 2.61
+              "x": 140.8325,
+              "y": 2.489650235747964
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 1.2
+              "vx": 18.75,
+              "vy": 1.6023317616802402
             },
             "acceleration": {
               "ax": 0.0,
@@ -2714,16 +2713,16 @@ expression: json
           "time": 4.800000000000001,
           "cartesian": {
             "position": {
-              "x": 187.115,
-              "y": 2.74
+              "x": 142.7075,
+              "y": 2.659883411915988
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 1.4000000000000001
+              "vx": 18.75,
+              "vy": 1.8023317616802401
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": 1.9766823831975984
             },
             "lane": 0
           }
@@ -2732,16 +2731,16 @@ expression: json
           "time": 4.9,
           "cartesian": {
             "position": {
-              "x": 190.24,
-              "y": 2.89
+              "x": 144.5825,
+              "y": 2.85
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 1.5999999999999999
+              "vx": 18.75,
+              "vy": 2.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": 0.0
             },
             "lane": 0
           }
@@ -2750,16 +2749,16 @@ expression: json
           "time": 5.0,
           "cartesian": {
             "position": {
-              "x": 193.365,
-              "y": 3.06
+              "x": 146.4575,
+              "y": 3.05
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 1.8
+              "vx": 18.75,
+              "vy": 2.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": 0.0
             },
             "lane": 0
           }
@@ -2768,11 +2767,11 @@ expression: json
           "time": 5.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 196.49,
+              "x": 148.3325,
               "y": 3.25
             },
             "velocity": {
-              "vx": 31.25,
+              "vx": 18.75,
               "vy": 2.0
             },
             "acceleration": {
@@ -2786,15 +2785,15 @@ expression: json
           "time": 5.2,
           "cartesian": {
             "position": {
-              "x": 199.615,
+              "x": 150.2075,
               "y": 3.45
             },
             "velocity": {
-              "vx": 31.25,
+              "vx": 18.75,
               "vy": 2.0
             },
             "acceleration": {
-              "ax": -3.6010895471569624,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 0
@@ -2804,15 +2803,15 @@ expression: json
           "time": 5.300000000000001,
           "cartesian": {
             "position": {
-              "x": 202.7219945522,
+              "x": 152.0975,
               "y": 3.65
             },
             "velocity": {
-              "vx": 30.8898910452,
+              "vx": 19.05,
               "vy": 2.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -2822,15 +2821,15 @@ expression: json
           "time": 5.4,
           "cartesian": {
             "position": {
-              "x": 205.8259836567,
+              "x": 153.9875,
               "y": 3.85
             },
             "velocity": {
-              "vx": 31.1898910452,
+              "vx": 18.75,
               "vy": 2.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -2840,15 +2839,15 @@ expression: json
           "time": 5.5,
           "cartesian": {
             "position": {
-              "x": 208.9599727613,
+              "x": 155.8625,
               "y": 4.05
             },
             "velocity": {
-              "vx": 31.4898910452,
+              "vx": 18.75,
               "vy": 2.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -2858,156 +2857,12 @@ expression: json
           "time": 5.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 212.1239618658,
+              "x": 157.7375,
               "y": 4.25
             },
             "velocity": {
-              "vx": 31.7898910452,
+              "vx": 18.75,
               "vy": 2.0
-            },
-            "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 5.7,
-          "cartesian": {
-            "position": {
-              "x": 215.3179509703,
-              "y": 4.44
-            },
-            "velocity": {
-              "vx": 32.0898910452,
-              "vy": 1.8
-            },
-            "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 5.800000000000001,
-          "cartesian": {
-            "position": {
-              "x": 218.5419400749,
-              "y": 4.61
-            },
-            "velocity": {
-              "vx": 32.3898910452,
-              "vy": 1.5999999999999999
-            },
-            "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 5.9,
-          "cartesian": {
-            "position": {
-              "x": 221.7959291794,
-              "y": 4.76
-            },
-            "velocity": {
-              "vx": 32.6898910452,
-              "vy": 1.4000000000000001
-            },
-            "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 6.0,
-          "cartesian": {
-            "position": {
-              "x": 225.0799182839,
-              "y": 4.89
-            },
-            "velocity": {
-              "vx": 32.9898910452,
-              "vy": 1.2
-            },
-            "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 6.1000000000000005,
-          "cartesian": {
-            "position": {
-              "x": 228.3939073884,
-              "y": 5.0
-            },
-            "velocity": {
-              "vx": 33.2898910452,
-              "vy": 1.0
-            },
-            "acceleration": {
-              "ax": -8.0,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 6.2,
-          "cartesian": {
-            "position": {
-              "x": 231.682896493,
-              "y": 5.09
-            },
-            "velocity": {
-              "vx": 32.4898910452,
-              "vy": 0.7999999999999999
-            },
-            "acceleration": {
-              "ax": -8.0,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 6.300000000000001,
-          "cartesian": {
-            "position": {
-              "x": 234.8918855975,
-              "y": 5.16
-            },
-            "velocity": {
-              "vx": 31.6898910452,
-              "vy": 0.6
-            },
-            "acceleration": {
-              "ax": -4.398910452843037,
-              "ay": -2.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 6.4,
-          "cartesian": {
-            "position": {
-              "x": 238.0388801498,
-              "y": 5.21
-            },
-            "velocity": {
-              "vx": 31.25,
-              "vy": 0.39999999999999997
             },
             "acceleration": {
               "ax": 0.0,
@@ -3017,15 +2872,159 @@ expression: json
           }
         },
         {
+          "time": 5.7,
+          "cartesian": {
+            "position": {
+              "x": 159.6125,
+              "y": 4.44
+            },
+            "velocity": {
+              "vx": 18.75,
+              "vy": 1.7999999999999998
+            },
+            "acceleration": {
+              "ax": 0.0,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 5.800000000000001,
+          "cartesian": {
+            "position": {
+              "x": 161.4875,
+              "y": 4.61
+            },
+            "velocity": {
+              "vx": 18.75,
+              "vy": 1.6
+            },
+            "acceleration": {
+              "ax": 0.0,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 5.9,
+          "cartesian": {
+            "position": {
+              "x": 163.3625,
+              "y": 4.76
+            },
+            "velocity": {
+              "vx": 18.75,
+              "vy": 1.4000000000000001
+            },
+            "acceleration": {
+              "ax": 0.0,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 6.0,
+          "cartesian": {
+            "position": {
+              "x": 165.2375,
+              "y": 4.89
+            },
+            "velocity": {
+              "vx": 18.75,
+              "vy": 1.2
+            },
+            "acceleration": {
+              "ax": 0.0,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 6.1000000000000005,
+          "cartesian": {
+            "position": {
+              "x": 167.1125,
+              "y": 5.0
+            },
+            "velocity": {
+              "vx": 18.75,
+              "vy": 1.0
+            },
+            "acceleration": {
+              "ax": 0.0,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 6.2,
+          "cartesian": {
+            "position": {
+              "x": 168.9875,
+              "y": 5.09
+            },
+            "velocity": {
+              "vx": 18.75,
+              "vy": 0.8
+            },
+            "acceleration": {
+              "ax": 0.5,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 6.300000000000001,
+          "cartesian": {
+            "position": {
+              "x": 170.865,
+              "y": 5.16
+            },
+            "velocity": {
+              "vx": 18.8,
+              "vy": 0.6
+            },
+            "acceleration": {
+              "ax": 3.0,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 6.4,
+          "cartesian": {
+            "position": {
+              "x": 172.76,
+              "y": 5.21
+            },
+            "velocity": {
+              "vx": 19.1,
+              "vy": 0.4
+            },
+            "acceleration": {
+              "ax": 3.0,
+              "ay": -2.0
+            },
+            "lane": 1
+          }
+        },
+        {
           "time": 6.5,
           "cartesian": {
             "position": {
-              "x": 241.1638801498,
+              "x": 174.685,
               "y": 5.24
             },
             "velocity": {
-              "vx": 31.25,
-              "vy": 0.19999999999999998
+              "vx": 19.4,
+              "vy": 0.2
             },
             "acceleration": {
               "ax": 3.0,
@@ -3038,15 +3037,15 @@ expression: json
           "time": 6.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 244.3038801498,
+              "x": 176.64,
               "y": 5.25
             },
             "velocity": {
-              "vx": 31.55,
+              "vx": 19.7,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3056,15 +3055,15 @@ expression: json
           "time": 6.7,
           "cartesian": {
             "position": {
-              "x": 247.4188801498,
+              "x": 178.61,
               "y": 5.25
             },
             "velocity": {
-              "vx": 30.75,
+              "vx": 19.7,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3074,15 +3073,15 @@ expression: json
           "time": 6.800000000000001,
           "cartesian": {
             "position": {
-              "x": 250.4538801498,
+              "x": 180.58,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.95,
+              "vx": 19.7,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3092,15 +3091,15 @@ expression: json
           "time": 6.9,
           "cartesian": {
             "position": {
-              "x": 253.4088801498,
+              "x": 182.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.15,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3110,15 +3109,15 @@ expression: json
           "time": 7.0,
           "cartesian": {
             "position": {
-              "x": 256.2838801498,
+              "x": 184.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.35,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3128,15 +3127,15 @@ expression: json
           "time": 7.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 259.1338801498,
+              "x": 186.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.65,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3146,15 +3145,15 @@ expression: json
           "time": 7.2,
           "cartesian": {
             "position": {
-              "x": 261.9588801498,
+              "x": 188.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.85,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3164,15 +3163,15 @@ expression: json
           "time": 7.300000000000001,
           "cartesian": {
             "position": {
-              "x": 264.7588801498,
+              "x": 190.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.15,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3182,15 +3181,15 @@ expression: json
           "time": 7.4,
           "cartesian": {
             "position": {
-              "x": 267.5888801498,
+              "x": 192.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.45,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3200,15 +3199,15 @@ expression: json
           "time": 7.5,
           "cartesian": {
             "position": {
-              "x": 270.4488801498,
+              "x": 194.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.75,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3218,15 +3217,15 @@ expression: json
           "time": 7.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 273.3388801498,
+              "x": 196.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 29.05,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3236,15 +3235,15 @@ expression: json
           "time": 7.7,
           "cartesian": {
             "position": {
-              "x": 276.2038801498,
+              "x": 198.565,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.25,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": -3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3254,11 +3253,11 @@ expression: json
           "time": 7.800000000000001,
           "cartesian": {
             "position": {
-              "x": 278.9888801498,
+              "x": 200.55,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.45,
+              "vx": 19.7,
               "vy": 0.0
             },
             "acceleration": {
@@ -3272,15 +3271,15 @@ expression: json
           "time": 7.9,
           "cartesian": {
             "position": {
-              "x": 281.7488801498,
+              "x": 202.535,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.75,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3290,15 +3289,15 @@ expression: json
           "time": 8.0,
           "cartesian": {
             "position": {
-              "x": 284.5388801498,
+              "x": 204.495,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.05,
+              "vx": 19.2,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 2.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3308,47 +3307,11 @@ expression: json
           "time": 8.1,
           "cartesian": {
             "position": {
-              "x": 287.3588801498,
+              "x": 206.425,
               "y": 5.25
             },
             "velocity": {
-              "vx": 28.35,
-              "vy": 0.0
-            },
-            "acceleration": {
-              "ax": -8.0,
-              "ay": 0.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 8.200000000000001,
-          "cartesian": {
-            "position": {
-              "x": 290.1538801498,
-              "y": 5.25
-            },
-            "velocity": {
-              "vx": 27.55,
-              "vy": 0.0
-            },
-            "acceleration": {
-              "ax": -8.0,
-              "ay": 0.0
-            },
-            "lane": 1
-          }
-        },
-        {
-          "time": 8.3,
-          "cartesian": {
-            "position": {
-              "x": 292.8688801498,
-              "y": 5.25
-            },
-            "velocity": {
-              "vx": 26.75,
+              "vx": 19.4,
               "vy": 0.0
             },
             "acceleration": {
@@ -3359,18 +3322,54 @@ expression: json
           }
         },
         {
-          "time": 8.4,
+          "time": 8.200000000000001,
           "cartesian": {
             "position": {
-              "x": 295.5588801498,
+              "x": 208.38,
               "y": 5.25
             },
             "velocity": {
-              "vx": 27.05,
+              "vx": 19.7,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
+              "ay": 0.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 8.3,
+          "cartesian": {
+            "position": {
+              "x": 210.365,
+              "y": 5.25
+            },
+            "velocity": {
+              "vx": 20.0,
+              "vy": 0.0
+            },
+            "acceleration": {
+              "ax": -3.0,
+              "ay": 0.0
+            },
+            "lane": 1
+          }
+        },
+        {
+          "time": 8.4,
+          "cartesian": {
+            "position": {
+              "x": 212.35,
+              "y": 5.25
+            },
+            "velocity": {
+              "vx": 19.7,
+              "vy": 0.0
+            },
+            "acceleration": {
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3380,11 +3379,11 @@ expression: json
           "time": 8.5,
           "cartesian": {
             "position": {
-              "x": 298.2238801498,
+              "x": 214.335,
               "y": 5.25
             },
             "velocity": {
-              "vx": 26.25,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
@@ -3398,15 +3397,15 @@ expression: json
           "time": 8.6,
           "cartesian": {
             "position": {
-              "x": 300.8088801498,
+              "x": 216.295,
               "y": 5.25
             },
             "velocity": {
-              "vx": 25.45,
+              "vx": 19.2,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": -7.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3416,15 +3415,15 @@ expression: json
           "time": 8.700000000000001,
           "cartesian": {
             "position": {
-              "x": 303.3138801498,
+              "x": 218.18,
               "y": 5.25
             },
             "velocity": {
-              "vx": 24.65,
+              "vx": 18.5,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3434,15 +3433,15 @@ expression: json
           "time": 8.8,
           "cartesian": {
             "position": {
-              "x": 305.7388801498,
+              "x": 220.045,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.85,
+              "vx": 18.8,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3452,15 +3451,15 @@ expression: json
           "time": 8.9,
           "cartesian": {
             "position": {
-              "x": 308.0838801498,
+              "x": 221.94,
               "y": 5.25
             },
             "velocity": {
-              "vx": 23.05,
+              "vx": 19.1,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3470,15 +3469,15 @@ expression: json
           "time": 9.0,
           "cartesian": {
             "position": {
-              "x": 310.3488801498,
+              "x": 223.865,
               "y": 5.25
             },
             "velocity": {
-              "vx": 22.25,
+              "vx": 19.4,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3488,15 +3487,15 @@ expression: json
           "time": 9.1,
           "cartesian": {
             "position": {
-              "x": 312.5338801498,
+              "x": 225.82,
               "y": 5.25
             },
             "velocity": {
-              "vx": 21.45,
+              "vx": 19.7,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 3.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3506,11 +3505,11 @@ expression: json
           "time": 9.200000000000001,
           "cartesian": {
             "position": {
-              "x": 314.6388801498,
+              "x": 227.805,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.65,
+              "vx": 20.0,
               "vy": 0.0
             },
             "acceleration": {
@@ -3524,11 +3523,11 @@ expression: json
           "time": 9.3,
           "cartesian": {
             "position": {
-              "x": 316.6638801498,
+              "x": 229.765,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.85,
+              "vx": 19.2,
               "vy": 0.0
             },
             "acceleration": {
@@ -3542,15 +3541,15 @@ expression: json
           "time": 9.4,
           "cartesian": {
             "position": {
-              "x": 318.6088801498,
+              "x": 231.645,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.05,
+              "vx": 18.4,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3560,15 +3559,15 @@ expression: json
           "time": 9.5,
           "cartesian": {
             "position": {
-              "x": 320.5288801498,
+              "x": 233.445,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.35,
+              "vx": 17.6,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3578,15 +3577,15 @@ expression: json
           "time": 9.600000000000001,
           "cartesian": {
             "position": {
-              "x": 322.4788801498,
+              "x": 235.165,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.65,
+              "vx": 16.8,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3596,15 +3595,15 @@ expression: json
           "time": 9.700000000000001,
           "cartesian": {
             "position": {
-              "x": 324.4588801498,
+              "x": 236.805,
               "y": 5.25
             },
             "velocity": {
-              "vx": 19.95,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3614,15 +3613,15 @@ expression: json
           "time": 9.8,
           "cartesian": {
             "position": {
-              "x": 326.4688801498,
+              "x": 238.405,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.25,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
             "lane": 1
@@ -3632,11 +3631,11 @@ expression: json
           "time": 9.9,
           "cartesian": {
             "position": {
-              "x": 328.5088801498,
+              "x": 240.005,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.55,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
@@ -3650,11 +3649,11 @@ expression: json
           "time": 10.0,
           "cartesian": {
             "position": {
-              "x": 330.5788801498,
+              "x": 241.62,
               "y": 5.25
             },
             "velocity": {
-              "vx": 20.85,
+              "vx": 16.3,
               "vy": 0.0
             },
             "acceleration": {
@@ -3668,8 +3667,8 @@ expression: json
     }
   ],
   "validation": {
-    "min_ttc": 5.270412631885673,
-    "min_distance": 27.659482465099984,
+    "min_ttc": 8.27780864879793,
+    "min_distance": 5.0,
     "all_constraints_satisfied": true,
     "safety_violations": [],
     "max_acceleration": 3.0,

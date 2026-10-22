@@ -5,6 +5,7 @@
 # Actors:
 #   - ego: lane 1 (middle), 14-16 m/s forward, fixed position at 50m
 #   - npc: lane 1 (same as ego), 18-22 m/s forward, starts 15-25m behind ego
+#         speed_limits [18, 22]: it stays in that range at every step
 #
 # Road: 3 lanes, 3.5m wide, all forward
 # Coordinate System: cartesian
@@ -52,6 +53,7 @@ actors:
     lane: 1            # Same lane as ego (starts behind)
     position: [25.0, 35.0]  # 15-25m behind ego
     initial_speed: [18.0, 22.0]     # Faster than ego (to catch up)
+    speed_limits: [18.0, 22.0]
     direction: 1
     acceleration: [-3.0, 4.0]  # Can accelerate to pass
 
