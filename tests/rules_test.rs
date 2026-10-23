@@ -260,6 +260,18 @@ min_distance: 5.0
 num_scenarios: 1
 "#;
 
+/// `BOX_PASS` with the safety box off and a lateral clearance that the road cannot give. The
+/// lateral window is `max(min_ttc * 20 m/s, min_distance / divisor)`. Here `min_ttc * 20` is 2 m,
+/// so the second term sets the window.
+fn lateral_window_yaml() -> String {
+    BOX_PASS
+        .replace("min_distance: enforce", "min_distance: ignore")
+        .replace(
+            "min_ttc: 2.0\nmin_distance: 5.0",
+            "min_ttc: 0.1\nmin_distance: 8.0\nmin_lateral_distance: 4.0",
+        )
+}
+
 fn rows() -> Vec<Row> {
     // The ego brakes at least 1.5 m/s² at every step, so it travels at most 85 m from 16 m/s.
     let braking_ego = pedestrian_yaml("[14.0, 16.0]", "[-8.0, -1.5]", "[0.8, 1.5]", "walk", "");
@@ -364,6 +376,17 @@ fn rows() -> Vec<Row> {
             // pedestrian from the side.
             base: BOX_PASS.to_string(),
             rules: "  pedestrian_box_divisors: [2.0, 1.0]\n",
+            with_rules: Outcome::Infeasible,
+            by_default: Outcome::Solvable,
+        },
+        Row {
+            name: "pedestrian_box_divisors (lateral window)",
+            // The ego steps 10 m each step, and the lateral clearance of 4 m is more than the
+            // 3.5 m road gives. The ego and the pedestrian must stay `W` apart along the road.
+            // With divisor 2 (default), `W` is 4 m. The pedestrian fits between two ego steps.
+            // With divisor 1, `W` is 8 m. A gap of 10 m is too small for two margins of 8 m.
+            base: lateral_window_yaml(),
+            rules: "  pedestrian_box_divisors: [1.0, 1.0]\n",
             with_rules: Outcome::Infeasible,
             by_default: Outcome::Solvable,
         },

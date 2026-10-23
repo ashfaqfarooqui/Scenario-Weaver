@@ -10,16 +10,6 @@ use crate::ltl::formula::{LTLFormula, Proposition};
 use crate::scenarios::ScenarioModel;
 use crate::solver::encoder_utils::real_from_f64;
 
-/// Default longitudinal divisor of the pedestrian safety box. The spec sets the divisors with
-/// `rules.pedestrian_box_divisors` (`RulesSpec`). `generate_safety` and
-/// `compute_validation_metrics` both read them from the spec, in the division form
-/// (`min_distance / divisor`). The default and the reason for the division form are at
-/// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` in `dsl/types.rs`.
-///
-/// `lateral_relevance_window` in `scenarios/mod.rs` still reads this default.
-pub(crate) const PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR: f64 =
-    crate::dsl::types::DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
-
 /// How many steps at the end of the horizon the pedestrian must be
 /// *settled* on the far kerb for (the final step plus a short tail before it).
 ///
@@ -340,7 +330,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         //
         // `RectangularDistanceGT` asserts `|dx| >= threshold_x OR |dy| >=
         // threshold_y` at each discrete step, and `threshold_x` is
-        // `min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` — a half-box
+        // `min_distance / rules.pedestrian_box_divisors[0]` — a half-box
         // 1 m long for the usual `min_distance: 2.0`. An ego at 20 m/s covers
         // 10 m in a `time_step: 0.5`, so it can sit at `dx = -3.0` at one step
         // and `dx = +7.4` at the next, satisfy the box at every sampled step,

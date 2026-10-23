@@ -6,7 +6,6 @@
 use crate::dsl::types::{ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, Proposition};
-use pedestrian_crossing::PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
 
 /// Trait for scenario-specific LTL generation and validation
 ///
@@ -272,7 +271,7 @@ pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
         .as_ref()
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
     let reachable_in_ttc = spec.min_ttc * top_speed;
-    let box_threshold_x = spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
+    let box_threshold_x = spec.min_distance / spec.rules.pedestrian_box_divisors[0];
     Ok(reachable_in_ttc.max(box_threshold_x))
 }
 
