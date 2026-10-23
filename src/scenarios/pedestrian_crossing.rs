@@ -483,7 +483,9 @@ impl ScenarioModel for PedestrianCrossingModel {
             .unwrap_or("left_to_right");
         let crosses_left_to_right = direction != "right_to_left";
 
-        let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
+        let road_width = encoder
+            .road_graph()
+            .cross_section_width(crate::road::STRAIGHT_PATH);
         let sidewalk = spec.rules.sidewalk_width;
         // Far-kerb band [lo, hi], past the kerb centre in the crossing direction.
         let (lo, hi) = if crosses_left_to_right {

@@ -11,6 +11,7 @@ use z3::Model;
 
 use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
 use crate::error::Result;
+use crate::road::{LaneGraph, STRAIGHT_PATH};
 use crate::scenario::model::{
     Acceleration, ActorTrajectory, CartesianState, Position, State, Velocity,
 };
@@ -36,6 +37,9 @@ pub struct CartesianEncoder<B: Z3Backend> {
 
     /// Scenario specification
     spec: ScenarioSpec,
+
+    /// Lane graph of the road
+    lane_graph: LaneGraph,
 
     /// Number of time steps
     horizon: usize,
@@ -65,12 +69,13 @@ pub struct CartesianEncoder<B: Z3Backend> {
 
 impl<B: Z3Backend> CartesianEncoder<B> {
     /// Create a new Cartesian encoder
-    pub fn new(spec: ScenarioSpec, backend: B) -> Self {
+    pub fn new(spec: ScenarioSpec, road: LaneGraph, backend: B) -> Self {
         let horizon = spec.num_time_steps();
 
         Self {
             backend,
             spec,
+            lane_graph: road,
             horizon,
             positions_x: HashMap::new(),
             positions_y: HashMap::new(),
@@ -89,7 +94,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         let lane_var = &self.lanes[actor_id][t];
         let py_var = &self.positions_y[actor_id][t];
 
-        let lane_width = self.spec.get_lane_width();
+        let lane_width = self.lane_graph.band_width(STRAIGHT_PATH, 0);
         let lane_width_real = real_from_f64(lane_width);
         let half_width = real_from_f64(lane_width / 2.0);
 
@@ -126,7 +131,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         let lane_var = &self.lanes[actor_id][t];
         let py_var = &self.positions_y[actor_id][t];
 
-        let lane_width = self.spec.get_lane_width();
+        let lane_width = self.lane_graph.band_width(STRAIGHT_PATH, 0);
         let lane_width_real = real_from_f64(lane_width);
         let half_width = real_from_f64(lane_width / 2.0);
 
@@ -276,7 +281,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
             return false;
         }
 
-        let lane_width = self.spec.get_lane_width();
+        let lane_width = self.lane_graph.band_width(STRAIGHT_PATH, 0);
         let lane_width_real = real_from_f64(lane_width);
 
         // Get source lane from step before transition starts
@@ -445,7 +450,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
 
         // Road width for the pedestrian lateral-containment bound below:
         // a per-spec constant, computed once for the whole horizon.
-        let road_width = self.spec.get_lane_width() * self.spec.get_num_lanes() as f64;
+        let road_width = self.lane_graph.cross_section_width(STRAIGHT_PATH);
 
         for actor in &self.spec.actors {
             let actor_id = &actor.id;
@@ -646,7 +651,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
             .filter(|a| a.role == ActorRole::Pedestrian)
             .cloned()
             .collect();
-        let road_width = self.spec.get_lane_width() * self.spec.get_num_lanes() as f64;
+        let road_width = self.lane_graph.cross_section_width(STRAIGHT_PATH);
         for actor in &pedestrians {
             let actor_id = &actor.id;
             let lane_var = &self.lanes[actor_id][0];
@@ -813,7 +818,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
         }
 
         // Add lane bounds: 0 <= lane < num_lanes for all actors and time steps
-        let num_lanes = self.spec.get_num_lanes();
+        let num_lanes = self.lane_graph.lane_count(STRAIGHT_PATH);
         let max_lane = Int::from_i64((num_lanes - 1) as i64);
         let zero_lane = Int::from_i64(0);
 
@@ -915,7 +920,8 @@ mod tests {
             let spec = create_test_spec();
             let backend = SolverBackend::new();
             // CartesianEncoder alone, because the test reads its private variables.
-            let mut encoder = CartesianEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                CartesianEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
 
@@ -955,7 +961,8 @@ mod tests {
             let spec = create_test_spec();
             let backend = SolverBackend::new();
             // CartesianEncoder alone, because the test reads its private variables.
-            let mut encoder = CartesianEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                CartesianEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
             encoder.encode_kinematics(0.5);
@@ -1032,7 +1039,8 @@ mod tests {
 
             let backend = SolverBackend::new();
             // CartesianEncoder alone, because the test reads its private variables.
-            let mut encoder = CartesianEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                CartesianEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);
             encoder.encode_initial_conditions();
@@ -1079,7 +1087,8 @@ mod tests {
 
             let backend = SolverBackend::new();
             // CartesianEncoder alone, because the test reads its private variables.
-            let mut encoder = CartesianEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                CartesianEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);
             encoder.encode_initial_conditions();
@@ -1125,7 +1134,8 @@ mod tests {
 
             let backend = SolverBackend::new();
             // CartesianEncoder alone, because the test reads its private variables.
-            let mut encoder = CartesianEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                CartesianEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);
             encoder.encode_initial_conditions();
@@ -1187,7 +1197,8 @@ mod tests {
 
             let backend = SolverBackend::new();
             // CartesianEncoder alone, because the test reads its private variables.
-            let mut encoder = CartesianEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                CartesianEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             let horizon = spec.num_time_steps();
             encoder.create_variables(horizon, &spec);
             encoder.encode_initial_conditions();

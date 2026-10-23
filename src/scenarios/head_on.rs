@@ -64,7 +64,7 @@ impl ScenarioModel for HeadOnModel {
         }
 
         // Passing lane must exist (ego.lane + 1 must be valid)
-        let num_lanes = spec.road.as_ref().map_or(2, |r| r.num_lanes);
+        let num_lanes = crate::road::straight_graph(spec).lane_count(crate::road::STRAIGHT_PATH);
         if ego.lane + 1 >= num_lanes {
             return Err(ScenarioGenError::InvalidSpec(format!(
                 "Head-on scenario: no lane to the right of ego (lane {}). Need at least {} lanes.",

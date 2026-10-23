@@ -57,6 +57,10 @@ impl RoadNetwork {
     ///   `north_out`.
     /// - `straight_nb`: `south_in`, `nb_through`, `north_out`.
     /// - `straight_sb`: `north_in`, `sb_through`, `south_out`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "stage 2 of the junction work uses this")
+    )]
     pub fn t_junction(lane_width: f64, corner: f64, arm_length: f64) -> Self {
         let w = lane_width;
         let edge = w + corner;

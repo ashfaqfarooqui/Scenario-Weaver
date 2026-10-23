@@ -15,6 +15,6 @@ pub mod objectives;
 
 pub use backend::Z3Backend;
 pub use diversity::DEFAULT_DIVERSITY_SEED;
-pub use encoder::EncoderAccessor;
+pub(crate) use encoder::EncoderAccessor;
 pub use encoder::GenericEncoder;
 pub use encoder::Z3Encoder;

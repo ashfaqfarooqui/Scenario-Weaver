@@ -55,6 +55,7 @@ use z3::Model;
 
 use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
+use crate::road::{LaneGraph, STRAIGHT_PATH};
 use crate::scenario::model::{
     Acceleration, ActorTrajectory, CartesianState, Position, State, Velocity,
 };
@@ -96,6 +97,9 @@ pub struct BicycleEncoder<B: Z3Backend> {
 
     /// Scenario specification
     spec: ScenarioSpec,
+
+    /// Lane graph of the road
+    lane_graph: LaneGraph,
 
     /// Number of time steps
     horizon: usize,
@@ -175,12 +179,13 @@ pub struct BicycleEncoder<B: Z3Backend> {
 
 impl<B: Z3Backend> BicycleEncoder<B> {
     /// Create a new Bicycle encoder
-    pub fn new(spec: ScenarioSpec, backend: B) -> Self {
+    pub fn new(spec: ScenarioSpec, road: LaneGraph, backend: B) -> Self {
         let horizon = spec.num_time_steps();
 
         Self {
             backend,
             spec,
+            lane_graph: road,
             horizon,
             positions_x: HashMap::new(),
             positions_y: HashMap::new(),
@@ -249,8 +254,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
 
         // Lateral position at t=0 (computed from lane)
         let py_var = &self.positions_y[actor_id][0];
-        let lane_width = self.spec.get_lane_width();
-        let py_initial = lane as f64 * lane_width + lane_width / 2.0;
+        let py_initial = self.lane_graph.lane_centre(STRAIGHT_PATH, lane);
         let py_val = real_from_f64(py_initial);
         self.backend.assert(&py_var.eq(&py_val));
 
@@ -381,7 +385,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// lane variables which makes the NRA solver much slower.
     fn encode_lane_coupling_with_lane_changes(&mut self) {
         let lane_changes_data = collect_lane_change_data(&self.spec, self.horizon);
-        let num_lanes = self.spec.get_num_lanes();
+        let num_lanes = self.lane_graph.lane_count(STRAIGHT_PATH);
 
         // Collect actor IDs, initial lanes and travel direction to avoid
         // borrow checker issues
@@ -467,11 +471,10 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// Uses rational constants only (pure LRA), avoiding the mixed integer-real
     /// arithmetic that arises from multiplying a symbolic Int lane variable by lane_width.
     fn encode_lane_position_bounds_const(&mut self, actor_id: &str, t: usize, lane: usize) {
-        let lane_width = self.spec.get_lane_width();
         let py_var = &self.positions_y[actor_id][t];
 
         // Pin to lane center (consistent with cartesian encoder's lane coupling)
-        let center_py = lane as f64 * lane_width + lane_width / 2.0;
+        let center_py = self.lane_graph.lane_centre(STRAIGHT_PATH, lane);
         let center_val = real_from_f64(center_py);
         self.backend.assert(&py_var.eq(&center_val));
 
@@ -494,12 +497,12 @@ impl<B: Z3Backend> BicycleEncoder<B> {
         source_lane: usize,
         target_lane: usize,
     ) {
-        let lane_width = self.spec.get_lane_width();
+        let lane_width = self.lane_graph.band_width(STRAIGHT_PATH, 0);
         let end_clamped = end_step.min(self.horizon);
 
         // Compute lane centers
-        let source_center = source_lane as f64 * lane_width + lane_width / 2.0;
-        let target_center = target_lane as f64 * lane_width + lane_width / 2.0;
+        let source_center = self.lane_graph.lane_centre(STRAIGHT_PATH, source_lane);
+        let target_center = self.lane_graph.lane_centre(STRAIGHT_PATH, target_lane);
 
         let source_center_val = real_from_f64(source_center);
         let target_center_val = real_from_f64(target_center);
@@ -594,7 +597,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
         }
 
         // Road bounds during transition
-        let num_lanes = self.spec.get_num_lanes();
+        let num_lanes = self.lane_graph.lane_count(STRAIGHT_PATH);
         let road_min = Real::from_rational(0, 1);
         let road_max = real_from_f64(num_lanes as f64 * lane_width);
         for t in start_step..=end_clamped {
@@ -942,7 +945,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
 
         // Same constant `cartesian.rs` computes for
         // `encode_pedestrian_lateral_containment` below.
-        let road_width = self.spec.get_lane_width() * self.spec.get_num_lanes() as f64;
+        let road_width = self.lane_graph.cross_section_width(STRAIGHT_PATH);
 
         // `max_lateral_acceleration` is a hard envelope with no `ConstraintMode`
         // of its own; it now bounds the acceleration that actually drives `vy`.
@@ -1173,7 +1176,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
             .filter(|a| a.role == ActorRole::Pedestrian)
             .cloned()
             .collect();
-        let road_width = self.spec.get_lane_width() * self.spec.get_num_lanes() as f64;
+        let road_width = self.lane_graph.cross_section_width(STRAIGHT_PATH);
         for actor in &pedestrians {
             let actor_id = &actor.id;
             let lane_var = &self.lanes[actor_id][0];
@@ -1409,7 +1412,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
 
     fn encode_lane_velocity_constraints(&mut self) {
         // Encode lane bounds and single-lane-jump constraints
-        let num_lanes = self.spec.get_num_lanes();
+        let num_lanes = self.lane_graph.lane_count(STRAIGHT_PATH);
         let max_lane = Int::from_i64((num_lanes - 1) as i64);
         let zero_lane = Int::from_i64(0);
 
@@ -1529,7 +1532,8 @@ mod tests {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
             // BicycleEncoder alone, because the test reads its private variables.
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                BicycleEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
 
@@ -1554,7 +1558,8 @@ mod tests {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
             // BicycleEncoder alone, because the test reads its private variables.
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                BicycleEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
             encoder.encode_kinematics(0.5);
@@ -1601,7 +1606,8 @@ mod tests {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
             // BicycleEncoder alone, because the test reads its private variables.
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                BicycleEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
             encoder.encode_velocity_constraints();
@@ -1635,7 +1641,8 @@ mod tests {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
             // BicycleEncoder alone, because the test reads its private variables.
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                BicycleEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
             encoder.encode_acceleration_constraints();
@@ -1697,7 +1704,11 @@ mod tests {
             );
             assert!(spec.max_velocity.is_none(), "no declared velocity ceiling");
 
-            let mut encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+            let mut encoder = BicycleEncoder::new(
+                spec.clone(),
+                crate::road::straight_graph(&spec),
+                SolverBackend::new(),
+            );
             encode_all(&mut encoder, &spec);
 
             let horizon = spec.num_time_steps();
@@ -1722,7 +1733,11 @@ mod tests {
             let mut spec = create_bicycle_spec();
             spec.max_velocity = Some(18.0);
 
-            let mut encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+            let mut encoder = BicycleEncoder::new(
+                spec.clone(),
+                crate::road::straight_graph(&spec),
+                SolverBackend::new(),
+            );
             encode_all(&mut encoder, &spec);
 
             let horizon = spec.num_time_steps();
@@ -1757,7 +1772,11 @@ mod tests {
                 (3.0, SatResult::Unsat),
                 (1.0, SatResult::Sat),
             ] {
-                let mut encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+                let mut encoder = BicycleEncoder::new(
+                    spec.clone(),
+                    crate::road::straight_graph(&spec),
+                    SolverBackend::new(),
+                );
                 encode_all(&mut encoder, &spec);
                 let vy = &encoder.velocities_y["npc"][lane_change_step];
                 encoder.backend.assert(&vy.eq(&real_from_f64(target)));
@@ -1781,7 +1800,11 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
-            let mut encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+            let mut encoder = BicycleEncoder::new(
+                spec.clone(),
+                crate::road::straight_graph(&spec),
+                SolverBackend::new(),
+            );
             encode_all(&mut encoder, &spec);
 
             // Force a real lane displacement so the solver cannot answer with a
@@ -1828,7 +1851,11 @@ mod tests {
             );
 
             let delta_max = (params.wheelbase / r_min).atan();
-            let mut encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+            let mut encoder = BicycleEncoder::new(
+                spec.clone(),
+                crate::road::straight_graph(&spec),
+                SolverBackend::new(),
+            );
             encode_all(&mut encoder, &spec);
             encoder
                 .backend
@@ -1844,7 +1871,11 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = create_bicycle_spec();
-            let encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+            let encoder = BicycleEncoder::new(
+                spec.clone(),
+                crate::road::straight_graph(&spec),
+                SolverBackend::new(),
+            );
             let buckets = encoder.speed_buckets(&spec.actors[1]);
             assert!(!buckets.is_empty());
             let last = buckets.len() - 1;
@@ -1875,7 +1906,11 @@ mod tests {
                 let mut spec = create_bicycle_spec();
                 spec.actors[1].speed_limits = speed_limits.map(ValueOrRange::Range);
                 spec.max_velocity = max_velocity;
-                let encoder = BicycleEncoder::new(spec.clone(), SolverBackend::new());
+                let encoder = BicycleEncoder::new(
+                    spec.clone(),
+                    crate::road::straight_graph(&spec),
+                    SolverBackend::new(),
+                );
                 let (lo, hi) = encoder.reachable_speed_span(&spec.actors[1]);
                 assert!(
                     (lo - expected.0).abs() < 1e-9 && (hi - expected.1).abs() < 1e-9,
@@ -1893,7 +1928,8 @@ mod tests {
             let spec = create_bicycle_spec();
             let backend = SolverBackend::new();
             // BicycleEncoder alone, because the test reads its private variables.
-            let mut encoder = BicycleEncoder::new(spec.clone(), backend);
+            let mut encoder =
+                BicycleEncoder::new(spec.clone(), crate::road::straight_graph(&spec), backend);
             encoder.create_variables(20, &spec);
             encoder.encode_initial_conditions();
             encoder.encode_lane_velocity_constraints();

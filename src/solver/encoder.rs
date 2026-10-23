@@ -15,6 +15,7 @@ use z3::ast::{Bool, Int, Real};
 use z3::SatResult;
 
 use crate::dsl::types::{CoordinateSystem, ScenarioSpec};
+use crate::road::{LaneGraph, STRAIGHT_PATH};
 use crate::solver::backend::{SolverBackend, Z3Backend};
 use crate::solver::coordinate_encoder::CoordinateEncoder;
 use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
@@ -38,7 +39,9 @@ pub const SIDEWALK_WIDTH: f64 = 2.0;
 ///
 /// This abstraction allows scenario models to work with any backend (Solver or Optimizer)
 /// without being tied to a concrete encoder type.
-pub trait EncoderAccessor {
+pub(crate) trait EncoderAccessor {
+    /// The lane graph of the road, compiled once for the whole solve
+    fn road_graph(&self) -> &LaneGraph;
     /// Get lane variable for an actor at a given time step
     fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int;
     /// Get longitudinal position variable
@@ -52,6 +55,9 @@ pub trait EncoderAccessor {
 }
 
 impl<B: Z3Backend + 'static> EncoderAccessor for GenericEncoder<B> {
+    fn road_graph(&self) -> &LaneGraph {
+        &self.lane_graph
+    }
     fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int {
         self.coord_encoder.get_lane_var(actor_id, time)
     }
@@ -89,6 +95,9 @@ pub struct GenericEncoder<B: Z3Backend> {
     /// Original scenario specification
     pub(crate) spec: ScenarioSpec,
 
+    /// Lane graph of the road, compiled once from the spec
+    pub(crate) lane_graph: LaneGraph,
+
     /// Number of time steps in the scenario
     pub(crate) horizon: usize,
 }
@@ -105,16 +114,22 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// Note: This must be called within a `z3::with_z3_config()` callback.
     pub fn with_backend(spec: ScenarioSpec, backend: B) -> Self {
         let horizon = spec.num_time_steps();
+        let road = crate::road::straight_graph(&spec);
 
         // Dispatch to appropriate encoder based on coordinate system
         let coord_encoder: Box<dyn CoordinateEncoder<B>> = match spec.coordinate_system {
-            CoordinateSystem::Cartesian => Box::new(CartesianEncoder::new(spec.clone(), backend)),
-            CoordinateSystem::Bicycle => Box::new(BicycleEncoder::new(spec.clone(), backend)),
+            CoordinateSystem::Cartesian => {
+                Box::new(CartesianEncoder::new(spec.clone(), road.clone(), backend))
+            }
+            CoordinateSystem::Bicycle => {
+                Box::new(BicycleEncoder::new(spec.clone(), road.clone(), backend))
+            }
         };
 
         Self {
             coord_encoder,
             spec,
+            lane_graph: road,
             horizon,
         }
     }
@@ -496,7 +511,6 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
 
 pub(crate) fn encode_ttc_constraint(
     accessor: &dyn EncoderAccessor,
-    spec: &ScenarioSpec,
     actor1: &str,
     actor2: &str,
     min_ttc: f64,
@@ -537,7 +551,7 @@ pub(crate) fn encode_ttc_constraint(
         lane2,
         accessor.get_lateral_pos(actor1, time),
         accessor.get_lateral_pos(actor2, time),
-        spec.get_lane_width(),
+        accessor.road_graph().band_width(STRAIGHT_PATH, 0),
     );
 
     // Determine who is ahead and who is behind
@@ -630,7 +644,6 @@ pub(crate) fn encode_approaching(
 /// Every term is a difference of existing variables — no products, so QF_LRA.
 pub(crate) fn directed_conflict(
     accessor: &dyn EncoderAccessor,
-    spec: &ScenarioSpec,
     follower: &str,
     leader: &str,
     time: usize,
@@ -640,7 +653,7 @@ pub(crate) fn directed_conflict(
         accessor.get_lane_var(leader, time),
         accessor.get_lateral_pos(follower, time),
         accessor.get_lateral_pos(leader, time),
-        spec.get_lane_width(),
+        accessor.road_graph().band_width(STRAIGHT_PATH, 0),
     );
 
     let px_follow = accessor.get_longitudinal_pos(follower, time);

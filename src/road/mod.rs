@@ -27,6 +27,9 @@ pub(crate) const STRAIGHT_PATH: &str = "road";
 /// Two connected lanes with an end point and a start point farther apart than this have a gap.
 const GAP_TOL: f64 = 1e-6;
 
+/// Lane widths that differ by less than this count as one width.
+const UNIFORM_TOL: f64 = 1e-9;
+
 /// A zone end closer than this to the end of a lane does not cut the lane.
 const CUT_TOL: f64 = 1e-9;
 
@@ -67,6 +70,10 @@ pub(crate) struct Path {
     pub lanes: Vec<PathLane>,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "stage 2 of the junction work uses this")
+)]
 impl Path {
     pub fn length(&self) -> f64 {
         self.reference.iter().map(|seg| seg.length).sum()
@@ -110,6 +117,10 @@ pub(crate) enum PairRelation {
     None,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "stage 2 of the junction work uses this")
+)]
 impl PairRelation {
     /// True if the two paths have a shared `s` frame at `s_a` on the first path: always for
     /// `Parallel`, and for `Merge` from `point_a`.
@@ -155,14 +166,79 @@ impl LaneGraph {
         self.paths.get(id)
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "stage 2 of the junction work uses this")
+    )]
     pub fn paths(&self) -> impl Iterator<Item = &Path> {
         self.paths.values()
     }
 
     /// The relation of `path_a` to `path_b`. `None` if a path id is unknown.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "stage 2 of the junction work uses this")
+    )]
     pub fn relation(&self, path_a: &str, path_b: &str) -> Option<&PairRelation> {
         self.relations
             .get(&(path_a.to_string(), path_b.to_string()))
+    }
+
+    /// The number of lanes on `path`. 0 if the path id is unknown.
+    pub fn lane_count(&self, path: &str) -> usize {
+        self.path(path).map_or(0, |p| p.lanes.len())
+    }
+
+    /// The width of lane `index` on `path`, in metres. The lane centre is `d = index * w + w / 2`
+    /// on a road with lanes of one width. If `index` is past the last lane, this is the width
+    /// of the first lane, so that the caller can extend the road in `d`.
+    pub fn band_width(&self, path: &str, index: usize) -> f64 {
+        self.path(path)
+            .and_then(|p| p.lanes.get(index).or_else(|| p.lanes.first()))
+            .and_then(|pl| self.lane(&pl.lane))
+            .map_or(0.0, |lane| lane.width)
+    }
+
+    /// The `d` of the centre of lane `index` on `path`. If `index` is past the last lane, the
+    /// lane has the width of the first lane, as in [`LaneGraph::band_width`].
+    pub fn lane_centre(&self, path: &str, index: usize) -> f64 {
+        let w = self.band_width(path, index);
+        index as f64 * w + w / 2.0
+    }
+
+    /// The width of the cross-section of `path`: the `d` distance from its first lane band
+    /// to its last. For lanes of one width this is `w * lane count`.
+    pub fn cross_section_width(&self, path: &str) -> f64 {
+        let Some(p) = self.path(path) else {
+            return 0.0;
+        };
+        let first = self.band_width(path, 0);
+        if p.lanes
+            .iter()
+            .all(|pl| (pl.d.hi - pl.d.lo - first).abs() < UNIFORM_TOL)
+        {
+            first * p.lanes.len() as f64
+        } else {
+            p.lanes.iter().map(|pl| pl.d.hi - pl.d.lo).sum()
+        }
+    }
+}
+
+/// The lane graph of the straight road of a scenario spec. A spec with no road gets two forward
+/// lanes of 3.5 m. A road with no length gets `duration * rules.road_length_per_second`, as
+/// the parser does. The solver reads lanes in `d`, thus the length does not change any value.
+pub(crate) fn straight_graph(spec: &crate::dsl::types::ScenarioSpec) -> LaneGraph {
+    let mut road = spec.road.clone().unwrap_or(RoadSpec {
+        num_lanes: 2,
+        lane_width: 3.5,
+        lane_directions: vec![1, 1],
+        road_length: None,
+    });
+    road.road_length
+        .get_or_insert(spec.duration * spec.rules.road_length_per_second);
+    match compile(&RoadNetwork::Straight(road)) {
+        Ok(graph) => graph,
+        Err(e) => unreachable!("a straight road with a length compiles: {e}"),
     }
 }
 

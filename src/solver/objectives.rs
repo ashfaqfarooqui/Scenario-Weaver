@@ -10,6 +10,7 @@
 
 use z3::ast::{Bool, Real};
 
+use crate::road::STRAIGHT_PATH;
 use crate::solver::backend::{OptimizationTarget, OptimizerBackend, Z3Backend};
 use crate::solver::encoder::{directed_conflict, DirectedConflict, GenericEncoder};
 use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
@@ -328,7 +329,7 @@ impl GenericEncoder<OptimizerBackend> {
                         // The body of this loop lives in `directed_conflict`, so
                         // the `Converging` proposition and these objectives assert
                         // the same predicate by construction.
-                        conflicts.push(directed_conflict(self, &self.spec, follow, lead, t));
+                        conflicts.push(directed_conflict(self, follow, lead, t));
                     }
                 }
             }
@@ -359,7 +360,7 @@ impl GenericEncoder<OptimizerBackend> {
             self.get_lane_var(aid_j, t),
             self.get_lateral_pos(aid_i, t),
             self.get_lateral_pos(aid_j, t),
-            self.spec.get_lane_width(),
+            self.lane_graph.band_width(STRAIGHT_PATH, 0),
         )
     }
 

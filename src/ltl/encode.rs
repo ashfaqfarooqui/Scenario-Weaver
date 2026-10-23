@@ -12,6 +12,7 @@ use z3::ast::{Int, Real};
 
 use crate::dsl::types::ScenarioSpec;
 use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::road::STRAIGHT_PATH;
 use crate::solver::encoder::EncoderAccessor;
 use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
 
@@ -175,7 +176,6 @@ fn ahead_frame(spec: &ScenarioSpec, actor1: &str, actor2: &str) -> i32 {
 /// `CrossingRoad` and `compute_validation_metrics` all use.
 fn encode_pedestrian_ttc_guard(
     accessor: &dyn EncoderAccessor,
-    spec: &ScenarioSpec,
     ego: &str,
     pedestrian: &str,
     time: usize,
@@ -185,7 +185,7 @@ fn encode_pedestrian_ttc_guard(
     let ped_px = accessor.get_longitudinal_pos(pedestrian, time);
     let ped_py = accessor.get_lateral_pos(pedestrian, time);
 
-    let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
+    let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
     let road_width_real = real_from_f64(road_width);
     let zero = Real::from_rational(0_i64, 1_i64);
 
@@ -299,7 +299,7 @@ fn encode_proposition(
                 accessor.get_lane_var(actor2, time),
                 accessor.get_lateral_pos(actor1, time),
                 accessor.get_lateral_pos(actor2, time),
-                spec.get_lane_width(),
+                accessor.road_graph().band_width(STRAIGHT_PATH, 0),
             );
 
             same_lane.implies(&distance_safe)
@@ -310,9 +310,7 @@ fn encode_proposition(
             actor1,
             actor2,
             ttc,
-        } => crate::solver::encoder::encode_ttc_constraint(
-            accessor, spec, actor1, actor2, *ttc, time,
-        ),
+        } => crate::solver::encoder::encode_ttc_constraint(accessor, actor1, actor2, *ttc, time),
 
         // Approaching(follower, leader): leader in front, follower gaining — the
         // lane-free half of the state in which a TTC exists at all. See the
@@ -334,9 +332,7 @@ fn encode_proposition(
             let py = accessor.get_lateral_pos(actor, time);
             let zero = Real::from_rational(0_i64, 1_i64);
 
-            let lane_width = spec.get_lane_width();
-            let num_lanes = spec.get_num_lanes();
-            let road_width = lane_width * num_lanes as f64;
+            let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
             let road_width_real = real_from_f64(road_width);
             let sidewalk_outer_real = real_from_f64(-spec.rules.sidewalk_width);
             let road_sidewalk_outer_real = real_from_f64(road_width + spec.rules.sidewalk_width);
@@ -353,9 +349,7 @@ fn encode_proposition(
             let py = accessor.get_lateral_pos(actor, time);
             let zero = Real::from_rational(0_i64, 1_i64);
 
-            let lane_width = spec.get_lane_width();
-            let num_lanes = spec.get_num_lanes();
-            let road_width = lane_width * num_lanes as f64;
+            let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
             let road_width_real = real_from_f64(road_width);
 
             let on_road_start = py.ge(&zero);
@@ -446,7 +440,7 @@ fn encode_proposition(
             // to stop this implication being vacuous — is *the same formula*
             // as this implication's antecedent by construction rather than by
             // a comment claiming two copies agree.
-            let guard = encode_pedestrian_ttc_guard(accessor, spec, ego, pedestrian, time);
+            let guard = encode_pedestrian_ttc_guard(accessor, ego, pedestrian, time);
 
             // TTC = (ped_px - ego_px) / ego_vx
             // Safe if: (ped_px - ego_px) > ttc * ego_vx
@@ -464,7 +458,7 @@ fn encode_proposition(
         // a guard is worth naming, and `pedestrian_crossing.rs::generate_safety`
         // for the one place it is asserted.
         Proposition::PedestrianTTCGuard { ego, pedestrian } => {
-            encode_pedestrian_ttc_guard(accessor, spec, ego, pedestrian, time)
+            encode_pedestrian_ttc_guard(accessor, ego, pedestrian, time)
         }
 
         // VelocityGT: Actor's longitudinal speed exceeds threshold (min_velocity).
