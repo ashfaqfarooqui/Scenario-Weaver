@@ -116,10 +116,11 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// `PedestrianTTCGT` when `min_distance`/`min_ttc` are `Enforce` (there is
     /// no `Violate` lowering at all for either — flagged below, since fixing
     /// it means editing a fenced file). The box's thresholds
-    /// (`min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR`, `min_distance /
-    /// PEDESTRIAN_BOX_LATERAL_DIVISOR`) live as
-    /// `pedestrian_crossing::PEDESTRIAN_BOX_{LONGITUDINAL,LATERAL}_DIVISOR`,
-    /// imported here, so there is exactly one copy of each number. Kept as
+    /// (`min_distance / rules.pedestrian_box_divisors[0]`, `min_distance /
+    /// rules.pedestrian_box_divisors[1]`) live in `spec.rules`; the defaults are
+    /// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` and
+    /// `DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR` in `src/dsl/types.rs`, so
+    /// there is exactly one copy of each number. Kept as
     /// divisors rather than multiplied ratios: `x / 1.5` and `x * (1.0/1.5)`
     /// are not bit-identical in IEEE-754. This measurement is what makes a
     /// mismatch between the two files visible at all — a pedestrian pair
@@ -1172,10 +1173,11 @@ mod tests {
     /// `f64` literals in `pedestrian_crossing.rs::generate_safety` (what gets
     /// asserted) and here in `compute_validation_metrics` (what gets
     /// measured) — that shape is one edit away from disagreeing silently.
-    /// Instead both import
-    /// `pedestrian_crossing::PEDESTRIAN_BOX_{LONGITUDINAL,LATERAL}_DIVISOR`.
+    /// Instead both read `rules.pedestrian_box_divisors` (defaults
+    /// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` and
+    /// `DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR`).
     /// This test pins that coupling down: it computes the
-    /// box thresholds from the shared constants exactly as
+    /// box thresholds from the shared divisors exactly as
     /// `compute_validation_metrics` does, and cross-checks them, bit for
     /// bit, against the `threshold_x`/`threshold_y` the encoder actually
     /// asserts (extracted from the `RectangularDistanceGT` atom

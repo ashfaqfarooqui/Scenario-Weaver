@@ -1107,7 +1107,8 @@ mod tests {
     /// Both actors pinned to lane 0 (so `dy = 0`, comfortably inside `ty`)
     /// and `px` pinned by `ValueOrRange::Value` so `dx == threshold_x`
     /// exactly, with no solver freedom: `min_distance = 2.0` gives
-    /// `threshold_x = 1.0` (`PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR`), and
+    /// `threshold_x = 1.0` (`rules.pedestrian_box_divisors[0]`, default
+    /// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR`), and
     /// `ego.px = 0.0`, `pedestrian.px = 1.0`.
     #[test]
     fn test_rectangular_distance_violate_mode_is_strict_at_the_boundary() {
