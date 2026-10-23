@@ -158,6 +158,10 @@ fn generate_with_optimizer(
     use solver::backend::OptimizerBackend;
 
     let backend_target = dsl_target_to_backend_target(target)?;
+    let optimize_actors = spec
+        .optimize
+        .as_ref()
+        .map(|o| [o.actors[0].clone(), o.actors[1].clone()]);
 
     let cfg = z3::Config::new();
     z3::with_z3_config(&cfg, || {
@@ -180,6 +184,7 @@ fn generate_with_optimizer(
         scenario.optimization = Some(scenario::model::OptimizationInfo {
             target: format!("{:?}", target),
             optimal_value: opt_val,
+            actors: optimize_actors,
         });
 
         Ok(scenario)

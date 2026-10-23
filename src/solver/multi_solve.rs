@@ -431,6 +431,10 @@ fn solve_one_optimized(
                 scenario.optimization = Some(OptimizationInfo {
                     target: format!("{:?}", dsl_target),
                     optimal_value: opt_val,
+                    actors: spec
+                        .optimize
+                        .as_ref()
+                        .map(|o| [o.actors[0].clone(), o.actors[1].clone()]),
                 });
 
                 Ok(SolveOutcome::Sat(Box::new(scenario)))

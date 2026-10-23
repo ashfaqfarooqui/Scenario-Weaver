@@ -167,6 +167,11 @@ pub struct OptimizationInfo {
 
     /// Optimal value found by Z3 Optimize (e.g., minimum distance in meters)
     pub optimal_value: Option<f64>,
+
+    /// The two actor ids that the objective reads. Present only when the spec has an
+    /// `optimize:` key. If it is absent, the objective reads all pairs of actors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actors: Option<[String; 2]>,
 }
 
 /// Render an optional validation metric for human-facing output.

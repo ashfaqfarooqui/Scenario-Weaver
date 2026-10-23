@@ -536,6 +536,14 @@ fn test_optimize_minimize_gap_reads_only_the_named_pair() {
         .as_ref()
         .and_then(|o| o.optimal_value)
         .expect("`optimize:` must report an optimal value");
+    assert_eq!(
+        scenario
+            .optimization
+            .as_ref()
+            .and_then(|o| o.actors.clone()),
+        Some(["ego".to_string(), "oncoming_npc".to_string()]),
+        "the `optimization` block must name the pair of `optimize:`"
+    );
     let pair = objective::pair_min_gap(&scenario, "ego", "oncoming_npc");
     let all_pairs = objective::value(&scenario, OptimizationTarget::MinimizeDistance);
     println!("reported={reported:.6}, named pair={pair:.6}, all pairs={all_pairs:.6}");

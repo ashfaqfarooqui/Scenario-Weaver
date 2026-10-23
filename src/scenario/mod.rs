@@ -16,7 +16,9 @@ mod xosc_exporter;
 
 pub use gif_animator::Resolution;
 pub use metrics::{scenario_diversity, DiversityReport};
-pub use model::{ActorTrajectory, Position, Scenario, State, ValidationInfo, Velocity};
+pub use model::{
+    ActorTrajectory, FrenetState, Position, Scenario, State, ValidationInfo, Velocity,
+};
 
 // Only a test in `tests/` uses this item (D7). It is not part of the API.
 pub use lane_ids::lane_index_to_xodr_id;

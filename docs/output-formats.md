@@ -92,14 +92,16 @@ solver produced, with nothing lost to a lossy export step.
 
 - **Top level**: `scenario_id` (a UUID), `scenario_type`, `time_step`, `duration`, the `road` spec,
   the per-actor `actors` list, a `validation` block, and, only when the run used `--optimize`, an
-  `optimization` block with the requested `target` and the `optimal_value` Z3 found.
+  `optimization` block with the requested `target` and the `optimal_value` Z3 found. If the
+  spec has an `optimize:` key, the block also has `actors`: the two actor ids that the objective
+  reads. Without `optimize:`, the key is absent and the objective reads all pairs of actors.
 - **Per actor**: `id`, `role` (`ego`, `npc`, or `pedestrian`), and `states`, one entry per time
   step from `0.0` to `duration`.
 - **Per state**: `time`, plus a `cartesian` block with `position` (`x`, `y`), `velocity` (`vx`,
   `vy`), `acceleration` (`ax`, `ay`), and the current `lane` index. This is a flat 2D point-mass
   representation regardless of which coordinate system solved the scenario: a bicycle-model run's
-  heading θ and steering angle δ are load-bearing during solving but are not exported here. Their
-  effect shows up only through `x`, `y`, `vx`, and `vy`. See
+  steering angle δ is load-bearing during solving but is not exported here. Its effect shows up
+  only through `x`, `y`, `vx`, and `vy`. The heading θ is in `frenet.heading`. See
   [coordinate-systems.md](coordinate-systems.md) for why.
 - **`frenet`**: the state in the frame of the path of the actor. `path` is the path id. `s` is
   the distance along the reference line of the path, and `d` is the lateral offset from it,
