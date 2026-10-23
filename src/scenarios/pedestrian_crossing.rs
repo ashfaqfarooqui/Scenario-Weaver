@@ -391,14 +391,10 @@ impl ScenarioModel for PedestrianCrossingModel {
             let zero = real_from_f64(0.0);
 
             for t in 0..horizon {
-                let dx_t = encoder.get_longitudinal_pos(&ego.id, t)
-                    - encoder.get_longitudinal_pos(pedestrian_id, t);
-                let dx_next = encoder.get_longitudinal_pos(&ego.id, t + 1)
-                    - encoder.get_longitudinal_pos(pedestrian_id, t + 1);
-                let dy_t =
-                    encoder.get_lateral_pos(&ego.id, t) - encoder.get_lateral_pos(pedestrian_id, t);
-                let dy_next = encoder.get_lateral_pos(&ego.id, t + 1)
-                    - encoder.get_lateral_pos(pedestrian_id, t + 1);
+                let dx_t = encoder.get_s(&ego.id, t) - encoder.get_s(pedestrian_id, t);
+                let dx_next = encoder.get_s(&ego.id, t + 1) - encoder.get_s(pedestrian_id, t + 1);
+                let dy_t = encoder.get_d(&ego.id, t) - encoder.get_d(pedestrian_id, t);
+                let dy_next = encoder.get_d(&ego.id, t + 1) - encoder.get_d(pedestrian_id, t + 1);
 
                 // The ego does not pass the pedestrian between t and t+1.
                 // `dx == 0` at a sampled step satisfies both halves, and is
@@ -439,14 +435,16 @@ impl ScenarioModel for PedestrianCrossingModel {
 
                 let mut slow_constraints = vec![];
                 for t in start_hesitate..end_hesitate {
-                    let vx_t = encoder.get_longitudinal_vel(pedestrian_id, t);
-                    let vy_t = encoder.get_lateral_vel(pedestrian_id, t);
-                    // |vx| < threshold AND |vy| < threshold
-                    let vx_lt = vx_t.lt(&threshold_real);
-                    let vx_gt = vx_t.gt(&neg_threshold_real);
-                    let vy_lt = vy_t.lt(&threshold_real);
-                    let vy_gt = vy_t.gt(&neg_threshold_real);
-                    slow_constraints.push(z3::ast::Bool::and(&[&vx_lt, &vx_gt, &vy_lt, &vy_gt]));
+                    let s_dot_t = encoder.get_s_dot(pedestrian_id, t);
+                    let d_dot_t = encoder.get_d_dot(pedestrian_id, t);
+                    // |s_dot| < threshold AND |d_dot| < threshold
+                    let s_dot_lt = s_dot_t.lt(&threshold_real);
+                    let s_dot_gt = s_dot_t.gt(&neg_threshold_real);
+                    let d_dot_lt = d_dot_t.lt(&threshold_real);
+                    let d_dot_gt = d_dot_t.gt(&neg_threshold_real);
+                    slow_constraints.push(z3::ast::Bool::and(&[
+                        &s_dot_lt, &s_dot_gt, &d_dot_lt, &d_dot_gt,
+                    ]));
                 }
 
                 // At least one of these must be true (OR them together)
@@ -461,21 +459,21 @@ impl ScenarioModel for PedestrianCrossingModel {
         // Settle on the far kerb and stay there.
         //
         // `generate_ltl` asks only `F(OnSidewalk(far))`, which pins the far
-        // kerb at one step and leaves `py` free at every other; combined with a
+        // kerb at one step and leaves `d` free at every other; combined with a
         // pedestrian that can now only move forward across the road,
         // the loosest witness reaches the far kerb for a single step at the very
-        // end — and `OnSidewalk` is satisfied by `py = road_width + ε`, a
+        // end — and `OnSidewalk` is satisfied by `d = road_width + ε`, a
         // millimetre onto the sidewalk. This adds, alongside (not instead of)
         // the liveness goal, a hard requirement that the last `SETTLE_TAIL_STEPS`
         // steps lie *past the kerb centre* on the far sidewalk:
         //
-        //   left_to_right  → far = right kerb: road_width + SIDEWALK/2 <= py <= road_width + SIDEWALK
-        //   right_to_left  → far =  left kerb:      -SIDEWALK <= py <= -SIDEWALK/2
+        //   left_to_right  → far = right kerb: road_width + SIDEWALK/2 <= d <= road_width + SIDEWALK
+        //   right_to_left  → far =  left kerb:      -SIDEWALK <= d <= -SIDEWALK/2
         //
         // The kerb-centre margin (`SIDEWALK/2`) is symmetric with where the
         // pedestrian's *start* is seated on the near kerb, and folds in the
         // "arrives by a hair and hovers" case. All bounds are linear on the
-        // existing `py` variables, so this stays in QF_LRA.
+        // existing `d` variables, so this stays in QF_LRA.
         let direction = pedestrian
             .behavior
             .get("direction")
@@ -498,9 +496,9 @@ impl ScenarioModel for PedestrianCrossingModel {
 
         let settle_from = horizon.saturating_sub(SETTLE_TAIL_STEPS.saturating_sub(1));
         for t in settle_from..=horizon {
-            let py = encoder.get_lateral_pos(pedestrian_id, t);
-            backend.assert(&py.ge(&lo_real));
-            backend.assert(&py.le(&hi_real));
+            let d = encoder.get_d(pedestrian_id, t);
+            backend.assert(&d.ge(&lo_real));
+            backend.assert(&d.le(&hi_real));
         }
 
         Ok(())

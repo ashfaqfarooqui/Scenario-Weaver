@@ -44,14 +44,14 @@ pub(crate) trait EncoderAccessor {
     fn road_graph(&self) -> &LaneGraph;
     /// Get lane variable for an actor at a given time step
     fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int;
-    /// Get longitudinal position variable
-    fn get_longitudinal_pos(&self, actor_id: &str, time: usize) -> &Real;
-    /// Get lateral position variable
-    fn get_lateral_pos(&self, actor_id: &str, time: usize) -> &Real;
-    /// Get longitudinal velocity variable
-    fn get_longitudinal_vel(&self, actor_id: &str, time: usize) -> &Real;
-    /// Get lateral velocity variable
-    fn get_lateral_vel(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the path position `s` (distance along the path reference line)
+    fn get_s(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the path offset `d` (lateral offset from the path reference line)
+    fn get_d(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the rate of change `s_dot` of the path position
+    fn get_s_dot(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the rate of change `d_dot` of the path offset
+    fn get_d_dot(&self, actor_id: &str, time: usize) -> &Real;
 }
 
 impl<B: Z3Backend + 'static> EncoderAccessor for GenericEncoder<B> {
@@ -61,17 +61,17 @@ impl<B: Z3Backend + 'static> EncoderAccessor for GenericEncoder<B> {
     fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int {
         self.coord_encoder.get_lane_var(actor_id, time)
     }
-    fn get_longitudinal_pos(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_longitudinal_pos(actor_id, time)
+    fn get_s(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_s(actor_id, time)
     }
-    fn get_lateral_pos(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_lateral_pos(actor_id, time)
+    fn get_d(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_d(actor_id, time)
     }
-    fn get_longitudinal_vel(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_longitudinal_vel(actor_id, time)
+    fn get_s_dot(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_s_dot(actor_id, time)
     }
-    fn get_lateral_vel(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_lateral_vel(actor_id, time)
+    fn get_d_dot(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_d_dot(actor_id, time)
     }
 }
 
@@ -330,8 +330,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             .collect();
 
         for (actor_id, displacement_required, terminal_speed_required) in bounds {
-            let start = self.get_longitudinal_pos(&actor_id, 0).clone();
-            let end = self.get_longitudinal_pos(&actor_id, horizon).clone();
+            let start = self.get_s(&actor_id, 0).clone();
+            let end = self.get_s(&actor_id, horizon).clone();
             let travelled = &end - &start;
             let displacement_bound = real_from_f64(displacement_required);
             let displacement_constraint = if displacement_required >= 0.0 {
@@ -346,7 +346,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             let Some(terminal_speed_required) = terminal_speed_required else {
                 continue;
             };
-            let final_vel = self.get_longitudinal_vel(&actor_id, horizon).clone();
+            let final_vel = self.get_s_dot(&actor_id, horizon).clone();
             let terminal_bound = real_from_f64(terminal_speed_required);
             let terminal_constraint = if terminal_speed_required >= 0.0 {
                 final_vel.ge(&terminal_bound)
@@ -382,7 +382,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// pedestrian is correct driving. The author tells which vehicles are traffic that
     /// holds a speed and which vehicle is under test.
     ///
-    /// `get_longitudinal_vel` is the signed along-track velocity in both coordinate
+    /// `get_s_dot` is the signed along-track velocity in both coordinate
     /// systems (Cartesian `vx`; the bicycle model's `longitudinal_vel = direction *
     /// speed_v`). Thus the bound times `direction` does not depend on the frame.
     ///
@@ -415,7 +415,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 (real_from_f64(ceiling), real_from_f64(floor))
             };
             for t in 0..=horizon {
-                let vel = self.get_longitudinal_vel(&actor_id, t).clone();
+                let vel = self.get_s_dot(&actor_id, t).clone();
                 let lower_constraint = vel.ge(&lower);
                 let upper_constraint = vel.le(&upper);
                 self.coord_encoder.backend_mut().assert(&lower_constraint);
@@ -447,46 +447,46 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         self.coord_encoder.get_lane_var(actor_id, time)
     }
 
-    /// Get longitudinal position variable for an actor at a given time
-    pub fn get_longitudinal_pos(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_longitudinal_pos(actor_id, time)
+    /// Get the path position `s` (distance along the path reference line) for an actor at a given time
+    pub fn get_s(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_s(actor_id, time)
     }
 
-    /// Get lateral position variable for an actor at a given time
-    pub fn get_lateral_pos(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_lateral_pos(actor_id, time)
+    /// Get the path offset `d` (lateral offset from the path reference line) for an actor at a given time
+    pub fn get_d(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_d(actor_id, time)
     }
 
-    /// Get longitudinal velocity variable for an actor at a given time
-    pub fn get_longitudinal_vel(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_longitudinal_vel(actor_id, time)
+    /// Get the rate of change `s_dot` of the path position for an actor at a given time
+    pub fn get_s_dot(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_s_dot(actor_id, time)
     }
 
-    /// Get lateral velocity variable for an actor at a given time
-    pub fn get_lateral_vel(&self, actor_id: &str, time: usize) -> &Real {
-        self.coord_encoder.get_lateral_vel(actor_id, time)
+    /// Get the rate of change `d_dot` of the path offset for an actor at a given time
+    pub fn get_d_dot(&self, actor_id: &str, time: usize) -> &Real {
+        self.coord_encoder.get_d_dot(actor_id, time)
     }
 
     // === Coordinate-specific accessors (for multi_solve.rs blocking clauses) ===
 
     /// Get Cartesian x position (maps to longitudinal position)
     pub fn get_position_x(&self, actor_id: &str, time: usize) -> &Real {
-        self.get_longitudinal_pos(actor_id, time)
+        self.get_s(actor_id, time)
     }
 
     /// Get Cartesian x velocity (maps to longitudinal velocity)
     pub fn get_velocity_x(&self, actor_id: &str, time: usize) -> &Real {
-        self.get_longitudinal_vel(actor_id, time)
+        self.get_s_dot(actor_id, time)
     }
 
     /// Get Cartesian y position (maps to lateral position)
     pub fn get_position_y(&self, actor_id: &str, time: usize) -> &Real {
-        self.get_lateral_pos(actor_id, time)
+        self.get_d(actor_id, time)
     }
 
     /// Get Cartesian y velocity (maps to lateral velocity)
     pub fn get_velocity_y(&self, actor_id: &str, time: usize) -> &Real {
-        self.get_lateral_vel(actor_id, time)
+        self.get_d_dot(actor_id, time)
     }
 
     /// Assert a constraint directly to the backend
@@ -519,23 +519,23 @@ pub(crate) fn encode_ttc_constraint(
     let lane1 = accessor.get_lane_var(actor1, time);
     let lane2 = accessor.get_lane_var(actor2, time);
 
-    let px1 = accessor.get_longitudinal_pos(actor1, time);
-    let px2 = accessor.get_longitudinal_pos(actor2, time);
+    let s1 = accessor.get_s(actor1, time);
+    let s2 = accessor.get_s(actor2, time);
 
-    let vx1 = accessor.get_longitudinal_vel(actor1, time);
-    let vx2 = accessor.get_longitudinal_vel(actor2, time);
+    let s_dot1 = accessor.get_s_dot(actor1, time);
+    let s_dot2 = accessor.get_s_dot(actor2, time);
 
     let min_ttc_val = real_from_f64(min_ttc);
     let epsilon = Real::from_rational(1_i64, 100_i64); // 0.01 m/s to avoid division by zero
 
     // "Same lane" condition for TTC — one predicate, shared with the
     // `DistanceGT` lowering and with `compute_validation_metrics`:
-    // `lane1 == lane2 OR |py1 - py2| < lane_width`.
+    // `lane1 == lane2 OR |d1 - d2| < lane_width`.
     //
     // The predicate does not special-case direction: it does not use
     // y-proximity for opposite-direction pairs and a bare discrete lane
     // match for same-direction pairs. Such a split would only be safe if
-    // `lane` were trustworthy for both, but `lane` is derived from `py`, so
+    // `lane` were trustworthy for both, but `lane` is derived from `d`, so
     // the disjunct means something precise for every pair: either the two
     // occupy the same lane strip, or one of them is mid-manoeuvre and they
     // are laterally within a lane width of each other. Both are conflicts.
@@ -549,21 +549,21 @@ pub(crate) fn encode_ttc_constraint(
     let same_lane = encode_same_lane_constraint(
         lane1,
         lane2,
-        accessor.get_lateral_pos(actor1, time),
-        accessor.get_lateral_pos(actor2, time),
+        accessor.get_d(actor1, time),
+        accessor.get_d(actor2, time),
         accessor.road_graph().band_width(STRAIGHT_PATH, 0),
     );
 
     // Determine who is ahead and who is behind
-    // If px1 > px2, then actor1 is ahead (lead), actor2 is behind (follow)
-    // If px2 > px1, then actor2 is ahead (lead), actor1 is behind (follow)
+    // If s1 > s2, then actor1 is ahead (lead), actor2 is behind (follow)
+    // If s2 > s1, then actor2 is ahead (lead), actor1 is behind (follow)
 
     // Case 1: actor1 ahead, actor2 behind, actor2 faster
-    // TTC = (px1 - px2) / (vx2 - vx1)
-    let actor1_ahead = px1.gt(px2);
-    let actor2_faster = vx2.gt(vx1);
-    let rel_vel_1 = vx2 - vx1;
-    let distance_1 = px1 - px2;
+    // TTC = (s1 - s2) / (s_dot2 - s_dot1)
+    let actor1_ahead = s1.gt(s2);
+    let actor2_faster = s_dot2.gt(s_dot1);
+    let rel_vel_1 = s_dot2 - s_dot1;
+    let distance_1 = s1 - s2;
     let collision_possible_1 =
         z3::ast::Bool::and(&[&actor1_ahead, &actor2_faster, &rel_vel_1.gt(&epsilon)]);
     // TTC >= min_ttc means: distance / rel_vel >= min_ttc, i.e.
@@ -579,11 +579,11 @@ pub(crate) fn encode_ttc_constraint(
     let ttc_safe_1 = distance_1.ge(&(&min_ttc_val * &rel_vel_1));
 
     // Case 2: actor2 ahead, actor1 behind, actor1 faster
-    // TTC = (px2 - px1) / (vx1 - vx2)
-    let actor2_ahead = px2.gt(px1);
-    let actor1_faster = vx1.gt(vx2);
-    let rel_vel_2 = vx1 - vx2;
-    let distance_2 = px2 - px1;
+    // TTC = (s2 - s1) / (s_dot1 - s_dot2)
+    let actor2_ahead = s2.gt(s1);
+    let actor1_faster = s_dot1.gt(s_dot2);
+    let rel_vel_2 = s_dot1 - s_dot2;
+    let distance_2 = s2 - s1;
     let collision_possible_2 =
         z3::ast::Bool::and(&[&actor2_ahead, &actor1_faster, &rel_vel_2.gt(&epsilon)]);
     let ttc_safe_2 = distance_2.ge(&(&min_ttc_val * &rel_vel_2));
@@ -621,13 +621,12 @@ pub(crate) fn encode_approaching(
     leader: &str,
     time: usize,
 ) -> Bool {
-    let px_follow = accessor.get_longitudinal_pos(follower, time);
-    let px_lead = accessor.get_longitudinal_pos(leader, time);
-    let closing =
-        accessor.get_longitudinal_vel(follower, time) - accessor.get_longitudinal_vel(leader, time);
+    let s_follow = accessor.get_s(follower, time);
+    let s_lead = accessor.get_s(leader, time);
+    let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
 
     Bool::and(&[
-        &px_lead.gt(px_follow),
+        &s_lead.gt(s_follow),
         &closing.gt(real_from_f64(TTC_CLOSING_SPEED_EPSILON)),
     ])
 }
@@ -651,16 +650,15 @@ pub(crate) fn directed_conflict(
     let same_lane = encode_same_lane_constraint(
         accessor.get_lane_var(follower, time),
         accessor.get_lane_var(leader, time),
-        accessor.get_lateral_pos(follower, time),
-        accessor.get_lateral_pos(leader, time),
+        accessor.get_d(follower, time),
+        accessor.get_d(leader, time),
         accessor.road_graph().band_width(STRAIGHT_PATH, 0),
     );
 
-    let px_follow = accessor.get_longitudinal_pos(follower, time);
-    let px_lead = accessor.get_longitudinal_pos(leader, time);
-    let gap = px_lead - px_follow;
-    let closing =
-        accessor.get_longitudinal_vel(follower, time) - accessor.get_longitudinal_vel(leader, time);
+    let s_follow = accessor.get_s(follower, time);
+    let s_lead = accessor.get_s(leader, time);
+    let gap = s_lead - s_follow;
+    let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
 
     let approaching = encode_approaching(accessor, follower, leader, time);
     let guard = Bool::and(&[&same_lane, &approaching]);
@@ -732,7 +730,7 @@ mod tests {
 
     use z3::Config;
 
-    /// Cartesian's `get_longitudinal_vel` returns a signed velocity
+    /// Cartesian's `get_s_dot` returns a signed velocity
     /// (`velocities_x`, `cartesian.rs:768`); Bicycle's returns `speed_v`, which
     /// `bicycle.rs:1098` documents as non-negative and direction-locked. For a
     /// `direction: 1` actor the two coincide, which is exactly why the two
@@ -741,7 +739,7 @@ mod tests {
     /// caught the divergence. This builds the *same* head-on situation — ego
     /// forward, npc oncoming (`direction: -1`), same lane slot so `same_lane`
     /// holds trivially — under both coordinate systems and checks that
-    /// `get_longitudinal_vel` agrees on the closing speed, `|vx_ego - vx_npc|`.
+    /// `get_s_dot` agrees on the closing speed, `|vx_ego - vx_npc|`.
     /// Physically that closing speed is `v_ego + v_npc` (they approach each
     /// other), which is what the signed cartesian encoder gives; the bicycle
     /// encoder must give the same number once its accessor returns a signed
@@ -757,7 +755,7 @@ mod tests {
         spec
     }
 
-    /// `|vx_ego(0) - vx_npc(0)|` as reported through the `get_longitudinal_vel`
+    /// `|vx_ego(0) - vx_npc(0)|` as reported through the `get_s_dot`
     /// accessor, for the [`oncoming_spec`] built under `coord`.
     fn oncoming_closing_speed(coord: crate::dsl::types::CoordinateSystem) -> f64 {
         let cfg = Config::new();
@@ -769,8 +767,8 @@ mod tests {
             let encoder = encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::True);
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
-            let ego_v = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
-            let npc_v = extract_real(&model, encoder.get_longitudinal_vel("npc", 0)).unwrap();
+            let ego_v = extract_real(&model, encoder.get_s_dot("ego", 0)).unwrap();
+            let npc_v = extract_real(&model, encoder.get_s_dot("npc", 0)).unwrap();
             closing = Some((ego_v - npc_v).abs());
         });
         closing.unwrap()
@@ -836,8 +834,8 @@ mod tests {
             assert_eq!(encoder.check(), SatResult::Sat, "{coord:?} should be SAT");
             let model = encoder.get_model().unwrap();
             let horizon = encoder.horizon();
-            let py_start = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
-            let py_end = extract_real(&model, encoder.get_lateral_pos("npc", horizon)).unwrap();
+            let py_start = extract_real(&model, encoder.get_d("npc", 0)).unwrap();
+            let py_end = extract_real(&model, encoder.get_d("npc", horizon)).unwrap();
             delta = Some(py_end - py_start);
         });
         delta.unwrap()
@@ -890,7 +888,7 @@ mod tests {
         assert!(
             (bicycle_closing - cartesian_closing).abs() < 1e-6,
             "bicycle closing speed ({bicycle_closing}) must agree with cartesian's \
-             ({cartesian_closing}) for the same head-on situation: get_longitudinal_vel must \
+             ({cartesian_closing}) for the same head-on situation: get_s_dot must \
              return a signed velocity, not speed_v's unsigned magnitude"
         );
     }
@@ -903,9 +901,9 @@ mod tests {
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
 
-            let ego_pos = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
-            let npc_pos = extract_real(&model, encoder.get_longitudinal_pos("npc", 0)).unwrap();
-            let ego_spd = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
+            let ego_pos = extract_real(&model, encoder.get_s("ego", 0)).unwrap();
+            let npc_pos = extract_real(&model, encoder.get_s("npc", 0)).unwrap();
+            let ego_spd = extract_real(&model, encoder.get_s_dot("ego", 0)).unwrap();
 
             assert!(
                 (ego_pos - 50.0).abs() < 0.1,
@@ -934,8 +932,8 @@ mod tests {
             let model = encoder.get_model().unwrap();
 
             // Ego in lane 1: py = 1 * 3.5 + 1.75 = 5.25. NPC in lane 0: py = 1.75.
-            let ego_py = extract_real(&model, encoder.get_lateral_pos("ego", 0)).unwrap();
-            let npc_py = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
+            let ego_py = extract_real(&model, encoder.get_d("ego", 0)).unwrap();
+            let npc_py = extract_real(&model, encoder.get_d("npc", 0)).unwrap();
 
             // Exact lane centres: lane*width + width/2 with width = 3.5.
             // A tolerance as wide as 0.5 m would also accept 1.70 / 5.20, which
@@ -963,10 +961,10 @@ mod tests {
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
 
-            let px0 = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
-            let px1 = extract_real(&model, encoder.get_longitudinal_pos("ego", 1)).unwrap();
-            let vx0 = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
-            let vx1 = extract_real(&model, encoder.get_longitudinal_vel("ego", 1)).unwrap();
+            let px0 = extract_real(&model, encoder.get_s("ego", 0)).unwrap();
+            let px1 = extract_real(&model, encoder.get_s("ego", 1)).unwrap();
+            let vx0 = extract_real(&model, encoder.get_s_dot("ego", 0)).unwrap();
+            let vx1 = extract_real(&model, encoder.get_s_dot("ego", 1)).unwrap();
 
             // px[1] = px[0] + vx[0]*dt + 0.5*ax[0]*dt^2 with dt = 0.5.
             // A forward-Euler form (px0 + vx0*0.5) would be short by
@@ -1055,13 +1053,13 @@ mod tests {
     fn test_forward_progress_floors_yield_to_speed_limits() {
         type SlowBound = fn(&Z3Encoder) -> Bool;
         let travels_at_most_15_m = |encoder: &Z3Encoder| {
-            let start = encoder.get_longitudinal_pos("npc", 0).clone();
-            let end = encoder.get_longitudinal_pos("npc", encoder.horizon).clone();
+            let start = encoder.get_s("npc", 0).clone();
+            let end = encoder.get_s("npc", encoder.horizon).clone();
             (&end - &start).le(real_from_f64(15.0))
         };
         let ends_at_most_3_m_s = |encoder: &Z3Encoder| {
             encoder
-                .get_longitudinal_vel("npc", encoder.horizon)
+                .get_s_dot("npc", encoder.horizon)
                 .le(real_from_f64(3.0))
         };
         let slow_bounds: [(&str, SlowBound); 2] = [

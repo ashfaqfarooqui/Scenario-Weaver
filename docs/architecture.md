@@ -141,7 +141,7 @@ kinematic equations and the velocity, acceleration, and lane constraints are
 encoded, and how a trajectory is read back out of a solved model. It is generic over
 the backend `B`, so the same encoder serves both the SAT and the optimizer paths.
 Constraint-writing code reaches an actor's state only through the trait's accessor
-methods (`get_longitudinal_pos`, `get_lateral_vel`, `get_lane_var`, and the rest),
+methods (`get_s`, `get_d_dot`, `get_lane_var`, and the rest),
 never through encoder fields directly.
 
 ### `GenericEncoder<B>`: the facade (`src/solver/encoder.rs`)

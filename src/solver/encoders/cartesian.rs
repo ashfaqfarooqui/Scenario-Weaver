@@ -770,15 +770,15 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
         Ok(trajectory)
     }
 
-    fn get_longitudinal_pos(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_s(&self, actor_id: &str, time: usize) -> &Real {
         &self.positions_x[actor_id][time]
     }
 
-    fn get_lateral_pos(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_d(&self, actor_id: &str, time: usize) -> &Real {
         &self.positions_y[actor_id][time]
     }
 
-    fn get_longitudinal_vel(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_s_dot(&self, actor_id: &str, time: usize) -> &Real {
         &self.velocities_x[actor_id][time]
     }
 
@@ -786,7 +786,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
         &self.lanes[actor_id][time]
     }
 
-    fn get_lateral_vel(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_d_dot(&self, actor_id: &str, time: usize) -> &Real {
         &self.velocities_y[actor_id][time]
     }
 

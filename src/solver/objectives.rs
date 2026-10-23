@@ -339,17 +339,17 @@ impl GenericEncoder<OptimizerBackend> {
 
     /// Compute effective distance between two actors at time t.
     ///
-    /// Returns `|px_i - px_j|` when the pair is in the same lane, `big_val` otherwise.
+    /// Returns `|s_i - s_j|` when the pair is in the same lane, `big_val` otherwise.
     /// "Same lane" is [`encode_same_lane_constraint`] — the same predicate
     /// `compute_validation_metrics` uses to decide which gaps enter the reported
     /// `min_distance`. Using `lane_i == lane_j` alone here would score a narrower
     /// set of states than the tool reports on.
     fn compute_effective_dist(&self, aid_i: &str, aid_j: &str, t: usize, big_val: &Real) -> Real {
-        let px_i = self.get_longitudinal_pos(aid_i, t);
-        let px_j = self.get_longitudinal_pos(aid_j, t);
+        let s_i = self.get_s(aid_i, t);
+        let s_j = self.get_s(aid_j, t);
 
         let same_lane = self.same_lane_at(aid_i, aid_j, t);
-        let abs_dist = px_i.gt(px_j).ite(&(px_i - px_j), &(px_j - px_i));
+        let abs_dist = s_i.gt(s_j).ite(&(s_i - s_j), &(s_j - s_i));
         same_lane.ite(&abs_dist, big_val)
     }
 
@@ -358,18 +358,18 @@ impl GenericEncoder<OptimizerBackend> {
         encode_same_lane_constraint(
             self.get_lane_var(aid_i, t),
             self.get_lane_var(aid_j, t),
-            self.get_lateral_pos(aid_i, t),
-            self.get_lateral_pos(aid_j, t),
+            self.get_d(aid_i, t),
+            self.get_d(aid_j, t),
             self.lane_graph.band_width(STRAIGHT_PATH, 0),
         )
     }
 
     /// Compute closing speed (absolute relative velocity) between two actors at time t.
-    /// Returns |vx_i - vx_j| — purely linear (LRA), no division involved.
+    /// Returns |s_dot_i - s_dot_j| — purely linear (LRA), no division involved.
     fn compute_closing_speed(&self, aid_i: &str, aid_j: &str, t: usize) -> Real {
-        let vx_i = self.get_longitudinal_vel(aid_i, t);
-        let vx_j = self.get_longitudinal_vel(aid_j, t);
-        let v_rel = vx_i - vx_j;
+        let s_dot_i = self.get_s_dot(aid_i, t);
+        let s_dot_j = self.get_s_dot(aid_j, t);
+        let v_rel = s_dot_i - s_dot_j;
         let zero = Real::from_rational(0, 1);
         v_rel.gt(&zero).ite(&v_rel, &(-&v_rel))
     }
@@ -614,27 +614,18 @@ mod tests {
             // The trait objects must hand back the encoder's own variables,
             // named per actor and per time step.
             assert_eq!(accessor.get_lane_var("ego", 0).to_string(), "ego_lane_0");
-            assert_eq!(
-                accessor.get_longitudinal_pos("ego", 0).to_string(),
-                "ego_px_0"
-            );
-            assert_eq!(
-                accessor.get_longitudinal_vel("ego", 0).to_string(),
-                "ego_vx_0"
-            );
-            assert_eq!(accessor.get_lateral_pos("ego", 0).to_string(), "ego_py_0");
-            assert_eq!(accessor.get_lateral_vel("ego", 0).to_string(), "ego_vy_0");
+            assert_eq!(accessor.get_s("ego", 0).to_string(), "ego_px_0");
+            assert_eq!(accessor.get_s_dot("ego", 0).to_string(), "ego_vx_0");
+            assert_eq!(accessor.get_d("ego", 0).to_string(), "ego_py_0");
+            assert_eq!(accessor.get_d_dot("ego", 0).to_string(), "ego_vy_0");
 
             assert_eq!(accessor.get_lane_var("npc", 0).to_string(), "npc_lane_0");
-            assert_eq!(
-                accessor.get_longitudinal_pos("npc", 0).to_string(),
-                "npc_px_0"
-            );
+            assert_eq!(accessor.get_s("npc", 0).to_string(), "npc_px_0");
 
             // Distinct time steps must be distinct variables.
             assert_ne!(
-                accessor.get_longitudinal_pos("ego", 0).to_string(),
-                accessor.get_longitudinal_pos("ego", 1).to_string()
+                accessor.get_s("ego", 0).to_string(),
+                accessor.get_s("ego", 1).to_string()
             );
         });
     }

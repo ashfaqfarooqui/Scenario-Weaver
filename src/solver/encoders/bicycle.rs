@@ -130,13 +130,13 @@ pub struct BicycleEncoder<B: Z3Backend> {
     /// Bounded by |vy| <= k * v during lane changes, vy = 0 during stable phases
     velocities_y: HashMap<String, Vec<Real>>,
 
-    /// Signed longitudinal velocity (m/s), `get_longitudinal_vel`'s backing store.
+    /// Signed longitudinal velocity (m/s), `get_s_dot`'s backing store.
     ///
     /// `speed_v` is deliberately a non-negative, direction-locked speed
     /// *magnitude* (see the comment above `speed_v`'s field and
     /// `encode_kinematics`'s `px_next = if *direction == 1 {...} else {...}`,
     /// which is where the sign actually lives). `CartesianEncoder`'s
-    /// `get_longitudinal_vel` returns a signed velocity (its `velocities_x` is
+    /// `get_s_dot` returns a signed velocity (its `velocities_x` is
     /// free to go negative), so the two encoders answered the same trait
     /// method with two different quantities — magnitude here, a genuine
     /// signed velocity there — and every consumer of `EncoderAccessor` that
@@ -1355,7 +1355,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
             // exported trajectory's velocity out of step with its own
             // position for a `direction: -1` actor — px correctly walks
             // backwards while vx would report a positive speed. Instead,
-            // `longitudinal_vel` is `direction * v` (`get_longitudinal_vel`'s
+            // `longitudinal_vel` is `direction * v` (`get_s_dot`'s
             // backing store, see its field doc comment); for a `direction: 1`
             // actor it is the same Z3 term as `speed_v`, so this changes
             // nothing there.
@@ -1386,15 +1386,15 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         Ok(trajectory)
     }
 
-    fn get_longitudinal_pos(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_s(&self, actor_id: &str, time: usize) -> &Real {
         &self.positions_x[actor_id][time]
     }
 
-    fn get_lateral_pos(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_d(&self, actor_id: &str, time: usize) -> &Real {
         &self.positions_y[actor_id][time]
     }
 
-    fn get_longitudinal_vel(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_s_dot(&self, actor_id: &str, time: usize) -> &Real {
         // `longitudinal_vel` is the signed velocity, not `speed_v`'s
         // unsigned direction-locked magnitude — see the field doc comment.
         &self.longitudinal_vel[actor_id][time]
@@ -1404,7 +1404,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         &self.lanes[actor_id][time]
     }
 
-    fn get_lateral_vel(&self, actor_id: &str, time: usize) -> &Real {
+    fn get_d_dot(&self, actor_id: &str, time: usize) -> &Real {
         // Return the derived lateral velocity (vy = v * θ)
         // This is constrained during kinematics encoding
         &self.velocities_y[actor_id][time]

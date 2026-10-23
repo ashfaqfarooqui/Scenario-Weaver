@@ -35,7 +35,7 @@ use crate::solver::backend::Z3Backend;
 ///   ceiling (when the spec declares one) is enforced coordinate-system-
 ///   agnostically as a `VelocityLT` proposition
 ///   (`src/scenarios/mod.rs` lowers `spec.max_velocity`, `src/ltl/encode.rs`
-///   encodes it against `get_longitudinal_vel`, which both encoders
+///   encodes it against `get_s_dot`, which both encoders
 ///   implement). For `BicycleEncoder` this method asserts that same
 ///   `max_velocity` ceiling directly on `speed_v` — redundant with the
 ///   proposition when one fires, but this is the encoder's only unconditional
@@ -94,20 +94,20 @@ pub trait CoordinateEncoder<B: Z3Backend> {
 
     // === Accessors ===
 
-    /// Get longitudinal position variable for an actor at a given time
-    fn get_longitudinal_pos(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the path position `s` (distance along the path reference line) for an actor at a given time
+    fn get_s(&self, actor_id: &str, time: usize) -> &Real;
 
-    /// Get lateral position variable for an actor at a given time
-    fn get_lateral_pos(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the path offset `d` (lateral offset from the path reference line) for an actor at a given time
+    fn get_d(&self, actor_id: &str, time: usize) -> &Real;
 
-    /// Get longitudinal velocity variable for an actor at a given time
-    fn get_longitudinal_vel(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the rate of change `s_dot` of the path position for an actor at a given time
+    fn get_s_dot(&self, actor_id: &str, time: usize) -> &Real;
 
     /// Get lane variable for an actor at a given time
     fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int;
 
-    /// Get lateral velocity variable for an actor at a given time
-    fn get_lateral_vel(&self, actor_id: &str, time: usize) -> &Real;
+    /// Get the rate of change `d_dot` of the path offset for an actor at a given time
+    fn get_d_dot(&self, actor_id: &str, time: usize) -> &Real;
 
     // === Lane Constraints ===
 

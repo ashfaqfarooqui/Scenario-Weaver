@@ -445,7 +445,7 @@ Eight Real variables plus one Int, one more Real than the May-era design
 magnitude `v` (always non-negative), and direction lives in the sign chosen
 for the `px` update (§4.3.1). A `direction: -1` actor additionally gets a
 `vx_signed[t] = direction * v[t]` variable (`direction` a Rust constant, so
-still constant × variable) so that `get_longitudinal_vel()` returns a signed
+still constant × variable) so that `get_s_dot()` returns a signed
 quantity comparable with the Cartesian encoder's `vx`: every relative-
 velocity and closing-speed computation in the shared LTL/objective code
 subtracts two actors' longitudinal velocities and needs the sign to mean the

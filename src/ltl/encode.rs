@@ -161,7 +161,7 @@ fn ahead_frame(spec: &ScenarioSpec, actor1: &str, actor2: &str) -> i32 {
 /// The state in which a pedestrian time-to-collision is defined:
 ///
 /// ```text
-/// 0 <= py_ped <= road_width  ∧  px_ego < px_ped  ∧  vx_ego > 0
+/// 0 <= d_ped <= road_width  ∧  s_ego < s_ped  ∧  s_dot_ego > 0
 /// ```
 ///
 /// One definition, two callers: `PedestrianTTCGT`'s antecedent and the
@@ -180,21 +180,21 @@ fn encode_pedestrian_ttc_guard(
     pedestrian: &str,
     time: usize,
 ) -> z3::ast::Bool {
-    let ego_px = accessor.get_longitudinal_pos(ego, time);
-    let ego_vx = accessor.get_longitudinal_vel(ego, time);
-    let ped_px = accessor.get_longitudinal_pos(pedestrian, time);
-    let ped_py = accessor.get_lateral_pos(pedestrian, time);
+    let ego_s = accessor.get_s(ego, time);
+    let ego_s_dot = accessor.get_s_dot(ego, time);
+    let ped_s = accessor.get_s(pedestrian, time);
+    let ped_d = accessor.get_d(pedestrian, time);
 
     let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
     let road_width_real = real_from_f64(road_width);
     let zero = Real::from_rational(0_i64, 1_i64);
 
-    // Pedestrian on road: 0 <= py <= road_width
-    let ped_on_road = z3::ast::Bool::and(&[&ped_py.ge(&zero), &ped_py.le(&road_width_real)]);
+    // Pedestrian on road: 0 <= d <= road_width
+    let ped_on_road = z3::ast::Bool::and(&[&ped_d.ge(&zero), &ped_d.le(&road_width_real)]);
 
     // Ego behind the pedestrian's crossing point and still moving toward it.
-    let ego_behind = ego_px.lt(ped_px);
-    let ego_moving_forward = ego_vx.gt(&zero);
+    let ego_behind = ego_s.lt(ped_s);
+    let ego_moving_forward = ego_s_dot.gt(&zero);
 
     z3::ast::Bool::and(&[&ped_on_road, &ego_behind, &ego_moving_forward])
 }
@@ -221,8 +221,8 @@ fn encode_proposition(
         // the two actors travelled in opposite directions. For ego
         // (dir = +1) against an oncoming NPC (dir = -1):
         //
-        //     Ahead{ego, onc}  =>  px_ego > px_onc
-        //     Ahead{onc, ego}  =>  px_onc < px_ego
+        //     Ahead{ego, onc}  =>  s_ego > s_onc
+        //     Ahead{onc, ego}  =>  s_onc < s_ego
         //
         // — the same constraint, so both directions of the relation would be
         // simultaneously satisfiable. `head_on.rs` and
@@ -234,18 +234,18 @@ fn encode_proposition(
         // comparison direction is used for `Ahead(a,b)` and `Ahead(b,a)`,
         // so `Ahead(a,b) => !Ahead(b,a)` holds by construction.
         Proposition::Ahead { actor1, actor2 } => {
-            let px1 = accessor.get_longitudinal_pos(actor1, time);
-            let px2 = accessor.get_longitudinal_pos(actor2, time);
+            let s1 = accessor.get_s(actor1, time);
+            let s2 = accessor.get_s(actor2, time);
             if ahead_frame(spec, actor1, actor2) >= 0 {
-                px1.gt(px2)
+                s1.gt(s2)
             } else {
-                px1.lt(px2)
+                s1.lt(s2)
             }
         }
 
-        // DistanceGT(actor1, actor2, d): same_lane ⟹ |px1[t] - px2[t]| > d
+        // DistanceGT(actor1, actor2, d): same_lane ⟹ |s1[t] - s2[t]| > d
         //
-        // A bare `|px1 - px2| > d` with no lane
+        // A bare `|s1 - s2| > d` with no lane
         // guard would force two vehicles in physically different lanes
         // to keep `min_distance` apart longitudinally — over-constraining
         // every multi-lane spec, and disagreeing with
@@ -265,11 +265,11 @@ fn encode_proposition(
             actor2,
             distance,
         } => {
-            let px1 = accessor.get_longitudinal_pos(actor1, time);
-            let px2 = accessor.get_longitudinal_pos(actor2, time);
+            let s1 = accessor.get_s(actor1, time);
+            let s2 = accessor.get_s(actor2, time);
             let dist_val = real_from_f64(*distance);
 
-            // |px1 - px2| >= d, as (px1 - px2 >= d) OR (px2 - px1 >= d).
+            // |s1 - s2| >= d, as (s1 - s2 >= d) OR (s2 - s1 >= d).
             //
             // The comparison is deliberately non-strict.
             // `compute_validation_metrics`
@@ -287,8 +287,8 @@ fn encode_proposition(
             // With `>=` here the two agree: enforce asserts what the
             // validator calls safe, and violate asserts its exact
             // negation, `distance < min_distance`, strictly.
-            let diff_pos = px1 - px2;
-            let diff_neg = px2 - px1;
+            let diff_pos = s1 - s2;
+            let diff_neg = s2 - s1;
 
             let pos_case = diff_pos.ge(&dist_val);
             let neg_case = diff_neg.ge(&dist_val);
@@ -297,8 +297,8 @@ fn encode_proposition(
             let same_lane = encode_same_lane_constraint(
                 accessor.get_lane_var(actor1, time),
                 accessor.get_lane_var(actor2, time),
-                accessor.get_lateral_pos(actor1, time),
-                accessor.get_lateral_pos(actor2, time),
+                accessor.get_d(actor1, time),
+                accessor.get_d(actor2, time),
                 accessor.road_graph().band_width(STRAIGHT_PATH, 0),
             );
 
@@ -321,15 +321,15 @@ fn encode_proposition(
             crate::solver::encoder::encode_approaching(accessor, follower, leader, time)
         }
 
-        // OnSidewalk(actor, side): -SIDEWALK_WIDTH <= py < 0 (left) or
-        // road_width < py <= road_width + SIDEWALK_WIDTH (right).
+        // OnSidewalk(actor, side): -SIDEWALK_WIDTH <= d < 0 (left) or
+        // road_width < d <= road_width + SIDEWALK_WIDTH (right).
         //
-        // An unbounded half-plane (`py < 0` / `py > road_width`) would let
+        // An unbounded half-plane (`d < 0` / `d > road_width`) would let
         // Z3 park a pedestrian arbitrarily far off the road — up to 10.7 m measured on
         // pedestrian_wide_road. Bounded instead to a strip
         // matching the `LaneType::Sidewalk` the xodr exporter emits.
         Proposition::OnSidewalk { actor, side } => {
-            let py = accessor.get_lateral_pos(actor, time);
+            let d = accessor.get_d(actor, time);
             let zero = Real::from_rational(0_i64, 1_i64);
 
             let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
@@ -338,22 +338,22 @@ fn encode_proposition(
             let road_sidewalk_outer_real = real_from_f64(road_width + spec.rules.sidewalk_width);
 
             if side == "left" {
-                z3::ast::Bool::and(&[&py.lt(&zero), &py.ge(&sidewalk_outer_real)])
+                z3::ast::Bool::and(&[&d.lt(&zero), &d.ge(&sidewalk_outer_real)])
             } else {
-                z3::ast::Bool::and(&[&py.gt(&road_width_real), &py.le(&road_sidewalk_outer_real)])
+                z3::ast::Bool::and(&[&d.gt(&road_width_real), &d.le(&road_sidewalk_outer_real)])
             }
         }
 
-        // CrossingRoad(actor): 0 <= py <= road_width
+        // CrossingRoad(actor): 0 <= d <= road_width
         Proposition::CrossingRoad { actor } => {
-            let py = accessor.get_lateral_pos(actor, time);
+            let d = accessor.get_d(actor, time);
             let zero = Real::from_rational(0_i64, 1_i64);
 
             let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
             let road_width_real = real_from_f64(road_width);
 
-            let on_road_start = py.ge(&zero);
-            let on_road_end = py.le(&road_width_real);
+            let on_road_start = d.ge(&zero);
+            let on_road_end = d.le(&road_width_real);
             z3::ast::Bool::and(&[&on_road_start, &on_road_end])
         }
 
@@ -365,13 +365,13 @@ fn encode_proposition(
             threshold_x,
             threshold_y,
         } => {
-            let px1 = accessor.get_longitudinal_pos(actor1, time);
-            let py1 = accessor.get_lateral_pos(actor1, time);
-            let px2 = accessor.get_longitudinal_pos(actor2, time);
-            let py2 = accessor.get_lateral_pos(actor2, time);
+            let s1 = accessor.get_s(actor1, time);
+            let d1 = accessor.get_d(actor1, time);
+            let s2 = accessor.get_s(actor2, time);
+            let d2 = accessor.get_d(actor2, time);
 
-            let dx = px1 - px2;
-            let dy = py1 - py2;
+            let dx = s1 - s2;
+            let dy = d1 - d2;
             let threshold_x_real = real_from_f64(*threshold_x);
             let threshold_y_real = real_from_f64(*threshold_y);
 
@@ -419,21 +419,21 @@ fn encode_proposition(
         // `compute_validation_metrics` (below, the `pedestrian_pair`
         // branch) calls `ttc == min_ttc` safe (it flags a violation only
         // at `ttc < min_ttc - METRIC_TOL`). If `ttc_safe` were the strict
-        // `distance > ttc * ego_vx`, `Violate`'s negation
+        // `distance > ttc * ego_s_dot`, `Violate`'s negation
         // `A ∧ ¬ttc_safe` would have `¬ttc_safe` as the non-strict
-        // `distance <= ttc * ego_vx`, satisfiable at exactly
-        // `distance == ttc * ego_vx` — the boundary the validator calls
+        // `distance <= ttc * ego_s_dot`, satisfiable at exactly
+        // `distance == ttc * ego_s_dot` — the boundary the validator calls
         // safe. Non-strict here (`.ge`) makes `¬ttc_safe` strict
-        // (`distance < ttc * ego_vx`), matching the validator's boundary
+        // (`distance < ttc * ego_s_dot`), matching the validator's boundary
         // exactly.
         Proposition::PedestrianTTCGT {
             ego,
             pedestrian,
             ttc,
         } => {
-            let ego_px = accessor.get_longitudinal_pos(ego, time);
-            let ego_vx = accessor.get_longitudinal_vel(ego, time);
-            let ped_px = accessor.get_longitudinal_pos(pedestrian, time);
+            let ego_s = accessor.get_s(ego, time);
+            let ego_s_dot = accessor.get_s_dot(ego, time);
+            let ped_s = accessor.get_s(pedestrian, time);
 
             // The guard is built by the shared helper, not inline, so
             // `PedestrianTTCGuard` — the atom `pedestrian_crossing.rs` asserts
@@ -442,11 +442,11 @@ fn encode_proposition(
             // a comment claiming two copies agree.
             let guard = encode_pedestrian_ttc_guard(accessor, ego, pedestrian, time);
 
-            // TTC = (ped_px - ego_px) / ego_vx
-            // Safe if: (ped_px - ego_px) > ttc * ego_vx
-            let distance = ped_px - ego_px;
+            // TTC = (ped_s - ego_s) / ego_s_dot
+            // Safe if: (ped_s - ego_s) > ttc * ego_s_dot
+            let distance = ped_s - ego_s;
             let ttc_val = real_from_f64(*ttc);
-            let ttc_safe = distance.ge(&(&ttc_val * ego_vx));
+            let ttc_safe = distance.ge(&(&ttc_val * ego_s_dot));
 
             // Overall: NOT (ped_on_road AND approaching) OR ttc_safe
             guard.implies(&ttc_safe)
@@ -462,7 +462,7 @@ fn encode_proposition(
         }
 
         // VelocityGT: Actor's longitudinal speed exceeds threshold (min_velocity).
-        // Linear constraint: |vx| >= threshold
+        // Linear constraint: |s_dot| >= threshold
         //
         // `generate_default_safety` (scenarios/mod.rs) uses this atom
         // as `AtomPolarity::Positive` for `min_velocity`: the atom itself is
@@ -470,59 +470,59 @@ fn encode_proposition(
         // `compute_validation_metrics` calls a step safe whenever
         // `vx_abs >= min_vel - METRIC_TOL`, i.e. it treats `vx_abs == min_vel`
         // exactly as satisfying the bound. Asserting the strict
-        // `>` here instead would make `Violate`'s negation the non-strict `|vx| <= velocity`,
-        // satisfiable at `vx == velocity` exactly — a point the validator
+        // `>` here instead would make `Violate`'s negation the non-strict `|s_dot| <= velocity`,
+        // satisfiable at `s_dot == velocity` exactly — a point the validator
         // does not flag as a violation. Non-strict here (`.ge`/`.le`) makes
         // the negation strict, matching the boundary shape used for the
         // other propositions in this file.
         Proposition::VelocityGT { actor, velocity } => {
-            let vx = accessor.get_longitudinal_vel(actor, time);
+            let s_dot = accessor.get_s_dot(actor, time);
             let threshold_val = real_from_f64(*velocity);
 
-            // |vx| >= threshold is equivalent to: (vx >= threshold) OR (vx <= -threshold)
-            let pos_case = vx.ge(&threshold_val);
+            // |s_dot| >= threshold is equivalent to: (s_dot >= threshold) OR (s_dot <= -threshold)
+            let pos_case = s_dot.ge(&threshold_val);
             let neg_threshold = real_from_f64(-velocity);
-            let neg_case = vx.le(&neg_threshold);
+            let neg_case = s_dot.le(&neg_threshold);
 
             z3::ast::Bool::or(&[&pos_case, &neg_case])
         }
 
         // VelocityLT: Actor's longitudinal speed is below threshold (max_velocity).
-        // Linear constraint: |vx| <= threshold
+        // Linear constraint: |s_dot| <= threshold
         //
         // Same reasoning as `VelocityGT` above, mirrored: this atom is
         // `AtomPolarity::Positive` for `max_velocity`, and
         // `compute_validation_metrics` calls a step safe whenever
         // `vx_abs <= max_vel + METRIC_TOL`. A strict `<`
-        // here instead would make `Violate`'s negation the non-strict `|vx| >= velocity`,
-        // satisfiable at `vx == velocity` exactly, which the validator does
+        // here instead would make `Violate`'s negation the non-strict `|s_dot| >= velocity`,
+        // satisfiable at `s_dot == velocity` exactly, which the validator does
         // not flag. Non-strict here makes the negation strict.
         Proposition::VelocityLT { actor, velocity } => {
-            let vx = accessor.get_longitudinal_vel(actor, time);
+            let s_dot = accessor.get_s_dot(actor, time);
             let threshold_val = real_from_f64(*velocity);
             let neg_threshold = real_from_f64(-velocity);
 
-            // |vx| <= threshold is equivalent to: -threshold <= vx <= threshold
-            let upper_bound = vx.le(&threshold_val);
-            let lower_bound = vx.ge(&neg_threshold);
+            // |s_dot| <= threshold is equivalent to: -threshold <= s_dot <= threshold
+            let upper_bound = s_dot.le(&threshold_val);
+            let lower_bound = s_dot.ge(&neg_threshold);
 
             z3::ast::Bool::and(&[&upper_bound, &lower_bound])
         }
 
         // RelativeVelocityGT: Relative longitudinal velocity exceeds threshold
-        // Linear constraint: |vx1 - vx2| > velocity
+        // Linear constraint: |s_dot1 - s_dot2| > velocity
         Proposition::RelativeVelocityGT {
             actor1,
             actor2,
             velocity,
         } => {
-            let vx1 = accessor.get_longitudinal_vel(actor1, time);
-            let vx2 = accessor.get_longitudinal_vel(actor2, time);
+            let s_dot1 = accessor.get_s_dot(actor1, time);
+            let s_dot2 = accessor.get_s_dot(actor2, time);
             let vel_val = real_from_f64(*velocity);
 
-            // |vx1 - vx2| > v is equivalent to: (vx1 - vx2 > v) OR (vx2 - vx1 > v)
-            let diff_pos = vx1 - vx2;
-            let diff_neg = vx2 - vx1;
+            // |s_dot1 - s_dot2| > v is equivalent to: (s_dot1 - s_dot2 > v) OR (s_dot2 - s_dot1 > v)
+            let diff_pos = s_dot1 - s_dot2;
+            let diff_neg = s_dot2 - s_dot1;
 
             let pos_case = diff_pos.gt(&vel_val);
             let neg_case = diff_neg.gt(&vel_val);
@@ -916,8 +916,8 @@ mod tests {
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
-            let ego_val = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
-            let npc_val = extract_real(&model, encoder.get_longitudinal_pos("npc", 0)).unwrap();
+            let ego_val = extract_real(&model, encoder.get_s("ego", 0)).unwrap();
+            let npc_val = extract_real(&model, encoder.get_s("npc", 0)).unwrap();
 
             // Verify |px_ego - px_npc| > 30
             let dist = (ego_val - npc_val).abs();
@@ -1021,8 +1021,8 @@ mod tests {
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
-            let ego_v = extract_real(&model, encoder.get_longitudinal_vel("ego", 0)).unwrap();
-            let npc_v = extract_real(&model, encoder.get_longitudinal_vel("npc", 0)).unwrap();
+            let ego_v = extract_real(&model, encoder.get_s_dot("ego", 0)).unwrap();
+            let npc_v = extract_real(&model, encoder.get_s_dot("npc", 0)).unwrap();
 
             let rel_vel = (ego_v - npc_v).abs();
             assert!(
@@ -1062,10 +1062,10 @@ mod tests {
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
-            let ex = extract_real(&model, encoder.get_longitudinal_pos("ego", 0)).unwrap();
-            let ey = extract_real(&model, encoder.get_lateral_pos("ego", 0)).unwrap();
-            let nx = extract_real(&model, encoder.get_longitudinal_pos("npc", 0)).unwrap();
-            let ny = extract_real(&model, encoder.get_lateral_pos("npc", 0)).unwrap();
+            let ex = extract_real(&model, encoder.get_s("ego", 0)).unwrap();
+            let ey = extract_real(&model, encoder.get_d("ego", 0)).unwrap();
+            let nx = extract_real(&model, encoder.get_s("npc", 0)).unwrap();
+            let ny = extract_real(&model, encoder.get_d("npc", 0)).unwrap();
 
             let dx = (ex - nx).abs();
             let dy = (ey - ny).abs();
@@ -1258,13 +1258,9 @@ mod tests {
         vx: f64,
     ) {
         let lane_eq = encoder.get_lane_var(actor, time).eq(&Int::from_i64(lane));
-        let px_eq = encoder
-            .get_longitudinal_pos(actor, time)
-            .eq(&real_from_f64(px));
-        let py_eq = encoder.get_lateral_pos(actor, time).eq(&real_from_f64(py));
-        let vx_eq = encoder
-            .get_longitudinal_vel(actor, time)
-            .eq(&real_from_f64(vx));
+        let px_eq = encoder.get_s(actor, time).eq(&real_from_f64(px));
+        let py_eq = encoder.get_d(actor, time).eq(&real_from_f64(py));
+        let vx_eq = encoder.get_s_dot(actor, time).eq(&real_from_f64(vx));
         encoder.assert_constraint(&lane_eq);
         encoder.assert_constraint(&px_eq);
         encoder.assert_constraint(&py_eq);
