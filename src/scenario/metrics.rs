@@ -9,9 +9,6 @@
 
 use crate::scenario::model::{Violation, ViolationKind};
 use crate::scenarios::lateral_relevance_window;
-use crate::scenarios::pedestrian_crossing::{
-    PEDESTRIAN_BOX_LATERAL_DIVISOR, PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR,
-};
 use crate::solver::backend::Z3Backend;
 use crate::solver::encoder::{GenericEncoder, METRIC_TOL, TTC_CLOSING_SPEED_EPSILON};
 use crate::solver::encoder_utils::same_lane_f64;
@@ -259,9 +256,9 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         // direction used everywhere else in this function —
                         // a measurement within METRIC_TOL of clearing a side
                         // counts as clearing it.
-                        let threshold_x =
-                            self.spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
-                        let threshold_y = self.spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR;
+                        let [divisor_x, divisor_y] = self.spec.rules.pedestrian_box_divisors;
+                        let threshold_x = self.spec.min_distance / divisor_x;
+                        let threshold_y = self.spec.min_distance / divisor_y;
                         let dx = (other_state.position().x - ped_state.position().x).abs();
                         let dy = (other_state.position().y - ped_state.position().y).abs();
                         let box_safe =
@@ -1189,20 +1186,19 @@ mod tests {
     #[test]
     fn test_pedestrian_box_thresholds_share_one_definition() {
         use crate::ltl::formula::{LTLFormula, Proposition};
-        use crate::scenarios::pedestrian_crossing::{
-            PEDESTRIAN_BOX_LATERAL_DIVISOR, PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR,
-        };
         use crate::scenarios::ScenarioModel;
 
         let mut spec = cut_in_left_spec();
         spec.scenario_type = ScenarioType::PedestrianCrossing;
         spec.min_distance = 2.6;
         spec.actors[1].role = ActorRole::Pedestrian;
+        spec.rules.pedestrian_box_divisors = [2.5, 1.25];
 
-        // What `compute_validation_metrics` measures against, computed via
-        // the shared constants.
-        let measured_threshold_x = spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
-        let measured_threshold_y = spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR;
+        // What `compute_validation_metrics` measures against, computed from
+        // the divisors of the spec.
+        let [divisor_x, divisor_y] = spec.rules.pedestrian_box_divisors;
+        let measured_threshold_x = spec.min_distance / divisor_x;
+        let measured_threshold_y = spec.min_distance / divisor_y;
 
         // What `generate_safety` actually asserts.
         let model = crate::scenarios::pedestrian_crossing::PedestrianCrossingModel;

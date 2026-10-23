@@ -60,8 +60,8 @@ fn finish_spec(mut spec: ScenarioSpec) -> Result<ScenarioSpec> {
         // Use provided road_length, or calculate based on duration + max speed buffer
         let road_length = road.road_length.unwrap_or({
             // Calculate road length based on duration + max speed assumption
-            // Use 30 m/s (~108 km/h) as reasonable max speed for scenario generation
-            spec.duration * 30.0
+            // `rules.road_length_per_second` defaults to 30 m/s (~108 km/h)
+            spec.duration * spec.rules.road_length_per_second
         });
 
         // Store calculated road_length back in RoadSpec for consistency

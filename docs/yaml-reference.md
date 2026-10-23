@@ -66,6 +66,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 | `max_acceleration` | float (m/s²) | no | none | **Report-only.** Must be positive if set. See the caveat below. |
 | `max_deceleration` | float (m/s²) | no | none | **Report-only.** Must be negative if set. See the caveat below. |
 | `bicycle_config` | `BicycleConfig` | no | none | Scenario-level default bicycle parameters. Only valid when `coordinate_system: bicycle`; rejected otherwise. See [`BicycleConfig`](#bicycleconfig). |
+| `rules` | `RulesSpec` | no | see table | Behavior rules that decide which scenarios exist, for example the forward-progress floor and the pedestrian speeds. See [`RulesSpec`](#rulesspec). |
 | `lane_width` | n/a | n/a | n/a | **Removed.** A top-level `lane_width` is a validation error: use `road.lane_width`. |
 
 ### `min_lateral_distance` and the longitudinal window
@@ -156,7 +157,7 @@ one direction. Nested under the top-level `road` key.
 | `num_lanes` | integer | yes | n/a | Total number of lanes across both directions. Must be at least 1. |
 | `lane_width` | float (m) | yes | n/a | Width of every lane. Must be within `[1.0, 20.0]`. |
 | `lane_directions` | list of int | no | all `+1` | One entry per lane: `+1` for forward (+x), `-1` for backward (-x). Its length must equal `num_lanes`. If you omit it, every lane is forward. See the rule below. |
-| `road_length` | float (m) | no | auto | Length of the road. If omitted, it is computed as `duration * 30.0` (assuming a 30 m/s ceiling). Must be positive if set. |
+| `road_length` | float (m) | no | auto | Length of the road. If omitted, it is `duration * rules.road_length_per_second` (30 m/s by default). Must be positive if set. |
 
 **The `lane_directions` rule.** The list must have exactly `num_lanes` entries,
 each `+1` or `-1`, and all forward lanes must come before all backward lanes –
@@ -210,7 +211,7 @@ error rather than a silent default.
 
 | Key | Values | Meaning |
 |---|---|---|
-| `walking_mode` | `walk`, `run`, `hesitate` | Pedestrian gait. `walk` caps speed at 2.0 m/s, `run` at 5.0 m/s, `hesitate` introduces pauses during the crossing. |
+| `walking_mode` | `walk`, `run`, `hesitate` | Pedestrian gait. `walk` caps speed at `rules.pedestrian_walk_speed` (2.0 m/s by default), `run` at `rules.pedestrian_run_speed` (5.0 m/s by default), `hesitate` introduces pauses during the crossing. |
 | `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. |
 
 Both keys are meaningful only for pedestrian actors. For vehicles, the behavioral
@@ -329,6 +330,42 @@ fields are required when the struct is present.
 Under the bicycle model, every non-pedestrian actor must have parameters from
 one source or the other. A vehicle with neither its own `bicycle_params` nor a
 scenario-level `bicycle_config` is a validation error.
+
+## `RulesSpec`
+
+Some rules decide which scenarios exist. The `rules` key sets them. The key is
+optional, and each key in it is optional. A spec with no `rules` key gives the
+same scenarios as before the key existed. An unknown key in the block is a parse
+error. A value out of its range stops generation with a message that names the
+key.
+
+```yaml fragment
+rules:
+  forward_progress_fraction: 0.6
+  max_lateral_speed: 1.5
+  pedestrian_box_divisors: [2.0, 1.5]
+```
+
+| Key | Type | Default | Valid range | Meaning |
+|---|---|---|---|---|
+| `forward_progress_fraction` | float | `0.5` | `[0, 1]` | Each vehicle must cover this fraction of `duration` times its lowest declared speed. The lowest declared speed is `speed_limits[0]` if the actor sets it, and the lowest `initial_speed` if not. The floor stops a vehicle that parks to satisfy every safety atom. A value above 1 asks for more distance than the declared speed gives. |
+| `terminal_speed_fraction` | float | `0.5` | `[0, 1]` | Each vehicle must have this fraction of its lowest declared speed at the last step. The encoder asserts the floor only for an actor whose speed and acceleration bands can reach it. |
+| `lateral_velocity_ratio` | float | `0.15` | above 0, at most `0.3` | During a lane change, `\|vy\| <= ratio * \|vx\|`. The bicycle model also uses `atan(ratio)` as its heading bound. It replaces `sin(theta)` with `theta`, and the error is more than 1.4 % above `0.3`. |
+| `max_lateral_speed` | float (m/s) | `2.0` | above 0, at most `5.0` | Absolute limit of `\|vy\|` for each vehicle. A lane change of one lane over 3 s needs about 1.2 m/s. |
+| `pedestrian_walk_speed` | float (m/s) | `2.0` | above 0, at most `pedestrian_run_speed` | Highest speed of a pedestrian with `walking_mode: walk`. |
+| `pedestrian_run_speed` | float (m/s) | `5.0` | above 0, at most `12.0` | Highest speed of a pedestrian with `walking_mode: run`. |
+| `pedestrian_acceleration` | float (m/s²) | `1.0` | above 0, at most `5.0` | Highest acceleration and highest deceleration of a pedestrian. The `acceleration` range of the actor is cut to this limit. |
+| `pedestrian_box_divisors` | `[longitudinal, lateral]` | `[2.0, 1.5]` | each from `1.0` to `10.0` | The pedestrian safety box has the half-sizes `min_distance / longitudinal` and `min_distance / lateral`. A divisor below 1 makes the box larger than `min_distance`. |
+| `road_length_per_second` | float (m/s) | `30.0` | above 0, at most `100.0` | The road length per second of `duration`, when `road.road_length` is not set. |
+| `sidewalk_width` | float (m) | `2.0` | above 0, at most `10.0` | Width of the sidewalk strip on each side of the road. A pedestrian starts at the middle of the strip. |
+
+`pedestrian_walk_speed` and `pedestrian_run_speed` set the pedestrian speed
+cap in the solver. The lateral speed of a pedestrian is also limited by
+`max_lateral_speed`. A pedestrian cannot cross faster than that value.
+
+The `.xodr` exporter and the `lateral_relevance_window` of
+`min_lateral_distance` still use the default `sidewalk_width` and the default
+longitudinal divisor.
 
 ## Scenario types
 

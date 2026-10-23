@@ -10,21 +10,15 @@ use crate::ltl::formula::{LTLFormula, Proposition};
 use crate::scenarios::ScenarioModel;
 use crate::solver::encoder_utils::real_from_f64;
 
-/// Divisors for the pedestrian safety box asserted by `generate_safety`
-/// (`threshold_x = min_distance / LONGITUDINAL`, `threshold_y = min_distance
-/// / LATERAL`) and reproduced by `compute_validation_metrics`
-/// (`solver/encoder.rs`, the `pedestrian_pair` branch) to measure exactly
-/// what got asserted. Keeping them as independent literals in the two files
-/// would be one edit from disagreeing, so they are hoisted here so there is
-/// exactly one copy of each number.
+/// Default longitudinal divisor of the pedestrian safety box. The spec sets the divisors with
+/// `rules.pedestrian_box_divisors` (`RulesSpec`). `generate_safety` and
+/// `compute_validation_metrics` both read them from the spec, in the division form
+/// (`min_distance / divisor`). The default and the reason for the division form are at
+/// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` in `dsl/types.rs`.
 ///
-/// Deliberately divisors, not multiplied ratios: `x / 2.0` and `x * 0.5` are
-/// bit-identical in IEEE-754, but `x / 1.5` and `x * (1.0 / 1.5)` are not —
-/// `1.0 / 1.5` is not exactly representable. Keeping the division form
-/// preserves the exact arithmetic both files already do; a multiplication
-/// form would move the pedestrian snapshot in the last bit for no reason.
-pub(crate) const PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR: f64 = 2.0;
-pub(crate) const PEDESTRIAN_BOX_LATERAL_DIVISOR: f64 = 1.5;
+/// `lateral_relevance_window` in `scenarios/mod.rs` still reads this default.
+pub(crate) const PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR: f64 =
+    crate::dsl::types::DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
 
 /// How many steps at the end of the horizon the pedestrian must be
 /// *settled* on the far kerb for (the final step plus a short tail before it).
@@ -120,8 +114,8 @@ impl ScenarioModel for PedestrianCrossingModel {
             [LTLFormula::Atom(Proposition::RectangularDistanceGT {
                 actor1: ego.id.clone(),
                 actor2: pedestrian.id.clone(),
-                threshold_x: spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR, // Longitudinal: half the threshold
-                threshold_y: spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR, // Lateral: slightly more conservative
+                threshold_x: spec.min_distance / spec.rules.pedestrian_box_divisors[0], // Longitudinal: half the threshold
+                threshold_y: spec.min_distance / spec.rules.pedestrian_box_divisors[1], // Lateral: slightly more conservative
             })],
             super::AtomPolarity::Positive,
         );
@@ -401,7 +395,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         // branch), so the two agree on which crossings count.
         if spec.constraint_modes.min_distance() == crate::dsl::types::ConstraintMode::Enforce {
             let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
-            let threshold_y = spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR;
+            let threshold_y = spec.min_distance / spec.rules.pedestrian_box_divisors[1];
             let ty = real_from_f64(threshold_y);
             let neg_ty = real_from_f64(-threshold_y);
             let zero = real_from_f64(0.0);
@@ -500,7 +494,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         let crosses_left_to_right = direction != "right_to_left";
 
         let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
-        let sidewalk = crate::solver::encoder::SIDEWALK_WIDTH;
+        let sidewalk = spec.rules.sidewalk_width;
         // Far-kerb band [lo, hi], past the kerb centre in the crossing direction.
         let (lo, hi) = if crosses_left_to_right {
             (road_width + sidewalk / 2.0, road_width + sidewalk)

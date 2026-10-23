@@ -7,7 +7,7 @@
 
 use crate::dsl::types::{
     ActorRole, ActorSpec, ConstraintModes, CoordinateSystem, LaneChangeConfig, LaneChangeDirection,
-    OptimizationTarget, RoadSpec, ScenarioSpec, ScenarioType, ValueOrRange,
+    OptimizationTarget, RoadSpec, RulesSpec, ScenarioSpec, ScenarioType, ValueOrRange,
 };
 use std::collections::HashMap;
 
@@ -68,6 +68,7 @@ pub(crate) fn spec(scenario_type: ScenarioType, actors: Vec<ActorSpec>) -> Scena
         max_lateral_acceleration: 2.0,
         coordinate_system: CoordinateSystem::Cartesian,
         bicycle_config: None,
+        rules: RulesSpec::default(),
     }
 }
 

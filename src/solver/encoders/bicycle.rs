@@ -69,7 +69,6 @@ use crate::solver::encoders::pedestrian::{
     encode_pedestrian_kinematics_step, encode_pedestrian_lateral_containment,
     extract_pedestrian_trajectory,
 };
-use crate::solver::encoders::LATERAL_VELOCITY_RATIO;
 
 /// Width of a reference-speed bucket, m/s.
 ///
@@ -86,10 +85,6 @@ const SPEED_BUCKET_WIDTH: f64 = 5.0;
 /// solver time; the error bound in the module docs is then
 /// `span / (2 * n * v̄)` rather than `SPEED_BUCKET_WIDTH / (2 * v̄)`.
 const MAX_SPEED_BUCKETS: usize = 8;
-
-/// Hard lateral speed ceiling, m/s — the same value and rationale as
-/// `cartesian.rs::encode_lateral_velocity_bounds`.
-const MAX_LATERAL_SPEED: f64 = 2.0;
 
 /// Bicycle model coordinate system encoder
 ///
@@ -341,7 +336,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
             // heading of atan(LATERAL_VELOCITY_RATIO). This used to be ±30° (sin(π/6) = 0.5, matching the
             // old k = 0.5 ratio), a 4.5 % small-angle error and a lateral
             // speed four times what Cartesian permits on the same YAML.
-            let theta_max = LATERAL_VELOCITY_RATIO.atan();
+            let theta_max = self.spec.rules.lateral_velocity_ratio.atan();
             let theta_max_val = real_from_f64(theta_max);
             let theta_min_val = real_from_f64(-theta_max);
 
@@ -586,7 +581,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
         //
         // This is the only bound here that reads the *symbolic* v, so it is the
         // one that stays tight when an actor slows below its bucket midpoint.
-        let k = real_from_f64(LATERAL_VELOCITY_RATIO);
+        let k = real_from_f64(self.spec.rules.lateral_velocity_ratio);
 
         for t in start_step..=end_clamped {
             let v_t = &self.speed_v[actor_id][t];
@@ -981,6 +976,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
                     &self.accelerations[actor_id][t],
                     &self.accelerations_y[actor_id][t],
                     actor,
+                    &self.spec.rules,
                 );
 
                 // `py` bounded to the drivable surface plus the sidewalk
@@ -991,6 +987,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
                     &self.backend,
                     &self.positions_y[actor_id][t],
                     road_width,
+                    &self.spec.rules,
                 );
 
                 if t < self.horizon {
@@ -1194,6 +1191,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
                 &self.accelerations_y[actor_id],
                 actor,
                 road_width,
+                &self.spec.rules,
             );
         }
 
@@ -1456,8 +1454,8 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         // `cartesian.rs::encode_lateral_velocity_bounds` applies, and for the
         // same reason: a 3.5 m lane change over 3 s needs about 1.17 m/s, so
         // 2.0 leaves room for a smooth profile and nothing more.
-        let max_vy = real_from_f64(MAX_LATERAL_SPEED);
-        let neg_max_vy = real_from_f64(-MAX_LATERAL_SPEED);
+        let max_vy = real_from_f64(self.spec.rules.max_lateral_speed);
+        let neg_max_vy = real_from_f64(-self.spec.rules.max_lateral_speed);
 
         for actor in &self.spec.actors {
             if actor.role == ActorRole::Pedestrian {

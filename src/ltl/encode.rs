@@ -12,7 +12,7 @@ use z3::ast::{Int, Real};
 
 use crate::dsl::types::ScenarioSpec;
 use crate::ltl::formula::{LTLFormula, Proposition};
-use crate::solver::encoder::{EncoderAccessor, SIDEWALK_WIDTH};
+use crate::solver::encoder::EncoderAccessor;
 use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
 
 /// Bounded LTL encoding: expand temporal operators over [time, horizon]
@@ -338,8 +338,8 @@ fn encode_proposition(
             let num_lanes = spec.get_num_lanes();
             let road_width = lane_width * num_lanes as f64;
             let road_width_real = real_from_f64(road_width);
-            let sidewalk_outer_real = real_from_f64(-SIDEWALK_WIDTH);
-            let road_sidewalk_outer_real = real_from_f64(road_width + SIDEWALK_WIDTH);
+            let sidewalk_outer_real = real_from_f64(-spec.rules.sidewalk_width);
+            let road_sidewalk_outer_real = real_from_f64(road_width + spec.rules.sidewalk_width);
 
             if side == "left" {
                 z3::ast::Bool::and(&[&py.lt(&zero), &py.ge(&sidewalk_outer_real)])

@@ -132,6 +132,25 @@ pub(crate) const MIN_FORWARD_PROGRESS_FRACTION: f64 = 0.5;
 /// — the coasting oncoming vehicle this constant exists for — is unaffected.
 pub(crate) const TERMINAL_SPEED_FRACTION: f64 = 0.5;
 
+/// Default of `rules.lateral_velocity_ratio`. It corresponds to a maximum heading of about 8.5°.
+pub(crate) const DEFAULT_LATERAL_VELOCITY_RATIO: f64 = 0.15;
+
+/// Default of `rules.max_lateral_speed` (m/s).
+pub(crate) const DEFAULT_MAX_LATERAL_SPEED: f64 = 2.0;
+
+/// Default of `rules.road_length_per_second` (m/s). It is about 108 km/h.
+pub(crate) const DEFAULT_ROAD_LENGTH_PER_SECOND: f64 = 30.0;
+
+/// Default longitudinal divisor of the pedestrian safety box.
+///
+/// A divisor, not a ratio. `x / 2.0` and `x * 0.5` are equal in IEEE-754, but `x / 1.5`
+/// and `x * (1.0 / 1.5)` are not. The division form keeps the arithmetic of the encoder
+/// and the validator equal to the arithmetic before the `rules:` block.
+pub(crate) const DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR: f64 = 2.0;
+
+/// Default lateral divisor of the pedestrian safety box. See the longitudinal divisor.
+pub(crate) const DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR: f64 = 1.5;
+
 /// The only `ActorSpec.behavior` keys anything in the crate reads.
 ///
 /// `behavior` is an untyped `HashMap<String, serde_json::Value>` — there is no
@@ -943,6 +962,157 @@ pub struct ScenarioSpec {
     /// Bicycle model configuration (optional, provides default parameters for all actors)
     #[serde(default)]
     pub bicycle_config: Option<BicycleConfig>,
+    /// Behaviour rules that decide which scenarios exist (optional). Each key has a default.
+    #[serde(default)]
+    pub rules: RulesSpec,
+}
+
+/// Behaviour rules of the `rules:` block of a scenario YAML.
+///
+/// Each rule decides which scenarios exist. Each key is optional. The default of
+/// each key is the value that the code used before the block existed, so a spec
+/// with no `rules:` block gives the same scenarios as before.
+/// [`ScenarioSpec::validate`] rejects a value that is out of its range.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct RulesSpec {
+    /// Fraction of the distance at the lowest declared speed that each vehicle must
+    /// cover over the scenario (default 0.5). Valid range: 0 to 1. A value above 1
+    /// asks a vehicle to travel farther than its own declared speed gives.
+    pub forward_progress_fraction: f64,
+    /// Fraction of the lowest declared speed that each vehicle must have at the final
+    /// step (default 0.5). Valid range: 0 to 1. A value above 1 asks a vehicle to end
+    /// faster than it started.
+    pub terminal_speed_fraction: f64,
+    /// Lateral speed limit as a fraction of the longitudinal speed: `|vy| <= k * |vx|`
+    /// (default 0.15). Valid range: above 0 to 0.3. The bicycle model also uses it as
+    /// the heading bound `atan(k)` and replaces `sin(theta)` with `theta`. Above 0.3 (a
+    /// heading of 16.7 degrees) that error is more than 1.4 %.
+    pub lateral_velocity_ratio: f64,
+    /// Absolute limit of the lateral speed of a vehicle (m/s, default 2.0). Valid
+    /// range: above 0 to 5. A lane change of one lane over 3 s needs about 1.2 m/s.
+    /// Above 5 m/s a car is not in a lane change but in a spin.
+    pub max_lateral_speed: f64,
+    /// Highest speed of a pedestrian with `walking_mode: walk` (m/s, default 2.0).
+    /// Valid range: above 0, and not above `pedestrian_run_speed`.
+    pub pedestrian_walk_speed: f64,
+    /// Highest speed of a pedestrian with `walking_mode: run` (m/s, default 5.0).
+    /// Valid range: above 0 to 12, which is above the speed of the fastest sprinter.
+    pub pedestrian_run_speed: f64,
+    /// Highest acceleration and deceleration of a pedestrian (m/s², default 1.0).
+    /// Valid range: above 0 to 5. A pedestrian cannot accelerate harder than this.
+    pub pedestrian_acceleration: f64,
+    /// Divisors of `min_distance` for the pedestrian safety box, `[longitudinal,
+    /// lateral]` (default `[2.0, 1.5]`). Valid range: each from 1 to 10. A divisor
+    /// below 1 makes the box larger than `min_distance`, so the box would no longer
+    /// be part of the `min_distance` rule.
+    pub pedestrian_box_divisors: [f64; 2],
+    /// Road length per second of scenario duration (m/s, default 30.0). The road has
+    /// the length `duration * road_length_per_second` when `road.road_length` is not
+    /// set. Valid range: above 0 to 100.
+    pub road_length_per_second: f64,
+    /// Width of the sidewalk strip on each side of the road (m, default 2.0). Valid
+    /// range: above 0 to 10.
+    pub sidewalk_width: f64,
+}
+
+impl Default for RulesSpec {
+    fn default() -> Self {
+        Self {
+            forward_progress_fraction: MIN_FORWARD_PROGRESS_FRACTION,
+            terminal_speed_fraction: TERMINAL_SPEED_FRACTION,
+            lateral_velocity_ratio: DEFAULT_LATERAL_VELOCITY_RATIO,
+            max_lateral_speed: DEFAULT_MAX_LATERAL_SPEED,
+            pedestrian_walk_speed: PEDESTRIAN_WALK_MAX_SPEED,
+            pedestrian_run_speed: PEDESTRIAN_RUN_MAX_SPEED,
+            pedestrian_acceleration: PEDESTRIAN_MAX_ACCELERATION,
+            pedestrian_box_divisors: [
+                DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR,
+                DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR,
+            ],
+            road_length_per_second: DEFAULT_ROAD_LENGTH_PER_SECOND,
+            sidewalk_width: crate::solver::encoder::SIDEWALK_WIDTH,
+        }
+    }
+}
+
+impl RulesSpec {
+    /// Check each rule against its valid range.
+    fn validate(&self) -> Result<(), String> {
+        fn check(name: &str, value: f64, valid: bool, range: &str) -> Result<(), String> {
+            if valid {
+                Ok(())
+            } else {
+                Err(format!("rules.{name} must be {range}, got {value}"))
+            }
+        }
+        check(
+            "forward_progress_fraction",
+            self.forward_progress_fraction,
+            (0.0..=1.0).contains(&self.forward_progress_fraction),
+            "within [0, 1]",
+        )?;
+        check(
+            "terminal_speed_fraction",
+            self.terminal_speed_fraction,
+            (0.0..=1.0).contains(&self.terminal_speed_fraction),
+            "within [0, 1]",
+        )?;
+        check(
+            "lateral_velocity_ratio",
+            self.lateral_velocity_ratio,
+            self.lateral_velocity_ratio > 0.0 && self.lateral_velocity_ratio <= 0.3,
+            "above 0 and at most 0.3 (the bicycle model needs a small heading)",
+        )?;
+        check(
+            "max_lateral_speed",
+            self.max_lateral_speed,
+            self.max_lateral_speed > 0.0 && self.max_lateral_speed <= 5.0,
+            "above 0 and at most 5 m/s",
+        )?;
+        check(
+            "pedestrian_run_speed",
+            self.pedestrian_run_speed,
+            self.pedestrian_run_speed > 0.0 && self.pedestrian_run_speed <= 12.0,
+            "above 0 and at most 12 m/s",
+        )?;
+        check(
+            "pedestrian_walk_speed",
+            self.pedestrian_walk_speed,
+            self.pedestrian_walk_speed > 0.0
+                && self.pedestrian_walk_speed <= self.pedestrian_run_speed,
+            "above 0 and at most pedestrian_run_speed",
+        )?;
+        check(
+            "pedestrian_acceleration",
+            self.pedestrian_acceleration,
+            self.pedestrian_acceleration > 0.0 && self.pedestrian_acceleration <= 5.0,
+            "above 0 and at most 5 m/s²",
+        )?;
+        for (name, divisor) in ["longitudinal", "lateral"]
+            .iter()
+            .zip(self.pedestrian_box_divisors)
+        {
+            check(
+                &format!("pedestrian_box_divisors ({name})"),
+                divisor,
+                (1.0..=10.0).contains(&divisor),
+                "within [1, 10]",
+            )?;
+        }
+        check(
+            "road_length_per_second",
+            self.road_length_per_second,
+            self.road_length_per_second > 0.0 && self.road_length_per_second <= 100.0,
+            "above 0 and at most 100 m/s",
+        )?;
+        check(
+            "sidewalk_width",
+            self.sidewalk_width,
+            self.sidewalk_width > 0.0 && self.sidewalk_width <= 10.0,
+            "above 0 and at most 10 m",
+        )
+    }
 }
 
 /// Default maximum lateral acceleration for lane changes
@@ -1226,6 +1396,8 @@ impl ScenarioSpec {
                 self.max_lateral_acceleration
             ));
         }
+
+        self.rules.validate()?;
 
         // Generation parameters
         if self.num_scenarios == 0 {
@@ -1941,6 +2113,56 @@ mod tests {
                 "zero max_lateral_acceleration",
                 |s| s.max_lateral_acceleration = 0.0,
                 "max_lateral_acceleration must be positive",
+            ),
+            (
+                "forward_progress_fraction above 1",
+                |s| s.rules.forward_progress_fraction = 1.5,
+                "rules.forward_progress_fraction must be within [0, 1], got 1.5",
+            ),
+            (
+                "negative terminal_speed_fraction",
+                |s| s.rules.terminal_speed_fraction = -0.1,
+                "rules.terminal_speed_fraction must be within [0, 1], got -0.1",
+            ),
+            (
+                "lateral_velocity_ratio above the small-heading bound",
+                |s| s.rules.lateral_velocity_ratio = 0.5,
+                "rules.lateral_velocity_ratio must be above 0 and at most 0.3",
+            ),
+            (
+                "max_lateral_speed above 5 m/s",
+                |s| s.rules.max_lateral_speed = 6.0,
+                "rules.max_lateral_speed must be above 0 and at most 5 m/s, got 6",
+            ),
+            (
+                "walk speed above run speed",
+                |s| s.rules.pedestrian_walk_speed = 6.0,
+                "rules.pedestrian_walk_speed must be above 0 and at most pedestrian_run_speed",
+            ),
+            (
+                "pedestrian_run_speed above 12 m/s",
+                |s| s.rules.pedestrian_run_speed = 13.0,
+                "rules.pedestrian_run_speed must be above 0 and at most 12 m/s, got 13",
+            ),
+            (
+                "zero pedestrian_acceleration",
+                |s| s.rules.pedestrian_acceleration = 0.0,
+                "rules.pedestrian_acceleration must be above 0 and at most 5 m/s²",
+            ),
+            (
+                "lateral pedestrian box divisor below 1",
+                |s| s.rules.pedestrian_box_divisors = [2.0, 0.5],
+                "rules.pedestrian_box_divisors (lateral) must be within [1, 10], got 0.5",
+            ),
+            (
+                "zero road_length_per_second",
+                |s| s.rules.road_length_per_second = 0.0,
+                "rules.road_length_per_second must be above 0 and at most 100 m/s",
+            ),
+            (
+                "sidewalk_width above 10 m",
+                |s| s.rules.sidewalk_width = 11.0,
+                "rules.sidewalk_width must be above 0 and at most 10 m, got 11",
             ),
             (
                 "zero num_scenarios",

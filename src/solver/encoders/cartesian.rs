@@ -25,7 +25,6 @@ use crate::solver::encoders::pedestrian::{
     encode_pedestrian_kinematics_step, encode_pedestrian_lateral_containment,
     extract_pedestrian_trajectory,
 };
-use crate::solver::encoders::LATERAL_VELOCITY_RATIO;
 
 /// Cartesian coordinate system encoder
 ///
@@ -329,7 +328,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         // Constrain lateral velocity using velocity ratio: |vy| <= k * |vx|
         // This ensures realistic heading angles and prevents sideways-only motion
         // The ratio corresponds to ~8.5° max heading angle (arctan of the ratio ≈ 8.53°)
-        let k = real_from_f64(LATERAL_VELOCITY_RATIO);
+        let k = real_from_f64(self.spec.rules.lateral_velocity_ratio);
 
         // Get actor direction to handle forward/backward lanes
         let actor = self
@@ -480,7 +479,15 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
                     // perpendicular to the road, the dominant case in this
                     // corpus, should be able to reach the full 2.0 m/s rather
                     // than being capped at 1.41 m/s to compensate.
-                    encode_pedestrian_bounds_step(&self.backend, vx_t, vy_t, ax_t, ay_t, actor);
+                    encode_pedestrian_bounds_step(
+                        &self.backend,
+                        vx_t,
+                        vy_t,
+                        ax_t,
+                        ay_t,
+                        actor,
+                        &self.spec.rules,
+                    );
 
                     // `py` bounded to the drivable surface plus the sidewalk
                     // margin, at every step — not only where `OnSidewalk`
@@ -491,6 +498,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
                         &self.backend,
                         &self.positions_y[actor_id][t],
                         road_width,
+                        &self.spec.rules,
                     );
                 } else {
                     self.backend.assert(&ax_t.ge(&ax_min_real));
@@ -656,6 +664,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
                 &self.accelerations_y[actor_id],
                 actor,
                 road_width,
+                &self.spec.rules,
             );
             // No lane-position coupling for a pedestrian: it has no lane, and
             // `encode_pedestrian_initial_state` has already placed py[0] on a
@@ -841,8 +850,8 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
     fn encode_lateral_velocity_bounds(&mut self) {
         // Use realistic lateral velocity bound for vehicles
         // For 3.5m lane change over 3s with dt=0.1s: vy ≈ 1.17 m/s (realistic)
-        // Setting max to 2.0 m/s allows for smooth lane changes
-        let max_vy = 2.0; // m/s
+        // Setting max to 2.0 m/s (`rules.max_lateral_speed`) allows for smooth lane changes
+        let max_vy = self.spec.rules.max_lateral_speed; // m/s
         let max_vy_real = real_from_f64(max_vy);
         let neg_max_vy_real = real_from_f64(-max_vy);
 

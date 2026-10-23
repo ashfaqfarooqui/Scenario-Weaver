@@ -37,11 +37,10 @@
 //! only the bounds that have no mode.
 
 use scenario_weaver::dsl::types::{
-    ActorRole, ActorSpec, ConstraintMode, ScenarioSpec, ScenarioType, PEDESTRIAN_MAX_ACCELERATION,
-    PEDESTRIAN_MAX_DECELERATION, PEDESTRIAN_RUN_MAX_SPEED, PEDESTRIAN_WALK_MAX_SPEED,
+    ActorRole, ActorSpec, ConstraintMode, ScenarioSpec, ScenarioType,
 };
+use scenario_weaver::same_lane_f64;
 use scenario_weaver::scenario::model::{ActorTrajectory, Scenario, State};
-use scenario_weaver::{same_lane_f64, SIDEWALK_WIDTH};
 
 /// Numeric tolerance for every comparison in this module.
 ///
@@ -259,13 +258,15 @@ fn check_kinematics(scenario: &Scenario, _spec: &ScenarioSpec, out: &mut Vec<Vio
 
 /// A pedestrian's speed ceiling, read from the same `walking_mode` behaviour key
 /// the encoder reads (`src/solver/encoders/pedestrian.rs`).
-fn pedestrian_max_speed(actor: &ActorSpec) -> f64 {
+fn pedestrian_max_speed(actor: &ActorSpec, spec: &ScenarioSpec) -> f64 {
     actor
         .behavior
         .get("walking_mode")
-        .map_or(PEDESTRIAN_WALK_MAX_SPEED, |mode| match mode.as_str() {
-            Some("run") => PEDESTRIAN_RUN_MAX_SPEED,
-            _ => PEDESTRIAN_WALK_MAX_SPEED,
+        .map_or(spec.rules.pedestrian_walk_speed, |mode| {
+            match mode.as_str() {
+                Some("run") => spec.rules.pedestrian_run_speed,
+                _ => spec.rules.pedestrian_walk_speed,
+            }
         })
 }
 
@@ -288,7 +289,7 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
                 // The encoder bounds each pedestrian axis independently (a box,
                 // not a disk); the constants are pre-divided by sqrt(2) to keep
                 // the diagonal speed semantics. Check the same box.
-                let vmax = pedestrian_max_speed(actor);
+                let vmax = pedestrian_max_speed(actor, spec);
                 for (axis, val) in [("vx", v.vx), ("vy", v.vy)] {
                     if val.abs() > vmax + TOL {
                         push(
@@ -301,16 +302,15 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
                         );
                     }
                 }
+                let ped_accel = spec.rules.pedestrian_acceleration;
                 for (axis, val) in [("ax", a.ax), ("ay", a.ay)] {
-                    if val > PEDESTRIAN_MAX_ACCELERATION + TOL
-                        || val < PEDESTRIAN_MAX_DECELERATION - TOL
-                    {
+                    if val > ped_accel + TOL || val < -ped_accel - TOL {
                         push(
                             out,
                             Invariant::Envelope,
                             format!(
                                 "{at}: {axis} = {val:.9} outside pedestrian band \
-                                 [{PEDESTRIAN_MAX_DECELERATION}, {PEDESTRIAN_MAX_ACCELERATION}]"
+                                 [-{ped_accel}, {ped_accel}]"
                             ),
                         );
                     }
@@ -798,7 +798,10 @@ fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vio
     for traj in &scenario.actors {
         let is_ped = spec_actor(spec, traj).is_some_and(|a| a.role == ActorRole::Pedestrian);
         let (lower, upper) = if is_ped {
-            (-SIDEWALK_WIDTH, road_top + SIDEWALK_WIDTH)
+            (
+                -spec.rules.sidewalk_width,
+                road_top + spec.rules.sidewalk_width,
+            )
         } else {
             (0.0, road_top)
         };
@@ -1128,6 +1131,7 @@ fn check_pedestrian_crossing_liveness(
     let lane_width = spec.get_lane_width();
     let num_lanes = spec.get_num_lanes();
     let road_width = lane_width * num_lanes as f64;
+    let sidewalk = spec.rules.sidewalk_width;
 
     for traj in &scenario.actors {
         let Some(actor) = spec_actor(spec, traj) else {
@@ -1148,9 +1152,9 @@ fn check_pedestrian_crossing_liveness(
         let reached = traj.states.iter().any(|s| {
             let py = s.position().y;
             if opposite_side == "left" {
-                py < -TOL && py >= -SIDEWALK_WIDTH - TOL
+                py < -TOL && py >= -sidewalk - TOL
             } else {
-                py > road_width + TOL && py <= road_width + SIDEWALK_WIDTH + TOL
+                py > road_width + TOL && py <= road_width + sidewalk + TOL
             }
         });
 
@@ -1159,9 +1163,9 @@ fn check_pedestrian_crossing_liveness(
             let py_min = py_values.iter().copied().fold(f64::INFINITY, f64::min);
             let py_max = py_values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             let region = if opposite_side == "left" {
-                format!("[{:.9}, 0)", -SIDEWALK_WIDTH)
+                format!("[{:.9}, 0)", -sidewalk)
             } else {
-                format!("({road_width:.9}, {:.9}]", road_width + SIDEWALK_WIDTH)
+                format!("({road_width:.9}, {:.9}]", road_width + sidewalk)
             };
             push(
                 out,

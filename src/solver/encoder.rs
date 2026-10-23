@@ -251,9 +251,10 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// that *could* hold its speed and simply chose not to; the terminal floor
     /// still applies to that case.
     fn encode_forward_progress(&mut self) {
-        use crate::dsl::types::{
-            ActorRole, CoordinateSystem, MIN_FORWARD_PROGRESS_FRACTION, TERMINAL_SPEED_FRACTION,
-        };
+        use crate::dsl::types::{ActorRole, CoordinateSystem};
+
+        let forward_progress_fraction = self.spec.rules.forward_progress_fraction;
+        let terminal_speed_fraction = self.spec.rules.terminal_speed_fraction;
 
         let duration = self.spec.duration;
         let horizon = self.horizon;
@@ -273,7 +274,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     .as_ref()
                     .map_or_else(|| a.initial_speed.min(), |limits| limits.min());
                 let displacement_required =
-                    MIN_FORWARD_PROGRESS_FRACTION * floor_speed * duration * dir;
+                    forward_progress_fraction * floor_speed * duration * dir;
 
                 // The terminal-speed floor is asserted only where the
                 // actor's own declared dynamics can actually meet it. The
@@ -304,7 +305,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     } else {
                         -a.acceleration.min()
                     };
-                let terminal_speed_required = TERMINAL_SPEED_FRACTION * floor_speed;
+                let terminal_speed_required = terminal_speed_fraction * floor_speed;
                 let terminal_speed_reachable = a.initial_speed.max() + a_along_max * duration;
                 let terminal_bound = (terminal_speed_reachable >= terminal_speed_required)
                     .then_some(terminal_speed_required * dir);
