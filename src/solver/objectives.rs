@@ -11,10 +11,11 @@
 use z3::ast::{Bool, Real};
 
 use crate::solver::backend::{OptimizationTarget, OptimizerBackend, Z3Backend};
-use crate::solver::encoder::{
-    directed_conflict, pair_frame, same_lane_guard, DirectedConflict, GenericEncoder,
-};
+use crate::solver::encoder::GenericEncoder;
 use crate::solver::encoder_utils::real_from_f64;
+use crate::solver::measures::{
+    directed_conflict, same_lane_gap, same_lane_relative_speed, DirectedConflict, GAP_SENTINEL,
+};
 
 /// Candidate time-to-collision levels, in seconds, used by the `MinimizeTtc` and
 /// `MaximizeTtc` objectives.
@@ -88,13 +89,15 @@ impl GenericEncoder<OptimizerBackend> {
     ///
     /// Combines lower-bound constraints (`obj <= effective_dist[t]` for all t) with
     /// a "choice" constraint (`obj = effective_dist[t]` for at least one t).
+    /// `effective_dist` is [`same_lane_gap`]: [`GAP_SENTINEL`] for a pair that is not in the
+    /// same lane.
     /// Together these force `obj` to equal the actual minimum distance across all
     /// time steps. Z3 then minimizes this value by choosing the scenario parameters
     /// that make the tightest approach as close as possible.
     fn encode_minimize_distance_objective(&mut self) {
         let obj = Real::new_const("dist_obj");
         let zero = Real::from_rational(0, 1);
-        let big_val = Real::from_rational(9999, 1);
+        let big_val = real_from_f64(GAP_SENTINEL);
         self.coord_encoder.backend_mut().assert(&obj.ge(&zero));
 
         let actor_ids: Vec<String> = self.spec.actors.iter().map(|a| a.id.clone()).collect();
@@ -104,7 +107,7 @@ impl GenericEncoder<OptimizerBackend> {
             for j in (i + 1)..actor_ids.len() {
                 for t in 0..=self.horizon {
                     let effective_dist =
-                        self.compute_effective_dist(&actor_ids[i], &actor_ids[j], t, &big_val);
+                        same_lane_gap(self, &actor_ids[i], &actor_ids[j], t, &big_val);
                     // Lower bound: obj <= effective_dist at every (pair, time)
                     self.coord_encoder
                         .backend_mut()
@@ -198,7 +201,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// Severity correlates with relative impact speed, and this objective drives that up,
     /// which is what an adversarial scenario generator wants.
     ///
-    /// Uses a "choice" pattern: obj can equal any effective_closing_speed value, and Z3
+    /// Uses a "choice" pattern: obj can equal any [`same_lane_relative_speed`] value, and Z3
     /// maximizes it by choosing scenario parameters that produce the highest approach
     /// speed.
     fn encode_maximize_severity_objective(&mut self) {
@@ -213,7 +216,7 @@ impl GenericEncoder<OptimizerBackend> {
             for j in (i + 1)..actor_ids.len() {
                 for t in 0..=self.horizon {
                     let effective_speed =
-                        self.compute_effective_closing_speed(&actor_ids[i], &actor_ids[j], t);
+                        same_lane_relative_speed(self, &actor_ids[i], &actor_ids[j], t);
                     // Choice: obj can equal this particular effective closing speed
                     choices.push(obj.eq(&effective_speed));
                 }
@@ -338,46 +341,6 @@ impl GenericEncoder<OptimizerBackend> {
         conflicts
     }
 
-    /// Compute effective distance between two actors at time t.
-    ///
-    /// Returns `|s_i - s_j|` when the pair is in the same lane, `big_val` otherwise.
-    /// "Same lane" is [`encode_same_lane_constraint`] — the same predicate
-    /// `compute_validation_metrics` uses to decide which gaps enter the reported
-    /// `min_distance`. Using `lane_i == lane_j` alone here would score a narrower
-    /// set of states than the tool reports on.
-    fn compute_effective_dist(&self, aid_i: &str, aid_j: &str, t: usize, big_val: &Real) -> Real {
-        let frame = pair_frame(self, aid_i, aid_j, t);
-        // `s_i` on the frame of `aid_j`.
-        let s_i = &frame.shift(self.get_s(aid_i, t));
-        let s_j = self.get_s(aid_j, t);
-
-        let same_lane = same_lane_guard(self, &frame, aid_i, aid_j, t);
-        let abs_dist = s_i.gt(s_j).ite(&(s_i - s_j), &(s_j - s_i));
-        same_lane.ite(&abs_dist, big_val)
-    }
-
-    /// Compute closing speed (absolute relative velocity) between two actors at time t.
-    /// Returns |s_dot_i - s_dot_j| — purely linear (LRA), no division involved.
-    fn compute_closing_speed(&self, aid_i: &str, aid_j: &str, t: usize) -> Real {
-        let s_dot_i = self.get_s_dot(aid_i, t);
-        let s_dot_j = self.get_s_dot(aid_j, t);
-        let v_rel = s_dot_i - s_dot_j;
-        let zero = Real::from_rational(0, 1);
-        v_rel.gt(&zero).ite(&v_rel, &(-&v_rel))
-    }
-
-    /// Compute effective closing speed: |vx_i - vx_j| when same lane, 0 otherwise.
-    ///
-    /// Used by the severity objective to maximize approach speed. Same-lane is the
-    /// validator's predicate (see [`Self::compute_effective_dist`]).
-    fn compute_effective_closing_speed(&self, aid_i: &str, aid_j: &str, t: usize) -> Real {
-        let closing_speed = self.compute_closing_speed(aid_i, aid_j, t);
-        let zero = Real::from_rational(0, 1);
-
-        let frame = pair_frame(self, aid_i, aid_j, t);
-        same_lane_guard(self, &frame, aid_i, aid_j, t).ite(&closing_speed, &zero)
-    }
-
     /// Extract the optimal value from the Z3 model after solving.
     pub fn extract_optimal_value(&mut self, model: &z3::Model) {
         self.coord_encoder
@@ -396,6 +359,7 @@ mod tests {
     use super::*;
     use crate::dsl::types::RoadSpec;
     use crate::ltl::formula::LTLFormula;
+    use crate::solver::measures::relative_speed;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
     use crate::test_support::{
         cut_in_left_spec, single_ego_spec, two_actor_diff_lane_spec, two_actor_same_lane_spec,
@@ -488,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_closing_speed() {
+    fn test_relative_speed() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
 
@@ -501,7 +465,7 @@ mod tests {
                 encoder_with_formula(two_actor_same_lane_spec(), backend, &LTLFormula::True);
 
             // ego speed=20, npc speed=15 → closing speed = |20-15| = 5
-            let closing_speed = encoder.compute_closing_speed("ego", "npc", 0);
+            let closing_speed = relative_speed(&encoder, "ego", "npc", 0);
 
             let expected = Real::from_rational(5, 1);
             encoder.assert_constraint(&closing_speed.eq(&expected));
@@ -560,7 +524,7 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_effective_closing_speed_different_lanes() {
+    fn test_same_lane_relative_speed_is_zero_on_different_lanes() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
 
@@ -572,7 +536,7 @@ mod tests {
             let mut encoder =
                 encoder_with_formula(two_actor_diff_lane_spec(), backend, &LTLFormula::True);
 
-            let eff_speed = encoder.compute_effective_closing_speed("ego", "npc", 0);
+            let eff_speed = same_lane_relative_speed(&encoder, "ego", "npc", 0);
 
             // Different lanes → effective closing speed = 0
             let zero = Real::from_rational(0, 1);
@@ -651,8 +615,8 @@ mod tests {
                 .get_optimal_value()
                 .expect("the optimizer must report a distance");
             assert!(
-                (v - 9999.0).abs() < 1.0,
-                "Different-lanes distance should be sentinel 9999, got {}",
+                (v - GAP_SENTINEL).abs() < 1.0,
+                "Different-lanes distance should be the sentinel {GAP_SENTINEL}, got {}",
                 v
             );
         });

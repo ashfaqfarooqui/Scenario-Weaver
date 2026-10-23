@@ -13,8 +13,9 @@ use z3::ast::{Int, Real};
 use crate::dsl::types::ScenarioSpec;
 use crate::ltl::formula::{LTLFormula, Proposition};
 use crate::road::STRAIGHT_PATH;
-use crate::solver::encoder::{pair_frame, same_lane_guard, EncoderAccessor, PairFrame};
+use crate::solver::encoder::{pair_frame, EncoderAccessor, PairFrame};
 use crate::solver::encoder_utils::real_from_f64;
+use crate::solver::measures;
 
 /// Bounded LTL encoding: expand temporal operators over [time, horizon]
 ///
@@ -254,70 +255,20 @@ fn encode_proposition(
             })
         }
 
-        // DistanceGT(actor1, actor2, d): same_lane ⟹ |s1[t] - s2[t]| > d
-        //
-        // A bare `|s1 - s2| > d` with no lane
-        // guard would force two vehicles in physically different lanes
-        // to keep `min_distance` apart longitudinally — over-constraining
-        // every multi-lane spec, and disagreeing with
-        // `compute_validation_metrics`, which gates the metric
-        // on the actors sharing a lane. The guarded form is the one the
-        // docs describe and the one the validator checks; it also matches
-        // what `encode_distance_constraint` in both
-        // coordinate encoders implements.
-        //
-        // The guard matters just as much in `Violate` mode: the negation
-        // `¬(same_lane ⟹ safe)` is `same_lane ∧ ¬safe`, i.e. "get close
-        // *in the same lane*", which is the adversarial event the feature
-        // is for. The unguarded negation was satisfiable by two cars
-        // passing in adjacent lanes.
+        // DistanceGT(actor1, actor2, d): same_lane ⟹ |s1[t] - s2[t]| >= d. The gap measure;
+        // see `measures::gap_at_least` for the guard and the strictness.
         Proposition::DistanceGT {
             actor1,
             actor2,
             distance,
-        } => {
-            let frame = pair_frame(accessor, actor1, actor2, time);
-            // `s1` on the frame of `actor2`.
-            let s1 = &frame.shift(accessor.get_s(actor1, time));
-            let s2 = accessor.get_s(actor2, time);
-            let dist_val = real_from_f64(*distance);
-
-            // |s1 - s2| >= d, as (s1 - s2 >= d) OR (s2 - s1 >= d).
-            //
-            // The comparison is deliberately non-strict.
-            // `compute_validation_metrics`
-            // reports a breach when `distance < min_distance`, so "safe"
-            // for the validator is `distance >= min_distance`. Asserting the
-            // strict `>` here instead would make `Violate` mode assert the negation
-            // of that: `!(d > 5)` is `d <= 5`,
-            // which is satisfied by `d == 5` exactly — a solution the
-            // validator would then report as *satisfying* the constraint the
-            // spec asked to have violated.
-            // `test_violate_mode_negates_constraint` measures exactly
-            // 5.0000 against a threshold of 5.00, which only passes because
-            // its assertion is `<=`.
-            //
-            // With `>=` here the two agree: enforce asserts what the
-            // validator calls safe, and violate asserts its exact
-            // negation, `distance < min_distance`, strictly.
-            let diff_pos = s1 - s2;
-            let diff_neg = s2 - s1;
-
-            let pos_case = diff_pos.ge(&dist_val);
-            let neg_case = diff_neg.ge(&dist_val);
-            let distance_safe = z3::ast::Bool::or(&[&pos_case, &neg_case]);
-
-            let same_lane = same_lane_guard(accessor, &frame, actor1, actor2, time);
-
-            same_lane.implies(&distance_safe)
-        }
+        } => measures::gap_at_least(accessor, actor1, actor2, *distance, time),
 
         // Ttcgt(actor1, actor2, ttc): TTC > ttc (if collision possible)
         Proposition::Ttcgt {
             actor1,
             actor2,
             ttc,
-        } => crate::solver::encoder::encode_ttc_constraint(accessor, actor1, actor2, *ttc, time),
+        } => measures::encode_ttc_constraint(accessor, actor1, actor2, *ttc, time),
 
         // Approaching(follower, leader): leader in front, follower gaining — the
         // lane-free half of the state in which a TTC exists at all. See the
@@ -325,7 +276,7 @@ fn encode_proposition(
         // anything, and why the lane test is the caller's antecedent, not part of
         // this atom.
         Proposition::Approaching { follower, leader } => {
-            crate::solver::encoder::encode_approaching(accessor, follower, leader, time)
+            measures::encode_approaching(accessor, follower, leader, time)
         }
 
         // OnSidewalk(actor, side): -SIDEWALK_WIDTH <= d < 0 (left) or
@@ -474,76 +425,24 @@ fn encode_proposition(
             encode_pedestrian_ttc_guard(accessor, ego, pedestrian, time)
         }
 
-        // VelocityGT: Actor's longitudinal speed exceeds threshold (min_velocity).
-        // Linear constraint: |s_dot| >= threshold
-        //
-        // `generate_default_safety` (scenarios/mod.rs) uses this atom
-        // as `AtomPolarity::Positive` for `min_velocity`: the atom itself is
-        // the safe condition, so `Violate` asserts its negation eventually.
-        // `compute_validation_metrics` calls a step safe whenever
-        // `vx_abs >= min_vel - METRIC_TOL`, i.e. it treats `vx_abs == min_vel`
-        // exactly as satisfying the bound. Asserting the strict
-        // `>` here instead would make `Violate`'s negation the non-strict `|s_dot| <= velocity`,
-        // satisfiable at `s_dot == velocity` exactly — a point the validator
-        // does not flag as a violation. Non-strict here (`.ge`/`.le`) makes
-        // the negation strict, matching the boundary shape used for the
-        // other propositions in this file.
+        // VelocityGT: |s_dot| >= velocity (min_velocity). The speed measure; see
+        // `measures::speed_at_least` for the strictness.
         Proposition::VelocityGT { actor, velocity } => {
-            let s_dot = accessor.get_s_dot(actor, time);
-            let threshold_val = real_from_f64(*velocity);
-
-            // |s_dot| >= threshold is equivalent to: (s_dot >= threshold) OR (s_dot <= -threshold)
-            let pos_case = s_dot.ge(&threshold_val);
-            let neg_threshold = real_from_f64(-velocity);
-            let neg_case = s_dot.le(&neg_threshold);
-
-            z3::ast::Bool::or(&[&pos_case, &neg_case])
+            measures::speed_at_least(accessor, actor, *velocity, time)
         }
 
-        // VelocityLT: Actor's longitudinal speed is below threshold (max_velocity).
-        // Linear constraint: |s_dot| <= threshold
-        //
-        // Same reasoning as `VelocityGT` above, mirrored: this atom is
-        // `AtomPolarity::Positive` for `max_velocity`, and
-        // `compute_validation_metrics` calls a step safe whenever
-        // `vx_abs <= max_vel + METRIC_TOL`. A strict `<`
-        // here instead would make `Violate`'s negation the non-strict `|s_dot| >= velocity`,
-        // satisfiable at `s_dot == velocity` exactly, which the validator does
-        // not flag. Non-strict here makes the negation strict.
+        // VelocityLT: |s_dot| <= velocity (max_velocity). See `measures::speed_at_most`.
         Proposition::VelocityLT { actor, velocity } => {
-            let s_dot = accessor.get_s_dot(actor, time);
-            let threshold_val = real_from_f64(*velocity);
-            let neg_threshold = real_from_f64(-velocity);
-
-            // |s_dot| <= threshold is equivalent to: -threshold <= s_dot <= threshold
-            let upper_bound = s_dot.le(&threshold_val);
-            let lower_bound = s_dot.ge(&neg_threshold);
-
-            z3::ast::Bool::and(&[&upper_bound, &lower_bound])
+            measures::speed_at_most(accessor, actor, *velocity, time)
         }
 
-        // RelativeVelocityGT: Relative longitudinal velocity exceeds threshold
-        // Linear constraint: |s_dot1 - s_dot2| > velocity
+        // RelativeVelocityGT: |s_dot1 - s_dot2| > velocity. With no shared frame the atom is
+        // `false`. See `measures::relative_speed_above`.
         Proposition::RelativeVelocityGT {
             actor1,
             actor2,
             velocity,
-        } => {
-            let s_dot1 = accessor.get_s_dot(actor1, time);
-            let s_dot2 = accessor.get_s_dot(actor2, time);
-            let vel_val = real_from_f64(*velocity);
-
-            // |s_dot1 - s_dot2| > v is equivalent to: (s_dot1 - s_dot2 > v) OR (s_dot2 - s_dot1 > v)
-            let diff_pos = s_dot1 - s_dot2;
-            let diff_neg = s_dot2 - s_dot1;
-
-            let pos_case = diff_pos.gt(&vel_val);
-            let neg_case = diff_neg.gt(&vel_val);
-
-            // Defined only on a shared frame: with no shared frame the atom is `false`.
-            pair_frame(accessor, actor1, actor2, time)
-                .and(z3::ast::Bool::or(&[&pos_case, &neg_case]))
-        }
+        } => measures::relative_speed_above(accessor, actor1, actor2, *velocity, time),
     }
 }
 
@@ -658,7 +557,7 @@ mod tests {
     use super::*;
     use crate::dsl::types::{RoadSpec, ValueOrRange};
     use crate::solver::backend::SolverBackend;
-    use crate::solver::encoder::Z3Encoder;
+    use crate::solver::encoder::{Z3Encoder, METRIC_TOL};
     use crate::solver::encoder_utils::extract_real;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
     use crate::test_support::{
@@ -1299,12 +1198,33 @@ mod tests {
     fn test_measured_propositions_agree_with_validator_at_the_boundary() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            // (name, proposition, negated_polarity, pins)
+            type Pin = (&'static str, i64, f64, f64, f64); // actor, lane, px, py, vx
+
+            // (name, proposition, negated_polarity, pins, measure)
+            //
+            // `measure` is the `f64` form of the measure (`solver::measures`) that the
+            // validator reads for this proposition, and the threshold of the proposition. At
+            // the pins the Z3 form is exactly at the boundary, so the `f64` form must give the
+            // threshold. `None`: the validator reads the proposition with no measure of
+            // `solver::measures`.
             struct Case {
                 name: &'static str,
                 prop: Proposition,
                 negated_polarity: bool,
-                pins: Vec<(&'static str, i64, f64, f64, f64)>, // actor, lane, px, py, vx
+                pins: Vec<Pin>,
+                measure: Option<(fn(&[Pin]) -> Option<f64>, f64)>,
+            }
+            fn gap(p: &[Pin]) -> Option<f64> {
+                Some(measures::gap_f64(p[0].2, p[1].2))
+            }
+            fn ttc(p: &[Pin]) -> Option<f64> {
+                measures::ttc_f64(p[0].2, p[0].4, p[1].2, p[1].4)
+            }
+            fn relative_speed(p: &[Pin]) -> Option<f64> {
+                Some(measures::relative_speed_f64(p[0].4, p[1].4))
+            }
+            fn speed(p: &[Pin]) -> Option<f64> {
+                Some(measures::speed_f64(p[0].4))
             }
 
             let cases = vec![
@@ -1319,6 +1239,19 @@ mod tests {
                     },
                     negated_polarity: false,
                     pins: vec![("ego", 0, 105.0, 0.0, 0.0), ("npc", 0, 100.0, 0.0, 0.0)],
+                    measure: Some((gap, 5.0)),
+                },
+                // DistanceGT with actor1 behind: the other branch of `|s1 - s2|`.
+                Case {
+                    name: "DistanceGT, actor1 behind",
+                    prop: Proposition::DistanceGT {
+                        actor1: "ego".to_string(),
+                        actor2: "npc".to_string(),
+                        distance: 5.0,
+                    },
+                    negated_polarity: false,
+                    pins: vec![("ego", 0, 100.0, 0.0, 0.0), ("npc", 0, 105.0, 0.0, 0.0)],
+                    measure: Some((gap, 5.0)),
                 },
                 // Ttcgt (min_ttc, Positive). Same lane, ego ahead by 9 m,
                 // npc closing at 3 m/s: TTC = 9/3 = 3.0 s exactly.
@@ -1331,6 +1264,20 @@ mod tests {
                     },
                     negated_polarity: false,
                     pins: vec![("ego", 0, 109.0, 0.0, 10.0), ("npc", 0, 100.0, 0.0, 13.0)],
+                    measure: Some((ttc, 3.0)),
+                },
+                // Ttcgt with actor1 behind and closing: the second case of the atom, and
+                // the other branch of the closing speed. TTC = 9/3 = 3.0 s exactly.
+                Case {
+                    name: "Ttcgt, actor1 behind",
+                    prop: Proposition::Ttcgt {
+                        actor1: "ego".to_string(),
+                        actor2: "npc".to_string(),
+                        ttc: 3.0,
+                    },
+                    negated_polarity: false,
+                    pins: vec![("ego", 0, 100.0, 0.0, 13.0), ("npc", 0, 109.0, 0.0, 10.0)],
+                    measure: Some((ttc, 3.0)),
                 },
                 // RelativeVelocityGT (max_relative_velocity, Negated — the
                 // atom names the unsafe condition). |vx1-vx2| exactly at the
@@ -1344,6 +1291,20 @@ mod tests {
                     },
                     negated_polarity: true,
                     pins: vec![("ego", 0, 0.0, 0.0, 15.0), ("npc", 0, 0.0, 0.0, 10.0)],
+                    measure: Some((relative_speed, 5.0)),
+                },
+                // RelativeVelocityGT with actor1 slower: the other branch of the absolute
+                // value.
+                Case {
+                    name: "RelativeVelocityGT, actor1 slower",
+                    prop: Proposition::RelativeVelocityGT {
+                        actor1: "ego".to_string(),
+                        actor2: "npc".to_string(),
+                        velocity: 5.0,
+                    },
+                    negated_polarity: true,
+                    pins: vec![("ego", 0, 0.0, 0.0, 10.0), ("npc", 0, 0.0, 0.0, 15.0)],
+                    measure: Some((relative_speed, 5.0)),
                 },
                 // RectangularDistanceGT (pedestrian box, Positive). dx
                 // exactly at threshold_x, dy well inside threshold_y.
@@ -1357,6 +1318,7 @@ mod tests {
                     },
                     negated_polarity: false,
                     pins: vec![("ego", 0, 1.0, 0.0, 0.0), ("npc", 0, 0.0, 0.0, 0.0)],
+                    measure: None,
                 },
                 // PedestrianTTCGT (min_ttc, pedestrian pair, Positive). Ego
                 // (misused here as the vehicle role) 10 m behind the
@@ -1371,6 +1333,7 @@ mod tests {
                     },
                     negated_polarity: false,
                     pins: vec![("ego", 0, 90.0, 0.0, 5.0), ("npc", 0, 100.0, 3.5, 0.0)],
+                    measure: None,
                 },
                 // VelocityGT (min_velocity, Positive). |vx| exactly at the
                 // threshold.
@@ -1382,6 +1345,18 @@ mod tests {
                     },
                     negated_polarity: false,
                     pins: vec![("ego", 0, 0.0, 0.0, 10.0)],
+                    measure: Some((speed, 10.0)),
+                },
+                // VelocityGT with a negative speed: the other branch of `|s_dot|`.
+                Case {
+                    name: "VelocityGT, negative speed",
+                    prop: Proposition::VelocityGT {
+                        actor: "ego".to_string(),
+                        velocity: 10.0,
+                    },
+                    negated_polarity: false,
+                    pins: vec![("ego", 0, 0.0, 0.0, -10.0)],
+                    measure: Some((speed, 10.0)),
                 },
                 // VelocityLT (max_velocity, Positive). |vx| exactly at the
                 // threshold.
@@ -1393,6 +1368,7 @@ mod tests {
                     },
                     negated_polarity: false,
                     pins: vec![("ego", 0, 0.0, 0.0, 10.0)],
+                    measure: Some((speed, 10.0)),
                 },
             ];
 
@@ -1404,6 +1380,16 @@ mod tests {
                      Measured — fix the classification or the test case",
                     case.name
                 );
+
+                if let Some((measure, threshold)) = case.measure {
+                    let value = measure(&case.pins);
+                    assert!(
+                        value.is_some_and(|v| (v - threshold).abs() <= METRIC_TOL),
+                        "{}: the f64 form of the measure gives {value:?} at the pins, where \
+                         the Z3 form is at the threshold {threshold}",
+                        case.name
+                    );
+                }
 
                 let spec = two_actor_same_lane_spec();
                 // Variables only, each pinned by `pin_actor`: see its doc comment.

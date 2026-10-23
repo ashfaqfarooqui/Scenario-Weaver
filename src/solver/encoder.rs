@@ -4,12 +4,10 @@
 //! (`CartesianEncoder`/`BicycleEncoder`, via the `CoordinateEncoder` trait): variable
 //! creation, kinematics, and the coordinate-specific constraints all go through it. This
 //! file also keeps a handful of items shared by more than one of the modules split
-//! out of it — `encode_ttc_constraint` (the encoder-side TTC lowering; the near-duplicate
-//! in the validator lives in `src/scenario/metrics.rs`), `directed_conflict`/
-//! `encode_approaching`/`DirectedConflict` (used by both `src/ltl/encode.rs`'s
-//! `Approaching` proposition and `src/solver/objectives.rs`'s optimizer
-//! objectives), and the `METRIC_TOL`/`TTC_CLOSING_SPEED_EPSILON` tolerances the encoder,
-//! `src/ltl/encode.rs` and `src/scenario/metrics.rs` all have to agree on.
+//! out of it — the pair guards `pair_frame` and `same_lane_guard`, and the
+//! `METRIC_TOL`/`TTC_CLOSING_SPEED_EPSILON` tolerances the encoder,
+//! `src/ltl/encode.rs` and `src/scenario/metrics.rs` all have to agree on. The measures
+//! (gap, closing speed, TTC, speed) are in `src/solver/measures.rs`.
 
 use std::collections::BTreeMap;
 
@@ -620,176 +618,14 @@ pub(crate) fn same_lane_guard(
     ))
 }
 
-pub(crate) fn encode_ttc_constraint(
-    accessor: &dyn EncoderAccessor,
-    actor1: &str,
-    actor2: &str,
-    min_ttc: f64,
-    time: usize,
-) -> z3::ast::Bool {
-    let frame = pair_frame(accessor, actor1, actor2, time);
-    // `s1` on the frame of `actor2`.
-    let s1 = &frame.shift(accessor.get_s(actor1, time));
-    let s2 = accessor.get_s(actor2, time);
-
-    let s_dot1 = accessor.get_s_dot(actor1, time);
-    let s_dot2 = accessor.get_s_dot(actor2, time);
-
-    let min_ttc_val = real_from_f64(min_ttc);
-    let epsilon = Real::from_rational(1_i64, 100_i64); // 0.01 m/s to avoid division by zero
-
-    // "Same lane" condition for TTC — one predicate, shared with the
-    // `DistanceGT` lowering and with `compute_validation_metrics`:
-    // `lane1 == lane2 OR |d1 - d2| < lane_width`.
-    //
-    // The predicate does not special-case direction: it does not use
-    // y-proximity for opposite-direction pairs and a bare discrete lane
-    // match for same-direction pairs. Such a split would only be safe if
-    // `lane` were trustworthy for both, but `lane` is derived from `d`, so
-    // the disjunct means something precise for every pair: either the two
-    // occupy the same lane strip, or one of them is mid-manoeuvre and they
-    // are laterally within a lane width of each other. Both are conflicts.
-    //
-    // A discrete-lane-only same-direction case would leave the validator
-    // stricter than the encoder: with the widened validator predicate,
-    // `overtake_left` reports `TTC 0.28 s < 2.00 s` at t=7.5 on a spec that
-    // declares min_ttc *enforce* — a violation the encoder must assert
-    // against even while the merge happens with the discrete lanes still
-    // differing.
-    let same_lane = same_lane_guard(accessor, &frame, actor1, actor2, time);
-
-    // Determine who is ahead and who is behind
-    // If s1 > s2, then actor1 is ahead (lead), actor2 is behind (follow)
-    // If s2 > s1, then actor2 is ahead (lead), actor1 is behind (follow)
-
-    // Case 1: actor1 ahead, actor2 behind, actor2 faster
-    // TTC = (s1 - s2) / (s_dot2 - s_dot1)
-    let actor1_ahead = s1.gt(s2);
-    let actor2_faster = s_dot2.gt(s_dot1);
-    let rel_vel_1 = s_dot2 - s_dot1;
-    let distance_1 = s1 - s2;
-    let collision_possible_1 =
-        z3::ast::Bool::and(&[&actor1_ahead, &actor2_faster, &rel_vel_1.gt(&epsilon)]);
-    // TTC >= min_ttc means: distance / rel_vel >= min_ttc, i.e.
-    // distance >= min_ttc * rel_vel (rel_vel > 0 on this branch).
-    //
-    // Non-strict for the same reason as `DistanceGT` above:
-    // `compute_validation_metrics` calls `ttc < min_ttc` a violation, so
-    // safe is `ttc >= min_ttc`, and `Violate` mode — the negation of what
-    // the encoder asserts — then means `ttc < min_ttc` strictly rather
-    // than the boundary-satisfying `ttc <= min_ttc`. A strict form would
-    // wrongly reject `cut_in_left_adversarial_all`, which reports
-    // `min_ttc = 3.0` against a threshold of exactly 3.0.
-    let ttc_safe_1 = distance_1.ge(&(&min_ttc_val * &rel_vel_1));
-
-    // Case 2: actor2 ahead, actor1 behind, actor1 faster
-    // TTC = (s2 - s1) / (s_dot1 - s_dot2)
-    let actor2_ahead = s2.gt(s1);
-    let actor1_faster = s_dot1.gt(s_dot2);
-    let rel_vel_2 = s_dot1 - s_dot2;
-    let distance_2 = s2 - s1;
-    let collision_possible_2 =
-        z3::ast::Bool::and(&[&actor2_ahead, &actor1_faster, &rel_vel_2.gt(&epsilon)]);
-    let ttc_safe_2 = distance_2.ge(&(&min_ttc_val * &rel_vel_2));
-
-    // Overall constraint:
-    // If same_lane AND collision_possible_1, then ttc_safe_1
-    // If same_lane AND collision_possible_2, then ttc_safe_2
-    // Otherwise, true (no collision risk)
-
-    let case1 = z3::ast::Bool::and(&[&same_lane, &collision_possible_1]).implies(&ttc_safe_1);
-    let case2 = z3::ast::Bool::and(&[&same_lane, &collision_possible_2]).implies(&ttc_safe_2);
-
-    z3::ast::Bool::and(&[&case1, &case2])
-}
-/// The lane-free half of a directed conflict: `follower` is strictly behind `leader`
-/// and gaining on it.
-///
-/// Two inequalities between existing variables and nothing else — in particular **no
-/// `same_lane` disjunction**, which is what makes it cheap enough to assert 101 times.
-/// The lane test belongs in the *antecedent* of whatever implication uses this: a
-/// disjunction in a consequent Z3 must satisfy is a choice it searches over, one per
-/// step, while the same disjunction as a hypothesis is propagation.
-/// Measured on `cut_in_left`'s five scenarios against a 15.0 s pre-fix baseline: with
-/// `same_lane` in the consequent, 103 s; with the lane match hoisted into the
-/// antecedent, 14.1 s.
-///
-/// Both comparisons are strict, matching `compute_validation_metrics`'s
-/// `state1.x > state2.x` and `rel_vel > epsilon` exactly. A non-strict `>=` on the
-/// closing floor would let Z3 answer *on* it, which the validator then declines to
-/// measure — the same enforce-one-thing/report-another boundary mismatch that
-/// `DistanceGT` and `METRIC_TOL` document elsewhere.
-pub(crate) fn encode_approaching(
-    accessor: &dyn EncoderAccessor,
-    follower: &str,
-    leader: &str,
-    time: usize,
-) -> Bool {
-    let frame = pair_frame(accessor, follower, leader, time);
-    let s_follow = frame.shift(accessor.get_s(follower, time));
-    let s_lead = accessor.get_s(leader, time);
-    let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
-
-    frame.and(Bool::and(&[
-        &s_lead.gt(&s_follow),
-        &closing.gt(real_from_f64(TTC_CLOSING_SPEED_EPSILON)),
-    ]))
-}
-/// The single directed conflict `follower` → `leader` at step `time`.
-///
-/// This is the one place the "a TTC exists here" predicate is built, and it is the
-/// encoder-side twin of the TTC block in `compute_validation_metrics`: the same
-/// "same lane" test ([`encode_same_lane_constraint`] — discrete lane match *or*
-/// lateral overlap), the same requirement that the follower be strictly behind, and
-/// the same closing-speed floor. Both [`Self::collect_directed_conflicts`] (the
-/// optimizer objectives) and the `Converging` proposition go through
-/// it, so an objective, an assertion and a reported metric cannot drift apart.
-///
-/// Every term is a difference of existing variables — no products, so QF_LRA.
-pub(crate) fn directed_conflict(
-    accessor: &dyn EncoderAccessor,
-    follower: &str,
-    leader: &str,
-    time: usize,
-) -> DirectedConflict {
-    let frame = pair_frame(accessor, follower, leader, time);
-    let same_lane = same_lane_guard(accessor, &frame, follower, leader, time);
-
-    let s_follow = frame.shift(accessor.get_s(follower, time));
-    let s_lead = accessor.get_s(leader, time);
-    let gap = s_lead - &s_follow;
-    let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
-
-    let approaching = encode_approaching(accessor, follower, leader, time);
-    let guard = Bool::and(&[&same_lane, &approaching]);
-
-    DirectedConflict {
-        guard,
-        gap,
-        closing,
-    }
-}
 /// Closing-speed floor, in m/s, below which a pair is not treated as approaching.
 ///
-/// `pair_step_metrics` (`src/scenario/metrics.rs`) uses this constant for the validator and
-/// for the GIF overlay. The objective must define TTC over exactly the states
+/// The measures of `src/solver/measures.rs` use it in each form: the `Ttcgt` atom, the
+/// `Approaching` atom, the optimizer conflicts and the `f64` TTC of the validator and the GIF
+/// overlay. The objective must define TTC over exactly the states
 /// the validator then measures it on, or the tool optimises one quantity and reports
 /// another.
 pub(crate) const TTC_CLOSING_SPEED_EPSILON: f64 = 0.01;
-
-/// One directed conflict: actor `follow` is behind actor `lead`, in the same lane, and
-/// gaining on it.
-///
-/// `gap` and `closing` are only meaningful under `guard`; outside it the pair contributes
-/// no TTC at all, exactly as in `compute_validation_metrics`.
-pub(crate) struct DirectedConflict {
-    /// `same_lane ∧ px_lead > px_follow ∧ (vx_follow - vx_lead) ≥ ε`
-    pub(crate) guard: Bool,
-    /// `px_lead - px_follow` — positive under `guard`
-    pub(crate) gap: Real,
-    /// `vx_follow - vx_lead` — at least `ε` under `guard`
-    pub(crate) closing: Real,
-}
 /// A breach is only a breach beyond the representation error.
 ///
 /// The encoder asserts `distance >= min_distance` and

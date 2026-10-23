@@ -10,6 +10,7 @@ pub mod diversity;
 pub mod encoder;
 pub mod encoder_utils;
 pub mod encoders;
+pub(crate) mod measures;
 pub mod multi_solve;
 pub mod objectives;
 

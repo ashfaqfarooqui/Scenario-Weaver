@@ -12,6 +12,7 @@ use crate::scenarios::lateral_relevance_window;
 use crate::solver::backend::Z3Backend;
 use crate::solver::encoder::{GenericEncoder, METRIC_TOL, TTC_CLOSING_SPEED_EPSILON};
 use crate::solver::encoder_utils::same_lane_f64;
+use crate::solver::measures::{gap_f64, relative_speed_f64, speed_f64, ttc_f64};
 
 impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// Extract scenario from Z3 model
@@ -206,8 +207,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     let state1 = &traj1.states[t];
                     let state2 = &traj2.states[t];
 
-                    // Compute longitudinal distance
-                    let distance = (state1.position().x - state2.position().x).abs();
+                    // The longitudinal gap, with no lane test: the lateral check below reads it.
+                    let distance = gap_f64(state1.position().x, state2.position().x);
 
                     // `min_distance`/`min_ttc` are accumulated the same way
                     // for every pair, pedestrians included — this is what
@@ -454,7 +455,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     // `.gt`). See `unsafe_following.yaml`, an adversarial
                     // corpus example built to violate exactly this field.
                     if let Some(max_rel_vel) = self.spec.max_relative_velocity {
-                        let rel_vel = (state1.velocity().vx - state2.velocity().vx).abs();
+                        let rel_vel =
+                            relative_speed_f64(state1.velocity().vx, state2.velocity().vx);
                         if rel_vel > max_rel_vel + METRIC_TOL {
                             let time = t as f64 * self.spec.time_step;
                             violations.push(Violation {
@@ -490,7 +492,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 continue;
             };
             for state in &traj.states {
-                let vx_abs = state.velocity().vx.abs();
+                let vx_abs = speed_f64(state.velocity().vx);
                 let t = state.time;
 
                 if let Some(max_vel) = self.spec.max_velocity {
@@ -594,8 +596,9 @@ pub(crate) struct PairStepMetrics {
 ///
 /// The validator (`compute_validation_metrics`) and the GIF overlay both use this
 /// function. "Same lane" is [`same_lane_f64`]: a lane match or a lateral overlap.
-/// The closing speed is the speed of the rear actor minus the speed of the front
-/// actor. If the two actors are at the same `x`, the pair has no TTC.
+/// The distance is [`gap_f64`] and the TTC is [`ttc_f64`], the `f64` forms of the
+/// measures of `src/solver/measures.rs`. If the two actors are at the same `x`, the pair
+/// has no TTC.
 pub(crate) fn pair_step_metrics(
     state1: &crate::scenario::model::State,
     state2: &crate::scenario::model::State,
@@ -616,17 +619,8 @@ pub(crate) fn pair_step_metrics(
 
     let x1 = state1.position().x;
     let x2 = state2.position().x;
-    let distance = (x1 - x2).abs();
-    let closing_speed = if x1 > x2 {
-        Some(state2.velocity().vx - state1.velocity().vx)
-    } else if x2 > x1 {
-        Some(state1.velocity().vx - state2.velocity().vx)
-    } else {
-        None
-    };
-    let ttc = closing_speed
-        .filter(|&speed| speed > TTC_CLOSING_SPEED_EPSILON)
-        .map(|speed| distance / speed);
+    let distance = gap_f64(x1, x2);
+    let ttc = ttc_f64(x1, state1.velocity().vx, x2, state2.velocity().vx);
 
     PairStepMetrics {
         distance: Some(distance),
