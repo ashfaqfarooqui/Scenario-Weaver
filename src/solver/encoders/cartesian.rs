@@ -13,10 +13,12 @@ use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
 use crate::error::Result;
 use crate::road::{LaneGraph, STRAIGHT_PATH};
 use crate::scenario::model::{
-    Acceleration, ActorTrajectory, CartesianState, Position, State, Velocity,
+    Acceleration, ActorTrajectory, CartesianState, FrenetState, Position, State, Velocity,
 };
 use crate::solver::backend::Z3Backend;
-use crate::solver::coordinate_encoder::CoordinateEncoder;
+use crate::solver::coordinate_encoder::{
+    actor_path, velocity_heading, world_heading, CoordinateEncoder,
+};
 use crate::solver::encoder_utils::{
     collect_lane_change_data, collect_vehicle_initial_state, extract_int, extract_real,
     real_from_f64,
@@ -720,14 +722,16 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
         // already are (px, py, vx, vy, ax, ay), so this reads the same values
         // the loop below would; routing it through one function keeps the
         // Bicycle encoder — where the mapping is not the identity — honest.
-        if self
+        let path = actor_path(&self.lane_graph, &self.spec, actor_id)?;
+        if let Some(actor) = self
             .spec
             .get_actor(actor_id)
-            .is_some_and(|a| a.role == ActorRole::Pedestrian)
+            .filter(|a| a.role == ActorRole::Pedestrian)
         {
             return extract_pedestrian_trajectory(
                 model,
-                actor_id,
+                actor,
+                path,
                 &self.positions_x[actor_id],
                 &self.positions_y[actor_id],
                 &self.velocities_x[actor_id],
@@ -741,6 +745,11 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
         }
 
         let mut trajectory = ActorTrajectory::new(actor_id.to_string(), role.to_string());
+        let at_rest = if self.spec.get_actor(actor_id).map_or(1, |a| a.direction) == 1 {
+            0.0
+        } else {
+            std::f64::consts::PI
+        };
 
         for t in 0..=self.horizon {
             let time = t as f64 * self.spec.time_step;
@@ -754,6 +763,14 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
             let ay = extract_real(model, &self.accelerations_y[actor_id][t])?;
             let lane = extract_int(model, &self.lanes[actor_id][t])?;
 
+            // The path frame, from the path variables. The accelerations have no path
+            // accessor; on the straight road they are the same Z3 terms as `ax` and `ay`.
+            let s = extract_real(model, self.get_s(actor_id, t))?;
+            let d = extract_real(model, self.get_d(actor_id, t))?;
+            let s_dot = extract_real(model, self.get_s_dot(actor_id, t))?;
+            let d_dot = extract_real(model, self.get_d_dot(actor_id, t))?;
+            let relative = velocity_heading(s_dot, d_dot, at_rest);
+
             let state = State {
                 time,
                 cartesian: CartesianState {
@@ -762,6 +779,16 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
                     acceleration: Acceleration::new(ax, ay),
                     lane,
                 },
+                frenet: Some(FrenetState {
+                    path: path.id.clone(),
+                    s,
+                    d,
+                    s_dot,
+                    d_dot,
+                    s_ddot: ax,
+                    d_ddot: ay,
+                    heading: world_heading(path, s, d, relative),
+                }),
             };
 
             trajectory.add_state(state);

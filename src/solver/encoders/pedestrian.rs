@@ -20,10 +20,12 @@ use z3::Model;
 
 use crate::dsl::types::{ActorSpec, RulesSpec};
 use crate::error::Result;
+use crate::road::Path;
 use crate::scenario::model::{
-    Acceleration, ActorTrajectory, CartesianState, Position, State, Velocity,
+    Acceleration, ActorTrajectory, CartesianState, FrenetState, Position, State, Velocity,
 };
 use crate::solver::backend::Z3Backend;
+use crate::solver::coordinate_encoder::{velocity_heading, world_heading};
 use crate::solver::encoder_utils::{extract_int, extract_real, real_from_f64};
 
 /// The pedestrian's speed cap, selected by `behavior.walking_mode`.
@@ -328,10 +330,13 @@ pub fn encode_pedestrian_lateral_containment<B: Z3Backend>(
 ///
 /// Builds an `ActorTrajectory` with `role = "pedestrian"` by reading
 /// position, velocity, acceleration, and lane values at each timestep.
+/// The variables are the path variables of the pedestrian on `path`. On the
+/// straight road they are also the world values.
 #[allow(clippy::too_many_arguments)]
 pub fn extract_pedestrian_trajectory(
     model: &Model,
-    actor_id: &str,
+    actor: &ActorSpec,
+    path: &Path,
     px: &[Real],
     py: &[Real],
     vx: &[Real],
@@ -342,7 +347,12 @@ pub fn extract_pedestrian_trajectory(
     horizon: usize,
     dt: f64,
 ) -> Result<ActorTrajectory> {
-    let mut trajectory = ActorTrajectory::new(actor_id.to_string(), "pedestrian".to_string());
+    let mut trajectory = ActorTrajectory::new(actor.id.clone(), "pedestrian".to_string());
+    let at_rest = if pedestrian_crosses_left_to_right(actor) {
+        std::f64::consts::FRAC_PI_2
+    } else {
+        -std::f64::consts::FRAC_PI_2
+    };
 
     for t in 0..=horizon {
         let time = t as f64 * dt;
@@ -355,6 +365,7 @@ pub fn extract_pedestrian_trajectory(
         let ay_val = extract_real(model, &ay[t])?;
         let lane_val = extract_int(model, &lanes[t])?;
 
+        let relative = velocity_heading(vx_val, vy_val, at_rest);
         let state = State {
             time,
             cartesian: CartesianState {
@@ -363,6 +374,16 @@ pub fn extract_pedestrian_trajectory(
                 acceleration: Acceleration::new(ax_val, ay_val),
                 lane: lane_val,
             },
+            frenet: Some(FrenetState {
+                path: path.id.clone(),
+                s: px_val,
+                d: py_val,
+                s_dot: vx_val,
+                d_dot: vy_val,
+                s_ddot: ax_val,
+                d_ddot: ay_val,
+                heading: world_heading(path, px_val, py_val, relative),
+            }),
         };
 
         trajectory.add_state(state);
@@ -379,6 +400,14 @@ mod tests {
     use crate::solver::encoder_utils::extract_real;
     use std::collections::HashMap;
     use z3::{Config, SatResult};
+
+    /// Helper: the one path of the straight road of the `cut_in_left` test spec
+    fn straight_path() -> crate::road::Path {
+        crate::road::straight_graph(&crate::test_support::cut_in_left_spec())
+            .path(crate::road::STRAIGHT_PATH)
+            .unwrap()
+            .clone()
+    }
 
     /// Helper: create a basic walking pedestrian spec
     fn make_pedestrian(id: &str, lane: usize, position: ValueOrRange) -> ActorSpec {
@@ -1143,8 +1172,20 @@ mod tests {
             assert_eq!(backend.check(), SatResult::Sat);
             let model = backend.get_model().unwrap();
 
+            let actor = make_pedestrian("ped1", 1, ValueOrRange::Value(0.0));
             let trajectory = extract_pedestrian_trajectory(
-                &model, "ped1", &px, &py, &vx, &vy, &ax, &ay, &lanes, horizon, dt_val,
+                &model,
+                &actor,
+                &straight_path(),
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &lanes,
+                horizon,
+                dt_val,
             )
             .unwrap();
 
@@ -1279,7 +1320,8 @@ mod tests {
             // 3. Extract trajectory
             let trajectory = extract_pedestrian_trajectory(
                 &model,
-                "ped_cross",
+                &actor,
+                &straight_path(),
                 &px,
                 &py,
                 &vx,

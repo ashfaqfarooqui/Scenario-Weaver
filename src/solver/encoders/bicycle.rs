@@ -57,10 +57,10 @@ use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::road::{LaneGraph, STRAIGHT_PATH};
 use crate::scenario::model::{
-    Acceleration, ActorTrajectory, CartesianState, Position, State, Velocity,
+    Acceleration, ActorTrajectory, CartesianState, FrenetState, Position, State, Velocity,
 };
 use crate::solver::backend::Z3Backend;
-use crate::solver::coordinate_encoder::CoordinateEncoder;
+use crate::solver::coordinate_encoder::{actor_path, world_heading, CoordinateEncoder};
 use crate::solver::encoder_utils::{
     collect_lane_change_data, collect_vehicle_initial_state, extract_int, extract_real,
     real_from_f64,
@@ -1275,14 +1275,16 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         // helper: (speed_v, velocities_y) are their (vx, vy) and
         // (accelerations, accelerations_y) their (ax, ay), all real solver
         // variables rather than the `ay = 0.0` the bicycle path hard-codes.
-        if self
+        let path = actor_path(&self.lane_graph, &self.spec, actor_id)?;
+        if let Some(actor) = self
             .spec
             .get_actor(actor_id)
-            .is_some_and(|a| a.role == ActorRole::Pedestrian)
+            .filter(|a| a.role == ActorRole::Pedestrian)
         {
             return extract_pedestrian_trajectory(
                 model,
-                actor_id,
+                actor,
+                path,
                 &self.positions_x[actor_id],
                 &self.positions_y[actor_id],
                 &self.speed_v[actor_id],
@@ -1362,6 +1364,20 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
             let ax = a * direction_sign;
             let ay = extract_real(model, &self.accelerations_y[actor_id][t])?;
 
+            // The path frame, from the path variables. `θ` is the heading relative to the
+            // path tangent. For `direction: -1`, `vx = -v` and `vy = v̄·θ`, thus the heading
+            // relative to the tangent is `π - θ`. The accelerations have no path accessor;
+            // on the straight road they are the same values as `ax` and `ay`.
+            let s = extract_real(model, self.get_s(actor_id, t))?;
+            let d = extract_real(model, self.get_d(actor_id, t))?;
+            let s_dot = extract_real(model, self.get_s_dot(actor_id, t))?;
+            let d_dot = extract_real(model, self.get_d_dot(actor_id, t))?;
+            let relative = if direction == 1 {
+                theta
+            } else {
+                std::f64::consts::PI - theta
+            };
+
             let state = State {
                 time,
                 cartesian: CartesianState {
@@ -1370,6 +1386,16 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
                     acceleration: Acceleration { ax, ay },
                     lane,
                 },
+                frenet: Some(FrenetState {
+                    path: path.id.clone(),
+                    s,
+                    d,
+                    s_dot,
+                    d_dot,
+                    s_ddot: ax,
+                    d_ddot: ay,
+                    heading: world_heading(path, s, d, relative),
+                }),
             };
 
             trajectory.states.push(state);

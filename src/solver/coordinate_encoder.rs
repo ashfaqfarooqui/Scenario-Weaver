@@ -7,9 +7,11 @@ use z3::ast::{Int, Real};
 use z3::Model;
 
 use crate::dsl::types::ScenarioSpec;
-use crate::error::Result;
+use crate::error::{Result, ScenarioGenError};
+use crate::road::{LaneGraph, Path};
 use crate::scenario::ActorTrajectory;
 use crate::solver::backend::Z3Backend;
+use crate::solver::encoder::actor_paths;
 
 /// Trait for coordinate-system-specific encoding logic
 ///
@@ -131,4 +133,46 @@ pub trait CoordinateEncoder<B: Z3Backend> {
 
     /// Get mutable reference to the Z3 backend
     fn backend_mut(&mut self) -> &mut B;
+}
+
+/// The path of `actor_id` in `graph`, from [`actor_paths`].
+///
+/// # Errors
+/// `ExtractionFailed` if the actor has no path, or if its path is not in `graph`.
+pub(crate) fn actor_path<'g>(
+    graph: &'g LaneGraph,
+    spec: &ScenarioSpec,
+    actor_id: &str,
+) -> Result<&'g Path> {
+    actor_paths(spec)
+        .get(actor_id)
+        .and_then(|id| graph.path(id))
+        .ok_or_else(|| {
+            ScenarioGenError::ExtractionFailed(format!("actor '{actor_id}' has no path"))
+        })
+}
+
+/// The heading of an actor relative to the path tangent, from its path velocity.
+/// `at_rest` is the result when `s_dot` and `d_dot` are both zero (the rule is in the doc of
+/// [`FrenetState::heading`](crate::scenario::model::FrenetState::heading)).
+pub(crate) fn velocity_heading(s_dot: f64, d_dot: f64, at_rest: f64) -> f64 {
+    if s_dot == 0.0 && d_dot == 0.0 {
+        at_rest
+    } else {
+        d_dot.atan2(s_dot)
+    }
+}
+
+/// The world heading at `(s, d)` on `path`: the heading of the path tangent plus `relative`,
+/// in `(-π, π]`.
+pub(crate) fn world_heading(path: &Path, s: f64, d: f64, relative: f64) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    let h = path.to_world(s, d).heading + relative;
+    if h > PI {
+        h - TAU
+    } else if h <= -PI {
+        h + TAU
+    } else {
+        h
+    }
 }

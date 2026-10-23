@@ -56,6 +56,57 @@ pub struct State {
 
     /// Cartesian coordinates
     pub cartesian: CartesianState,
+
+    /// The state in the path frame of the actor. The extraction of a solved scenario always
+    /// fills it. It is `None` for a state that [`State::new`] makes, and for JSON that does not
+    /// have the `frenet` key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frenet: Option<FrenetState>,
+}
+
+/// The state of an actor in the frame of its path.
+///
+/// `s` is the distance along the reference line of the path. `d` is the lateral offset from
+/// the reference line, positive to the left of the reference direction. On the straight road
+/// the path is `"road"`, and its reference line is the road edge `y = 0` in the `+x`
+/// direction. Thus `s = x`, `d = y`, `s_dot = vx`, `d_dot = vy`, `s_ddot = ax` and
+/// `d_ddot = ay` there.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrenetState {
+    /// The id of the path of the actor
+    pub path: String,
+
+    /// Distance along the reference line of the path (meters)
+    pub s: f64,
+
+    /// Lateral offset from the reference line, positive to the left (meters)
+    pub d: f64,
+
+    /// Rate of change of `s` (m/s)
+    pub s_dot: f64,
+
+    /// Rate of change of `d` (m/s)
+    pub d_dot: f64,
+
+    /// Rate of change of `s_dot` (m/s²)
+    pub s_ddot: f64,
+
+    /// Rate of change of `d_dot` (m/s²)
+    pub d_ddot: f64,
+
+    /// Heading of the actor in the world frame (radians, counter-clockwise from `+x`, in
+    /// `(-π, π]`). It is the heading of the path tangent at `s` plus the heading of the actor
+    /// relative to that tangent:
+    ///
+    /// - Cartesian model: `atan2(d_dot, s_dot)`.
+    /// - Bicycle model: the model heading `θ` for an actor with `direction: 1`, and `π - θ`
+    ///   for an actor with `direction: -1`, because `vy = v̄·θ` and `vx = -v` for that actor.
+    /// - Pedestrian: `atan2(d_dot, s_dot)`.
+    ///
+    /// If `s_dot` and `d_dot` are both zero, the cartesian model and the pedestrian use the
+    /// travel direction of the actor: `0` for `direction: 1`, `π` for `direction: -1`, `π/2`
+    /// for a pedestrian that crosses `left_to_right` and `-π/2` for `right_to_left`.
+    pub heading: f64,
 }
 
 /// Cartesian coordinate state
@@ -310,6 +361,7 @@ impl State {
                 acceleration,
                 lane,
             },
+            frenet: None,
         }
     }
 

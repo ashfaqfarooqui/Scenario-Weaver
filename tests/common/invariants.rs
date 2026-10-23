@@ -40,7 +40,7 @@ use scenario_weaver::dsl::types::{
     ActorRole, ActorSpec, ConstraintMode, ScenarioSpec, ScenarioType,
 };
 use scenario_weaver::same_lane_f64;
-use scenario_weaver::scenario::model::{ActorTrajectory, Scenario, State};
+use scenario_weaver::scenario::model::{ActorTrajectory, FrenetState, Scenario, State};
 
 /// Numeric tolerance for every comparison in this module.
 ///
@@ -48,15 +48,18 @@ use scenario_weaver::scenario::model::{ActorTrajectory, Scenario, State};
 /// rendered as `f64`, not an allowance for modelling error.
 pub const TOL: f64 = 1e-6;
 
-/// The seven properties a generated scenario is committed to.
+/// The eight properties a generated scenario is committed to.
 ///
 /// Named so a failure can be attributed to one property rather than to "the
 /// invariants failed".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Invariant {
     /// `p[i+1] = p[i] + v[i]·dt + ½·a[i]·dt²` and `v[i+1] = v[i] + a[i]·dt`,
-    /// longitudinally *and* laterally, for every actor at every step.
+    /// in `s` *and* in `d` of the path frame, for every actor at every step.
     Kinematics,
+    /// Each state has a path frame, and the world state agrees with the path
+    /// state mapped through the geometry of the path.
+    PathFrame,
     /// The bounds that have no constraint mode: the pedestrian speed and
     /// acceleration ceilings, and `max_lateral_acceleration`.
     Envelope,
@@ -82,6 +85,7 @@ impl std::fmt::Display for Invariant {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
             Invariant::Kinematics => "kinematic consistency",
+            Invariant::PathFrame => "path-frame agreement",
             Invariant::Envelope => "envelope compliance",
             Invariant::ConstraintModes => "constraint-mode semantics",
             Invariant::Containment => "lane/road containment",
@@ -156,6 +160,7 @@ fn report(scenario: &Scenario, found: &[Violation]) {
 pub fn check_scenario_invariants(scenario: &Scenario, spec: &ScenarioSpec) -> Vec<Violation> {
     let mut v = Vec::new();
     check_kinematics(scenario, spec, &mut v);
+    check_path_frame(scenario, &mut v);
     check_envelope(scenario, spec, &mut v);
     check_constraint_modes(scenario, spec, &mut v);
     check_containment(scenario, spec, &mut v);
@@ -181,7 +186,15 @@ fn spec_actor<'a>(spec: &'a ScenarioSpec, traj: &ActorTrajectory) -> Option<&'a 
 // ---------------------------------------------------------------------------
 
 /// Position and velocity must integrate the accelerations that are reported
-/// alongside them, on both axes.
+/// alongside them, on both axes of the path frame: `s` along the path and `d`
+/// across it.
+///
+/// The check reads the path frame ([`FrenetState`]), not world `x` and `y`. On
+/// a curve the map from `s` to `(x, y)` is not linear, so an exact trajectory
+/// does not satisfy a world-axis check (FINDINGS.md F9 of the junction
+/// campaign: 2.08e-4 m at 5 m/s on a 10 m arc). [`Invariant::PathFrame`] ties
+/// the world fields to the path frame. A state with no path frame is reported
+/// there, and this check skips its step.
 ///
 /// The position form asserted here is the exact constant-acceleration update
 /// `p + v·dt + ½·a·dt²`, not the forward-Euler `p + v·dt` the encoder currently
@@ -202,14 +215,15 @@ fn check_kinematics(scenario: &Scenario, _spec: &ScenarioSpec, out: &mut Vec<Vio
 
     for traj in &scenario.actors {
         for w in traj.states.windows(2) {
-            let (s, next) = (&w[0], &w[1]);
-            let (p, v, a) = (s.position(), s.velocity(), s.acceleration());
-            let np = next.position();
-            let nv = next.velocity();
+            let (Some(f), Some(nf)) = (&w[0].frenet, &w[1].frenet) else {
+                continue;
+            };
+            let time = w[1].time;
 
-            for (axis, got, from_p, from_v, from_a) in
-                [("x", np.x, p.x, v.vx, a.ax), ("y", np.y, p.y, v.vy, a.ay)]
-            {
+            for (axis, got, from_p, from_v, from_a) in [
+                ("s", nf.s, f.s, f.s_dot, f.s_ddot),
+                ("d", nf.d, f.d, f.d_dot, f.d_ddot),
+            ] {
                 let expected = from_p + from_v * dt + from_a * half_dt2;
                 let euler = from_p + from_v * dt;
                 if (got - expected).abs() > TOL {
@@ -217,12 +231,11 @@ fn check_kinematics(scenario: &Scenario, _spec: &ScenarioSpec, out: &mut Vec<Vio
                         out,
                         Invariant::Kinematics,
                         format!(
-                            "{}: p{axis}[t={:.2}s] = {got:.9}, but p{axis} + v{axis}·dt + \
-                             ½·a{axis}·dt² = {expected:.9} (p={from_p:.9}, v={from_v:.9}, \
-                             a={from_a:.9}, dt={dt}); residual {:.3e}, forward-Euler residual \
-                             {:.3e}",
+                            "{}: {axis}[t={time:.2}s] = {got:.9}, but {axis} + {axis}_dot·dt + \
+                             ½·{axis}_ddot·dt² = {expected:.9} ({axis}={from_p:.9}, \
+                             {axis}_dot={from_v:.9}, {axis}_ddot={from_a:.9}, dt={dt}); \
+                             residual {:.3e}, forward-Euler residual {:.3e}",
                             traj.id,
-                            next.time,
                             got - expected,
                             got - euler,
                         ),
@@ -230,20 +243,89 @@ fn check_kinematics(scenario: &Scenario, _spec: &ScenarioSpec, out: &mut Vec<Vio
                 }
             }
 
-            for (axis, got, from_v, from_a) in [("x", nv.vx, v.vx, a.ax), ("y", nv.vy, v.vy, a.ay)]
-            {
+            for (axis, got, from_v, from_a) in [
+                ("s", nf.s_dot, f.s_dot, f.s_ddot),
+                ("d", nf.d_dot, f.d_dot, f.d_ddot),
+            ] {
                 let expected = from_v + from_a * dt;
                 if (got - expected).abs() > TOL {
                     push(
                         out,
                         Invariant::Kinematics,
                         format!(
-                            "{}: v{axis}[t={:.2}s] = {got:.9}, but v{axis} + a{axis}·dt = \
-                             {expected:.9} (v={from_v:.9}, a={from_a:.9}, dt={dt}); residual \
-                             {:.3e}",
+                            "{}: {axis}_dot[t={time:.2}s] = {got:.9}, but {axis}_dot + \
+                             {axis}_ddot·dt = {expected:.9} ({axis}_dot={from_v:.9}, \
+                             {axis}_ddot={from_a:.9}, dt={dt}); residual {:.3e}",
                             traj.id,
-                            next.time,
                             got - expected,
+                        ),
+                    );
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1b. Path-frame agreement
+// ---------------------------------------------------------------------------
+
+/// The world state of `frenet` on its path, as `(x, y, vx, vy, ax, ay)`, or
+/// `None` for a path that this module does not know.
+///
+/// This module knows only the one path of the straight road, `"road"`. Its
+/// reference line is the road edge `y = 0` in the `+x` direction, so the map
+/// is the identity: `x = s`, `y = d`, and the same for the rates. A curved
+/// path also needs the curvature terms for the velocity and the acceleration.
+fn path_to_world(frenet: &FrenetState) -> Option<[f64; 6]> {
+    (frenet.path == "road").then_some([
+        frenet.s,
+        frenet.d,
+        frenet.s_dot,
+        frenet.d_dot,
+        frenet.s_ddot,
+        frenet.d_ddot,
+    ])
+}
+
+/// Every state has a path frame, and its world position, velocity and
+/// acceleration are the path state mapped to the world (`Path::to_world` in
+/// the crate).
+///
+/// [`Invariant::Kinematics`] reads only the path frame, so this check is
+/// what ties the world fields, which the exporters read, to a trajectory that
+/// is kinematically consistent.
+fn check_path_frame(scenario: &Scenario, out: &mut Vec<Violation>) {
+    for traj in &scenario.actors {
+        for st in &traj.states {
+            let at = format!("{} at t={:.2}s", traj.id, st.time);
+            let Some(f) = &st.frenet else {
+                push(out, Invariant::PathFrame, format!("{at}: no path frame"));
+                continue;
+            };
+            let Some(expected) = path_to_world(f) else {
+                push(
+                    out,
+                    Invariant::PathFrame,
+                    format!("{at}: unknown path '{}'", f.path),
+                );
+                continue;
+            };
+            let (p, v, a) = (st.position(), st.velocity(), st.acceleration());
+            let world = [p.x, p.y, v.vx, v.vy, a.ax, a.ay];
+            let names = ["x", "y", "vx", "vy", "ax", "ay"];
+            for ((name, got), want) in names.iter().zip(world).zip(expected) {
+                if (got - want).abs() > TOL {
+                    push(
+                        out,
+                        Invariant::PathFrame,
+                        format!(
+                            "{at}: {name} = {got:.9}, but the path frame (path '{}', \
+                             s={:.9}, d={:.9}) maps to {want:.9}; residual {:.3e}",
+                            f.path,
+                            f.s,
+                            f.d,
+                            got - want,
                         ),
                     );
                 }
@@ -768,6 +850,10 @@ fn check_pedestrian_constraint_modes(
 /// Every actor stays on the road surface, and the discrete `lane` it is
 /// recorded in matches where it actually is.
 ///
+/// The check reads `d` of the path frame. Lane `i` of the path is the band
+/// `d ∈ [i·w, (i+1)·w]`. On the straight road `d = y`, and
+/// [`Invariant::PathFrame`] checks that. Below, `py` means `d`.
+///
 /// The lane-centre form `|py − lane·w − w/2| ≤ w/2` is the relation finding H2
 /// proposes: `lane` must follow where the actor is. A `lane` pinned on a
 /// schedule while `py` is pinned only at the endpoints of a lane change would
@@ -807,16 +893,20 @@ fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vio
         };
 
         for st in &traj.states {
-            let py = st.position().y;
+            // A state with no path frame is reported by `check_path_frame`.
+            let Some(frenet) = &st.frenet else {
+                continue;
+            };
+            let d = frenet.d;
             let lane = st.lane();
             let at = format!("{} at t={:.2}s", traj.id, st.time);
 
-            if py < lower - TOL || py > upper + TOL {
+            if d < lower - TOL || d > upper + TOL {
                 push(
                     out,
                     Invariant::Containment,
                     format!(
-                        "{at}: py = {py:.9} outside [{lower}, {upper}] \
+                        "{at}: d = {d:.9} outside [{lower}, {upper}] \
                          ({num_lanes} lanes x {w} m{})",
                         if is_ped { " + sidewalk margin" } else { "" }
                     ),
@@ -839,15 +929,15 @@ fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vio
             }
 
             let centre = lane as f64 * w + w / 2.0;
-            if (py - centre).abs() > w / 2.0 + TOL {
+            if (d - centre).abs() > w / 2.0 + TOL {
                 push(
                     out,
                     Invariant::Containment,
                     format!(
                         "{at}: recorded lane {lane} (centre {centre:.9}, half-width {:.9}) \
-                         but py = {py:.9}; |py - lane·w - w/2| = {:.9}",
+                         but d = {d:.9}; |d - lane·w - w/2| = {:.9}",
                         w / 2.0,
-                        (py - centre).abs()
+                        (d - centre).abs()
                     ),
                 );
             }

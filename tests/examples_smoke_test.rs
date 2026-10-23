@@ -224,13 +224,15 @@ fn test_pedestrian_crossing_liveness_check_fails_on_a_non_crossing_trajectory() 
 /// catch.
 type Perturbation = fn(&mut Scenario, &mut ScenarioSpec);
 
-/// Proof that each of the six other invariant checkers can fail, and that a
+/// Proof that each of the seven other invariant checkers can fail, and that a
 /// breach is attributed to the right one: perturb a clone of one clean
 /// `cut_in_left` scenario per row, and require that the set of invariants that
 /// fire is exactly the row's set.
 ///
 /// Each perturbation is chosen so that it touches no input of the other
-/// checkers. One row cannot be isolated. A stationary vehicle has `vx = 0` and
+/// checkers. A row that changes a world field changes the same field of the
+/// path frame too, so that `PathFrame` does not fire. One row cannot be
+/// isolated. A stationary vehicle has `vx = 0` and
 /// `ax = 0`, so its positions and accelerations change, and
 /// `scenario.validation` was measured on the moving trajectories. Thus
 /// `ForwardProgress` always comes with `ExtractionAgreement`; the row says so.
@@ -240,26 +242,43 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
     // the base is clean and any breach below comes from the perturbation.
     let (base, base_spec) = common::generate_example_with_spec("cut_in_left.yaml");
 
-    let rows: [(&str, &[Invariant], Perturbation); 6] = [
+    let rows: [(&str, &[Invariant], Perturbation); 7] = [
         (
-            // The last state's `vy` is the target of the last velocity step;
-            // no other checker reads a vehicle's `vy`.
-            "last state of npc: vy += 1",
+            // The last state's `d_dot` is the target of the last velocity
+            // step; no other checker reads a vehicle's `vy` or `d_dot`.
+            "last state of npc: vy += 1, d_dot += 1",
             &[Invariant::Kinematics],
             |s, _| {
                 let npc = s.actors.iter_mut().find(|a| a.id == "npc").unwrap();
-                npc.states.last_mut().unwrap().cartesian.velocity.vy += 1.0;
+                let last = npc.states.last_mut().unwrap();
+                last.cartesian.velocity.vy += 1.0;
+                last.frenet.as_mut().unwrap().d_dot += 1.0;
+            },
+        ),
+        (
+            // A shift of every `s` keeps every difference in `s`, so the
+            // kinematics do not change. Only the world check compares `s`
+            // with `x`.
+            "every actor: s += 1",
+            &[Invariant::PathFrame],
+            |s, _| {
+                for actor in &mut s.actors {
+                    for st in &mut actor.states {
+                        st.frenet.as_mut().unwrap().s += 1.0;
+                    }
+                }
             },
         ),
         (
             // The last state's `ay` drives no kinematic step, and the
             // extraction check reads only `ax`.
-            "last state of npc: ay = max_lateral_acceleration + 1",
+            "last state of npc: ay = d_ddot = max_lateral_acceleration + 1",
             &[Invariant::Envelope],
             |s, spec| {
                 let npc = s.actors.iter_mut().find(|a| a.id == "npc").unwrap();
-                npc.states.last_mut().unwrap().cartesian.acceleration.ay =
-                    spec.max_lateral_acceleration + 1.0;
+                let last = npc.states.last_mut().unwrap();
+                last.cartesian.acceleration.ay = spec.max_lateral_acceleration + 1.0;
+                last.frenet.as_mut().unwrap().d_ddot = spec.max_lateral_acceleration + 1.0;
             },
         ),
         (
@@ -273,23 +292,24 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
         ),
         (
             // A shift by the road width moves every actor off the road. All
-            // differences in `py` stay the same, so kinematics and the
+            // differences in `py` and `d` stay the same, so kinematics and the
             // same-lane test of the extraction check do not change.
-            "every actor: py += road width",
+            "every actor: py += road width, d += road width",
             &[Invariant::Containment],
             |s, spec| {
                 let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
                 for actor in &mut s.actors {
                     for st in &mut actor.states {
                         st.cartesian.position.y += road_width;
+                        st.frenet.as_mut().unwrap().d += road_width;
                     }
                 }
             },
         ),
         (
             // Every vehicle stays at its initial `px` with `vx = ax = 0`,
-            // which is kinematically consistent on the x axis.
-            "every vehicle: px = px[0], vx = 0, ax = 0",
+            // and the same in `s`, which is kinematically consistent.
+            "every vehicle: px = s = px[0], vx = s_dot = 0, ax = s_ddot = 0",
             &[Invariant::ForwardProgress, Invariant::ExtractionAgreement],
             |s, _| {
                 for actor in &mut s.actors {
@@ -298,6 +318,10 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
                         st.cartesian.position.x = px0;
                         st.cartesian.velocity.vx = 0.0;
                         st.cartesian.acceleration.ax = 0.0;
+                        let frenet = st.frenet.as_mut().unwrap();
+                        frenet.s = px0;
+                        frenet.s_dot = 0.0;
+                        frenet.s_ddot = 0.0;
                     }
                 }
             },
@@ -330,7 +354,7 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
 
     assert!(
         wrong.is_empty(),
-        "{} of 6 perturbations did not fire exactly their invariant:\n  {}",
+        "{} of 7 perturbations did not fire exactly their invariant:\n  {}",
         wrong.len(),
         wrong.join("\n  ")
     );

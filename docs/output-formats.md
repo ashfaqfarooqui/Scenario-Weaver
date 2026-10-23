@@ -63,6 +63,16 @@ solver produced, with nothing lost to a lossy export step.
             "velocity": { "vx": 15.0, "vy": 0.0 },
             "acceleration": { "ax": 0.0, "ay": 0.0 },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road",
+            "s": 50.0,
+            "d": 5.25,
+            "s_dot": 15.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         }
       ]
@@ -91,6 +101,20 @@ solver produced, with nothing lost to a lossy export step.
   heading θ and steering angle δ are load-bearing during solving but are not exported here. Their
   effect shows up only through `x`, `y`, `vx`, and `vy`. See
   [coordinate-systems.md](coordinate-systems.md) for why.
+- **`frenet`**: the state in the frame of the path of the actor. `path` is the path id. `s` is
+  the distance along the reference line of the path, and `d` is the lateral offset from it,
+  positive to the left. `s_dot`, `d_dot`, `s_ddot` and `d_ddot` are the rates of change of `s`
+  and `d`. `heading` is the world heading in radians, counter-clockwise from `+x`, in `(-π, π]`.
+  - On the straight road the path is `road`. Its reference line is the road edge `y = 0` in
+    the `+x` direction. Thus `s = x`, `d = y`, and the rates are equal to the `cartesian`
+    values.
+  - The cartesian model and a pedestrian get the heading from `atan2(d_dot, s_dot)`. If the
+    actor does not move, the heading is its travel direction: `0` for `direction: 1`, `π` for
+    `direction: -1`, `π/2` for a `left_to_right` pedestrian and `-π/2` for `right_to_left`.
+  - The bicycle model gets the heading from its heading θ: θ for `direction: 1`, and `π - θ`
+    for `direction: -1`.
+  - The extraction of a solved scenario always writes `frenet`. JSON from an older version does
+    not have it. Such JSON still loads, with no path frame.
 - **`validation`**: `min_ttc` and `min_distance` are `Option<f64>`. If the metric was not
   evaluated (no pair of actors was ever in a comparable configuration), the key is absent from the
   JSON. This is a different case from "very safe". Do not read a missing key as a safe result.
