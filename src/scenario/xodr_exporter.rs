@@ -5,10 +5,10 @@
 //! scenario specification.  Simulators like CARLA can load this alongside
 //! the companion .xosc file.
 
+use crate::dsl::types::{RulesSpec, DEFAULT_ROAD_LENGTH_PER_SECOND};
 use crate::error::{Result, ScenarioGenError};
 use crate::scenario::lane_ids::lane_index_to_xodr_id;
 use crate::scenario::model::Scenario;
-use crate::solver::encoder::SIDEWALK_WIDTH;
 use opendrive::{
     core::{additional_data::AdditionalData, header::Header, OpenDrive},
     lane::{
@@ -46,10 +46,13 @@ use vec1::{vec1, Size0Error, Vec1};
 /// observed `x` position, including negative `x` from backward-direction
 /// actors (M12).
 ///
+/// `rules` is the `rules:` block of the spec that made the scenario. The sidewalk
+/// width and the fallback road length read it.
+///
 /// # Errors
 /// Returns an error if XML serialization fails.
-pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
-    let (start_x, road_length) = compute_road_geometry(scenario);
+pub fn export_to_xodr(scenario: &Scenario, rules: &RulesSpec) -> Result<String> {
+    let (start_x, road_length) = road_geometry(scenario, rules.road_length_per_second);
 
     let header = Header {
         rev_major: 1,
@@ -87,7 +90,7 @@ pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
         additional_data: AdditionalData::default(),
     };
 
-    let lane_section = build_lane_section(scenario)?;
+    let lane_section = build_lane_section(scenario, rules.sidewalk_width)?;
 
     let lanes = Lanes {
         lane_offset: vec![],
@@ -143,11 +146,21 @@ pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
 /// `pub(crate)` so `xosc_exporter::lane_position` can compute the same
 /// `s = world_x - start_x` the `.xodr`'s own `s=0` uses, instead of assuming
 /// `start_x == 0`.
+///
+/// This form uses the default `rules.road_length_per_second`. The start `x` does not
+/// depend on it, and `xosc_exporter` reads only the start `x`.
 pub(crate) fn compute_road_geometry(scenario: &Scenario) -> (f64, f64) {
+    road_geometry(scenario, DEFAULT_ROAD_LENGTH_PER_SECOND)
+}
+
+/// [`compute_road_geometry`] with the road length per second of the scenario's rules.
+/// The spec length is `road_length`, or `duration * road_length_per_second` when
+/// `road_length` is `None`.
+fn road_geometry(scenario: &Scenario, road_length_per_second: f64) -> (f64, f64) {
     let spec_length = scenario
         .road
         .road_length
-        .unwrap_or(scenario.duration * 30.0);
+        .unwrap_or(scenario.duration * road_length_per_second);
 
     let mut bounds: Option<(f64, f64)> = None;
     for actor in &scenario.actors {
@@ -180,16 +193,16 @@ pub(crate) fn compute_road_geometry(scenario: &Scenario) -> (f64, f64) {
 
 /// Determine the (right, left) sidewalk widths needed to cover every actor's
 /// observed lateral excursion off the drivable surface, floored at
-/// `SIDEWALK_WIDTH`.
+/// `sidewalk_width` (`rules.sidewalk_width`).
 ///
 /// The right sidewalk covers `py < 0`; the left covers
 /// `py > num_lanes * lane_width`. `OnSidewalk`'s bound in
 /// `src/solver/encoder.rs` only pins the single instant an `eventually`
 /// proposition is satisfied — nothing stops the pedestrian from drifting
 /// further before or after that instant — so the exporter cannot assume the
-/// excursion stays within `SIDEWALK_WIDTH` and must measure it directly, the
+/// excursion stays within the sidewalk width and must measure it directly, the
 /// same way `compute_road_geometry` measures the longitudinal extent (M12).
-fn sidewalk_widths(scenario: &Scenario) -> (f64, f64) {
+fn sidewalk_widths(scenario: &Scenario, sidewalk_width: f64) -> (f64, f64) {
     const MARGIN: f64 = 0.5;
 
     let road_width = scenario.road.num_lanes as f64 * scenario.road.lane_width;
@@ -208,8 +221,8 @@ fn sidewalk_widths(scenario: &Scenario) -> (f64, f64) {
     }
 
     (
-        (max_right_excess + MARGIN).max(SIDEWALK_WIDTH),
-        (max_left_excess + MARGIN).max(SIDEWALK_WIDTH),
+        (max_right_excess + MARGIN).max(sidewalk_width),
+        (max_left_excess + MARGIN).max(sidewalk_width),
     )
 }
 
@@ -288,16 +301,16 @@ fn center_road_mark() -> RoadMark {
 /// both sides — the region `OnSidewalk` bounds its half-plane to in
 /// `src/solver/encoder.rs` — so a pedestrian standing there is on something
 /// the `.xodr` actually describes. Its width is
-/// `max(SIDEWALK_WIDTH, observed excursion + margin)` (see
-/// [`sidewalk_widths`]): `SIDEWALK_WIDTH` bounds where `OnSidewalk` can
+/// `max(rules.sidewalk_width, observed excursion + margin)` (see
+/// [`sidewalk_widths`]): `rules.sidewalk_width` bounds where `OnSidewalk` can
 /// become true, but that is a pointwise ("eventually") proposition, not an
 /// "always" one, so nothing stops a pedestrian from drifting further after
 /// satisfying it — the exporter widens the drawn sidewalk to cover whatever
 /// the trajectory actually does, the same trajectory-driven pattern used for
 /// road length.
-fn build_lane_section(scenario: &Scenario) -> Result<LaneSection> {
+fn build_lane_section(scenario: &Scenario, sidewalk_width: f64) -> Result<LaneSection> {
     let road = &scenario.road;
-    let (right_sidewalk_width, left_sidewalk_width) = sidewalk_widths(scenario);
+    let (right_sidewalk_width, left_sidewalk_width) = sidewalk_widths(scenario, sidewalk_width);
 
     let center = Center {
         lane: vec1![CenterLane {
@@ -435,6 +448,7 @@ mod tests {
     use super::*;
     use crate::dsl::types::RoadSpec;
     use crate::scenario::model::Scenario;
+    use crate::solver::encoder::SIDEWALK_WIDTH;
     use uom::si::length::meter;
 
     fn make_scenario(directions: Vec<i32>, road_length: Option<f64>) -> Scenario {
@@ -454,7 +468,7 @@ mod tests {
     /// Parses the exported XML back with `opendrive` and returns
     /// `(road length, right driving lane ids, left driving lane ids)`.
     fn parse_driving_lanes(scenario: &Scenario) -> (f64, Vec<i64>, Vec<i64>) {
-        let xml = export_to_xodr(scenario).expect("export succeeded");
+        let xml = export_to_xodr(scenario, &RulesSpec::default()).expect("export succeeded");
         let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
         let road = &doc.road[0];
         let section = road.lanes.lane_section.first();
@@ -539,7 +553,7 @@ mod tests {
         );
 
         // The exported geometry's x must match start_x exactly (s=0 there).
-        let xml = export_to_xodr(&scenario).expect("export succeeded");
+        let xml = export_to_xodr(&scenario, &RulesSpec::default()).expect("export succeeded");
         let doc =
             opendrive::core::OpenDrive::from_xml_str(&xml).expect("xodr round-trips through parse");
         let geom_x = doc.road[0].plan_view.geometry[0]
@@ -575,7 +589,7 @@ mod tests {
         ));
         scenario.add_actor(ped);
 
-        let (right_width, left_width) = sidewalk_widths(&scenario);
+        let (right_width, left_width) = sidewalk_widths(&scenario, SIDEWALK_WIDTH);
         // Excess beyond road_width=7.0 is 20.0-7.0=13.0; must be covered plus margin.
         assert!(
             left_width >= 13.0,
@@ -583,5 +597,42 @@ mod tests {
         );
         // Right side never visited: stays at the SIDEWALK_WIDTH floor.
         assert!((right_width - SIDEWALK_WIDTH).abs() < 1e-9);
+    }
+
+    /// `rules.sidewalk_width` sets the exported sidewalk width, and
+    /// `rules.road_length_per_second` sets the fallback road length.
+    #[test]
+    fn test_rules_set_sidewalk_width_and_fallback_length() {
+        let scenario = make_scenario(vec![1, 1], None); // duration 10 s, no actors
+        let rules = RulesSpec {
+            sidewalk_width: 3.0,
+            road_length_per_second: 20.0,
+            ..RulesSpec::default()
+        };
+        let xml = export_to_xodr(&scenario, &rules).expect("export succeeded");
+        let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
+        let road = &doc.road[0];
+        let section = road.lanes.lane_section.first();
+        let right = section
+            .right
+            .iter()
+            .flat_map(|r| r.lane.iter())
+            .map(|l| &l.base);
+        let left = section
+            .left
+            .iter()
+            .flat_map(|l| l.lane.iter())
+            .map(|l| &l.base);
+        let widths: Vec<f64> = right
+            .chain(left)
+            .filter(|l| matches!(l.r#type, LaneType::Sidewalk))
+            .flat_map(|l| l.choice.iter())
+            .filter_map(|c| match c {
+                LaneChoice::Width(w) => Some(w.a),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(widths, vec![3.0, 3.0]);
+        assert!((road.length.get::<meter>() - 200.0).abs() < 1e-9);
     }
 }

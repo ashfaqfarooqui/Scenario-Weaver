@@ -383,10 +383,27 @@ pub fn export_scenario_to_gif_with_resolution(
 /// Generates an OpenDRIVE 1.7 road network file (.xodr) describing the
 /// single straight road from the scenario's `RoadSpec`.
 ///
+/// This form uses the default `rules:` block. To export a scenario made from a spec
+/// with its own `rules:` block, use [`export_scenario_to_xodr_with_rules`].
+///
 /// # Errors
 /// Returns an error if XML serialization fails.
 pub fn export_scenario_to_xodr(scenario: &Scenario) -> Result<String> {
-    scenario::export_to_xodr(scenario)
+    scenario::export_to_xodr(scenario, &dsl::types::RulesSpec::default())
+}
+
+/// Export a scenario to OpenDRIVE XML format with the `rules:` block of its spec
+///
+/// `rules.sidewalk_width` sets the floor of the sidewalk width. When the road has
+/// no `road_length`, `rules.road_length_per_second` sets the fallback length.
+///
+/// # Errors
+/// Returns an error if XML serialization fails.
+pub fn export_scenario_to_xodr_with_rules(
+    scenario: &Scenario,
+    rules: &dsl::types::RulesSpec,
+) -> Result<String> {
+    scenario::export_to_xodr(scenario, rules)
 }
 
 /// Export a scenario to OpenLabel 1.0.0 JSON format
