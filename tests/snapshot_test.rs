@@ -42,6 +42,7 @@ mod common;
 
 use insta::assert_snapshot;
 
+use scenario_weaver::dsl::types::RulesSpec;
 use scenario_weaver::scenario::model::Scenario;
 use scenario_weaver::{export_scenario_to_xodr, export_scenario_to_xosc};
 
@@ -82,7 +83,7 @@ fn snapshot_example(file: &str, snapshot_name: &str) {
             .unwrap_or_else(|e| panic!("{file}: xosc export failed: {e}"));
         assert_snapshot!(format!("{snapshot_name}_xosc"), xosc);
 
-        let xodr = export_scenario_to_xodr(&scenario)
+        let xodr = export_scenario_to_xodr(&scenario, &RulesSpec::default())
             .unwrap_or_else(|e| panic!("{file}: xodr export failed: {e}"));
         assert_snapshot!(format!("{snapshot_name}_xodr"), xodr);
     });

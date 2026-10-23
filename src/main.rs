@@ -200,7 +200,7 @@ fn write_scenario(
     // Write XODR first so the filename is ready for the XOSC reference
     let xodr_filename = format!("{}.xodr", base);
     let xodr_path = output_dir.join(&xodr_filename);
-    let xodr_xml = scenario_weaver::export_scenario_to_xodr_with_rules(scenario, rules)?;
+    let xodr_xml = scenario_weaver::export_scenario_to_xodr(scenario, rules)?;
     std::fs::write(&xodr_path, xodr_xml)?;
     tracing::debug!("Wrote XODR to: {:?}", xodr_path);
 

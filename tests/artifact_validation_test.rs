@@ -48,6 +48,7 @@ use openscenario_rs::types::entities::EntityObjectChoice;
 use openscenario_rs::types::geometry::shapes::ShapeChoice;
 use openscenario_rs::types::scenario::story::{StoryActionChoice, StoryPrivateActionChoice};
 use scenario_weaver::dsl::types::ActorRole;
+use scenario_weaver::dsl::types::RulesSpec;
 use scenario_weaver::scenario::model::Scenario;
 use scenario_weaver::{export_scenario_to_svg, export_scenario_to_xodr, export_scenario_to_xosc};
 
@@ -291,7 +292,7 @@ fn check_xosc_round_trip(
 // ---------------------------------------------------------------------------
 
 fn xodr_for(scenario: &Scenario, label: &str) -> opendrive::core::OpenDrive {
-    let xodr = export_scenario_to_xodr(scenario)
+    let xodr = export_scenario_to_xodr(scenario, &RulesSpec::default())
         .unwrap_or_else(|e| panic!("{label}: xodr export failed: {e}"));
     opendrive::core::OpenDrive::from_xml_str(&xodr)
         .unwrap_or_else(|e| panic!("{label}: xodr did not parse: {e}"))
