@@ -44,6 +44,40 @@ exactly what an adversarial generator is for. If what you want instead is the sa
 use `max-ttc`, not `max-severity` – the two names describe opposite objectives despite both
 containing "max".
 
+## One pair of actors
+
+The four targets above read all pairs of actors. To optimize one pair, use the `optimize` key.
+It names a measure, a direction and two actors:
+
+```yaml
+optimize:
+  minimize: gap
+  actors: [ego, npc]
+```
+
+Write `maximize:` in place of `minimize:` to maximize the measure. The objective reads only the
+named pair. The other pairs still obey all constraints of the spec.
+
+| `optimize` | Same objective as |
+|---|---|
+| `minimize: gap` | `minimize_distance` |
+| `minimize: ttc` | `minimize_ttc` |
+| `maximize: ttc` | `maximize_ttc` |
+| `maximize: relative_speed` | `maximize_severity` |
+
+The relative speed is `|v_a - v_b|` of the pair when the two actors are in the same lane.
+
+Validation stops with an error for each of these:
+
+- A measure that is not in the table.
+- A direction that the table does not give for the measure, for example `maximize: gap`.
+- An actor id that the spec does not have, or the same id two times.
+- A spec that sets both `optimize` and `optimization_target`.
+
+The JSON field `optimization.target` gives the name of the same objective in the table, for
+example `MinimizeDistance`. The `--optimize` flag of the CLI replaces the `optimize` key and
+reads all pairs.
+
 ## Same predicate as the validator
 
 Every objective is scored over the same "same lane" test and the same closing-speed floor that

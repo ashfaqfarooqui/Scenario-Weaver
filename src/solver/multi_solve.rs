@@ -234,7 +234,7 @@ where
         seed
     );
 
-    match spec.optimization_target {
+    match spec.resolved_optimization_target() {
         DslOptimizationTarget::None => drive_generation(
             num_scenarios,
             callback,

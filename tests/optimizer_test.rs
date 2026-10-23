@@ -276,6 +276,27 @@ mod objective {
         acc
     }
 
+    /// The smallest same-lane gap of the pair `a`, `b` (actor ids), or `BIG` when the
+    /// pair is never in the same lane: the objective of
+    /// `optimize: { minimize: gap, actors: [a, b] }`.
+    pub fn pair_min_gap(scenario: &Scenario, a: &str, b: &str) -> f64 {
+        let index = |id: &str| {
+            scenario
+                .actors
+                .iter()
+                .position(|actor| actor.id == id)
+                .unwrap_or_else(|| panic!("the scenario has no actor `{id}`"))
+        };
+        let (a, b) = (index(a), index(b));
+        let steps = scenario.actors[a]
+            .states
+            .len()
+            .min(scenario.actors[b].states.len());
+        (0..steps)
+            .map(|t| effective_dist(scenario, a, b, t))
+            .fold(f64::INFINITY, f64::min)
+    }
+
     /// The value `target` is trying to move, computed from a finished scenario.
     pub fn value(scenario: &Scenario, target: OptimizationTarget) -> f64 {
         match target {
@@ -494,4 +515,39 @@ fn test_all_optimization_target_values_parse_from_yaml() {
         );
         println!("optimization_target: {cli_value} -> rejected (CLI spelling)");
     }
+}
+
+/// `optimize: { minimize: gap, actors: [a, b] }` minimizes the gap of the named pair only.
+///
+/// The spec has three actors. The objective must be the smallest same-lane gap of
+/// `ego` and `oncoming_npc`. The smallest gap over all pairs is the gap of `ego` and
+/// `slow_npc`, and it is smaller: if the objective reads all pairs, the reported value
+/// changes to that gap.
+#[test]
+fn test_optimize_minimize_gap_reads_only_the_named_pair() {
+    let yaml = format!(
+        "{}\noptimize:\n  minimize: gap\n  actors: [ego, oncoming_npc]\n",
+        common::load_example("overtake_with_opposite.yaml")
+    );
+    let scenario = common::generate_or_fail(&yaml);
+
+    let reported = scenario
+        .optimization
+        .as_ref()
+        .and_then(|o| o.optimal_value)
+        .expect("`optimize:` must report an optimal value");
+    let pair = objective::pair_min_gap(&scenario, "ego", "oncoming_npc");
+    let all_pairs = objective::value(&scenario, OptimizationTarget::MinimizeDistance);
+    println!("reported={reported:.6}, named pair={pair:.6}, all pairs={all_pairs:.6}");
+
+    assert!(
+        (reported - pair).abs() <= common::TOL,
+        "the objective {reported:.9} must be the smallest gap of ego and oncoming_npc, \
+         {pair:.9}"
+    );
+    assert!(
+        all_pairs < pair - 1.0,
+        "the spec must have a pair with a smaller gap ({all_pairs:.6}) than the named pair \
+         ({pair:.6}), else the test cannot tell the named pair from all pairs"
+    );
 }

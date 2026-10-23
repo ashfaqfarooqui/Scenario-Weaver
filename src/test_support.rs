@@ -59,6 +59,7 @@ pub(crate) fn spec(scenario_type: ScenarioType, actors: Vec<ActorSpec>) -> Scena
         num_scenarios: 1,
         constraint_modes: ConstraintModes::default(),
         optimization_target: OptimizationTarget::None,
+        optimize: None,
         max_acceleration: None,
         max_deceleration: None,
         max_velocity: None,

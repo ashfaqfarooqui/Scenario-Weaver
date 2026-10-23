@@ -104,6 +104,8 @@ fn main() -> Result<()> {
         };
         tracing::info!("CLI override: Optimization target set to {:?}", target);
         spec.optimization_target = target;
+        // The CLI target is for all pairs, so it replaces a YAML `optimize:` key.
+        spec.optimize = None;
     }
 
     let num_scenarios = cli.num.unwrap_or(spec.num_scenarios);

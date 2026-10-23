@@ -84,7 +84,7 @@ pub fn generate_single_scenario_from_spec(spec: dsl::types::ScenarioSpec) -> Res
     // canonical validation point and runs unconditionally on all code paths.
     let ltl_formula = ltl::generator::LTLGenerator::generate(&spec)?;
 
-    match spec.optimization_target {
+    match spec.resolved_optimization_target() {
         OptimizationTarget::None => generate_with_solver(spec, &ltl_formula, &*scenario_model),
         target => {
             tracing::info!("Optimization target: {:?}", target);

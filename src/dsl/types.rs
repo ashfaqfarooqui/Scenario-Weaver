@@ -221,6 +221,103 @@ pub enum OptimizationTarget {
     MaximizeTtc,
 }
 
+/// A measure that the `optimize:` key of a spec can name.
+///
+/// Each measure has an optimizer form in `src/solver/measures.rs`. YAML spells these in
+/// `snake_case` (`relative_speed`).
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OptimizeMeasure {
+    /// The same-lane longitudinal gap of the pair (m).
+    Gap,
+    /// The same-lane time-to-collision of the pair (s), over the TTC ladder.
+    Ttc,
+    /// The same-lane relative speed `|v_a - v_b|` of the pair (m/s).
+    RelativeSpeed,
+}
+
+impl OptimizeMeasure {
+    /// The YAML name of the measure.
+    pub fn name(self) -> &'static str {
+        match self {
+            OptimizeMeasure::Gap => "gap",
+            OptimizeMeasure::Ttc => "ttc",
+            OptimizeMeasure::RelativeSpeed => "relative_speed",
+        }
+    }
+}
+
+/// The `optimize:` key of a spec: a measure, a direction and a pair of actors.
+///
+/// The YAML is `optimize: { minimize: <measure>, actors: [<id>, <id>] }`, or `maximize:`
+/// in place of `minimize:`. The objective reads only the named pair.
+/// [`ScenarioSpec::validate`] rejects a spec that gives both directions or neither, a
+/// direction that the measure does not support, an actor that the spec does not have, and
+/// a spec that also sets `optimization_target`.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct OptimizeSpec {
+    /// The measure to minimize.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimize: Option<OptimizeMeasure>,
+    /// The measure to maximize.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maximize: Option<OptimizeMeasure>,
+    /// The ids of the two actors of the pair.
+    pub actors: Vec<String>,
+}
+
+impl OptimizeSpec {
+    /// The [`OptimizationTarget`] with the same measure and direction, or `None` if the
+    /// direction is missing, given twice, or not supported for the measure.
+    ///
+    /// The supported pairs are the four values of `optimization_target`: minimize `gap`,
+    /// minimize `ttc`, maximize `ttc` and maximize `relative_speed`.
+    pub fn target(&self) -> Option<OptimizationTarget> {
+        match (self.minimize, self.maximize) {
+            (Some(OptimizeMeasure::Gap), None) => Some(OptimizationTarget::MinimizeDistance),
+            (Some(OptimizeMeasure::Ttc), None) => Some(OptimizationTarget::MinimizeTtc),
+            (None, Some(OptimizeMeasure::Ttc)) => Some(OptimizationTarget::MaximizeTtc),
+            (None, Some(OptimizeMeasure::RelativeSpeed)) => {
+                Some(OptimizationTarget::MaximizeSeverity)
+            }
+            _ => None,
+        }
+    }
+
+    /// Check the direction and the actors against `actors`.
+    fn validate(&self, actors: &[ActorSpec]) -> Result<(), String> {
+        let (direction, measure) = match (self.minimize, self.maximize) {
+            (Some(measure), None) => ("minimize", measure),
+            (None, Some(measure)) => ("maximize", measure),
+            _ => {
+                return Err("optimize must have exactly one of minimize: and maximize:".to_string())
+            }
+        };
+        if self.target().is_none() {
+            return Err(format!(
+                "optimize cannot {direction} {}; the supported targets are minimize \
+                 gap, minimize ttc, maximize ttc and maximize relative_speed",
+                measure.name()
+            ));
+        }
+        if self.actors.len() != 2 || self.actors[0] == self.actors[1] {
+            return Err(format!(
+                "optimize.actors must name two different actors, got {:?}",
+                self.actors
+            ));
+        }
+        for id in &self.actors {
+            if !actors.iter().any(|actor| &actor.id == id) {
+                return Err(format!(
+                    "optimize.actors names `{id}`, which is not an actor of the spec"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Coordinate system for scenario generation
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -940,6 +1037,10 @@ pub struct ScenarioSpec {
     /// When set, uses Z3 Optimize instead of Solver to find optimal scenarios
     #[serde(default)]
     pub optimization_target: OptimizationTarget,
+    /// Optimizer target for one pair of actors (optional). See [`OptimizeSpec`].
+    /// A spec cannot set both this key and `optimization_target`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optimize: Option<OptimizeSpec>,
     /// Optional maximum velocity constraint (m/s)
     #[serde(default)]
     pub max_velocity: Option<f64>,
@@ -1298,6 +1399,34 @@ impl ScenarioSpec {
             .or_else(|| self.bicycle_config.as_ref().map(|cfg| cfg.to_params()))
     }
 
+    /// The optimizer target that generation uses: the target of `optimize` if the spec
+    /// has that key, else `optimization_target`.
+    ///
+    /// [`OptimizationTarget::None`] selects the plain solver. Call [`Self::validate`]
+    /// first: a direction that `optimize` does not support also gives `None`.
+    pub fn resolved_optimization_target(&self) -> OptimizationTarget {
+        match &self.optimize {
+            Some(optimize) => optimize.target().unwrap_or(OptimizationTarget::None),
+            None => self.optimization_target,
+        }
+    }
+
+    /// The pairs of actor ids that the optimizer objective reads: the pair of
+    /// `optimize`, or each pair of actors in spec order if the spec has no `optimize`.
+    pub(crate) fn optimization_pairs(&self) -> Vec<(String, String)> {
+        if let Some(optimize) = &self.optimize {
+            return vec![(optimize.actors[0].clone(), optimize.actors[1].clone())];
+        }
+        let ids: Vec<&String> = self.actors.iter().map(|a| &a.id).collect();
+        let mut pairs = Vec::new();
+        for i in 0..ids.len() {
+            for j in (i + 1)..ids.len() {
+                pairs.push((ids[i].clone(), ids[j].clone()));
+            }
+        }
+        pairs
+    }
+
     /// Validate the specification
     pub fn validate(&self) -> Result<(), String> {
         // Ensure road specification is present
@@ -1430,6 +1559,17 @@ impl ScenarioSpec {
             if !seen_ids.insert(&actor.id) {
                 return Err(format!("Duplicate actor ID: {}", actor.id));
             }
+        }
+
+        if let Some(optimize) = &self.optimize {
+            if self.optimization_target != OptimizationTarget::None {
+                return Err(
+                    "set optimize or optimization_target, not both; optimize: { minimize: \
+                     <measure>, actors: [a, b] } replaces optimization_target"
+                        .to_string(),
+                );
+            }
+            optimize.validate(&self.actors)?;
         }
 
         // NEW: Validate all actor parameters
@@ -1935,6 +2075,61 @@ mod tests {
             err.contains("time_step must be at least"),
             "error must name the field and the accepted range, got: {err}"
         );
+    }
+
+    /// Each error of the `optimize:` key, through the YAML parser. A row gives the YAML
+    /// lines added to `examples/cut_in_left.yaml` (actors `ego` and `npc`) and a part of
+    /// the message.
+    #[test]
+    fn test_optimize_rejects_each_invalid_target() {
+        let base = include_str!("../../examples/cut_in_left.yaml");
+        let rows = [
+            (
+                "unknown measure",
+                "optimize: { minimize: pet, actors: [ego, npc] }",
+                "unknown variant `pet`",
+            ),
+            (
+                "unknown actor",
+                "optimize: { minimize: gap, actors: [ego, ghost] }",
+                "optimize.actors names `ghost`, which is not an actor of the spec",
+            ),
+            (
+                "direction not supported",
+                "optimize: { maximize: gap, actors: [ego, npc] }",
+                "optimize cannot maximize gap",
+            ),
+            (
+                "both keys",
+                "optimization_target: minimize_ttc\noptimize: { minimize: ttc, actors: [ego, npc] }",
+                "set optimize or optimization_target, not both",
+            ),
+            (
+                "no direction",
+                "optimize: { actors: [ego, npc] }",
+                "exactly one of minimize: and maximize:",
+            ),
+            (
+                "two directions",
+                "optimize: { minimize: gap, maximize: ttc, actors: [ego, npc] }",
+                "exactly one of minimize: and maximize:",
+            ),
+            (
+                "same actor twice",
+                "optimize: { minimize: gap, actors: [ego, ego] }",
+                "optimize.actors must name two different actors",
+            ),
+        ];
+        for (name, lines, expected) in rows {
+            let yaml = format!("{base}\n{lines}\n");
+            let err = crate::dsl::parser::parse_yaml(&yaml)
+                .expect_err(&format!("{name}: the spec must be rejected"))
+                .to_string();
+            assert!(
+                err.contains(expected),
+                "{name}: the error must contain `{expected}`, got: {err}"
+            );
+        }
     }
 
     /// The optional safety scalars are checked for sign.

@@ -1,7 +1,9 @@
 //! Optimizer objective encoding.
 //!
 //! Encodes each [`OptimizationTarget`] as a QF_LRA objective over the Z3 `Optimize`
-//! backend: `MinimizeDistance`/`MaximizeSeverity` read the effective same-lane gap or
+//! backend. Each objective reads the pairs of `ScenarioSpec::optimization_pairs`: the pair
+//! that the `optimize:` key names, or each pair of actors if the spec has no `optimize:`.
+//! `MinimizeDistance`/`MaximizeSeverity` read the effective same-lane gap or
 //! closing speed directly, while `MinimizeTtc`/`MaximizeTtc` walk the `TTC_LEVELS`
 //! ladder (see its doc comment for why TTC itself cannot be a linear objective). Every
 //! objective is scored over the same "same lane" predicate
@@ -61,6 +63,8 @@ impl GenericEncoder<OptimizerBackend> {
     /// it reports `min_distance` and `min_ttc`, so the quantity optimised is the quantity
     /// reported.
     ///
+    /// Each objective reads only the pairs of `ScenarioSpec::optimization_pairs`.
+    ///
     /// - **`MinimizeDistance`**: minimise the smallest same-lane longitudinal gap.
     /// - **`MinimizeTtc`**: minimise the smallest same-lane time-to-collision, over the
     ///   `TTC_LEVELS` ladder.
@@ -100,21 +104,17 @@ impl GenericEncoder<OptimizerBackend> {
         let big_val = real_from_f64(GAP_SENTINEL);
         self.coord_encoder.backend_mut().assert(&obj.ge(&zero));
 
-        let actor_ids: Vec<String> = self.spec.actors.iter().map(|a| a.id.clone()).collect();
         let mut choices = Vec::new();
 
-        for i in 0..actor_ids.len() {
-            for j in (i + 1)..actor_ids.len() {
-                for t in 0..=self.horizon {
-                    let effective_dist =
-                        same_lane_gap(self, &actor_ids[i], &actor_ids[j], t, &big_val);
-                    // Lower bound: obj <= effective_dist at every (pair, time)
-                    self.coord_encoder
-                        .backend_mut()
-                        .assert(&obj.le(&effective_dist));
-                    // Choice: obj can equal this particular effective_dist
-                    choices.push(obj.eq(&effective_dist));
-                }
+        for (a, b) in self.spec.optimization_pairs() {
+            for t in 0..=self.horizon {
+                let effective_dist = same_lane_gap(self, &a, &b, t, &big_val);
+                // Lower bound: obj <= effective_dist at every (pair, time)
+                self.coord_encoder
+                    .backend_mut()
+                    .assert(&obj.le(&effective_dist));
+                // Choice: obj can equal this particular effective_dist
+                choices.push(obj.eq(&effective_dist));
             }
         }
 
@@ -209,17 +209,13 @@ impl GenericEncoder<OptimizerBackend> {
         let zero = Real::from_rational(0, 1);
         self.coord_encoder.backend_mut().assert(&obj.ge(&zero));
 
-        let actor_ids: Vec<String> = self.spec.actors.iter().map(|a| a.id.clone()).collect();
         let mut choices = Vec::new();
 
-        for i in 0..actor_ids.len() {
-            for j in (i + 1)..actor_ids.len() {
-                for t in 0..=self.horizon {
-                    let effective_speed =
-                        same_lane_relative_speed(self, &actor_ids[i], &actor_ids[j], t);
-                    // Choice: obj can equal this particular effective closing speed
-                    choices.push(obj.eq(&effective_speed));
-                }
+        for (a, b) in self.spec.optimization_pairs() {
+            for t in 0..=self.horizon {
+                let effective_speed = same_lane_relative_speed(self, &a, &b, t);
+                // Choice: obj can equal this particular effective closing speed
+                choices.push(obj.eq(&effective_speed));
             }
         }
 
@@ -309,8 +305,8 @@ impl GenericEncoder<OptimizerBackend> {
 
     // === Helper methods for objective encoding ===
 
-    /// Every directed "A is behind B in the same lane and gaining" conflict in the
-    /// encoding, one per (unordered pair, step, direction).
+    /// Every directed "A is behind B in the same lane and gaining" conflict of the pairs
+    /// of `ScenarioSpec::optimization_pairs`, one per (unordered pair, step, direction).
     ///
     /// This is the encoder-side twin of the TTC block in `compute_validation_metrics`: the
     /// same "same lane" predicate ([`encode_same_lane_constraint`] — discrete lane match
@@ -320,21 +316,14 @@ impl GenericEncoder<OptimizerBackend> {
     /// measures, and the two would diverge most in the bicycle coordinate system, where a
     /// lane change spends many steps laterally overlapping without a discrete lane match.
     fn collect_directed_conflicts(&self) -> Vec<DirectedConflict> {
-        let actor_ids: Vec<String> = self.spec.actors.iter().map(|a| a.id.clone()).collect();
-
         let mut conflicts = Vec::new();
-        for i in 0..actor_ids.len() {
-            for j in (i + 1)..actor_ids.len() {
-                for t in 0..=self.horizon {
-                    for (follow, lead) in [
-                        (&actor_ids[i], &actor_ids[j]),
-                        (&actor_ids[j], &actor_ids[i]),
-                    ] {
-                        // The body of this loop lives in `directed_conflict`, so
-                        // the `Converging` proposition and these objectives assert
-                        // the same predicate by construction.
-                        conflicts.push(directed_conflict(self, follow, lead, t));
-                    }
+        for (a, b) in self.spec.optimization_pairs() {
+            for t in 0..=self.horizon {
+                for (follow, lead) in [(&a, &b), (&b, &a)] {
+                    // The body of this loop lives in `directed_conflict`, so
+                    // the `Converging` proposition and these objectives assert
+                    // the same predicate by construction.
+                    conflicts.push(directed_conflict(self, follow, lead, t));
                 }
             }
         }

@@ -58,6 +58,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 | `coordinate_system` | enum | no | `cartesian` | Motion model: `cartesian` (2D point mass) or `bicycle` (kinematic bicycle with heading and steering). See [coordinate-systems.md](coordinate-systems.md). |
 | `constraint_modes` | shorthand or mapping | no | `enforce_all` | How each safety constraint is treated. See [Constraint modes](#constraint-modes). |
 | `optimization_target` | enum | no | `none` | When set, the solver searches for an optimal scenario rather than any satisfying one. See [Optimization target](#optimization-target). |
+| `optimize` | mapping | no | none | Optimizer target for one pair of actors: `{ minimize: <measure>, actors: [<id>, <id>] }`. Do not set it together with `optimization_target`. See [Optimization target](#optimization-target). |
 | `max_lateral_acceleration` | float (m/s²) | no | `2.0` | Comfort bound on lateral acceleration during lane changes. This is a genuine solver constraint. Must be positive. |
 | `max_velocity` | float (m/s) | no | none | Optional upper speed bound. Must be positive if set. Governed by `constraint_modes.max_velocity`. |
 | `min_velocity` | float (m/s) | no | none | Optional lower speed bound. Must be non-negative if set. Governed by `constraint_modes.min_velocity`. |
@@ -462,6 +463,30 @@ Note the spelling. The YAML field uses **snake_case** (`minimize_ttc`,
 interchangeable: `optimization_target: min-ttc` in a YAML file is a parse
 error. See [optimizer.md](optimizer.md) for what each target certifies about
 the trajectory it ships.
+
+### One pair of actors
+
+The values above read all pairs of actors. The `optimize` key reads one pair. It has these
+keys:
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `minimize` | measure | one of the two | The measure to minimize. |
+| `maximize` | measure | one of the two | The measure to maximize. |
+| `actors` | list of two ids | yes | The two actors of the pair. Each id must be an actor of the spec. |
+
+The measures are `gap`, `ttc` and `relative_speed`. Four combinations are valid:
+`minimize: gap`, `minimize: ttc`, `maximize: ttc` and `maximize: relative_speed`. They have the
+same objectives as `minimize_distance`, `minimize_ttc`, `maximize_ttc` and `maximize_severity`.
+Validation stops with an error for each other combination.
+
+```yaml
+optimize:
+  minimize: ttc
+  actors: [ego, npc]
+```
+
+A spec cannot set both `optimize` and `optimization_target`.
 
 ## Imports
 
