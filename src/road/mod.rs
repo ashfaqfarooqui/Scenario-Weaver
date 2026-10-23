@@ -1,0 +1,858 @@
+//! The road compiler: a [`RoadNetwork`] in, a [`LaneGraph`] out. No Z3.
+//!
+//! A path has a reference line. `s` is the distance along it, and `d` is the lateral offset
+//! from it, positive to the left (D12). On the straight road the reference line is the road
+//! edge `y = 0` in the `+x` direction, thus `s = x` and `d = y`. A lane is a `d` band of a
+//! path over an `s` interval.
+
+mod geometry;
+mod network;
+mod zones;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use thiserror::Error;
+
+pub(crate) use geometry::{Interval, Pose, Segment};
+pub(crate) use network::{LaneDef, LaneNetwork, PathDef, RoadNetwork};
+
+use crate::dsl::types::RoadSpec;
+
+pub(crate) type LaneId = String;
+pub(crate) type PathId = String;
+
+/// The id of the one path of the straight road.
+pub(crate) const STRAIGHT_PATH: &str = "road";
+
+/// Two connected lanes with an end point and a start point farther apart than this have a gap.
+const GAP_TOL: f64 = 1e-6;
+
+/// A zone end closer than this to the end of a lane does not cut the lane.
+const CUT_TOL: f64 = 1e-9;
+
+/// The direction of travel of a lane, relative to its centreline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Direction {
+    /// Travel in the direction of the centreline.
+    Forward,
+    /// Travel against the centreline. Only the straight road has such lanes.
+    Backward,
+}
+
+/// One lane of the lane graph. `left` and `right` are relative to the centreline.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Lane {
+    pub id: LaneId,
+    pub centreline: Vec<Segment>,
+    pub width: f64,
+    pub direction: Direction,
+    pub left: Option<LaneId>,
+    pub right: Option<LaneId>,
+    pub successors: Vec<LaneId>,
+}
+
+/// The band of one lane on a path.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PathLane {
+    pub lane: LaneId,
+    pub s: Interval,
+    pub d: Interval,
+}
+
+/// A path: a reference line and the lane bands across it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Path {
+    pub id: PathId,
+    pub reference: Vec<Segment>,
+    pub lanes: Vec<PathLane>,
+}
+
+impl Path {
+    pub fn length(&self) -> f64 {
+        self.reference.iter().map(|seg| seg.length).sum()
+    }
+
+    /// The world pose at `(s, d)`. The heading is the heading of the reference line at `s`.
+    /// A value of `s` outside the path extends its first or its last segment.
+    pub fn to_world(&self, s: f64, d: f64) -> Pose {
+        let mut start = 0.0;
+        let last = self.reference.len() - 1;
+        for (i, seg) in self.reference.iter().enumerate() {
+            if s <= start + seg.length || i == last {
+                return seg.pose_at(s - start, d);
+            }
+            start += seg.length;
+        }
+        unreachable!("a compiled path has at least one segment")
+    }
+}
+
+/// A conflict zone on one path: an `s` interval and the lanes of the path in it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Zone {
+    pub name: String,
+    pub s: Interval,
+    pub lanes: Vec<LaneId>,
+}
+
+/// How two paths meet. The `_a` fields are on the first path, the `_b` fields on the second.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum PairRelation {
+    /// One shared `s` frame: `s_b = s_a + offset`.
+    Parallel { offset: f64 },
+    /// The paths share their lanes from `point_a` on `a` and `point_b` on `b` to the end.
+    /// The bands can overlap before that point. This relation does not show that.
+    Merge { point_a: f64, point_b: f64 },
+    /// No shared frame. The lane bands overlap in one zone on each path. If they overlap
+    /// more than once, each zone is the hull of the overlaps.
+    Crossing { zone_a: Zone, zone_b: Zone },
+    /// The lane bands do not overlap.
+    None,
+}
+
+impl PairRelation {
+    /// True if the two paths have a shared `s` frame at `s_a` on the first path: always for
+    /// `Parallel`, and for `Merge` from `point_a`.
+    pub fn shares_frame_at(&self, s_a: f64) -> bool {
+        match self {
+            PairRelation::Parallel { .. } => true,
+            PairRelation::Merge { point_a, .. } => s_a >= *point_a,
+            PairRelation::Crossing { .. } | PairRelation::None => false,
+        }
+    }
+
+    /// The same relation, seen from the second path.
+    fn swapped(&self) -> PairRelation {
+        match self {
+            PairRelation::Parallel { offset } => PairRelation::Parallel { offset: -offset },
+            PairRelation::Merge { point_a, point_b } => PairRelation::Merge {
+                point_a: *point_b,
+                point_b: *point_a,
+            },
+            PairRelation::Crossing { zone_a, zone_b } => PairRelation::Crossing {
+                zone_a: zone_b.clone(),
+                zone_b: zone_a.clone(),
+            },
+            PairRelation::None => PairRelation::None,
+        }
+    }
+}
+
+/// The output of [`compile`]: lanes, paths and the relation of each pair of paths.
+#[derive(Debug, Clone)]
+pub(crate) struct LaneGraph {
+    lanes: BTreeMap<LaneId, Lane>,
+    paths: BTreeMap<PathId, Path>,
+    relations: BTreeMap<(PathId, PathId), PairRelation>,
+}
+
+impl LaneGraph {
+    pub fn lane(&self, id: &str) -> Option<&Lane> {
+        self.lanes.get(id)
+    }
+
+    pub fn path(&self, id: &str) -> Option<&Path> {
+        self.paths.get(id)
+    }
+
+    pub fn paths(&self) -> impl Iterator<Item = &Path> {
+        self.paths.values()
+    }
+
+    /// The relation of `path_a` to `path_b`. `None` if a path id is unknown.
+    pub fn relation(&self, path_a: &str, path_b: &str) -> Option<&PairRelation> {
+        self.relations
+            .get(&(path_a.to_string(), path_b.to_string()))
+    }
+}
+
+/// Why a road network does not compile.
+#[derive(Debug, Clone, PartialEq, Error)]
+pub(crate) enum RoadError {
+    #[error("the straight road has no road_length")]
+    MissingRoadLength,
+    #[error("the name `{0}` is used for more than one lane or more than one path")]
+    Duplicate(String),
+    #[error("`{referrer}` refers to the unknown lane `{lane}`")]
+    UnknownLane { referrer: String, lane: LaneId },
+    #[error("lane `{from}` ends {distance} m from the start of its successor `{to}`")]
+    Gap {
+        from: LaneId,
+        to: LaneId,
+        distance: f64,
+    },
+    #[error("lane `{0}` has no centreline")]
+    EmptyLane(LaneId),
+    #[error("path `{0}` has no lanes")]
+    EmptyPath(PathId),
+    #[error("path `{path}` is not connected: `{to}` is not a successor of `{from}`")]
+    NotConnected {
+        path: PathId,
+        from: LaneId,
+        to: LaneId,
+    },
+    #[error(
+        "paths `{a}` and `{b}` share a lane, but not up to their ends (only a merge is supported)"
+    )]
+    SharedLaneNotAMerge { a: PathId, b: PathId },
+}
+
+/// Compile a road network into a lane graph.
+///
+/// # Errors
+/// A [`RoadError`] for a gap between two connected lanes, an unknown lane name, a path that
+/// is not connected, and the other cases of that enum.
+pub(crate) fn compile(network: &RoadNetwork) -> Result<LaneGraph, RoadError> {
+    match network {
+        RoadNetwork::Straight(spec) => compile_straight(spec),
+        RoadNetwork::Lanes(lanes) => compile_lanes(lanes),
+    }
+}
+
+/// One path along `y = 0`. Lane `i` is the band `d ∈ [i·w, (i+1)·w]` with its centre at
+/// `d = i·w + w/2`.
+fn compile_straight(spec: &RoadSpec) -> Result<LaneGraph, RoadError> {
+    let length = spec.road_length.ok_or(RoadError::MissingRoadLength)?;
+    let w = spec.lane_width;
+    let n = spec.num_lanes;
+    let mut lanes = BTreeMap::new();
+    let mut bands = Vec::new();
+    for i in 0..n {
+        let id = i.to_string();
+        let lo = i as f64 * w;
+        let lane = Lane {
+            id: id.clone(),
+            centreline: vec![Segment::line(0.0, lo + w / 2.0, 0.0, length)],
+            width: w,
+            direction: if spec.get_lane_direction(i) == 1 {
+                Direction::Forward
+            } else {
+                Direction::Backward
+            },
+            left: (i + 1 < n).then(|| (i + 1).to_string()),
+            right: (i > 0).then(|| (i - 1).to_string()),
+            successors: Vec::new(),
+        };
+        lanes.insert(id.clone(), lane);
+        bands.push(PathLane {
+            lane: id,
+            s: Interval::new(0.0, length),
+            d: Interval::new(lo, lo + w),
+        });
+    }
+    let path = Path {
+        id: STRAIGHT_PATH.to_string(),
+        reference: vec![Segment::line(0.0, 0.0, 0.0, length)],
+        lanes: bands,
+    };
+    let relations = BTreeMap::from([(
+        (path.id.clone(), path.id.clone()),
+        PairRelation::Parallel { offset: 0.0 },
+    )]);
+    Ok(LaneGraph {
+        lanes,
+        paths: BTreeMap::from([(path.id.clone(), path)]),
+        relations,
+    })
+}
+
+fn compile_lanes(network: &LaneNetwork) -> Result<LaneGraph, RoadError> {
+    let defs = check_lanes(network)?;
+    let mut paths = Vec::new();
+    for def in &network.paths {
+        paths.push(build_path(def, &defs)?);
+    }
+    let mut seen = BTreeSet::new();
+    for path in &paths {
+        if !seen.insert(path.id.clone()) {
+            return Err(RoadError::Duplicate(path.id.clone()));
+        }
+    }
+
+    // The relation of each pair, on the lanes before the cut at the zones.
+    let cells: Vec<_> = paths.iter().map(zones::cells).collect();
+    let mut relations = BTreeMap::new();
+    for (i, a) in paths.iter().enumerate() {
+        relations.insert(
+            (a.id.clone(), a.id.clone()),
+            PairRelation::Parallel { offset: 0.0 },
+        );
+        for (j, b) in paths.iter().enumerate().skip(i + 1) {
+            let relation = match merge(&network.paths[i], &network.paths[j], a, b)? {
+                Some(relation) => relation,
+                None => match zones::overlap(&cells[i], &cells[j]) {
+                    Some((za, zb)) => PairRelation::Crossing {
+                        zone_a: zone(&a.id, &b.id, za),
+                        zone_b: zone(&b.id, &a.id, zb),
+                    },
+                    None => PairRelation::None,
+                },
+            };
+            relations.insert((b.id.clone(), a.id.clone()), relation.swapped());
+            relations.insert((a.id.clone(), b.id.clone()), relation);
+        }
+    }
+
+    let (lanes, pieces) = cut_at_zones(&defs, &paths, &relations);
+    for path in &mut paths {
+        path.lanes = path_lanes(
+            path.lanes
+                .iter()
+                .flat_map(|pl| pieces[&pl.lane].iter().cloned()),
+            &lanes,
+        );
+    }
+    for ((a, b), relation) in &mut relations {
+        if let PairRelation::Crossing { zone_a, zone_b } = relation {
+            for (zone, id) in [(zone_a, a), (zone_b, b)] {
+                let Some(path) = paths.iter().find(|p| &p.id == id) else {
+                    continue;
+                };
+                zone.lanes = path
+                    .lanes
+                    .iter()
+                    .filter(|pl| pl.s.lo >= zone.s.lo - CUT_TOL && pl.s.hi <= zone.s.hi + CUT_TOL)
+                    .map(|pl| pl.lane.clone())
+                    .collect();
+            }
+        }
+    }
+
+    Ok(LaneGraph {
+        lanes,
+        paths: paths.into_iter().map(|p| (p.id.clone(), p)).collect(),
+        relations,
+    })
+}
+
+/// The zone on `path` against `other`. The compiler fills in the lanes after the cut.
+fn zone(path: &str, other: &str, s: Interval) -> Zone {
+    Zone {
+        name: format!("{path}~{other}"),
+        s,
+        lanes: Vec::new(),
+    }
+}
+
+/// The lanes by id, after the checks of names, duplicates and gaps.
+fn check_lanes(network: &LaneNetwork) -> Result<BTreeMap<LaneId, &LaneDef>, RoadError> {
+    let mut defs = BTreeMap::new();
+    for def in &network.lanes {
+        if def.centreline.is_empty() {
+            return Err(RoadError::EmptyLane(def.id.clone()));
+        }
+        if defs.insert(def.id.clone(), def).is_some() {
+            return Err(RoadError::Duplicate(def.id.clone()));
+        }
+    }
+    for def in &network.lanes {
+        let named = def
+            .left
+            .iter()
+            .chain(def.right.iter())
+            .chain(def.successors.iter());
+        for name in named {
+            if !defs.contains_key(name) {
+                return Err(RoadError::UnknownLane {
+                    referrer: def.id.clone(),
+                    lane: name.clone(),
+                });
+            }
+        }
+    }
+    for def in &network.lanes {
+        for next in &def.successors {
+            let (Some(last), Some(first)) = (def.centreline.last(), defs[next].centreline.first())
+            else {
+                continue; // Not possible: the first loop rejects an empty centreline.
+            };
+            let (end, start) = (last.end(), first.start);
+            let distance = (start.x - end.x).hypot(start.y - end.y);
+            if distance > GAP_TOL {
+                return Err(RoadError::Gap {
+                    from: def.id.clone(),
+                    to: next.clone(),
+                    distance,
+                });
+            }
+        }
+    }
+    Ok(defs)
+}
+
+/// The path of `def`: the centrelines of its lanes in series, each lane a band
+/// `d ∈ [-width/2, width/2]`.
+fn build_path(def: &PathDef, defs: &BTreeMap<LaneId, &LaneDef>) -> Result<Path, RoadError> {
+    if def.lanes.is_empty() {
+        return Err(RoadError::EmptyPath(def.id.clone()));
+    }
+    for name in &def.lanes {
+        if !defs.contains_key(name) {
+            return Err(RoadError::UnknownLane {
+                referrer: def.id.clone(),
+                lane: name.clone(),
+            });
+        }
+    }
+    for pair in def.lanes.windows(2) {
+        if !defs[&pair[0]].successors.contains(&pair[1]) {
+            return Err(RoadError::NotConnected {
+                path: def.id.clone(),
+                from: pair[0].clone(),
+                to: pair[1].clone(),
+            });
+        }
+    }
+    let lanes: Vec<_> = def.lanes.iter().map(|name| defs[name]).collect();
+    Ok(Path {
+        id: def.id.clone(),
+        reference: lanes
+            .iter()
+            .flat_map(|l| l.centreline.iter().copied())
+            .collect(),
+        lanes: lanes
+            .iter()
+            .scan(0.0, |s, l| {
+                let length: f64 = l.centreline.iter().map(|seg| seg.length).sum();
+                let band = PathLane {
+                    lane: l.id.clone(),
+                    s: Interval::new(*s, *s + length),
+                    d: Interval::new(-l.width / 2.0, l.width / 2.0),
+                };
+                *s += length;
+                Some(band)
+            })
+            .collect(),
+    })
+}
+
+/// `Some(Merge)` if the two paths share their lanes from some point to the end, `None` if they
+/// share no lane.
+fn merge(
+    def_a: &PathDef,
+    def_b: &PathDef,
+    a: &Path,
+    b: &Path,
+) -> Result<Option<PairRelation>, RoadError> {
+    let in_b: BTreeSet<&LaneId> = def_b.lanes.iter().collect();
+    let shared = def_a.lanes.iter().filter(|l| in_b.contains(l)).count();
+    if shared == 0 {
+        return Ok(None);
+    }
+    let tail = def_a
+        .lanes
+        .iter()
+        .rev()
+        .zip(def_b.lanes.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    if tail != shared {
+        return Err(RoadError::SharedLaneNotAMerge {
+            a: a.id.clone(),
+            b: b.id.clone(),
+        });
+    }
+    let point = |p: &Path| p.lanes[p.lanes.len() - tail].s.lo;
+    Ok(Some(PairRelation::Merge {
+        point_a: point(a),
+        point_b: point(b),
+    }))
+}
+
+/// Cut each lane at the ends of each zone on it. A cut lane `l` becomes `l.0`, `l.1`, …
+/// The neighbours of a cut lane, and the links to a neighbour that is cut, are removed.
+/// Returns the lanes and, for each original lane, its pieces in order.
+fn cut_at_zones(
+    defs: &BTreeMap<LaneId, &LaneDef>,
+    paths: &[Path],
+    relations: &BTreeMap<(PathId, PathId), PairRelation>,
+) -> (BTreeMap<LaneId, Lane>, BTreeMap<LaneId, Vec<LaneId>>) {
+    let mut cuts: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    for ((a, _), relation) in relations {
+        let PairRelation::Crossing { zone_a, .. } = relation else {
+            continue;
+        };
+        let Some(path) = paths.iter().find(|p| &p.id == a) else {
+            continue;
+        };
+        for end in [zone_a.s.lo, zone_a.s.hi] {
+            for pl in &path.lanes {
+                if end > pl.s.lo + CUT_TOL && end < pl.s.hi - CUT_TOL {
+                    cuts.entry(&pl.lane).or_default().push(end - pl.s.lo);
+                }
+            }
+        }
+    }
+
+    let mut pieces: BTreeMap<LaneId, Vec<LaneId>> = BTreeMap::new();
+    let mut lanes = BTreeMap::new();
+    for (id, def) in defs {
+        let Some(at) = cuts.get_mut(id.as_str()) else {
+            pieces.insert(id.clone(), vec![id.clone()]);
+            continue;
+        };
+        at.sort_by(f64::total_cmp);
+        at.dedup_by(|x, y| (*x - *y).abs() < CUT_TOL);
+        let length: f64 = def.centreline.iter().map(|seg| seg.length).sum();
+        let bounds: Vec<f64> = std::iter::once(0.0)
+            .chain(at.iter().copied())
+            .chain(std::iter::once(length))
+            .collect();
+        let ids: Vec<LaneId> = (0..bounds.len() - 1).map(|k| format!("{id}.{k}")).collect();
+        for (k, piece) in ids.iter().enumerate() {
+            lanes.insert(
+                piece.clone(),
+                Lane {
+                    id: piece.clone(),
+                    centreline: sub_line(&def.centreline, bounds[k], bounds[k + 1]),
+                    width: def.width,
+                    direction: Direction::Forward,
+                    left: None,
+                    right: None,
+                    successors: match ids.get(k + 1) {
+                        Some(next) => vec![next.clone()],
+                        None => def.successors.clone(),
+                    },
+                },
+            );
+        }
+        pieces.insert(id.clone(), ids);
+    }
+    for (id, def) in defs {
+        if pieces[id].len() > 1 {
+            continue;
+        }
+        let uncut = |n: &Option<LaneId>| n.clone().filter(|n| pieces[n].len() == 1);
+        lanes.insert(
+            id.clone(),
+            Lane {
+                id: id.clone(),
+                centreline: def.centreline.clone(),
+                width: def.width,
+                direction: Direction::Forward,
+                left: uncut(&def.left),
+                right: uncut(&def.right),
+                successors: def.successors.clone(),
+            },
+        );
+    }
+    // A successor that is cut becomes its first piece. The links between the pieces of one
+    // lane already name pieces.
+    for lane in lanes.values_mut() {
+        for next in &mut lane.successors {
+            if let Some(first) = pieces.get(next.as_str()) {
+                *next = first[0].clone();
+            }
+        }
+    }
+    (lanes, pieces)
+}
+
+/// The part of a centreline from `from` to `to`.
+fn sub_line(centreline: &[Segment], from: f64, to: f64) -> Vec<Segment> {
+    let mut out = Vec::new();
+    let mut start = 0.0;
+    for seg in centreline {
+        let end = start + seg.length;
+        let (lo, hi) = (from.max(start), to.min(end));
+        if hi > lo {
+            out.push(seg.sub(lo - start, hi - start));
+        }
+        start = end;
+    }
+    out
+}
+
+/// The bands of the lanes `ids` in series.
+fn path_lanes(ids: impl Iterator<Item = LaneId>, lanes: &BTreeMap<LaneId, Lane>) -> Vec<PathLane> {
+    let mut s = 0.0;
+    ids.map(|id| {
+        let lane = &lanes[&id];
+        let length: f64 = lane.centreline.iter().map(|seg| seg.length).sum();
+        let band = PathLane {
+            lane: id,
+            s: Interval::new(s, s + length),
+            d: Interval::new(-lane.width / 2.0, lane.width / 2.0),
+        };
+        s += length;
+        band
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::{FRAC_PI_2, PI};
+
+    const TOL: f64 = 1e-9;
+
+    fn close(actual: f64, expected: f64, what: &str) {
+        assert!(
+            (actual - expected).abs() <= TOL,
+            "{what}: got {actual}, expected {expected}"
+        );
+    }
+
+    /// The straight road compiles to one path on `y = 0`. Lane `i` is the band
+    /// `[i·w, (i+1)·w]` with its centre at `i·w + w/2`, the centre that
+    /// `encode_lane_position_coupling_at_time` (`src/solver/encoders/cartesian.rs`) gives.
+    /// The pair relation of the path with itself, thus of each pair of actors, is
+    /// `Parallel { offset: 0 }`.
+    #[test]
+    fn straight_road_compiles_to_one_path_with_a_band_for_each_lane() {
+        let (w, length) = (3.5, 200.0);
+        let spec = RoadSpec {
+            num_lanes: 4,
+            lane_width: w,
+            lane_directions: vec![1, 1, -1, -1],
+            road_length: Some(length),
+        };
+        let graph = compile(&RoadNetwork::Straight(spec)).expect("the straight road compiles");
+
+        let paths: Vec<&Path> = graph.paths().collect();
+        assert_eq!(paths.len(), 1, "one path");
+        let path = paths[0];
+        close(path.length(), length, "path length");
+
+        let directions = [
+            Direction::Forward,
+            Direction::Forward,
+            Direction::Backward,
+            Direction::Backward,
+        ];
+        assert_eq!(path.lanes.len(), 4);
+        for (i, band) in path.lanes.iter().enumerate() {
+            let centre = i as f64 * w + w / 2.0;
+            close(band.d.mid(), centre, &format!("band centre of lane {i}"));
+            close(band.d.hi - band.d.lo, w, &format!("band width of lane {i}"));
+            assert_eq!((band.s.lo, band.s.hi), (0.0, length));
+            // On the straight road `d = y` and `s = x`.
+            let p = path.to_world(120.0, centre);
+            close(p.x, 120.0, "x of a lane centre");
+            close(p.y, centre, "y of a lane centre");
+            let lane = graph.lane(&band.lane).expect("the band names a lane");
+            close(lane.centreline[0].point_at(0.0).y, centre, "centreline y");
+            assert_eq!(lane.direction, directions[i], "direction of lane {i}");
+        }
+
+        assert_eq!(
+            graph.relation(STRAIGHT_PATH, STRAIGHT_PATH),
+            Some(&PairRelation::Parallel { offset: 0.0 })
+        );
+    }
+
+    /// The T-junction of `RoadNetwork::t_junction` with `w = 3.5`, `corner c = 2`, arms of
+    /// `L = 50`. The left turn is a quarter arc of radius `R = 1.5·w + c = 7.25` with its
+    /// centre at `C = (-w - c, w + c)`, from `(-w - c, -w/2)` with heading 0.
+    #[test]
+    fn t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones() {
+        let (w, c, arm) = (3.5, 2.0, 50.0);
+        let r = 1.5 * w + c;
+        let graph = compile(&RoadNetwork::t_junction(w, c, arm)).expect("the T-junction compiles");
+
+        // The left-turn path: the stem arm, the arc, the north arm.
+        let left = graph.path("left_turn").expect("left-turn path");
+        close(left.length(), arm + r * FRAC_PI_2 + arm, "left-turn length");
+
+        // The arc ends at `C + (R, 0) = (w/2, w + c)` with heading +90°.
+        let end = left.to_world(arm + r * FRAC_PI_2, 0.0);
+        close(end.x, w / 2.0, "x at the end of the arc");
+        close(end.y, w + c, "y at the end of the arc");
+        close(end.heading, FRAC_PI_2, "heading at the end of the arc");
+        // Half-way along the arc: `C + R·(sin 45°, -cos 45°)`, heading +45°.
+        let half = left.to_world(arm + r * PI / 4.0, 0.0);
+        close(half.x, -w - c + r * (PI / 4.0).sin(), "x half-way");
+        close(half.y, w + c - r * (PI / 4.0).cos(), "y half-way");
+        close(half.heading, PI / 4.0, "heading half-way");
+
+        // Zone on the left turn. The cross-section at the arc angle `φ ∈ [-90°, 0°]` is
+        // the radial segment `r ∈ [R - w/2, R + w/2] = [w + c, 2w + c]` from `C`, with
+        // `x = -w - c + r·cos φ`. The south-bound band is `x ∈ (-w, 0)`. The segment meets it
+        // if its outer end has `x > -w`, i.e. `cos φ > c / (2w + c)`, and its inner end has
+        // `x < 0`, i.e. `φ ≠ 0`. With `s = arm + R·(φ + 90°)`, the zone is
+        // `[arm + R·asin(c / (2w + c)), arm + R·π/2]`.
+        //
+        // Zone on the south-bound path. Its cross-section at `y` is `x ∈ [-w, 0]`, so the
+        // distance to `C` runs from `sqrt(c² + Δy²)` to `sqrt((w + c)² + Δy²)`, with
+        // `Δy = y - (w + c)`. It meets the open band `(w + c, 2w + c)` of the arc if
+        // `Δy ≠ 0` and `c² + Δy² < (2w + c)²`, i.e. `0 < -Δy < 2·sqrt(w·(w + c))`. The path
+        // starts at `y = w + c + arm` and runs south, thus `s = arm - Δy`, and the zone is
+        // `[arm, arm + 2·sqrt(w·(w + c))]`.
+        let relation = graph
+            .relation("left_turn", "straight_sb")
+            .expect("both paths exist");
+        let PairRelation::Crossing { zone_a, zone_b } = relation else {
+            panic!("left turn and straight south-bound: expected Crossing, got {relation:?}");
+        };
+        close(
+            zone_a.s.lo,
+            arm + r * (c / (2.0 * w + c)).asin(),
+            "zone_a start",
+        );
+        close(zone_a.s.hi, arm + r * FRAC_PI_2, "zone_a end");
+        close(zone_b.s.lo, arm, "zone_b start");
+        close(zone_b.s.hi, arm + 2.0 * (w * (w + c)).sqrt(), "zone_b end");
+
+        // The compiler cuts each lane at its zone; each zone is a lane of its own.
+        assert_eq!(zone_a.lanes, vec!["left_turn.1".to_string()]);
+        assert_eq!(zone_b.lanes, vec!["sb_through.0".to_string()]);
+        let zone_lane = graph.lane("left_turn.1").expect("zone lane");
+        let zone_len: f64 = zone_lane.centreline.iter().map(|seg| seg.length).sum();
+        close(
+            zone_len,
+            zone_a.s.hi - zone_a.s.lo,
+            "length of the zone lane",
+        );
+        assert_eq!(
+            graph.lane("left_turn.0").map(|l| l.successors.clone()),
+            Some(vec!["left_turn.1".to_string()])
+        );
+
+        // The seen-from-the-other-side relation swaps the zones.
+        assert_eq!(
+            graph.relation("straight_sb", "left_turn"),
+            Some(&PairRelation::Crossing {
+                zone_a: zone_b.clone(),
+                zone_b: zone_a.clone(),
+            })
+        );
+        // The left turn merges into the north arm after the arc; the straight north-bound
+        // path reaches it after `arm + 2·(w + c)`.
+        let Some(PairRelation::Merge { point_a, point_b }) =
+            graph.relation("left_turn", "straight_nb")
+        else {
+            panic!("left turn and straight north-bound: expected Merge");
+        };
+        close(
+            *point_a,
+            arm + r * FRAC_PI_2,
+            "merge point on the left turn",
+        );
+        close(
+            *point_b,
+            arm + 2.0 * (w + c),
+            "merge point on the north-bound path",
+        );
+        // The two straight paths are adjacent lanes: their bands touch at `x = 0` only.
+        assert_eq!(
+            graph.relation("straight_nb", "straight_sb"),
+            Some(&PairRelation::None)
+        );
+    }
+
+    /// Each invalid lane network gives its own error.
+    #[test]
+    fn invalid_lane_networks_give_their_road_error() {
+        fn lane(net: &LaneNetwork, id: &str) -> usize {
+            net.lanes.iter().position(|l| l.id == id).unwrap()
+        }
+        type Case = (&'static str, fn(&mut LaneNetwork), RoadError);
+        let cases: Vec<Case> = vec![
+            (
+                "gap between connected lanes",
+                |net| {
+                    let i = lane(net, "north_out");
+                    net.lanes[i].centreline[0].start.y += 0.5;
+                },
+                RoadError::Gap {
+                    from: "left_turn".into(),
+                    to: "north_out".into(),
+                    distance: 0.5,
+                },
+            ),
+            (
+                "unknown lane in a path",
+                |net| net.paths[0].lanes[1] = "nowhere".into(),
+                RoadError::UnknownLane {
+                    referrer: "left_turn".into(),
+                    lane: "nowhere".into(),
+                },
+            ),
+            (
+                "unknown successor",
+                |net| {
+                    let i = lane(net, "stem_in");
+                    net.lanes[i].successors.push("nowhere".into());
+                },
+                RoadError::UnknownLane {
+                    referrer: "stem_in".into(),
+                    lane: "nowhere".into(),
+                },
+            ),
+            (
+                "path that is not connected",
+                |net| net.paths[0].lanes = vec!["stem_in".into(), "north_out".into()],
+                RoadError::NotConnected {
+                    path: "left_turn".into(),
+                    from: "stem_in".into(),
+                    to: "north_out".into(),
+                },
+            ),
+            (
+                "path with no lanes",
+                |net| net.paths[0].lanes.clear(),
+                RoadError::EmptyPath("left_turn".into()),
+            ),
+            (
+                "lane with no centreline",
+                |net| net.lanes[0].centreline.clear(),
+                RoadError::EmptyLane("stem_in".into()),
+            ),
+            (
+                "two lanes with one name",
+                |net| {
+                    let copy = net.lanes[0].clone();
+                    net.lanes.push(copy);
+                },
+                RoadError::Duplicate("stem_in".into()),
+            ),
+            (
+                "two paths that share a lane but do not merge",
+                |net| {
+                    net.paths.push(PathDef {
+                        id: "stem_only".into(),
+                        lanes: vec!["stem_in".into()],
+                    });
+                },
+                RoadError::SharedLaneNotAMerge {
+                    a: "left_turn".into(),
+                    b: "stem_only".into(),
+                },
+            ),
+        ];
+        for (name, edit, expected) in cases {
+            let RoadNetwork::Lanes(mut net) = RoadNetwork::t_junction(3.5, 2.0, 50.0) else {
+                unreachable!()
+            };
+            edit(&mut net);
+            match compile(&RoadNetwork::Lanes(net)) {
+                Err(RoadError::Gap { from, to, distance }) => {
+                    let RoadError::Gap {
+                        from: f,
+                        to: t,
+                        distance: d,
+                    } = &expected
+                    else {
+                        panic!("{name}: got a gap, expected {expected:?}");
+                    };
+                    assert_eq!((&from, &to), (f, t), "{name}");
+                    close(distance, *d, name);
+                }
+                Err(err) => assert_eq!(err, expected, "{name}"),
+                Ok(_) => panic!("{name}: compiled, expected {expected:?}"),
+            }
+        }
+
+        let no_length = RoadSpec {
+            num_lanes: 1,
+            lane_width: 3.5,
+            lane_directions: vec![1],
+            road_length: None,
+        };
+        assert_eq!(
+            compile(&RoadNetwork::Straight(no_length)).err(),
+            Some(RoadError::MissingRoadLength)
+        );
+    }
+}

@@ -6,6 +6,8 @@
 pub mod dsl;
 pub mod error;
 mod ltl;
+#[allow(dead_code)] // SWJ-02 wires the solver to this module
+mod road;
 pub mod scenario;
 mod scenarios;
 mod solver;
