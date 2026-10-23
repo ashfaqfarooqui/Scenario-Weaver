@@ -141,6 +141,21 @@ pub(crate) const DEFAULT_MAX_LATERAL_SPEED: f64 = 2.0;
 /// Default of `rules.road_length_per_second` (m/s). It is about 108 km/h.
 pub(crate) const DEFAULT_ROAD_LENGTH_PER_SECOND: f64 = 30.0;
 
+/// Default levels of the TTC ladder of the `MinimizeTtc` and `MaximizeTtc` objectives (s).
+///
+/// The steps are fine where TTC matters (0.25 s below 1 s) and coarse where it does not
+/// (10 s beyond 30 s). See `rules.ttc_levels`.
+pub(crate) const DEFAULT_TTC_LEVELS: [f64; 21] = [
+    0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0, 12.5, 15.0, 20.0,
+    25.0, 30.0, 40.0, 60.0,
+];
+
+/// Default width of a reference-speed bucket of the bicycle model (m/s).
+pub(crate) const DEFAULT_BICYCLE_SPEED_BUCKET_WIDTH: f64 = 5.0;
+
+/// Default upper bound on the number of speed buckets of one actor in the bicycle model.
+pub(crate) const DEFAULT_BICYCLE_MAX_SPEED_BUCKETS: usize = 8;
+
 /// Default longitudinal divisor of the pedestrian safety box.
 ///
 /// A divisor, not a ratio. `x / 2.0` and `x * 0.5` are equal in IEEE-754, but `x / 1.5`
@@ -217,7 +232,7 @@ pub enum OptimizationTarget {
     /// This maximises **TTC**, not gap: the largest TTC is reached by matching speeds
     /// rather than by separating, so the returned scenario may have a small gap. The
     /// reported optimum is a certified **lower** bound on the min-TTC of the trajectory,
-    /// and saturates at the top of `TTC_LEVELS` (60 s).
+    /// and saturates at the top of `rules.ttc_levels` (60 s by default).
     MaximizeTtc,
 }
 
@@ -1115,6 +1130,21 @@ pub struct RulesSpec {
     /// Width of the sidewalk strip on each side of the road (m, default 2.0). Valid
     /// range: above 0 to 10.
     pub sidewalk_width: f64,
+    /// Levels of the TTC ladder (s) that the `minimize_ttc` and `maximize_ttc` objectives
+    /// use (default: 21 levels from 0.25 to 60). Valid: not empty, each level above 0,
+    /// and strictly increasing. The objective value is a bound on the TTC that is exact
+    /// only on a level. A finer ladder gives a tighter bound and a larger problem. Both
+    /// forms of the optimizer (`optimize:` and `optimization_target`) and the CLI
+    /// `--optimize` flag read this key.
+    pub ttc_levels: Vec<f64>,
+    /// Width of a reference-speed bucket in the bicycle model (m/s, default 5.0). Valid
+    /// range: above 0 to 50. A narrower bucket gives a smaller linearisation error of
+    /// `vy = v * theta` and one more Bool for each bucket and lane-change step.
+    pub bicycle_speed_bucket_width: f64,
+    /// Highest number of speed buckets for one actor in the bicycle model (default 8).
+    /// Valid range: 1 to 64. If the speed range of the actor needs more buckets, the
+    /// buckets become wider than `bicycle_speed_bucket_width`.
+    pub bicycle_max_speed_buckets: usize,
 }
 
 impl Default for RulesSpec {
@@ -1133,6 +1163,9 @@ impl Default for RulesSpec {
             ],
             road_length_per_second: DEFAULT_ROAD_LENGTH_PER_SECOND,
             sidewalk_width: crate::solver::encoder::SIDEWALK_WIDTH,
+            ttc_levels: DEFAULT_TTC_LEVELS.to_vec(),
+            bicycle_speed_bucket_width: DEFAULT_BICYCLE_SPEED_BUCKET_WIDTH,
+            bicycle_max_speed_buckets: DEFAULT_BICYCLE_MAX_SPEED_BUCKETS,
         }
     }
 }
@@ -1212,7 +1245,32 @@ impl RulesSpec {
             self.sidewalk_width,
             self.sidewalk_width > 0.0 && self.sidewalk_width <= 10.0,
             "above 0 and at most 10 m",
-        )
+        )?;
+        if self.ttc_levels.is_empty() {
+            return Err("rules.ttc_levels must not be empty".to_string());
+        }
+        if !(self.ttc_levels[0] > 0.0
+            && self.ttc_levels.iter().all(|level| level.is_finite())
+            && self.ttc_levels.windows(2).all(|pair| pair[0] < pair[1]))
+        {
+            return Err(format!(
+                "rules.ttc_levels must be positive and strictly increasing, got {:?}",
+                self.ttc_levels
+            ));
+        }
+        check(
+            "bicycle_speed_bucket_width",
+            self.bicycle_speed_bucket_width,
+            self.bicycle_speed_bucket_width > 0.0 && self.bicycle_speed_bucket_width <= 50.0,
+            "above 0 and at most 50 m/s",
+        )?;
+        if !(1..=64).contains(&self.bicycle_max_speed_buckets) {
+            return Err(format!(
+                "rules.bicycle_max_speed_buckets must be within [1, 64], got {}",
+                self.bicycle_max_speed_buckets
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -2358,6 +2416,36 @@ mod tests {
                 "sidewalk_width above 10 m",
                 |s| s.rules.sidewalk_width = 11.0,
                 "rules.sidewalk_width must be above 0 and at most 10 m, got 11",
+            ),
+            (
+                "empty ttc_levels",
+                |s| s.rules.ttc_levels = vec![],
+                "rules.ttc_levels must not be empty",
+            ),
+            (
+                "zero first ttc level",
+                |s| s.rules.ttc_levels = vec![0.0, 1.0],
+                "rules.ttc_levels must be positive and strictly increasing, got [0.0, 1.0]",
+            ),
+            (
+                "repeated ttc level",
+                |s| s.rules.ttc_levels = vec![1.0, 2.0, 2.0],
+                "rules.ttc_levels must be positive and strictly increasing, got [1.0, 2.0, 2.0]",
+            ),
+            (
+                "falling ttc levels",
+                |s| s.rules.ttc_levels = vec![2.0, 1.0],
+                "rules.ttc_levels must be positive and strictly increasing, got [2.0, 1.0]",
+            ),
+            (
+                "zero bicycle_speed_bucket_width",
+                |s| s.rules.bicycle_speed_bucket_width = 0.0,
+                "rules.bicycle_speed_bucket_width must be above 0 and at most 50 m/s, got 0",
+            ),
+            (
+                "zero bicycle_max_speed_buckets",
+                |s| s.rules.bicycle_max_speed_buckets = 0,
+                "rules.bicycle_max_speed_buckets must be within [1, 64], got 0",
             ),
             (
                 "zero num_scenarios",

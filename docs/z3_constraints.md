@@ -522,8 +522,8 @@ lo ≤ v[t] < hi   =>   vy[t] = v̄ * theta[t]                    LRA (guarded)
 ```
 
 Buckets are built by `speed_buckets()`: the actor's reachable speed span
-(§4.3.3) is tiled into spans of width `SPEED_BUCKET_WIDTH = 5.0` m/s, capped
-at `MAX_SPEED_BUCKETS = 8` buckets total (an actor with a wide acceleration
+(§4.3.3) is tiled into spans of width `rules.bicycle_speed_bucket_width` (5.0 m/s by default), capped
+at `rules.bicycle_max_speed_buckets` (8 by default) buckets total (an actor with a wide acceleration
 range gets wider buckets instead of more of them, trading fidelity for
 solver time past that cap). The buckets are half-open and partition the
 whole real line (the outermost two are left open at their far edges), so
@@ -674,7 +674,7 @@ The structural difference from Cartesian worth keeping in mind:
 - Heading coupling is `O(A·W·N)`, where `W` is the total number of steps
   across all of an actor's lane-change windows (zero contribution outside
   them: no buckets, no guards) and `N` is that actor's bucket count
-  (`≤ MAX_SPEED_BUCKETS = 8`). A scenario with short or no lane changes pays
+  (`≤ rules.bicycle_max_speed_buckets`, 8 by default). A scenario with short or no lane changes pays
   almost nothing here; one with wide speed ranges and long transitions pays
   proportionally more.
 - Every term in every stage remains linear. There is no NRA contribution
@@ -962,3 +962,25 @@ to match the Cartesian encoder exactly. The linearization technique that
 makes this possible, a disjunction of guarded linear constraints, one per
 speed bucket, standing in for one non-linear one, is the piece this
 document did not previously describe, because it did not exist yet.
+
+---
+
+## 12. Model constants
+
+Some values belong to the method of the solver, not to a scenario. The rule is: a value that
+changes which scenario comes out is a YAML key with a visible default. Any other value is a
+constant in code. This section lists each constant that stays in code.
+
+Three constants of the method are YAML keys of the `rules` block. They keep their old values as
+defaults: `rules.ttc_levels` (the TTC ladder), `rules.bicycle_speed_bucket_width` and
+`rules.bicycle_max_speed_buckets`. See [`RulesSpec`](yaml-reference.md#rulesspec).
+
+| Constant | File | Value | Reason |
+|---|---|---|---|
+| `METRIC_TOL` | `src/solver/encoder.rs` | `1e-6` | Z3 returns exact rationals, and the validator reads them as `f64`. A division can lose about `1e-15`. The tolerance stops the validator from reporting a breach of a bound that the solver proved. It is a rounding allowance, not a modelling allowance. |
+| `LANE_OVERLAP_EPS` | `src/solver/encoder_utils.rs` | `1e-6` m | The `f64` side of the same-lane test uses it. A threshold that is shifted by it would change each constant that Z3 sees. This changes the model of nearly every example. |
+| `TTC_CLOSING_SPEED_EPSILON` | `src/solver/encoder.rs` | `0.01` m/s | A pair with a closing speed below it is not approaching. The solver and the validator use it, so both measure TTC on the same states. |
+| `MAX_DECIMAL_DIGITS` | `src/solver/encoder_utils.rs` | `12` | A constant for Z3 has at most 12 digits after the point. A longer decimal makes the rational larger without a gain in accuracy. |
+| Vehicle size in the OpenSCENARIO export | `src/scenario/xosc_exporter.rs` | 4.5 m long, 1.8 m wide, 1.4 m high | This is the size of the preset of `openscenario-rs`. The export sets it, so a change in the dependency cannot change the file. The size has no YAML key yet. `min_distance` stays centre to centre. |
+
+A value moves from this table to a YAML key when it changes which scenario comes out.

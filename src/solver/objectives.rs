@@ -4,7 +4,7 @@
 //! backend. Each objective reads the pairs of `ScenarioSpec::optimization_pairs`: the pair
 //! that the `optimize:` key names, or each pair of actors if the spec has no `optimize:`.
 //! `MinimizeDistance`/`MaximizeSeverity` read the effective same-lane gap or
-//! closing speed directly, while `MinimizeTtc`/`MaximizeTtc` walk the `TTC_LEVELS`
+//! closing speed directly, while `MinimizeTtc`/`MaximizeTtc` walk the `rules.ttc_levels`
 //! ladder (see its doc comment for why TTC itself cannot be a linear objective). Every
 //! objective is scored over the same "same lane" predicate
 //! `compute_validation_metrics` (`src/scenario/metrics.rs`) uses when reporting
@@ -19,40 +19,37 @@ use crate::solver::measures::{
     directed_conflict, same_lane_gap, same_lane_relative_speed, DirectedConflict, GAP_SENTINEL,
 };
 
-/// Candidate time-to-collision levels, in seconds, used by the `MinimizeTtc` and
-/// `MaximizeTtc` objectives.
-///
-/// TTC is `gap / closing_speed`. A *division* is non-linear, and the whole encoding is
-/// deliberately confined to QF_LRA, so no single linear term can rank scenarios by TTC:
-/// TTC is scale-invariant (`(d, v)` and `(λd, λv)` have the same TTC) and no linear
-/// function of `d` and `v` is. The previous encoding tried anyway — it minimised
-/// `d - dt·v` — and **inverted the ranking it claimed to produce**: with `dt = 0.5` it
-/// scored `(d = 2 m, v = 0)`, whose TTC is infinite, at 2.0 and `(d = 50 m, v = 20 m/s)`,
-/// whose TTC is 2.5 s, at 40.0, so *minimising* it preferred the infinite-TTC state.
-///
-/// The way out is that TTC only becomes non-linear when the threshold is a *variable*.
-/// For a **constant** `T`, both `ttc ≥ T` and `ttc ≤ T` are linear:
-///
-/// ```text
-/// ttc(d, v) ≥ T   ⟺   d ≥ T · v      (v > 0)
-/// ttc(d, v) ≤ T   ⟺   d ≤ T · v      (v > 0)
-/// ```
-///
-/// So the objective is expressed over a fixed ladder of constant levels: one Boolean per
-/// level saying "the whole trajectory clears this level" (for `MaximizeTtc`) or "some step
-/// falls below it" (for `MinimizeTtc`), and a linear pseudo-Boolean sum that reads the
-/// ladder off as a number of seconds. Every product is `constant × variable`, so the
-/// encoding stays in QF_LRA and `Optimize` keeps its decision procedure.
-///
-/// **What this costs:** the objective is a *grid-resolution* measurement of TTC, not an
-/// exact one, and the ladder is deliberately fine where TTC matters (0.25 s steps below
-/// 1 s) and coarse where it does not (10 s steps beyond 30 s). The objective value is
-/// therefore a **certified bound**, not an equality — see `encode_minimize_ttc_objective`
-/// and `encode_maximize_ttc_objective` for the exact direction of each bound.
-const TTC_LEVELS: [f64; 21] = [
-    0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0, 12.5, 15.0, 20.0,
-    25.0, 30.0, 40.0, 60.0,
-];
+// The TTC ladder: candidate time-to-collision levels, in seconds, used by the `MinimizeTtc` and
+// `MaximizeTtc` objectives. The spec sets them with `rules.ttc_levels`. The default
+// is `DEFAULT_TTC_LEVELS` in `src/dsl/types.rs`.
+//
+// TTC is `gap / closing_speed`. A *division* is non-linear, and the whole encoding is
+// deliberately confined to QF_LRA, so no single linear term can rank scenarios by TTC:
+// TTC is scale-invariant (`(d, v)` and `(λd, λv)` have the same TTC) and no linear
+// function of `d` and `v` is. The previous encoding tried anyway — it minimised
+// `d - dt·v` — and **inverted the ranking it claimed to produce**: with `dt = 0.5` it
+// scored `(d = 2 m, v = 0)`, whose TTC is infinite, at 2.0 and `(d = 50 m, v = 20 m/s)`,
+// whose TTC is 2.5 s, at 40.0, so *minimising* it preferred the infinite-TTC state.
+//
+// The way out is that TTC only becomes non-linear when the threshold is a *variable*.
+// For a **constant** `T`, both `ttc ≥ T` and `ttc ≤ T` are linear:
+//
+// ```text
+// ttc(d, v) ≥ T   ⟺   d ≥ T · v      (v > 0)
+// ttc(d, v) ≤ T   ⟺   d ≤ T · v      (v > 0)
+// ```
+//
+// So the objective is expressed over a fixed ladder of constant levels: one Boolean per
+// level saying "the whole trajectory clears this level" (for `MaximizeTtc`) or "some step
+// falls below it" (for `MinimizeTtc`), and a linear pseudo-Boolean sum that reads the
+// ladder off as a number of seconds. Every product is `constant × variable`, so the
+// encoding stays in QF_LRA and `Optimize` keeps its decision procedure.
+//
+// **What this costs:** the objective is a *grid-resolution* measurement of TTC, not an
+// exact one, and the ladder is deliberately fine where TTC matters (0.25 s steps below
+// 1 s) and coarse where it does not (10 s steps beyond 30 s). The objective value is
+// therefore a **certified bound**, not an equality — see `encode_minimize_ttc_objective`
+// and `encode_maximize_ttc_objective` for the exact direction of each bound.
 
 impl GenericEncoder<OptimizerBackend> {
     /// Encode optimization objective based on the target.
@@ -67,10 +64,10 @@ impl GenericEncoder<OptimizerBackend> {
     ///
     /// - **`MinimizeDistance`**: minimise the smallest same-lane longitudinal gap.
     /// - **`MinimizeTtc`**: minimise the smallest same-lane time-to-collision, over the
-    ///   `TTC_LEVELS` ladder.
+    ///   `rules.ttc_levels` ladder.
     /// - **`MaximizeSeverity`**: maximise the highest same-lane closing speed.
     /// - **`MaximizeTtc`**: maximise the smallest same-lane time-to-collision, over the
-    ///   `TTC_LEVELS` ladder.
+    ///   `rules.ttc_levels` ladder.
     pub fn encode_objective(&mut self) {
         let target = self.coord_encoder.backend().target();
         match target {
@@ -128,7 +125,7 @@ impl GenericEncoder<OptimizerBackend> {
 
     /// MinimizeTtc: find the scenario with the smallest time-to-collision.
     ///
-    /// One Boolean `b_k` per level of [`TTC_LEVELS`], meaning "some same-lane approaching
+    /// One Boolean `b_k` per level of `rules.ttc_levels`, meaning "some same-lane approaching
     /// pair, at some step, has `ttc ≤ T_k`":
     ///
     /// ```text
@@ -148,7 +145,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// pessimistic by less than one grid cell.
     fn encode_minimize_ttc_objective(&mut self) {
         let conflicts = self.collect_directed_conflicts();
-        let levels = &TTC_LEVELS;
+        let levels = self.spec.rules.ttc_levels.clone();
         let top = levels[levels.len() - 1];
 
         let obj = Real::new_const("ttc_obj");
@@ -230,7 +227,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// MaximizeTtc: find the scenario with the largest time-to-collision.
     ///
     /// The mirror of [`Self::encode_minimize_ttc_objective`]. One Boolean `g_k` per level
-    /// of [`TTC_LEVELS`], meaning "*every* same-lane approaching pair, at *every* step,
+    /// of `rules.ttc_levels`, meaning "*every* same-lane approaching pair, at *every* step,
     /// has `ttc ≥ T_k`":
     ///
     /// ```text
@@ -254,7 +251,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// maximise comes out 12.37 s and 44.76 s, a factor of 3.6.
     fn encode_maximize_ttc_objective(&mut self) {
         let conflicts = self.collect_directed_conflicts();
-        let levels = &TTC_LEVELS;
+        let levels = self.spec.rules.ttc_levels.clone();
 
         let obj = Real::new_const("ttc_obj");
         let mut terms: Vec<Real> = Vec::new();

@@ -71,22 +71,6 @@ use crate::solver::encoders::pedestrian::{
     extract_pedestrian_trajectory,
 };
 
-/// Width of a reference-speed bucket, m/s.
-///
-/// Sets the linearisation error of `vy == v̄ * θ`: at most half a bucket,
-/// relative to the bucket midpoint. Narrower buckets are more faithful and
-/// cost one Bool per bucket per lane-change step.
-const SPEED_BUCKET_WIDTH: f64 = 5.0;
-
-/// Upper bound on the number of buckets emitted for one actor.
-///
-/// The reachable speed envelope of an actor with `acceleration: [-8, 3]` over
-/// a 10 s horizon spans 110 m/s, which at 5 m/s a bucket would be 22 Bools per
-/// step. Past this count the buckets are widened instead, trading fidelity for
-/// solver time; the error bound in the module docs is then
-/// `span / (2 * n * v̄)` rather than `SPEED_BUCKET_WIDTH / (2 * v̄)`.
-const MAX_SPEED_BUCKETS: usize = 8;
-
 /// Bicycle model coordinate system encoder
 ///
 /// Uses (x, y, θ, v, δ) state variables with kinematic bicycle model dynamics.
@@ -640,16 +624,24 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// coupling. The outermost edges are deliberately *not* asserted (see
     /// [`Self::encode_heading_coupling`]), so the tiling covers every real
     /// speed even if the span estimate above is wrong.
+    ///
+    /// The width of a bucket is `rules.bicycle_speed_bucket_width` and the count is at
+    /// most `rules.bicycle_max_speed_buckets`. The width sets the linearisation error of
+    /// `vy == v̄ * θ`: at most half a bucket, relative to the bucket midpoint. If the span
+    /// needs more buckets than the maximum, the buckets become wider, and the error bound
+    /// is `span / (2 * n * v̄)`.
     fn speed_buckets(&self, actor: &ActorSpec) -> Vec<(f64, f64, f64)> {
         let (lo, hi) = self.reachable_speed_span(actor);
         let span = hi - lo;
+        let bucket_width = self.spec.rules.bicycle_speed_bucket_width;
         #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-        let n = ((span / SPEED_BUCKET_WIDTH).ceil().max(1.0) as usize).min(MAX_SPEED_BUCKETS);
+        let n = ((span / bucket_width).ceil().max(1.0) as usize)
+            .min(self.spec.rules.bicycle_max_speed_buckets);
         #[allow(clippy::cast_precision_loss)]
         let width = if span > 0.0 {
             span / n as f64
         } else {
-            SPEED_BUCKET_WIDTH
+            bucket_width
         };
         #[allow(clippy::cast_precision_loss)]
         (0..n)
@@ -1888,6 +1880,40 @@ mod tests {
                 assert_eq!(hits, 1, "v={v} landed in {hits} buckets");
             }
         });
+    }
+
+    /// The two `rules` keys of the buckets set their count and width. The reachable span of
+    /// the npc of `create_bicycle_spec` is `[0, 50]` m/s.
+    #[test]
+    fn test_speed_bucket_rules_set_the_count_and_the_width() {
+        // (width, max buckets, expected count, expected bucket width)
+        let rows = [
+            (5.0, 8, 8, 50.0 / 8.0), // the defaults: 10 buckets of 5 m/s, cut to 8
+            (20.0, 8, 3, 50.0 / 3.0),
+            (50.0, 8, 1, 50.0),
+            (5.0, 3, 3, 50.0 / 3.0),
+        ];
+        for (width, max, count, bucket_width) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let mut spec = create_bicycle_spec();
+                spec.rules.bicycle_speed_bucket_width = width;
+                spec.rules.bicycle_max_speed_buckets = max;
+                let encoder = BicycleEncoder::new(
+                    spec.clone(),
+                    crate::road::straight_graph(&spec),
+                    SolverBackend::new(),
+                );
+                let buckets = encoder.speed_buckets(&spec.actors[1]);
+                assert_eq!(buckets.len(), count, "width {width}, max {max}");
+                let (lo, hi, _) = buckets[0];
+                assert!(
+                    (hi - lo - bucket_width).abs() < 1e-9,
+                    "width {width}, max {max}: bucket width {}",
+                    hi - lo
+                );
+            });
+        }
     }
 
     /// `speed_limits` holds at every step, so the reachable span is clipped to it (D6).

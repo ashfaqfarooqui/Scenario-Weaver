@@ -9,6 +9,10 @@
 //! trajectory (`pedestrian_walk_speed`, `pedestrian_run_speed`,
 //! `sidewalk_width`, `road_length_per_second`).
 //!
+//! The two bicycle keys (`bicycle_speed_bucket_width`, `bicycle_max_speed_buckets`) change no
+//! observable result of a scenario that the table can name. The unit test
+//! `test_speed_bucket_rules_set_the_count_and_the_width` in `bicycle.rs` checks them.
+//!
 //! The ranges of the keys are checked in `src/dsl/types.rs`
 //! (`test_validate_rejects_each_broken_spec_with_its_own_message`).
 
@@ -68,6 +72,15 @@ fn check(name: &str, which: &str, yaml: &str, expected: &Outcome) {
 }
 
 // --- Trajectory readings -------------------------------------------------------
+
+/// The optimum that the optimizer reports.
+fn optimal_value(scenario: &Scenario) -> f64 {
+    scenario
+        .optimization
+        .as_ref()
+        .and_then(|o| o.optimal_value)
+        .expect("the optimizer path records an optimal value")
+}
 
 fn max_abs_vy(scenario: &Scenario, actor: &str) -> f64 {
     let trajectory = scenario.get_actor(actor).expect("actor trajectory");
@@ -285,7 +298,31 @@ fn rows() -> Vec<Row> {
         "walk",
         "max_velocity: 15.0",
     );
+    // The ladder `[7.0]` has no level below the top, so the optimum of `minimize_ttc` is
+    // 7.0. That value is not on the default ladder, so the default cannot give it.
+    let min_ttc_by_alias = format!(
+        "{}optimization_target: minimize_ttc\n",
+        cut_in_yaml("[16.0, 20.0]", "[20.0, 80.0]", "[3.0, 4.0]")
+    );
+    let min_ttc_by_pair = format!(
+        "{}optimize:\n  minimize: ttc\n  actors: [ego, npc]\n",
+        cut_in_yaml("[16.0, 20.0]", "[20.0, 80.0]", "[3.0, 4.0]")
+    );
     vec![
+        Row {
+            name: "ttc_levels (optimization_target)",
+            base: min_ttc_by_alias,
+            rules: "  ttc_levels: [7.0]\n",
+            with_rules: Outcome::Holds(|s| (optimal_value(s) - 7.0).abs() < TOL),
+            by_default: Outcome::Fails(|s| (optimal_value(s) - 7.0).abs() < TOL),
+        },
+        Row {
+            name: "ttc_levels (optimize)",
+            base: min_ttc_by_pair,
+            rules: "  ttc_levels: [7.0]\n",
+            with_rules: Outcome::Holds(|s| (optimal_value(s) - 7.0).abs() < TOL),
+            by_default: Outcome::Fails(|s| (optimal_value(s) - 7.0).abs() < TOL),
+        },
         Row {
             name: "forward_progress_fraction",
             base: braking_ego,
