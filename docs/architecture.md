@@ -89,7 +89,9 @@ doing so.
 ### Z3 encode and solve (`src/solver/*`) → `z3::Model`
 
 The encoder translates the `LTLFormula` and the physics of every actor into SMT
-constraints and hands them to Z3. It is described in its own section below. On a
+constraints and hands them to Z3. It reads the road through the lane graph, in path
+coordinates `(s, d)`; see [the road, the pair relations and the measures](#the-road-the-pair-relations-and-the-measures).
+The encoder is described in its own section below. On a
 satisfiable problem Z3 returns a model: a concrete assignment to every variable at
 every time step. Unsatisfiable and unknown are distinguished all
 the way out to the caller, since a solver timeout is not a proof that no scenario
@@ -164,17 +166,90 @@ Two coordinate systems ship today, both selected in YAML by
 
 | Encoder | Model | State variables |
 |---------|-------|-----------------|
-| `CartesianEncoder` (`cartesian.rs`) | 2D point-mass | `x`, `y`, `vx`, `vy`, `ax`, `ay`, `lane` |
+| `CartesianEncoder` (`cartesian.rs`) | 2D point-mass | `s`, `d`, `s_dot`, `d_dot`, `s_ddot`, `d_ddot`, `lane` |
 | `BicycleEncoder` (`bicycle.rs`) | kinematic bicycle | above plus heading `θ` and steering `δ` |
 
 The heading and steering variables are not cosmetic: the bicycle model derives lateral
 motion from them, so removing them would change the exported trajectory. Neither is
-exported, so a user sees their effect only through `x`, `y`, `vx`, and `vy`.
+exported, so a user sees their effect only through `s`, `d`, `s_dot`, and `d_dot` (`x`, `y`, `vx` and `vy` in the output).
 Pedestrians are handled by a shared 2D point-mass sub-model
 (`src/solver/encoders/pedestrian.rs`) that both encoders delegate to for any actor
 with `role: pedestrian`; it is not a third coordinate system. The dynamics, the
 linearization the bicycle model relies on, and the pedestrian sub-model are all
 covered in [coordinate systems](coordinate-systems.md).
+
+## The road, the pair relations and the measures
+
+The encoder does not read the road geometry. It reads a lane graph, in path coordinates
+`(s, d)`. The road compiler (`src/road/mod.rs`, `compile`) makes the lane graph from the road
+of the YAML, before any Z3 term exists. The compiler builds the lane graph once for each solve.
+The encoder holds it (`EncoderAccessor::road_graph`). The pair relations and the measures
+come from it.
+
+```mermaid
+flowchart TD
+    Y["YAML spec"] --> RC["Road compiler<br/>(src/road/mod.rs, no Z3)"]
+    Y --> P["Rules, thresholds, optimizer target"]
+    RC --> LG["Lane graph<br/>(LaneGraph: lanes, paths, bands in d)"]
+    LG --> PR["Pair relations<br/>(PairRelation: Parallel, Merge, Crossing, None)"]
+    LG --> ENC["Encoder in (s, d)<br/>(src/solver/encoders/*)"]
+    P --> ENC
+    LTL["LTL formula"] --> CHK["Pair-atom check<br/>(src/ltl/pairs.rs)"]
+    PR --> CHK
+    PR --> MS["Measures<br/>(src/solver/measures.rs)"]
+    ENC --> MS
+    MS --> AT["Atoms (src/ltl/encode.rs)"]
+    MS --> OPT["Optimizer objectives"]
+    MS --> VAL["Validator, f64 forms"]
+    AT --> Z3["Z3"]
+    OPT --> Z3
+    ENC --> Z3
+    Z3 --> EX["Extract: State with world fields and frenet"]
+    EX --> VAL
+```
+
+The road compiler runs before Z3 and gives constants. A measure is the one place that defines
+a quantity for the solver, the optimizer and the validator.
+
+### The lane graph and the pair relations
+
+A path has a reference line. `s` is the distance along it and `d` is the offset from it, positive
+to the left. A lane is a band of `d` on a path (`Path`, `PathLane`). On the straight road the
+reference line is `y = 0`, thus `s = x` and `d = y`, and lane `i` is the band
+`d ∈ [i·w, (i+1)·w]`. See [coordinate systems](coordinate-systems.md#the-path-frame).
+
+Stage 1 compiles only the straight road: one path (`STRAIGHT_PATH`) with one band for each lane.
+Each actor is on that path (`actor_paths` in `src/solver/encoder.rs`). The compiler also accepts
+a network of lanes made of lines and arcs (`RoadNetwork::Lanes`), but no YAML key builds one.
+
+For each pair of paths, the lane graph gives one `PairRelation`:
+
+| Relation | Meaning |
+|----------|---------|
+| `Parallel { offset }` | One shared `s` frame: `s_b = s_a + offset`. On the straight road, every pair has this relation, with offset 0. |
+| `Merge { point_a, point_b }` | A shared frame from the merge points on. |
+| `Crossing { zone_a, zone_b }` | No shared frame. The lane bands overlap in one zone on each path. |
+| `None` | The lane bands do not overlap. |
+
+A pair atom (`DistanceGT`, `Ttcgt`, `Ahead` and the others) compares the `s` of two actors. It
+has a meaning only if the pair has a shared frame. `check_pair_relations` (`src/ltl/pairs.rs`)
+checks each pair atom of the formula, and `LTLGenerator::generate` calls it.
+
+Take a pair atom on a pair with no shared frame. Generation then stops with an `InvalidSpec` error. The error names the
+atom, the actors and the relation. In the encoder, `pair_frame` gives the static frame of a pair
+(`PairFrame`) and `same_lane_guard` adds the dynamic same-lane test.
+
+### The measures
+
+`src/solver/measures.rs` defines five measures. They are the gap, the relative speed, the
+closing speed, the TTC and the speed. Each measure has one definition. A definition has up to three forms:
+
+- a Z3 term with its guard, for the atoms
+- a form for the optimizer
+- an `f64` form for the validator
+
+Thus the solver, the optimizer and the validator measure each quantity in the same way. The module doc of `measures.rs` has the table
+of forms.
 
 ## How the solver works
 
@@ -295,12 +370,19 @@ src/
   dsl/
     types.rs                 ScenarioSpec, ActorSpec, RoadSpec, ScenarioType, ConstraintModes
     parser.rs                YAML parsing, import preprocessing, validation
+  road/
+    mod.rs                   Road compiler: LaneGraph, Path, PairRelation, compile
+    network.rs               RoadNetwork, the input of the compiler
+    geometry.rs              Lines, arcs and poses of a reference line
+    zones.rs                 Conflict zones of two paths
   ltl/
     formula.rs               LTLFormula AST and Proposition variants
     generator.rs             LTLFormula generation, canonical validation point
+    pairs.rs                 Check of the pair atoms against the pair relations
     encode.rs                Bounded-LTL expansion + proposition → Z3 lowering
   solver/
-    encoder.rs               GenericEncoder facade + shared TTC/conflict helpers
+    encoder.rs               GenericEncoder facade, pair_frame and same_lane_guard
+    measures.rs              Gap, relative speed, closing speed, TTC and speed
     coordinate_encoder.rs    CoordinateEncoder trait (the plugin point)
     encoders/
       cartesian.rs           CartesianEncoder (2D point-mass)

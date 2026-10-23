@@ -457,7 +457,7 @@ optimizing solver.
 | `none` | No optimization (default). Any satisfying scenario. |
 | `minimize_ttc` | The worst near-miss the constraints allow: the smallest same-lane time-to-collision. |
 | `minimize_distance` | The closest approach: the smallest same-lane longitudinal gap. |
-| `maximize_severity` | The most severe interaction: the highest same-lane closing speed. |
+| `maximize_severity` | The most severe interaction: the highest same-lane relative speed. |
 | `maximize_ttc` | The safest scenario: the largest same-lane time-to-collision. |
 
 Note the spelling. The YAML field uses **snake_case** (`minimize_ttc`,

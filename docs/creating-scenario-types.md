@@ -94,6 +94,45 @@ writing a new scenario type where TTC matters, and the type has actors that migh
 converge, follow the same pattern rather than asserting `TTCGT` bare, otherwise the validator
 can silently report `min_ttc: null` for a scenario that "enforced" it.
 
+## Pair atoms and the pair relations
+
+The solver reads each actor in the path frame `(s, d)` of a path in the lane graph (see
+[coordinate systems](coordinate-systems.md#the-path-frame)). A pair atom compares the `s` of two
+actors. It has a meaning only if the two paths of the actors have a shared `s` frame. The lane
+graph gives one `PairRelation` for each pair of paths (`src/road/mod.rs`):
+
+| Relation | Shared frame |
+|----------|--------------|
+| `Parallel { offset }` | Yes: `s_b = s_a + offset`. |
+| `Merge { point_a, point_b }` | Yes, from the merge points on. |
+| `Crossing { zone_a, zone_b }` | No. The lane bands overlap in one zone on each path. |
+| `None` | No. The lane bands do not overlap. |
+
+At this stage, the road compiler builds only the straight road. Each actor is on its one path,
+so each pair is `Parallel` with offset 0, and each pair atom is valid.
+
+These atoms are pair atoms: `Ahead`, `DistanceGT`, `Ttcgt`, `Approaching`,
+`RectangularDistanceGT` and `RelativeVelocityGT` need a shared frame (`Parallel` or `Merge`).
+`PedestrianTTCGT` and `PedestrianTTCGuard` need `Parallel`, because they also read `d` on the
+road cross-section. The atoms on one actor (`InLane`, `OnSidewalk`, `CrossingRoad`, `VelocityGT`
+and `VelocityLT`) need no relation.
+
+`LTLGenerator::generate` calls `check_pair_relations` (`src/ltl/pairs.rs`) on the finished formula,
+before the encoder runs. If a pair atom is on a pair that lacks the needed relation, generation
+stops with an `InvalidSpec` error. The message names the atom, the two actors, their paths and
+the relation, for example:
+
+```text
+`DistanceGT` on the actors `ego` and `npc` needs a shared frame (Parallel or Merge), but the
+relation of their paths `left_turn` and `straight_sb` is Crossing
+```
+
+If you add a `Proposition` variant, add an arm for it in `pair_atom` (`src/ltl/pairs.rs`) and in
+`strictness_coverage` (`src/ltl/encode.rs`). Neither `match` has a wildcard arm. In the encoder,
+`pair_frame` and `same_lane_guard` (`src/solver/encoder.rs`) give the guard of a pair atom. Use
+`PairFrame::shift` to put the `s` of one actor on the frame of the other. Take the measure of a
+pair from `src/solver/measures.rs`. Do not write a second formula for it.
+
 ## Reusable helpers in `scenarios/mod.rs`
 
 - **`cut_in_conflict(ego_id, npc_id, ego_lane, target_lane, direction) -> LTLFormula`** builds

@@ -32,13 +32,13 @@ YAML, or a YAML spelling on the command line, is a parse error rather than a sil
 |-----------|------------|---------------|
 | `min-distance` | `minimize_distance` | Closest same-lane physical approach |
 | `min-ttc` | `minimize_ttc` | Worst near-miss the constraints allow |
-| `max-severity` | `maximize_severity` | Highest same-lane closing speed – the most severe interaction |
+| `max-severity` | `maximize_severity` | Highest same-lane relative speed – the most severe interaction |
 | `max-ttc` | `maximize_ttc` | Safest scenario by time-to-collision |
 
 Omitting `--optimize` and `optimization_target` alike (the default, `none`) uses the plain
 solver path with no objective at all.
 
-`max-severity` **maximizes**: it drives the highest same-lane closing speed up, because a
+`max-severity` **maximizes**: it drives the highest same-lane relative speed up, because a
 severe interaction is a high relative-impact-speed one, and finding the worst interaction is
 exactly what an adversarial generator is for. If what you want instead is the safest scenario,
 use `max-ttc`, not `max-severity` – the two names describe opposite objectives despite both
@@ -112,9 +112,9 @@ ttc(d, v) ≥ T   ⟺   d ≥ T · v    (v > 0)
 ttc(d, v) ≤ T   ⟺   d ≤ T · v    (v > 0)
 ```
 
-So both TTC objectives are expressed over a fixed ladder of constant levels – fine-grained below
-1 s, coarsening to 10 s steps beyond 30 s, topping out at 60 s (`TTC_LEVELS` in
-`src/solver/objectives.rs`). One Boolean per level asks "does every approaching step clear this
+So both TTC objectives are expressed over a ladder of constant levels – fine-grained below
+1 s, coarsening to 10 s steps beyond 30 s, topping out at 60 s. These are the defaults of the key `rules.ttc_levels` (`DEFAULT_TTC_LEVELS` in
+`src/dsl/types.rs`). One Boolean per level asks "does every approaching step clear this
 level" (`max-ttc`) or "does some step fall below it" (`min-ttc`), and a linear pseudo-Boolean
 sum reads the ladder off as a number of seconds. Every coefficient in that sum is a constant, so
 the whole thing stays inside QF_LRA.
