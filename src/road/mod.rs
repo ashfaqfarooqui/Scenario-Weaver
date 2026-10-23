@@ -117,13 +117,29 @@ pub(crate) enum PairRelation {
     None,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "stage 2 of the junction work uses this")
-)]
 impl PairRelation {
+    /// True if the two paths have a shared `s` frame at one or more points: `Parallel` and
+    /// `Merge`. A pair atom needs this relation.
+    pub fn has_shared_frame(&self) -> bool {
+        matches!(
+            self,
+            PairRelation::Parallel { .. } | PairRelation::Merge { .. }
+        )
+    }
+
+    /// The name of the relation, for an error message.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            PairRelation::Parallel { .. } => "Parallel",
+            PairRelation::Merge { .. } => "Merge",
+            PairRelation::Crossing { .. } => "Crossing",
+            PairRelation::None => "None",
+        }
+    }
+
     /// True if the two paths have a shared `s` frame at `s_a` on the first path: always for
     /// `Parallel`, and for `Merge` from `point_a`.
+    #[expect(dead_code, reason = "stage 2 of the junction work uses this")]
     pub fn shares_frame_at(&self, s_a: f64) -> bool {
         match self {
             PairRelation::Parallel { .. } => true,
@@ -175,10 +191,6 @@ impl LaneGraph {
     }
 
     /// The relation of `path_a` to `path_b`. `None` if a path id is unknown.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "stage 2 of the junction work uses this")
-    )]
     pub fn relation(&self, path_a: &str, path_b: &str) -> Option<&PairRelation> {
         self.relations
             .get(&(path_a.to_string(), path_b.to_string()))

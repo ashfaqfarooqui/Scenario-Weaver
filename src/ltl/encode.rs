@@ -13,8 +13,8 @@ use z3::ast::{Int, Real};
 use crate::dsl::types::ScenarioSpec;
 use crate::ltl::formula::{LTLFormula, Proposition};
 use crate::road::STRAIGHT_PATH;
-use crate::solver::encoder::EncoderAccessor;
-use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
+use crate::solver::encoder::{pair_frame, same_lane_guard, EncoderAccessor, PairFrame};
+use crate::solver::encoder_utils::real_from_f64;
 
 /// Bounded LTL encoding: expand temporal operators over [time, horizon]
 ///
@@ -180,7 +180,14 @@ fn encode_pedestrian_ttc_guard(
     pedestrian: &str,
     time: usize,
 ) -> z3::ast::Bool {
-    let ego_s = accessor.get_s(ego, time);
+    // The pedestrian atoms need `Parallel`: they also read `d` on the road cross-section.
+    // `ltl::pairs::check_pair_relations` rejects them on another relation.
+    let frame = pair_frame(accessor, ego, pedestrian, time);
+    if !matches!(frame, PairFrame::Parallel { .. }) {
+        return z3::ast::Bool::from_bool(false);
+    }
+    // `ego_s` on the frame of the pedestrian.
+    let ego_s = &frame.shift(accessor.get_s(ego, time));
     let ego_s_dot = accessor.get_s_dot(ego, time);
     let ped_s = accessor.get_s(pedestrian, time);
     let ped_d = accessor.get_d(pedestrian, time);
@@ -233,14 +240,18 @@ fn encode_proposition(
         // frame (+x) when they do not. Being pair-symmetric, the same
         // comparison direction is used for `Ahead(a,b)` and `Ahead(b,a)`,
         // so `Ahead(a,b) => !Ahead(b,a)` holds by construction.
+        //
+        // `s1` is on the frame of `actor2` (`s_a + offset`). With no shared frame the atom is
+        // `false`.
         Proposition::Ahead { actor1, actor2 } => {
-            let s1 = accessor.get_s(actor1, time);
+            let frame = pair_frame(accessor, actor1, actor2, time);
+            let s1 = &frame.shift(accessor.get_s(actor1, time));
             let s2 = accessor.get_s(actor2, time);
-            if ahead_frame(spec, actor1, actor2) >= 0 {
+            frame.and(if ahead_frame(spec, actor1, actor2) >= 0 {
                 s1.gt(s2)
             } else {
                 s1.lt(s2)
-            }
+            })
         }
 
         // DistanceGT(actor1, actor2, d): same_lane ⟹ |s1[t] - s2[t]| > d
@@ -265,7 +276,9 @@ fn encode_proposition(
             actor2,
             distance,
         } => {
-            let s1 = accessor.get_s(actor1, time);
+            let frame = pair_frame(accessor, actor1, actor2, time);
+            // `s1` on the frame of `actor2`.
+            let s1 = &frame.shift(accessor.get_s(actor1, time));
             let s2 = accessor.get_s(actor2, time);
             let dist_val = real_from_f64(*distance);
 
@@ -294,13 +307,7 @@ fn encode_proposition(
             let neg_case = diff_neg.ge(&dist_val);
             let distance_safe = z3::ast::Bool::or(&[&pos_case, &neg_case]);
 
-            let same_lane = encode_same_lane_constraint(
-                accessor.get_lane_var(actor1, time),
-                accessor.get_lane_var(actor2, time),
-                accessor.get_d(actor1, time),
-                accessor.get_d(actor2, time),
-                accessor.road_graph().band_width(STRAIGHT_PATH, 0),
-            );
+            let same_lane = same_lane_guard(accessor, &frame, actor1, actor2, time);
 
             same_lane.implies(&distance_safe)
         }
@@ -365,7 +372,9 @@ fn encode_proposition(
             threshold_x,
             threshold_y,
         } => {
-            let s1 = accessor.get_s(actor1, time);
+            let frame = pair_frame(accessor, actor1, actor2, time);
+            // `s1` on the frame of `actor2`.
+            let s1 = &frame.shift(accessor.get_s(actor1, time));
             let d1 = accessor.get_d(actor1, time);
             let s2 = accessor.get_s(actor2, time);
             let d2 = accessor.get_d(actor2, time);
@@ -404,8 +413,9 @@ fn encode_proposition(
             let dy_negative = dy.le(&neg_threshold_y);
             let dy_outside = z3::ast::Bool::or(&[&dy_positive, &dy_negative]);
 
-            // At least one dimension must be outside the box
-            z3::ast::Bool::or(&[&dx_outside, &dy_outside])
+            // At least one dimension must be outside the box. With no shared frame the
+            // box does not apply.
+            frame.implies(z3::ast::Bool::or(&[&dx_outside, &dy_outside]))
         }
 
         // PedestrianTTCGT: Time-to-collision for perpendicular crossing
@@ -431,7 +441,10 @@ fn encode_proposition(
             pedestrian,
             ttc,
         } => {
-            let ego_s = accessor.get_s(ego, time);
+            // `ego_s` on the frame of the pedestrian. The guard below is `false` on a relation
+            // other than `Parallel`.
+            let ego_s =
+                &pair_frame(accessor, ego, pedestrian, time).shift(accessor.get_s(ego, time));
             let ego_s_dot = accessor.get_s_dot(ego, time);
             let ped_s = accessor.get_s(pedestrian, time);
 
@@ -527,7 +540,9 @@ fn encode_proposition(
             let pos_case = diff_pos.gt(&vel_val);
             let neg_case = diff_neg.gt(&vel_val);
 
-            z3::ast::Bool::or(&[&pos_case, &neg_case])
+            // Defined only on a shared frame: with no shared frame the atom is `false`.
+            pair_frame(accessor, actor1, actor2, time)
+                .and(z3::ast::Bool::or(&[&pos_case, &neg_case]))
         }
     }
 }

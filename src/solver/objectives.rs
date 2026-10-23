@@ -10,10 +10,11 @@
 
 use z3::ast::{Bool, Real};
 
-use crate::road::STRAIGHT_PATH;
 use crate::solver::backend::{OptimizationTarget, OptimizerBackend, Z3Backend};
-use crate::solver::encoder::{directed_conflict, DirectedConflict, GenericEncoder};
-use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
+use crate::solver::encoder::{
+    directed_conflict, pair_frame, same_lane_guard, DirectedConflict, GenericEncoder,
+};
+use crate::solver::encoder_utils::real_from_f64;
 
 /// Candidate time-to-collision levels, in seconds, used by the `MinimizeTtc` and
 /// `MaximizeTtc` objectives.
@@ -345,23 +346,14 @@ impl GenericEncoder<OptimizerBackend> {
     /// `min_distance`. Using `lane_i == lane_j` alone here would score a narrower
     /// set of states than the tool reports on.
     fn compute_effective_dist(&self, aid_i: &str, aid_j: &str, t: usize, big_val: &Real) -> Real {
-        let s_i = self.get_s(aid_i, t);
+        let frame = pair_frame(self, aid_i, aid_j, t);
+        // `s_i` on the frame of `aid_j`.
+        let s_i = &frame.shift(self.get_s(aid_i, t));
         let s_j = self.get_s(aid_j, t);
 
-        let same_lane = self.same_lane_at(aid_i, aid_j, t);
+        let same_lane = same_lane_guard(self, &frame, aid_i, aid_j, t);
         let abs_dist = s_i.gt(s_j).ite(&(s_i - s_j), &(s_j - s_i));
         same_lane.ite(&abs_dist, big_val)
-    }
-
-    /// The validator's "same lane" predicate, as a Z3 term.
-    fn same_lane_at(&self, aid_i: &str, aid_j: &str, t: usize) -> Bool {
-        encode_same_lane_constraint(
-            self.get_lane_var(aid_i, t),
-            self.get_lane_var(aid_j, t),
-            self.get_d(aid_i, t),
-            self.get_d(aid_j, t),
-            self.lane_graph.band_width(STRAIGHT_PATH, 0),
-        )
     }
 
     /// Compute closing speed (absolute relative velocity) between two actors at time t.
@@ -382,8 +374,8 @@ impl GenericEncoder<OptimizerBackend> {
         let closing_speed = self.compute_closing_speed(aid_i, aid_j, t);
         let zero = Real::from_rational(0, 1);
 
-        self.same_lane_at(aid_i, aid_j, t)
-            .ite(&closing_speed, &zero)
+        let frame = pair_frame(self, aid_i, aid_j, t);
+        same_lane_guard(self, &frame, aid_i, aid_j, t).ite(&closing_speed, &zero)
     }
 
     /// Extract the optimal value from the Z3 model after solving.

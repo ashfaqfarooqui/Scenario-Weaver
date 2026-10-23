@@ -364,9 +364,21 @@ pub(super) fn push_speed_bounds(spec: &ScenarioSpec, constraints: &mut Vec<LTLFo
 /// This function generates pairwise TTC and distance constraints based on
 /// the constraint modes (Enforce/Violate/Ignore) specified in the scenario.
 /// Also includes velocity and lateral distance constraints.
+///
+/// `Ttcgt` and `DistanceGT` go only on the pairs whose paths have a shared frame. On the
+/// straight road this is each pair.
 fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     let mut constraints = Vec::new();
-    let pairs = actor_pairs(spec);
+    let graph = crate::road::straight_graph(spec);
+    let paths = crate::solver::encoder::actor_paths(spec);
+    let pairs: Vec<_> = actor_pairs(spec)
+        .into_iter()
+        .filter(|(a1, a2)| {
+            graph
+                .relation(&paths[*a1], &paths[*a2])
+                .is_some_and(crate::road::PairRelation::has_shared_frame)
+        })
+        .collect();
 
     push_constraint(
         &mut constraints,

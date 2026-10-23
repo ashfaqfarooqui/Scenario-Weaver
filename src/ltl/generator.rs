@@ -39,7 +39,14 @@ impl LTLGenerator {
         // scenario type overrides it.
         let safety = model.generate_safety(spec)?;
 
-        Ok(behavior.and(safety))
+        let formula = behavior.and(safety);
+        crate::ltl::pairs::check_pair_relations(
+            &formula,
+            &crate::road::straight_graph(spec),
+            &crate::solver::encoder::actor_paths(spec),
+        )
+        .map_err(ScenarioGenError::InvalidSpec)?;
+        Ok(formula)
     }
 }
 

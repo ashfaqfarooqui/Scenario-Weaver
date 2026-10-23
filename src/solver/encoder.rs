@@ -11,11 +11,13 @@
 //! objectives), and the `METRIC_TOL`/`TTC_CLOSING_SPEED_EPSILON` tolerances the encoder,
 //! `src/ltl/encode.rs` and `src/scenario/metrics.rs` all have to agree on.
 
+use std::collections::BTreeMap;
+
 use z3::ast::{Bool, Int, Real};
 use z3::SatResult;
 
 use crate::dsl::types::{CoordinateSystem, ScenarioSpec};
-use crate::road::{LaneGraph, STRAIGHT_PATH};
+use crate::road::{LaneGraph, PairRelation, PathId, STRAIGHT_PATH};
 use crate::solver::backend::{SolverBackend, Z3Backend};
 use crate::solver::coordinate_encoder::CoordinateEncoder;
 use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
@@ -35,6 +37,15 @@ use crate::solver::encoders::cartesian::CartesianEncoder;
 #[doc(hidden)]
 pub const SIDEWALK_WIDTH: f64 = 2.0;
 
+/// The path of each actor of `spec`, by actor id. Stage 1 has only the straight road, thus
+/// each actor is on its one path, [`STRAIGHT_PATH`].
+pub(crate) fn actor_paths(spec: &ScenarioSpec) -> BTreeMap<String, PathId> {
+    spec.actors
+        .iter()
+        .map(|a| (a.id.clone(), STRAIGHT_PATH.to_string()))
+        .collect()
+}
+
 /// Trait providing read-only access to Z3 variables for scenario-specific constraints.
 ///
 /// This abstraction allows scenario models to work with any backend (Solver or Optimizer)
@@ -42,6 +53,8 @@ pub const SIDEWALK_WIDTH: f64 = 2.0;
 pub(crate) trait EncoderAccessor {
     /// The lane graph of the road, compiled once for the whole solve
     fn road_graph(&self) -> &LaneGraph;
+    /// The id of the path in [`Self::road_graph`] that the actor drives on
+    fn actor_path(&self, actor_id: &str) -> &str;
     /// Get lane variable for an actor at a given time step
     fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int;
     /// Get the path position `s` (distance along the path reference line)
@@ -57,6 +70,9 @@ pub(crate) trait EncoderAccessor {
 impl<B: Z3Backend + 'static> EncoderAccessor for GenericEncoder<B> {
     fn road_graph(&self) -> &LaneGraph {
         &self.lane_graph
+    }
+    fn actor_path(&self, actor_id: &str) -> &str {
+        &self.actor_paths[actor_id]
     }
     fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int {
         self.coord_encoder.get_lane_var(actor_id, time)
@@ -98,6 +114,9 @@ pub struct GenericEncoder<B: Z3Backend> {
     /// Lane graph of the road, compiled once from the spec
     pub(crate) lane_graph: LaneGraph,
 
+    /// The path in `lane_graph` of each actor, from [`actor_paths`]
+    pub(crate) actor_paths: BTreeMap<String, PathId>,
+
     /// Number of time steps in the scenario
     pub(crate) horizon: usize,
 }
@@ -126,10 +145,12 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             }
         };
 
+        let actor_paths = actor_paths(&spec);
         Self {
             coord_encoder,
             spec,
             lane_graph: road,
+            actor_paths,
             horizon,
         }
     }
@@ -442,11 +463,6 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     // === Variable Accessor Methods ===
     // These provide access to Z3 variables for scenario-specific constraints
 
-    /// Get lane variable for an actor at a given time
-    pub fn get_lane_var(&self, actor_id: &str, time: usize) -> &Int {
-        self.coord_encoder.get_lane_var(actor_id, time)
-    }
-
     /// Get the path position `s` (distance along the path reference line) for an actor at a given time
     pub fn get_s(&self, actor_id: &str, time: usize) -> &Real {
         self.coord_encoder.get_s(actor_id, time)
@@ -509,6 +525,101 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     }
 }
 
+/// The static part of the guard of a pair atom: how the `s` frame of actor `a` maps onto the
+/// `s` frame of actor `b`. [`pair_frame`] reads it from the pair relation of their paths.
+///
+/// On the straight road each pair is `Parallel { offset: 0 }`. Then [`PairFrame::shift`] and
+/// [`PairFrame::and`] give their input back and add no term to the Z3 input.
+pub(crate) enum PairFrame {
+    /// One shared frame at each step: `s_b = s_a + offset`.
+    Parallel { offset: f64 },
+    /// A shared frame only after the merge point: `s_b = s_a + offset` when `after` holds.
+    Merge { offset: f64, after: Bool },
+    /// No shared frame (`Crossing`, `None`). Each pair guard is `false`.
+    Disjoint,
+}
+
+impl PairFrame {
+    /// The `s` of `a` on the frame of `b`: `s_a + offset`. On `Disjoint`, `s_a`, because each
+    /// guard is `false` there.
+    pub(crate) fn shift(&self, s_a: &Real) -> Real {
+        match self {
+            PairFrame::Parallel { offset } | PairFrame::Merge { offset, .. } if *offset != 0.0 => {
+                s_a + real_from_f64(*offset)
+            }
+            _ => s_a.clone(),
+        }
+    }
+
+    /// `frame ∧ atom`: the atom on `Parallel`, `after ∧ atom` on `Merge`, `false` on
+    /// `Disjoint`.
+    pub(crate) fn and(&self, atom: Bool) -> Bool {
+        match self {
+            PairFrame::Parallel { .. } => atom,
+            PairFrame::Merge { after, .. } => Bool::and(&[after, &atom]),
+            PairFrame::Disjoint => Bool::from_bool(false),
+        }
+    }
+
+    /// `frame ⟹ atom`: the atom on `Parallel`, `after ⟹ atom` on `Merge`, `true` on
+    /// `Disjoint`.
+    pub(crate) fn implies(&self, atom: Bool) -> Bool {
+        match self {
+            PairFrame::Parallel { .. } => atom,
+            PairFrame::Merge { after, .. } => after.implies(&atom),
+            PairFrame::Disjoint => Bool::from_bool(true),
+        }
+    }
+}
+
+/// The [`PairFrame`] of actors `a` and `b` at step `time`, from the relation of their paths in
+/// the lane graph. An unknown path gives `Disjoint`. For `Merge`, both actors must be at or
+/// past their merge points.
+pub(crate) fn pair_frame(
+    accessor: &dyn EncoderAccessor,
+    a: &str,
+    b: &str,
+    time: usize,
+) -> PairFrame {
+    let relation = accessor
+        .road_graph()
+        .relation(accessor.actor_path(a), accessor.actor_path(b));
+    match relation {
+        Some(PairRelation::Parallel { offset }) => PairFrame::Parallel { offset: *offset },
+        Some(PairRelation::Merge { point_a, point_b }) => PairFrame::Merge {
+            offset: point_b - point_a,
+            after: Bool::and(&[
+                &accessor.get_s(a, time).ge(real_from_f64(*point_a)),
+                &accessor.get_s(b, time).ge(real_from_f64(*point_b)),
+            ]),
+        },
+        Some(PairRelation::Crossing { .. } | PairRelation::None) | None => PairFrame::Disjoint,
+    }
+}
+
+/// The "same lane" guard of the pair `a`, `b` at step `time`: the pair has a shared frame
+/// (`frame`, from [`pair_frame`] for this pair and step), and the dynamic same-lane test
+/// [`encode_same_lane_constraint`] holds. This is the one caller of that test outside
+/// `encoder_utils.rs`. On `Disjoint` the guard is `false`.
+pub(crate) fn same_lane_guard(
+    accessor: &dyn EncoderAccessor,
+    frame: &PairFrame,
+    a: &str,
+    b: &str,
+    time: usize,
+) -> Bool {
+    if matches!(frame, PairFrame::Disjoint) {
+        return Bool::from_bool(false);
+    }
+    frame.and(encode_same_lane_constraint(
+        accessor.get_lane_var(a, time),
+        accessor.get_lane_var(b, time),
+        accessor.get_d(a, time),
+        accessor.get_d(b, time),
+        accessor.road_graph().band_width(accessor.actor_path(a), 0),
+    ))
+}
+
 pub(crate) fn encode_ttc_constraint(
     accessor: &dyn EncoderAccessor,
     actor1: &str,
@@ -516,10 +627,9 @@ pub(crate) fn encode_ttc_constraint(
     min_ttc: f64,
     time: usize,
 ) -> z3::ast::Bool {
-    let lane1 = accessor.get_lane_var(actor1, time);
-    let lane2 = accessor.get_lane_var(actor2, time);
-
-    let s1 = accessor.get_s(actor1, time);
+    let frame = pair_frame(accessor, actor1, actor2, time);
+    // `s1` on the frame of `actor2`.
+    let s1 = &frame.shift(accessor.get_s(actor1, time));
     let s2 = accessor.get_s(actor2, time);
 
     let s_dot1 = accessor.get_s_dot(actor1, time);
@@ -546,13 +656,7 @@ pub(crate) fn encode_ttc_constraint(
     // declares min_ttc *enforce* — a violation the encoder must assert
     // against even while the merge happens with the discrete lanes still
     // differing.
-    let same_lane = encode_same_lane_constraint(
-        lane1,
-        lane2,
-        accessor.get_d(actor1, time),
-        accessor.get_d(actor2, time),
-        accessor.road_graph().band_width(STRAIGHT_PATH, 0),
-    );
+    let same_lane = same_lane_guard(accessor, &frame, actor1, actor2, time);
 
     // Determine who is ahead and who is behind
     // If s1 > s2, then actor1 is ahead (lead), actor2 is behind (follow)
@@ -621,14 +725,15 @@ pub(crate) fn encode_approaching(
     leader: &str,
     time: usize,
 ) -> Bool {
-    let s_follow = accessor.get_s(follower, time);
+    let frame = pair_frame(accessor, follower, leader, time);
+    let s_follow = frame.shift(accessor.get_s(follower, time));
     let s_lead = accessor.get_s(leader, time);
     let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
 
-    Bool::and(&[
-        &s_lead.gt(s_follow),
+    frame.and(Bool::and(&[
+        &s_lead.gt(&s_follow),
         &closing.gt(real_from_f64(TTC_CLOSING_SPEED_EPSILON)),
-    ])
+    ]))
 }
 /// The single directed conflict `follower` → `leader` at step `time`.
 ///
@@ -647,17 +752,12 @@ pub(crate) fn directed_conflict(
     leader: &str,
     time: usize,
 ) -> DirectedConflict {
-    let same_lane = encode_same_lane_constraint(
-        accessor.get_lane_var(follower, time),
-        accessor.get_lane_var(leader, time),
-        accessor.get_d(follower, time),
-        accessor.get_d(leader, time),
-        accessor.road_graph().band_width(STRAIGHT_PATH, 0),
-    );
+    let frame = pair_frame(accessor, follower, leader, time);
+    let same_lane = same_lane_guard(accessor, &frame, follower, leader, time);
 
-    let s_follow = accessor.get_s(follower, time);
+    let s_follow = frame.shift(accessor.get_s(follower, time));
     let s_lead = accessor.get_s(leader, time);
-    let gap = s_lead - s_follow;
+    let gap = s_lead - &s_follow;
     let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
 
     let approaching = encode_approaching(accessor, follower, leader, time);

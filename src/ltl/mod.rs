@@ -7,3 +7,4 @@
 pub mod encode;
 pub mod formula;
 pub mod generator;
+pub(crate) mod pairs;
