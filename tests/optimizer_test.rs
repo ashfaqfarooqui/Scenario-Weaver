@@ -130,8 +130,8 @@ fn test_optimizer_minimal_horizon_is_rejected_by_validation() {
 /// from an extracted `Scenario`.
 ///
 /// Mirrored from the objective region of `src/solver/encoder.rs`:
-/// `compute_effective_dist`, `compute_effective_closing_speed`,
-/// `collect_directed_conflicts`, `TTC_LEVELS` and the `9999` sentinel returned
+/// `solver::measures::same_lane_gap`, `same_lane_relative_speed`,
+/// `collect_directed_conflicts`, `DEFAULT_TTC_LEVELS` and the `9999` sentinel returned
 /// for a pair that is not in the same lane. **If an objective's definition
 /// changes, this module must move with it** — it is the only check that the
 /// reported `optimal_value` matches the shipped trajectory.

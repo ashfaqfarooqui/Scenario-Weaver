@@ -860,7 +860,7 @@ fn check_pedestrian_constraint_modes(
 /// leave an actor physically in the ego's lane while `lane` still reads the
 /// old one for one to three seconds (SW-10 fixed this). Every
 /// consumer keyed on `lane` — the TTC proposition's same-lane test,
-/// `compute_effective_dist`, `compute_validation_metrics` — then treats the two
+/// `same_lane_gap`, `compute_validation_metrics` — then treats the two
 /// actors as separated during exactly the window a cut-in scenario is about.
 ///
 /// # Pedestrians (SW-23)

@@ -255,7 +255,7 @@ fn encode_proposition(
             })
         }
 
-        // DistanceGT(actor1, actor2, d): same_lane ⟹ |s1[t] - s2[t]| >= d. The gap measure;
+        // DistanceGT(actor1, actor2, dist): same_lane ⟹ |s1[t] - s2[t]| >= dist. The gap measure;
         // see `measures::gap_at_least` for the guard and the strictness.
         Proposition::DistanceGT {
             actor1,
