@@ -210,6 +210,39 @@ fn test_pedestrian_running_speed_bounds() {
     );
 }
 
+/// The vehicle `max_lateral_speed` (default 2.0 m/s) does not limit a pedestrian.
+/// A running pedestrian with a speed floor of 2.5 m/s crosses faster than 2.0 m/s
+/// on `vy`. The pedestrian speed rules set the limit, not the vehicle cap.
+#[test]
+fn test_running_pedestrian_is_not_capped_by_the_vehicle_lateral_speed() {
+    const FLOOR: f64 = 2.5;
+    let mut spec = common::parse_example("pedestrian_running.yaml");
+    let runner = spec
+        .actors
+        .iter_mut()
+        .find(|a| a.role == ActorRole::Pedestrian)
+        .expect("runner in spec");
+    runner.initial_speed = scenario_weaver::dsl::types::ValueOrRange::Range([FLOOR, 3.0]);
+    let vehicle_cap = spec.rules.max_lateral_speed;
+    let scenario = common::generate_spec_or_fail(spec);
+
+    let fastest_vy = scenario
+        .get_actor("runner")
+        .expect("runner actor")
+        .states
+        .iter()
+        .map(|s| s.velocity().vy.abs())
+        .fold(0.0_f64, f64::max);
+    assert!(
+        fastest_vy > vehicle_cap + common::TOL,
+        "runner |vy| peaked at {fastest_vy:.4}, not above the vehicle cap {vehicle_cap}"
+    );
+    assert!(
+        fastest_vy <= PEDESTRIAN_RUN_MAX_SPEED + common::TOL,
+        "runner |vy| {fastest_vy:.4} exceeds the running ceiling"
+    );
+}
+
 // ─── Ego vehicle ───
 
 #[test]

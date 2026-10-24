@@ -891,6 +891,11 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
         let neg_max_vy_real = real_from_f64(-max_vy);
 
         for actor in &self.spec.actors {
+            if actor.role == ActorRole::Pedestrian {
+                // A pedestrian crosses on the lateral axis. The pedestrian speed
+                // rules set its limit, not the vehicle lateral cap.
+                continue;
+            }
             if actor.role != ActorRole::Ego || !actor.lane_changes.is_empty() {
                 // Apply lateral velocity bounds to NPCs and ego with lane changes
                 let actor_id = &actor.id;

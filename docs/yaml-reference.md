@@ -365,8 +365,7 @@ rules:
 | `bicycle_max_speed_buckets` | integer | `8` | 1 to 64 | Highest number of speed buckets for one actor. If the speed range of the actor needs more, the buckets become wider than `bicycle_speed_bucket_width`. |
 
 `pedestrian_walk_speed` and `pedestrian_run_speed` set the pedestrian speed
-cap in the solver. The lateral speed of a pedestrian is also limited by
-`max_lateral_speed`. A pedestrian cannot cross faster than that value.
+cap in the solver. `max_lateral_speed` does not apply to a pedestrian.
 
 The `.xodr` exporter and the `lateral_relevance_window` of
 `min_lateral_distance` still use the default `sidewalk_width` and the default
