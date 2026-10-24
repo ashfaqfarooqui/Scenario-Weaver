@@ -5,7 +5,8 @@
 #
 # Actors:
 #   - ego: lane 0, 10-14 m/s forward
-#   - runner: running pedestrian (max ~3.54 m/s), position range 15-50m
+#   - runner: running pedestrian (speed cap rules.pedestrian_run_speed, 5.0 m/s by default),
+#     position range 15-50m
 #
 # Road: 2 lanes, 3.5m wide, all forward
 # Coordinate System: cartesian
