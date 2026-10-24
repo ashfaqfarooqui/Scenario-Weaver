@@ -178,7 +178,7 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
             imported
         } else {
             return Err(ScenarioGenError::InvalidSpec(format!(
-                "Import '{import_path}' has no `road:` key and no `num_lanes`"
+                "Import '{import_path}' has no `road:` key, no `num_lanes` and no `t_junction`"
             )));
         };
         document.entry("road").or_insert(road);

@@ -111,7 +111,7 @@ fn test_bad_import_is_rejected() {
         (
             "file has no road",
             "  - ../roads/no_road.yaml",
-            "Import '../roads/no_road.yaml' has no `road:` key and no `num_lanes`",
+            "Import '../roads/no_road.yaml' has no `road:` key, no `num_lanes` and no `t_junction`",
         ),
     ];
 
