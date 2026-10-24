@@ -384,8 +384,10 @@ pub fn export_scenario_to_gif_with_resolution(
 
 /// Export a scenario to OpenDRIVE XML format
 ///
-/// Generates an OpenDRIVE 1.7 road network file (.xodr) describing the
-/// single straight road from the scenario's `RoadSpec`.
+/// Generates an OpenDRIVE 1.7 road network file (.xodr) from the scenario's
+/// `RoadSpec`. A straight road gives one road (road `"0"`). A `t_junction`
+/// road gives three arm roads, three connecting roads (roads `"1"` to `"6"`)
+/// and one junction (junction `"100"`).
 ///
 /// Pass the `rules:` block of the spec that made the scenario (`spec.rules`).
 /// `rules.sidewalk_width` sets the floor of the sidewalk width. When the road has
