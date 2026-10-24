@@ -111,10 +111,6 @@ pub(crate) enum XodrMap {
     Junction(JunctionLayout),
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "SWJ-29 (the junction XOSC) uses this")
-)]
 impl XodrMap {
     /// The map of the road of `scenario`.
     ///

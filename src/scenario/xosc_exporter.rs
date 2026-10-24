@@ -3,10 +3,11 @@
 //! Converts internal Scenario data structures to OpenSCENARIO XML format
 //! with complete trajectory-based actions using openscenario-rs builders.
 
-use crate::dsl::types::{ActorRole, StraightRoadSpec};
+use crate::dsl::types::{ActorRole, RoadSpec, StraightRoadSpec};
 use crate::error::Result;
-use crate::scenario::lane_ids::{lane_index_to_xodr_id, XODR_ROAD_ID};
-use crate::scenario::model::{Scenario, State};
+use crate::road::{compile, LaneGraph, RoadNetwork as LaneRoadNetwork};
+use crate::scenario::lane_ids::{lane_index_to_xodr_id, XodrMap, XODR_ROAD_ID};
+use crate::scenario::model::{ActorTrajectory, Scenario, State};
 use crate::scenario::xodr_exporter::compute_road_geometry;
 use openscenario_rs::builder::actions::trajectory::TrajectoryBuilder;
 use openscenario_rs::builder::init::InitActionBuilder;
@@ -47,18 +48,9 @@ pub fn export_to_xosc_with_road_file(scenario: &Scenario, xodr_path: &str) -> Re
 }
 
 fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<String> {
-    scenario
-        .road
-        .straight_for("the XOSC export")
-        .map_err(crate::error::ScenarioGenError::XoscExport)?;
+    let frame = RoadFrame::new(scenario)?;
     // Build scenario description for the header
     let description = build_scenario_description(scenario);
-
-    // The `.xodr`'s `s=0` is not always world `x=0` -- the road's start is
-    // pulled back to cover a backward-direction actor's negative `x`. Every
-    // `LanePosition` below must subtract this same offset so its `s` means
-    // the same physical point the companion `.xodr` does.
-    let (road_start_x, _) = compute_road_geometry(scenario);
 
     // Create basic scenario structure with entities
     let header_builder = ScenarioBuilder::new()
@@ -97,7 +89,7 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     let mut storyboard_builder = StoryboardBuilder::new(builder);
 
     // Add init actions for all actors (position + speed)
-    let init_actions = build_init_actions(scenario, road_start_x)?;
+    let init_actions = build_init_actions(scenario, &frame)?;
     storyboard_builder = storyboard_builder.with_init_actions(init_actions);
 
     let mut story_builder = storyboard_builder.add_story_simple("main_story");
@@ -107,7 +99,7 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     // are placed in the same ManeuverGroup, which causes esmini conflicts
     for actor in &scenario.actors {
         // Build trajectory from actor states
-        let trajectory = build_trajectory(actor, scenario.road.expect_straight(), road_start_x)?;
+        let trajectory = build_trajectory(actor, &frame)?;
 
         // Create a separate act for this actor
         let act_name = format!("{}_trajectory_act", actor.id);
@@ -184,9 +176,8 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
 /// companion `.xodr` uses for this physical lane, rather than a
 /// bare `WorldPosition` that shares no identifier with the road network.
 fn build_trajectory(
-    actor: &crate::scenario::model::ActorTrajectory,
-    road: &StraightRoadSpec,
-    road_start_x: f64,
+    actor: &ActorTrajectory,
+    frame: &RoadFrame,
 ) -> Result<openscenario_rs::types::actions::movement::Trajectory> {
     let mut polyline_builder = TrajectoryBuilder::new()
         .name(&format!("{}_trajectory", actor.id))
@@ -195,15 +186,7 @@ fn build_trajectory(
 
     // Add vertex for each state
     for state in &actor.states {
-        let heading = compute_heading(state);
-        let position = lane_position(
-            road,
-            state.cartesian.lane,
-            state.position().x,
-            state.position().y,
-            heading,
-            road_start_x,
-        );
+        let position = frame.position(state)?;
 
         polyline_builder = polyline_builder
             .add_vertex()
@@ -287,6 +270,102 @@ fn lane_position(
     Position::lane(lane_position)
 }
 
+/// How a state becomes a `LanePosition`, for each road form.
+enum RoadFrame {
+    /// The straight road: the lane index and the world `(x, y)` of the state. `start_x` is the
+    /// world `x` of the start of the XODR road.
+    Straight {
+        road: StraightRoadSpec,
+        start_x: f64,
+    },
+    /// The T-junction: the path frame of the state and the map from its lane to the XODR.
+    Junction { map: XodrMap, graph: LaneGraph },
+}
+
+impl RoadFrame {
+    fn new(scenario: &Scenario) -> Result<Self> {
+        let xosc_error = |e: crate::road::RoadError| {
+            crate::error::ScenarioGenError::XoscExport(format!("road: {e}"))
+        };
+        match &scenario.road {
+            RoadSpec::Straight(road) => Ok(RoadFrame::Straight {
+                road: road.clone(),
+                // The `.xodr`'s `s=0` is not always world `x=0` -- the road's start is
+                // pulled back to cover a backward-direction actor's negative `x`. Every
+                // `LanePosition` must subtract this same offset so its `s` means the same
+                // physical point the companion `.xodr` does.
+                start_x: compute_road_geometry(scenario).0,
+            }),
+            RoadSpec::TJunction(junction) => Ok(RoadFrame::Junction {
+                map: XodrMap::new(scenario).map_err(xosc_error)?,
+                graph: compile(&LaneRoadNetwork::t_junction(
+                    junction.lane_width,
+                    junction.corner,
+                    junction.arm_length,
+                ))
+                .map_err(xosc_error)?,
+            }),
+        }
+    }
+
+    /// The `LanePosition` of `state`.
+    fn position(&self, state: &State) -> Result<Position> {
+        match self {
+            RoadFrame::Straight { road, start_x } => Ok(lane_position(
+                road,
+                state.cartesian.lane,
+                state.position().x,
+                state.position().y,
+                compute_heading(state),
+                *start_x,
+            )),
+            RoadFrame::Junction { map, graph } => junction_lane_position(map, graph, state),
+        }
+    }
+}
+
+/// The `LanePosition` of a state on a junction path (D2 b).
+///
+/// The state is at `(s, d)` on its path (`State.frenet`). The lane of the path at `s` gives
+/// the road and the lane id of the XODR (`XodrMap::lane_position`), and the offset is `d`
+/// from the centre of the lane band. The heading is the heading of the path frame.
+///
+/// At the join of two lanes, the lane that ends there takes the point, except at the end of
+/// the path.
+fn junction_lane_position(map: &XodrMap, graph: &LaneGraph, state: &State) -> Result<Position> {
+    let error = |what: String| crate::error::ScenarioGenError::XoscExport(what);
+    let frenet = state
+        .frenet
+        .as_ref()
+        .ok_or_else(|| error(format!("the state at t = {} has no path frame", state.time)))?;
+    let path = graph
+        .path(&frenet.path)
+        .ok_or_else(|| error(format!("the road has no path `{}`", frenet.path)))?;
+    let band = path
+        .lanes
+        .iter()
+        .find(|band| frenet.s <= band.s.hi)
+        .or(path.lanes.last())
+        .ok_or_else(|| error(format!("the path `{}` has no lane", frenet.path)))?;
+    let at = map
+        .lane_position(&band.lane, frenet.s - band.s.lo)
+        .ok_or_else(|| error(format!("the XODR has no lane `{}`", band.lane)))?;
+    let centre = f64::midpoint(band.d.lo, band.d.hi);
+
+    Ok(Position::lane(LanePosition {
+        road_id: OSString::literal(at.road_id),
+        lane_id: OSString::literal(at.lane_id.to_string()),
+        s: Double::literal(at.s),
+        offset: Some(Double::literal(frenet.d - centre)),
+        orientation: Some(Orientation {
+            h: Some(Double::literal(frenet.heading)),
+            p: None,
+            r: None,
+            reference_context: Some(Value::Literal(ReferenceContext::Absolute)),
+        }),
+    }))
+}
+
 /// Build a detailed scenario description with trajectory summary
 ///
 /// Embeds key scenario information in the description field including:
@@ -324,7 +403,7 @@ fn compute_heading(state: &State) -> f64 {
 /// - SpeedAction: Sets initial speed from velocity magnitude
 fn build_init_actions(
     scenario: &Scenario,
-    road_start_x: f64,
+    frame: &RoadFrame,
 ) -> Result<openscenario_rs::types::scenario::init::Init> {
     let mut init_builder = InitActionBuilder::new();
 
@@ -337,19 +416,9 @@ fn build_init_actions(
         // Calculate speed from velocity magnitude
         let speed = initial_state.velocity().speed();
 
-        // Calculate heading from velocity
-        let heading = compute_heading(initial_state);
-
         // Lane-referenced initial position, matching the
         // trajectory vertices below so the whole file is self-consistent.
-        let position = lane_position(
-            scenario.road.expect_straight(),
-            initial_state.cartesian.lane,
-            initial_state.position().x,
-            initial_state.position().y,
-            heading,
-            road_start_x,
-        );
+        let position = frame.position(initial_state)?;
 
         // Add speed action first, then teleport (to match reference format)
         init_builder = init_builder

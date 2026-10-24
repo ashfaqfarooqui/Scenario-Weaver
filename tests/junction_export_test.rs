@@ -20,7 +20,7 @@ use scenario_weaver::scenario::model::{
 };
 use scenario_weaver::{
     export_scenario_to_gif, export_scenario_to_openlabel, export_scenario_to_svg,
-    export_scenario_to_xodr,
+    export_scenario_to_xodr, export_scenario_to_xosc,
 };
 use uom::si::{angle::radian, curvature::radian_per_meter, length::meter};
 
@@ -310,4 +310,90 @@ fn gif_and_openlabel_reject_a_junction() {
             "{format}: {message}"
         );
     }
+}
+
+/// A `turn_across_path` spec that solves, with a duration long enough for the ego to leave the
+/// junction by the north arm.
+const TURN_ACROSS_PATH_YAML: &str = r#"
+scenario_type: turn_across_path
+time_step: 0.25
+duration: 12.0
+num_scenarios: 1
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+pet: { min: 1.0 }
+actors:
+  - id: ego
+    role: ego
+    distance_to_zone: [8.0, 15.0]
+    initial_speed: [5.0, 7.0]
+    acceleration: [-3.0, 2.0]
+  - id: npc
+    role: npc
+    distance_to_zone: [5.0, 15.0]
+    initial_speed: [6.0, 9.0]
+    acceleration: [-3.0, 2.0]
+"#;
+
+/// The `roadId` of each `LanePosition` in the trajectory of each actor, in order, with a
+/// repeat of one road folded into one entry. The XOSC has one act `<id>_trajectory_act` for
+/// each actor.
+fn roads_of_trajectories(xosc: &str) -> Vec<(String, Vec<String>)> {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(xosc);
+    let mut actors: Vec<(String, Vec<String>)> = Vec::new();
+    loop {
+        match reader.read_event().expect("the XOSC is XML") {
+            Event::Start(e) | Event::Empty(e) => {
+                let attribute = |name: &str| {
+                    e.try_get_attribute(name)
+                        .expect("well-formed attributes")
+                        .map(|a| {
+                            a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                                .expect("a value")
+                                .into_owned()
+                        })
+                };
+                match e.name().as_ref() {
+                    "Act" => {
+                        let name = attribute("name").expect("an act name");
+                        actors.push((name.replace("_trajectory_act", ""), Vec::new()));
+                    }
+                    "LanePosition" => {
+                        // The init positions come before the first act.
+                        if let Some((_, roads)) = actors.last_mut() {
+                            let road = attribute("roadId").expect("a road id");
+                            if roads.last() != Some(&road) {
+                                roads.push(road);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    actors
+}
+
+/// The XOSC of a solved `turn_across_path` scenario puts each vertex on the road of its path at
+/// that `s` (D2 b): the ego drives the stem (road 1), the left-turn connecting road (4) and
+/// the north arm (3); the NPC drives the north arm (3), the south-bound connecting road (6)
+/// and the south arm (2). The ids are those of the junction XODR (`T_JUNCTION_ROADS`). The
+/// straight `lane_position` writes road `0` for every vertex and fails this test.
+#[test]
+fn junction_xosc_names_the_roads_of_each_path_in_order() {
+    let scenario =
+        scenario_weaver::generate_single_scenario(TURN_ACROSS_PATH_YAML).expect("the spec solves");
+    let xosc = export_scenario_to_xosc(&scenario).expect("junction XOSC");
+    common::artifacts::assert_valid_xosc(&xosc, &scenario, "turn_across_path");
+    assert_eq!(
+        roads_of_trajectories(&xosc),
+        [
+            ("ego".to_string(), vec!["1".into(), "4".into(), "3".into()]),
+            ("npc".to_string(), vec!["3".into(), "6".into(), "2".into()]),
+        ]
+    );
 }
