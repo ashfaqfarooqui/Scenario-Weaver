@@ -1012,3 +1012,35 @@ defaults: `rules.ttc_levels` (the TTC ladder), `rules.bicycle_speed_bucket_width
 | `MAX_DECIMAL_DIGITS` | `src/solver/encoder_utils.rs` | `12` | A constant for Z3 has at most 12 digits after the point. A longer decimal makes the rational larger without a gain in accuracy. |
 
 A value moves from this table to a YAML key when it changes which scenario comes out.
+
+---
+
+## 13. Curve speed cap
+
+Source: `encode_curve_speed_cap()` in `src/solver/encoder_utils.rs`. The encoders do not
+assert it yet. SWJ-24 (Cartesian) and SWJ-25 (bicycle) add it to each encoder.
+
+A vehicle on a curve has the lateral acceleration `κ·v²`. Here `κ` is the curvature of the
+path and `v` is the speed. The rule `κ·v² ≤ a_lat_max` is not linear in `v`. But `κ` is a
+constant on each segment of the reference line of a path. Thus the rule on one segment is
+the linear bound `v ≤ c` with the constant `c = sqrt(a_lat_max / |κ|)`.
+
+For each actor, each segment `[lo, hi]` with `κ ≠ 0`, and each step `t`, the helper gives
+one rule:
+
+```text
+(s[t] ≥ lo ∧ s[t] ≤ hi) → s_dot[t] ≤ c
+```
+
+`lo`, `hi` and `c` are rational constants (`real_from_f64`), so the rule stays in QF_LRA.
+`a_lat_max` is the YAML key `rules.curve_lateral_acceleration`. The default is 3.0 m/s². This
+is the highest value that UN Regulation No. 79, paragraph 5.6.2.1.3 (b), permits for the
+lane-keeping function of a car. The segments come from `Path::curvature_profile()` in
+`src/road/mod.rs`.
+
+The cap reads `s_dot`, the speed along the reference line. On a junction path the reference
+line is the lane centre, so `s_dot` is the speed of the vehicle when `d = 0`. The cap applies
+only at the steps. A short arc that a vehicle crosses between two steps gets no rule.
+
+A line has `κ = 0` and gives no rule. The straight road has one line, so it gets no new
+assertion, and its scenarios do not change.

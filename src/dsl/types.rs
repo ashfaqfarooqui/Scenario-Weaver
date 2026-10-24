@@ -150,6 +150,14 @@ pub(crate) const DEFAULT_TTC_LEVELS: [f64; 21] = [
     25.0, 30.0, 40.0, 60.0,
 ];
 
+/// Default of `rules.curve_lateral_acceleration` (m/s²).
+///
+/// UN Regulation No. 79 (steering equipment), paragraph 5.6.2.1.3 (b), limits the specified
+/// maximum lateral acceleration `aysmax` of a lane-keeping function (ACSF of Category B1) of a
+/// car (M1, N1) to 3 m/s² at all speeds (E/ECE/324/Rev.1/Add.78/Rev.2/Amend.3). Thus an
+/// automated car does not turn harder than this in normal operation.
+pub(crate) const DEFAULT_CURVE_LATERAL_ACCELERATION: f64 = 3.0;
+
 /// Default width of a reference-speed bucket of the bicycle model (m/s).
 pub(crate) const DEFAULT_BICYCLE_SPEED_BUCKET_WIDTH: f64 = 5.0;
 
@@ -1355,6 +1363,13 @@ pub struct RulesSpec {
     /// Valid range: 1 to 64. If the speed range of the actor needs more buckets, the
     /// buckets become wider than `bicycle_speed_bucket_width`.
     pub bicycle_max_speed_buckets: usize,
+    /// Highest lateral acceleration of a vehicle on a curved segment of its path (m/s²,
+    /// default 3.0, the limit of UN Regulation No. 79 for a lane-keeping function of a car).
+    /// On a segment of curvature `κ` the speed along the path is at most
+    /// `sqrt(curve_lateral_acceleration / |κ|)`. Valid range: above 0 to 10, which is about
+    /// the friction limit of a tyre on a dry road. A straight road has no curved segment, so
+    /// this key does not change its scenarios.
+    pub curve_lateral_acceleration: f64,
 }
 
 impl Default for RulesSpec {
@@ -1376,6 +1391,7 @@ impl Default for RulesSpec {
             ttc_levels: DEFAULT_TTC_LEVELS.to_vec(),
             bicycle_speed_bucket_width: DEFAULT_BICYCLE_SPEED_BUCKET_WIDTH,
             bicycle_max_speed_buckets: DEFAULT_BICYCLE_MAX_SPEED_BUCKETS,
+            curve_lateral_acceleration: DEFAULT_CURVE_LATERAL_ACCELERATION,
         }
     }
 }
@@ -1480,6 +1496,12 @@ impl RulesSpec {
                 self.bicycle_max_speed_buckets
             ));
         }
+        check(
+            "curve_lateral_acceleration",
+            self.curve_lateral_acceleration,
+            self.curve_lateral_acceleration > 0.0 && self.curve_lateral_acceleration <= 10.0,
+            "above 0 and at most 10 m/s²",
+        )?;
         Ok(())
     }
 }
@@ -2713,6 +2735,16 @@ mod tests {
                 "zero bicycle_max_speed_buckets",
                 |s| s.rules.bicycle_max_speed_buckets = 0,
                 "rules.bicycle_max_speed_buckets must be within [1, 64], got 0",
+            ),
+            (
+                "zero curve_lateral_acceleration",
+                |s| s.rules.curve_lateral_acceleration = 0.0,
+                "rules.curve_lateral_acceleration must be above 0 and at most 10 m/s², got 0",
+            ),
+            (
+                "curve_lateral_acceleration above 10 m/s²",
+                |s| s.rules.curve_lateral_acceleration = 11.0,
+                "rules.curve_lateral_acceleration must be above 0 and at most 10 m/s², got 11",
             ),
             (
                 "zero num_scenarios",

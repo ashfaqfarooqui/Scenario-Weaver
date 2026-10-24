@@ -11,6 +11,7 @@ use crate::dsl::types::{
     lane_change_start_past_horizon, ActorRole, LaneChangeDirection, ScenarioSpec,
 };
 use crate::error::{Result, ScenarioGenError};
+use crate::road::Interval;
 
 /// Resolved lane change timing for an actor, expressed as discrete time-step indices.
 #[derive(Debug, Clone)]
@@ -467,6 +468,39 @@ pub fn encode_same_lane_constraint(
 
     // Consider "same lane" if either discrete lanes match OR y-positions are close
     Bool::or(&[&same_lane_discrete, &y_proximity])
+}
+
+/// The curve speed cap of one actor: for each curved segment `[lo, hi]` of curvature `κ` in
+/// `profile` and each step `t`, the rule `lo ≤ s[t] ≤ hi → s_dot[t] ≤ c`, with
+/// `c = sqrt(a_lat_max / |κ|)`.
+///
+/// At the speed `c` on the reference line of the segment, the lateral acceleration is
+/// `κ·c² = a_lat_max` (DESIGN.md, part 3). `c` is a constant for each segment, thus each rule
+/// is linear (QF_LRA). A line (`κ = 0`) gives no rule, so a straight road gives an empty
+/// list. `profile` is [`Path::curvature_profile`](crate::road::Path::curvature_profile) of the
+/// path of the actor, and `a_lat_max` is `rules.curve_lateral_acceleration`. The caller
+/// asserts each rule.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "SWJ-24 and SWJ-25 assert this in each encoder")
+)]
+pub(crate) fn encode_curve_speed_cap(
+    s: &[Real],
+    s_dot: &[Real],
+    profile: &[(Interval, f64)],
+    a_lat_max: f64,
+) -> Vec<Bool> {
+    let mut rules = Vec::new();
+    for (interval, curvature) in profile.iter().filter(|(_, k)| *k != 0.0) {
+        let lo = real_from_f64(interval.lo);
+        let hi = real_from_f64(interval.hi);
+        let cap = real_from_f64((a_lat_max / curvature.abs()).sqrt());
+        for (s_t, s_dot_t) in s.iter().zip(s_dot) {
+            let on_segment = Bool::and(&[&s_t.ge(&lo), &s_t.le(&hi)]);
+            rules.push(on_segment.implies(s_dot_t.le(&cap)));
+        }
+    }
+    rules
 }
 
 #[cfg(test)]
@@ -1171,5 +1205,80 @@ mod tests {
             result["npc1"].is_empty(),
             "Lane change starting at step 12 should be filtered when horizon=10"
         );
+    }
+
+    // -----------------------------------------------------------------
+    // encode_curve_speed_cap
+    // -----------------------------------------------------------------
+
+    /// The cap on the `left_turn` path of the T-junction (`w = 3.5`, `corner = 2`, arms of
+    /// 50 m): the arc has the radius `R = 7.25` m, thus with 3 m/s² the cap is
+    /// `sqrt(3 · 7.25) ≈ 4.66` m/s. An actor at `s` with the speed `s_dot` is unsat if and
+    /// only if `s` is on the arc and `s_dot` is above the cap. On the lines no cap applies.
+    #[test]
+    fn test_curve_speed_cap_bounds_the_speed_on_the_arc_only() {
+        use crate::road::{compile, RoadNetwork};
+
+        let graph = compile(&RoadNetwork::t_junction(3.5, 2.0, 50.0)).expect("compiles");
+        let profile = graph
+            .path("left_turn")
+            .expect("left-turn path")
+            .curvature_profile();
+        let (arm, r, a_lat): (f64, f64, f64) = (50.0, 7.25, 3.0);
+        let cap = (a_lat * r).sqrt();
+        // (what, s, s_dot, expected)
+        let rows = [
+            (
+                "above the cap on the arc",
+                arm + 5.0,
+                cap + 0.1,
+                SatResult::Unsat,
+            ),
+            (
+                "below the cap on the arc",
+                arm + 5.0,
+                cap - 0.1,
+                SatResult::Sat,
+            ),
+            (
+                "above the cap at the arc end",
+                arm + r * std::f64::consts::FRAC_PI_2,
+                cap + 0.1,
+                SatResult::Unsat,
+            ),
+            (
+                "above the cap on the stem line",
+                arm - 5.0,
+                cap + 10.0,
+                SatResult::Sat,
+            ),
+            (
+                "above the cap on the north line",
+                arm + 20.0,
+                cap + 10.0,
+                SatResult::Sat,
+            ),
+        ];
+        for (what, s_value, s_dot_value, expected) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let solver = Solver::new();
+                let s = [Real::new_const("s_0"), Real::new_const("s_1")];
+                let s_dot = [Real::new_const("s_dot_0"), Real::new_const("s_dot_1")];
+                // Step 0 is free; step 1 holds the case of the row.
+                solver.assert(&s[1].eq(&real_from_f64(s_value)));
+                solver.assert(&s_dot[1].eq(&real_from_f64(s_dot_value)));
+                let rules = encode_curve_speed_cap(&s, &s_dot, &profile, a_lat);
+                assert_eq!(rules.len(), 2, "one curved segment, two steps");
+                for rule in &rules {
+                    solver.assert(rule);
+                }
+                assert_eq!(
+                    solver.check(),
+                    expected,
+                    "{what}: s = {s_value}, s_dot = {s_dot_value}"
+                );
+            });
+        }
     }
 }

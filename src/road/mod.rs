@@ -82,15 +82,53 @@ impl Path {
     /// The world pose at `(s, d)`. The heading is the heading of the reference line at `s`.
     /// A value of `s` outside the path extends its first or its last segment.
     pub fn to_world(&self, s: f64, d: f64) -> Pose {
+        let (seg, local) = self.segment_at(s);
+        seg.pose_at(local, d)
+    }
+
+    /// The segment of the reference line at `s`, and `s` from the start of that segment.
+    /// At the end of a segment, this is that segment, not the next one. A value of `s`
+    /// outside the path gives its first or its last segment.
+    pub fn segment_at(&self, s: f64) -> (&Segment, f64) {
         let mut start = 0.0;
         let last = self.reference.len() - 1;
         for (i, seg) in self.reference.iter().enumerate() {
             if s <= start + seg.length || i == last {
-                return seg.pose_at(s - start, d);
+                return (seg, s - start);
             }
             start += seg.length;
         }
         unreachable!("a compiled path has at least one segment")
+    }
+
+    /// The `s` interval and the curvature of each segment of the reference line, in order.
+    /// A line has the curvature 0.
+    pub fn curvature_profile(&self) -> Vec<(Interval, f64)> {
+        let mut start = 0.0;
+        self.reference
+            .iter()
+            .map(|seg| {
+                let interval = Interval::new(start, start + seg.length);
+                start += seg.length;
+                (interval, seg.curvature)
+            })
+            .collect()
+    }
+
+    /// The `d` band of the path at `s`: the hull of the bands of the lanes that hold `s`.
+    /// On the straight road the lanes are side by side, so the band is the full
+    /// cross-section `[0, n·w]`. On a junction path the lanes follow each other in `s`, so
+    /// the band is the band of one lane, `[-w/2, w/2]`. A value of `s` outside the path
+    /// gives the band at its first or its last point. `None` only for a path with no lanes,
+    /// which the compiler does not make.
+    pub fn d_band(&self, s: f64) -> Option<Interval> {
+        let (first, last) = (self.lanes.first()?, self.lanes.last()?);
+        let s = s.max(first.s.lo).min(last.s.hi);
+        self.lanes
+            .iter()
+            .filter(|pl| pl.s.lo <= s && s <= pl.s.hi)
+            .map(|pl| pl.d)
+            .reduce(|a, b| a.hull(b))
     }
 }
 
@@ -758,6 +796,19 @@ mod tests {
             close(lane.centreline[0].point_at(0.0).y, centre, "centreline y");
             assert_eq!(lane.direction, directions[i], "direction of lane {i}");
         }
+        // The lanes are side by side: the `d` band at each `s`, also past the ends, is the
+        // full cross-section. The reference line is one line, so it has no curved segment.
+        for s in [-5.0, 0.0, 120.0, length, length + 5.0] {
+            assert_eq!(
+                path.d_band(s),
+                Some(Interval::new(0.0, 4.0 * w)),
+                "d band at s = {s}"
+            );
+        }
+        assert_eq!(
+            path.curvature_profile(),
+            vec![(Interval::new(0.0, length), 0.0)]
+        );
 
         assert_eq!(
             graph.relation(STRAIGHT_PATH, STRAIGHT_PATH),
@@ -788,6 +839,29 @@ mod tests {
         close(half.x, -w - c + r * (PI / 4.0).sin(), "x half-way");
         close(half.y, w + c - r * (PI / 4.0).cos(), "y half-way");
         close(half.heading, PI / 4.0, "heading half-way");
+
+        // The reference line is the lane centre: the stem line, the arc of curvature `1/R`
+        // (left, thus positive), the north line. The lanes follow each other in `s`, so the
+        // `d` band at each `s` is the band of one lane.
+        let profile = left.curvature_profile();
+        let expected = [
+            (0.0, arm, 0.0),
+            (arm, arm + r * FRAC_PI_2, 1.0 / r),
+            (arm + r * FRAC_PI_2, 2.0 * arm + r * FRAC_PI_2, 0.0),
+        ];
+        assert_eq!(profile.len(), expected.len(), "segments of {profile:?}");
+        for ((interval, k), (lo, hi, curvature)) in profile.iter().zip(expected) {
+            close(interval.lo, lo, "segment start");
+            close(interval.hi, hi, "segment end");
+            close(*k, curvature, "segment curvature");
+        }
+        for s in [-1.0, 0.0, arm, arm + r * PI / 4.0, left.length() + 1.0] {
+            assert_eq!(
+                left.d_band(s),
+                Some(Interval::new(-w / 2.0, w / 2.0)),
+                "d band at s = {s}"
+            );
+        }
 
         // Zone on the left turn. The cross-section at the arc angle `φ ∈ [-90°, 0°]` is
         // the radial segment `r ∈ [R - w/2, R + w/2] = [w + c, 2w + c]` from `C`, with
