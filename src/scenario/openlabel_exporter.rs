@@ -140,6 +140,10 @@ struct TagValue {
 
 /// Export a scenario to OpenLabel 1.0.0 JSON format.
 pub fn export_to_openlabel(scenario: &Scenario) -> Result<String> {
+    scenario
+        .road
+        .straight_for("the OpenLABEL export")
+        .map_err(ScenarioGenError::OpenLabelExport)?;
     let now = Utc::now().to_rfc3339();
     let scenario_id = format!("SW-{}", scenario.scenario_id.to_uppercase());
     let comment = format!(
@@ -199,9 +203,10 @@ pub fn export_to_openlabel(scenario: &Scenario) -> Result<String> {
 const ACCELERATION_TAG_THRESHOLD: f64 = 0.5;
 
 fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
+    let road = scenario.road.expect_straight();
     debug_assert_eq!(
-        scenario.road.num_lanes,
-        scenario.road.lane_directions.len(),
+        road.num_lanes,
+        road.lane_directions.len(),
         "RoadSpec invariant violated: num_lanes != lane_directions.len()"
     );
 
@@ -271,10 +276,10 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
     // direction. A bidirectional road (mixed `+1`/`-1`) has no single travel
     // direction to report; emitting both `TravelDirectionRight` and
     // `TravelDirectionLeft` for every such road would convey nothing.
-    let lane_count = scenario.road.lane_directions.len();
+    let lane_count = road.lane_directions.len();
     if lane_count > 0 {
-        let all_right = scenario.road.lane_directions.iter().all(|&d| d == 1);
-        let all_left = scenario.road.lane_directions.iter().all(|&d| d == -1);
+        let all_right = road.lane_directions.iter().all(|&d| d == 1);
+        let all_left = road.lane_directions.iter().all(|&d| d == -1);
         if all_right {
             tags.push(simple_tag("LaneSpecificationTravelDirection"));
             tags.push(simple_tag("TravelDirectionRight"));
@@ -298,7 +303,7 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
         tag_data: Some(TagData {
             num: vec![TagValue {
                 val_type: "value",
-                val: scenario.road.num_lanes as u32,
+                val: road.num_lanes as u32,
             }],
         }),
     });
@@ -454,18 +459,18 @@ fn build_objects_and_frames(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::RoadSpec;
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::scenario::model::{
         Acceleration, ActorTrajectory, Position, Scenario, State, ValidationInfo, Velocity,
     };
 
     fn make_scenario(all_satisfied: bool) -> Scenario {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -505,12 +510,12 @@ mod tests {
     /// which E5 fixed to be a *right* change, matching `cartesian.rs`) or
     /// decreases (`1 -> 0`, a *left* change).
     fn make_scenario_with_lane_change(to_higher_lane: bool) -> Scenario {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -634,12 +639,12 @@ mod tests {
         // A RoadType* lane-count heuristic would ship a guess under the
         // ontology URI. No RoadType* tag is emitted at all, for any lane
         // configuration, until a real `road_class` field exists.
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 4,
             lane_width: 3.5,
             lane_directions: vec![1, 1, 1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -672,12 +677,12 @@ mod tests {
 
     #[test]
     fn test_pedestrian_crossing_tag() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("pedestrian_crossing".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -724,12 +729,12 @@ mod tests {
         // Mixed [1,1,-1,-1]: neither TravelDirectionRight nor
         // TravelDirectionLeft, since a bidirectional road has no single
         // travel direction to report. Emitting both would convey nothing.
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 4,
             lane_width: 3.5,
             lane_directions: vec![1, 1, -1, -1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -762,12 +767,12 @@ mod tests {
 
     #[test]
     fn test_motion_accelerate_decelerate() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -818,12 +823,12 @@ mod tests {
 
     #[test]
     fn test_no_vehicle_car_for_pedestrian_only() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("pedestrian_crossing".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -932,12 +937,12 @@ mod tests {
     #[test]
     fn test_empty_lane_directions() {
         // lane_directions: vec![] → no RoadType*, no TravelDirectionRight/Left, no panic
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 0,
             lane_width: 3.5,
             lane_directions: vec![],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
@@ -985,12 +990,12 @@ mod tests {
 
     #[test]
     fn test_pedestrian_scenario_motion_tag() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("pedestrian_crossing".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),

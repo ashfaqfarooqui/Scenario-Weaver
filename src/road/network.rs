@@ -4,15 +4,15 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use super::geometry::Segment;
 use super::{LaneId, PathId};
-use crate::dsl::types::RoadSpec;
+use crate::dsl::types::StraightRoadSpec;
 
 /// A road network: the input of [`super::compile`].
 #[derive(Debug, Clone)]
 pub(crate) enum RoadNetwork {
     /// The straight road of the YAML. It compiles to one path.
-    Straight(RoadSpec),
-    /// Lanes made of lines and arcs, and the paths across them. Stage 1 has no YAML for this
-    /// form (D1). [`RoadNetwork::t_junction`] builds one.
+    Straight(StraightRoadSpec),
+    /// Lanes made of lines and arcs, and the paths across them. The YAML gives this form only
+    /// as the `t_junction` preset (D1 a1), which [`RoadNetwork::t_junction`] builds.
     Lanes(LaneNetwork),
 }
 
@@ -57,10 +57,6 @@ impl RoadNetwork {
     ///   `north_out`.
     /// - `straight_nb`: `south_in`, `nb_through`, `north_out`.
     /// - `straight_sb`: `north_in`, `sb_through`, `south_out`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "stage 2 of the junction work uses this")
-    )]
     pub fn t_junction(lane_width: f64, corner: f64, arm_length: f64) -> Self {
         let w = lane_width;
         let edge = w + corner;

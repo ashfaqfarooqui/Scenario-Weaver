@@ -53,6 +53,10 @@ const VEHICLE_WIDTH: f64 = visualization_common::VEHICLE_WIDTH as f64;
 /// std::fs::write("scenario.svg", svg).unwrap();
 /// ```
 pub fn export_to_svg(scenario: &Scenario) -> Result<String> {
+    scenario
+        .road
+        .straight_for("the SVG export")
+        .map_err(crate::error::ScenarioGenError::InvalidSpec)?;
     let visualizer = SvgVisualizer::new(scenario);
     visualizer.generate()
 }
@@ -268,8 +272,9 @@ impl<'a> SvgVisualizer<'a> {
         let mut group = Group::new().set("id", "lane_markings");
 
         // Use static road geometry from road spec
-        let num_lanes = self.scenario.road.num_lanes;
-        let lane_width = self.scenario.road.lane_width;
+        let road = self.scenario.road.expect_straight();
+        let num_lanes = road.num_lanes;
+        let lane_width = road.lane_width;
         let road_width = num_lanes as f64 * lane_width;
 
         // Draw lane dividers between lanes (dashed lines)
@@ -657,12 +662,12 @@ mod tests {
             scenario_type: "cut_in_left".to_string(),
             time_step: 1.0,
             duration: 1.0,
-            road: crate::dsl::types::RoadSpec {
+            road: crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
                 num_lanes: 2,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1],
                 road_length: None,
-            },
+            }),
             actors: vec![
                 ActorTrajectory {
                     id: "ego".to_string(),

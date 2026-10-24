@@ -68,6 +68,7 @@ fn test_road_files_are_valid_yaml() {
 
         let road: scenario_weaver::dsl::types::RoadSpec = serde_saphyr::from_str(&content)
             .unwrap_or_else(|_| panic!("should parse {}", filename));
+        let road = road.as_straight().expect("a straight road");
 
         assert_eq!(
             road.num_lanes, *expected_lanes,
@@ -133,10 +134,12 @@ fn test_imported_road_matches_file_content() {
     let road_content = std::fs::read_to_string(&road_file).unwrap();
     let road_direct: scenario_weaver::dsl::types::RoadSpec =
         serde_saphyr::from_str(&road_content).unwrap();
+    let road_direct = road_direct.as_straight().expect("a straight road");
 
     let fixture = ImportFixture::new("  - ../roads/4_lane_bidirectional.yaml");
     let spec = parse_yaml_file(&fixture.yaml).expect("should parse");
     let road_imported = spec.road.expect("should have road");
+    let road_imported = road_imported.as_straight().expect("a straight road");
 
     assert_eq!(road_imported.num_lanes, road_direct.num_lanes);
     assert_eq!(road_imported.lane_width, road_direct.lane_width);

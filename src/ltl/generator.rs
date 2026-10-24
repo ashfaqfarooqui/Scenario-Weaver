@@ -42,7 +42,7 @@ impl LTLGenerator {
         let formula = behavior.and(safety);
         crate::ltl::pairs::check_pair_relations(
             &formula,
-            &crate::road::straight_graph(spec),
+            &crate::road::lane_graph(spec)?,
             &crate::solver::encoder::actor_paths(spec),
         )
         .map_err(ScenarioGenError::InvalidSpec)?;

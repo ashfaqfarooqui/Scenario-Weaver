@@ -175,7 +175,7 @@ mod objective {
             s2.lane(),
             s1.position().y,
             s2.position().y,
-            scenario.road.lane_width,
+            scenario.road.lane_width(),
         )
     }
 

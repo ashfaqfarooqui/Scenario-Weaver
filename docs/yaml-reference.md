@@ -150,6 +150,15 @@ In short: use the actor's `acceleration` range for a real longitudinal bound,
 
 ## `RoadSpec`
 
+The top-level `road` key has one of two forms:
+
+- The straight form: the keys in the table below.
+- The junction form: one key, `t_junction`. See [`t_junction`](#t_junction).
+
+A road with keys of the two forms is a parse error.
+
+### The straight form
+
 A single straight road with a fixed number of lanes, each carrying traffic in
 one direction. Nested under the top-level `road` key.
 
@@ -173,6 +182,37 @@ that disagrees with the motion on it.
 
 If you omit `lane_directions`, every lane is forward. A three-lane road
 without the key gets `[1, 1, 1]`.
+
+### `t_junction`
+
+A T-junction preset. The main road goes from south to north. The stem comes from the west.
+Each arm has one lane in each direction, with right-hand traffic. The YAML gives three
+values. It does not give lines or arcs.
+
+```yaml skip
+road:
+  t_junction:
+    lane_width: 3.5
+    corner: 2.0
+    arm_length: 50.0
+```
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `lane_width` | float (m) | yes | Width of each lane. Must be finite and positive, and within `[1.0, 20.0]`. |
+| `corner` | float (m) | yes | Distance from the far edge of the stem to the edge of the junction area. The left turn is a quarter arc with the radius `1.5 * lane_width + corner`. Must be finite and positive. |
+| `arm_length` | float (m) | yes | Length of each arm outside the junction area. Must be finite and positive. |
+
+The road compiler makes three paths from the preset:
+
+- `left_turn`: from the stem to the north arm.
+- `straight_nb`: from south to north.
+- `straight_sb`: from north to south.
+
+The `left_turn` path crosses the `straight_sb` path in the junction area.
+
+No scenario type accepts a `t_junction` road at this time. A spec with this road gives a
+validation error that names the scenario type and the road form.
 
 ## `ActorSpec`
 

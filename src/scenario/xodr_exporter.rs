@@ -52,6 +52,10 @@ use vec1::{vec1, Size0Error, Vec1};
 /// # Errors
 /// Returns an error if XML serialization fails.
 pub fn export_to_xodr(scenario: &Scenario, rules: &RulesSpec) -> Result<String> {
+    let road = scenario
+        .road
+        .straight_for("the XODR export")
+        .map_err(ScenarioGenError::InvalidSpec)?;
     let (start_x, road_length) = road_geometry(scenario, rules.road_length_per_second);
 
     let header = Header {
@@ -67,13 +71,8 @@ pub fn export_to_xodr(scenario: &Scenario, rules: &RulesSpec) -> Result<String> 
     // Place the reference line at y = n_forward * lane_width so that forward
     // (right) lanes project downward into y > 0 space, matching the scenario's
     // lane coordinate formula: py = lane * lane_width + lane_width/2.
-    let n_forward = scenario
-        .road
-        .lane_directions
-        .iter()
-        .filter(|&&d| d == 1)
-        .count();
-    let reference_y = n_forward as f64 * scenario.road.lane_width;
+    let n_forward = road.lane_directions.iter().filter(|&&d| d == 1).count();
+    let reference_y = n_forward as f64 * road.lane_width;
 
     let geometry = Geometry {
         s: Length::new::<meter>(0.0),
@@ -159,6 +158,7 @@ pub(crate) fn compute_road_geometry(scenario: &Scenario) -> (f64, f64) {
 fn road_geometry(scenario: &Scenario, road_length_per_second: f64) -> (f64, f64) {
     let spec_length = scenario
         .road
+        .expect_straight()
         .road_length
         .unwrap_or(scenario.duration * road_length_per_second);
 
@@ -205,7 +205,8 @@ fn road_geometry(scenario: &Scenario, road_length_per_second: f64) -> (f64, f64)
 fn sidewalk_widths(scenario: &Scenario, sidewalk_width: f64) -> (f64, f64) {
     const MARGIN: f64 = 0.5;
 
-    let road_width = scenario.road.num_lanes as f64 * scenario.road.lane_width;
+    let road = scenario.road.expect_straight();
+    let road_width = road.num_lanes as f64 * road.lane_width;
     let mut max_right_excess = 0.0_f64; // py < 0, magnitude of overshoot
     let mut max_left_excess = 0.0_f64; // py > road_width, magnitude of overshoot
 
@@ -309,7 +310,7 @@ fn center_road_mark() -> RoadMark {
 /// the trajectory actually does, the same trajectory-driven pattern used for
 /// road length.
 fn build_lane_section(scenario: &Scenario, sidewalk_width: f64) -> Result<LaneSection> {
-    let road = &scenario.road;
+    let road = scenario.road.expect_straight();
     let (right_sidewalk_width, left_sidewalk_width) = sidewalk_widths(scenario, sidewalk_width);
 
     let center = Center {
@@ -446,7 +447,7 @@ fn sidewalk_lane(width: f64) -> Lane {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::RoadSpec;
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::scenario::model::Scenario;
     use crate::solver::encoder::SIDEWALK_WIDTH;
     use uom::si::length::meter;
@@ -456,12 +457,12 @@ mod tests {
             "test".to_string(),
             0.1,
             10.0,
-            RoadSpec {
+            RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: directions.len(),
                 lane_width: 3.5,
                 lane_directions: directions,
                 road_length,
-            },
+            }),
         )
     }
 

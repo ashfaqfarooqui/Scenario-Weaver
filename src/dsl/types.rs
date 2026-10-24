@@ -890,13 +890,118 @@ impl ScenarioType {
     }
 }
 
+/// The road of a scenario: a straight road or a T-junction preset.
+///
+/// The YAML gives one of two forms. The straight form has the keys of
+/// [`StraightRoadSpec`]. The junction form has one key, `t_junction`, with the values of
+/// [`TJunctionSpec`]. The serialized form is the YAML form.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(try_from = "RoadSpecInput", into = "RoadSpecInput")]
+pub enum RoadSpec {
+    /// One straight road with lanes side by side.
+    Straight(StraightRoadSpec),
+    /// A T-junction with one lane in each direction on each arm.
+    TJunction(TJunctionSpec),
+}
+
+impl RoadSpec {
+    /// The straight road, or `None` for a junction.
+    pub fn as_straight(&self) -> Option<&StraightRoadSpec> {
+        match self {
+            RoadSpec::Straight(road) => Some(road),
+            RoadSpec::TJunction(_) => None,
+        }
+    }
+
+    /// The name of the road form in the YAML: `straight` or `t_junction`.
+    pub fn form(&self) -> &'static str {
+        match self {
+            RoadSpec::Straight(_) => "straight",
+            RoadSpec::TJunction(_) => "t_junction",
+        }
+    }
+
+    /// The straight road. For a junction, a message that names `output`, the output that
+    /// needs a straight road. Each exporter calls this until it can write a junction.
+    pub(crate) fn straight_for(&self, output: &str) -> Result<&StraightRoadSpec, String> {
+        self.as_straight().ok_or_else(|| {
+            format!(
+                "{output} needs a straight road; the road is `{}`",
+                self.form()
+            )
+        })
+    }
+
+    /// The straight road, for code that runs after [`RoadSpec::straight_for`] gave `Ok`.
+    ///
+    /// # Panics
+    /// If the road is a junction.
+    pub(crate) fn expect_straight(&self) -> &StraightRoadSpec {
+        match self {
+            RoadSpec::Straight(road) => road,
+            RoadSpec::TJunction(_) => {
+                unreachable!(
+                    "the exporter rejects a junction road before it reads the straight road"
+                )
+            }
+        }
+    }
+
+    /// The width of each lane, in metres.
+    pub fn lane_width(&self) -> f64 {
+        match self {
+            RoadSpec::Straight(road) => road.lane_width,
+            RoadSpec::TJunction(junction) => junction.lane_width,
+        }
+    }
+
+    /// Validate the road specification.
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            RoadSpec::Straight(road) => road.validate(),
+            RoadSpec::TJunction(junction) => junction.validate(),
+        }
+    }
+}
+
+/// A T-junction preset (D1 a1): a main road from south to north and a stem from the west.
+/// Each arm has one lane in each direction, with right-hand traffic.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TJunctionSpec {
+    /// Width of each lane in metres.
+    pub lane_width: f64,
+    /// Distance in metres from the edge of the far road to the edge of the junction area.
+    /// The left turn is a quarter arc of radius `1.5 * lane_width + corner`.
+    pub corner: f64,
+    /// Length in metres of each arm outside the junction area.
+    pub arm_length: f64,
+}
+
+impl TJunctionSpec {
+    /// Validate the junction: each value is finite and positive.
+    pub fn validate(&self) -> Result<(), String> {
+        for (key, value) in [
+            ("lane_width", self.lane_width),
+            ("corner", self.corner),
+            ("arm_length", self.arm_length),
+        ] {
+            if !(value.is_finite() && value > 0.0) {
+                return Err(format!(
+                    "road.t_junction.{key} must be finite and positive, got {value}"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Single straight road with configurable lanes, widths, and per-lane directions.
 ///
 /// Bidirectional traffic is modeled by assigning `+1` (forward) or `-1` (backward)
 /// to each lane in `lane_directions`.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(from = "RoadSpecInput")]
-pub struct RoadSpec {
+#[derive(Debug, Clone)]
+pub struct StraightRoadSpec {
     /// Number of lanes (total, both directions)
     pub num_lanes: usize,
 
@@ -909,11 +1014,10 @@ pub struct RoadSpec {
     pub lane_directions: Vec<i32>,
 
     /// Length of the road in meters (optional, will be calculated if not provided)
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub road_length: Option<f64>,
 }
 
-impl RoadSpec {
+impl StraightRoadSpec {
     /// Get the direction of a specific lane
     pub fn get_lane_direction(&self, lane: usize) -> i32 {
         if lane < self.lane_directions.len() {
@@ -986,25 +1090,73 @@ impl RoadSpec {
 
 /// The YAML shape of [`RoadSpec`]. An omitted `lane_directions` depends on
 /// `num_lanes`, which a serde field default cannot read, so it is filled here.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct RoadSpecInput {
-    num_lanes: usize,
-    lane_width: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    num_lanes: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lane_width: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     lane_directions: Option<Vec<i32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     road_length: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    t_junction: Option<TJunctionSpec>,
 }
 
-impl From<RoadSpecInput> for RoadSpec {
-    fn from(input: RoadSpecInput) -> Self {
-        RoadSpec {
-            num_lanes: input.num_lanes,
-            lane_width: input.lane_width,
+impl TryFrom<RoadSpecInput> for RoadSpec {
+    type Error = String;
+
+    fn try_from(input: RoadSpecInput) -> Result<Self, String> {
+        if let Some(junction) = input.t_junction {
+            let straight_keys = [
+                ("num_lanes", input.num_lanes.is_some()),
+                ("lane_width", input.lane_width.is_some()),
+                ("lane_directions", input.lane_directions.is_some()),
+                ("road_length", input.road_length.is_some()),
+            ];
+            if let Some((key, _)) = straight_keys.iter().find(|(_, set)| *set) {
+                return Err(format!(
+                    "road: `t_junction` and `{key}` cannot be in one road; \
+                     put the lane width in `t_junction.lane_width`"
+                ));
+            }
+            return Ok(RoadSpec::TJunction(junction));
+        }
+        let num_lanes = input
+            .num_lanes
+            .ok_or("road: missing field `num_lanes` (or give `t_junction`)")?;
+        let lane_width = input
+            .lane_width
+            .ok_or("road: missing field `lane_width` (or give `t_junction`)")?;
+        Ok(RoadSpec::Straight(StraightRoadSpec {
+            num_lanes,
+            lane_width,
             // Omitted means all lanes forward (backward compatible)
-            lane_directions: input
-                .lane_directions
-                .unwrap_or_else(|| vec![1; input.num_lanes]),
+            lane_directions: input.lane_directions.unwrap_or_else(|| vec![1; num_lanes]),
             road_length: input.road_length,
+        }))
+    }
+}
+
+impl From<RoadSpec> for RoadSpecInput {
+    fn from(road: RoadSpec) -> Self {
+        match road {
+            RoadSpec::Straight(road) => RoadSpecInput {
+                num_lanes: Some(road.num_lanes),
+                lane_width: Some(road.lane_width),
+                lane_directions: Some(road.lane_directions),
+                road_length: road.road_length,
+                t_junction: None,
+            },
+            RoadSpec::TJunction(junction) => RoadSpecInput {
+                num_lanes: None,
+                lane_width: None,
+                lane_directions: None,
+                road_length: None,
+                t_junction: Some(junction),
+            },
         }
     }
 }
@@ -1509,18 +1661,25 @@ impl ScenarioSpec {
 
     /// Get lane width (3.5 m when the spec has no road)
     pub fn get_lane_width(&self) -> f64 {
-        self.road.as_ref().map_or(3.5, |r| r.lane_width)
+        self.road.as_ref().map_or(3.5, RoadSpec::lane_width)
     }
 
     /// Get lane direction (backward compatible)
-    /// Returns +1 for forward lanes, -1 for backward lanes
+    /// Returns +1 for forward lanes, -1 for backward lanes. A spec with no straight road
+    /// gives +1.
     pub fn get_lane_direction(&self, lane: usize) -> i32 {
-        self.road.as_ref().map_or(1, |r| r.get_lane_direction(lane)) // Default: all forward
+        self.straight_road()
+            .map_or(1, |r| r.get_lane_direction(lane)) // Default: all forward
     }
 
-    /// Get number of lanes (backward compatible)
+    /// Get number of lanes (backward compatible). A spec with no straight road gives 2.
     pub fn get_num_lanes(&self) -> usize {
-        self.road.as_ref().map_or(2, |r| r.num_lanes) // Default: 2 lanes
+        self.straight_road().map_or(2, |r| r.num_lanes) // Default: 2 lanes
+    }
+
+    /// The straight road of the spec, or `None` for no road or a junction.
+    fn straight_road(&self) -> Option<&StraightRoadSpec> {
+        self.road.as_ref().and_then(RoadSpec::as_straight)
     }
 
     /// Get bicycle parameters for an actor (uses actor-specific params or scenario defaults)
@@ -1614,6 +1773,15 @@ impl ScenarioSpec {
         // Validate road specification
         if let Some(road) = &self.road {
             road.validate()?;
+            let graph = crate::road::lane_graph(self).map_err(|e| format!("road: {e}"))?;
+            let paths = self.scenario_type.get_model().actor_paths(self);
+            if let Some(path) = paths.values().find(|path| graph.path(path).is_none()) {
+                return Err(format!(
+                    "scenario type `{}` does not accept a `{}` road: the road has no path `{path}`",
+                    self.scenario_type,
+                    road.form()
+                ));
+            }
         }
 
         // `lane_width` had a lower bound but no upper one, and the
@@ -1756,7 +1924,7 @@ impl ScenarioSpec {
             // `road.lane_directions.len() == num_lanes` are both already
             // guaranteed by the checks above and by `RoadSpec::validate`, so
             // this index cannot panic.)
-            if let Some(road) = &self.road {
+            if let Some(road) = self.straight_road() {
                 let lane_dir = road.lane_directions[actor.lane];
                 if actor.direction != lane_dir {
                     return Err(format!(
@@ -2299,7 +2467,7 @@ mod tests {
     #[test]
     fn test_validate_rejects_an_absurd_lane_width() {
         let mut spec = create_valid_spec();
-        if let Some(road) = spec.road.as_mut() {
+        if let Some(RoadSpec::Straight(road)) = spec.road.as_mut() {
             road.lane_width = 500.0;
         }
         let err = spec.validate().expect_err("a 500 m lane is not a lane");
@@ -2387,6 +2555,28 @@ mod tests {
                 "no road",
                 |s| s.road = None,
                 "road specification is required",
+            ),
+            (
+                "zero t_junction corner",
+                |s| {
+                    s.road = Some(RoadSpec::TJunction(TJunctionSpec {
+                        lane_width: 3.5,
+                        corner: 0.0,
+                        arm_length: 50.0,
+                    }))
+                },
+                "road.t_junction.corner must be finite and positive, got 0",
+            ),
+            (
+                "cut_in_left on a t_junction road",
+                |s| {
+                    s.road = Some(RoadSpec::TJunction(TJunctionSpec {
+                        lane_width: 3.5,
+                        corner: 2.0,
+                        arm_length: 50.0,
+                    }))
+                },
+                "scenario type `cut_in_left` does not accept a `t_junction` road",
             ),
             (
                 "zero time_step",
@@ -2774,7 +2964,7 @@ mod tests {
     /// `RoadSpec::validate`: each rejection names its own check.
     #[test]
     fn test_road_spec_rejects_each_broken_road_with_its_own_message() {
-        let rows: &[(&str, fn(&mut RoadSpec), &str)] = &[
+        let rows: &[(&str, fn(&mut StraightRoadSpec), &str)] = &[
             (
                 "lane_directions shorter than num_lanes",
                 |r| r.lane_directions = vec![1, 1, -1],
@@ -2820,7 +3010,7 @@ mod tests {
         ];
 
         for (name, apply, expected) in rows {
-            let mut road = RoadSpec {
+            let mut road = StraightRoadSpec {
                 num_lanes: 4,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1, -1, -1],
@@ -2922,7 +3112,7 @@ mod tests {
 
     #[test]
     fn test_road_spec_accepts_forward_then_backward_block() {
-        let ok = RoadSpec {
+        let ok = StraightRoadSpec {
             num_lanes: 4,
             lane_width: 3.5,
             lane_directions: vec![1, 1, -1, -1],
@@ -2930,7 +3120,7 @@ mod tests {
         };
         assert!(ok.validate().is_ok());
 
-        let all_forward = RoadSpec {
+        let all_forward = StraightRoadSpec {
             num_lanes: 3,
             lane_width: 3.5,
             lane_directions: vec![1, 1, 1],
@@ -2938,7 +3128,7 @@ mod tests {
         };
         assert!(all_forward.validate().is_ok());
 
-        let all_backward = RoadSpec {
+        let all_backward = StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![-1, -1],
@@ -2949,7 +3139,7 @@ mod tests {
 
     #[test]
     fn test_get_lane_direction() {
-        let road = RoadSpec {
+        let road = StraightRoadSpec {
             num_lanes: 4,
             lane_width: 3.5,
             lane_directions: vec![1, 1, -1, -1],
@@ -3030,6 +3220,43 @@ num_scenarios: 1
         assert_eq!(spec.get_lane_direction(2), -1);
     }
 
+    /// The YAML road has two forms. A `t_junction` road writes back in the form it was read
+    /// in, as the JSON of a scenario carries it. A road with keys of both forms, or a
+    /// straight road with no `num_lanes`, gives a message that names the key.
+    #[test]
+    fn test_road_spec_yaml_gives_one_form_or_a_message_that_names_the_key() {
+        let junction = "t_junction: {lane_width: 3.5, corner: 2.0, arm_length: 50.0}";
+        let road: RoadSpec = serde_saphyr::from_str(junction).expect("a t_junction road parses");
+        assert_eq!(
+            serde_json::to_value(&road).expect("the road serializes"),
+            serde_json::json!({"t_junction": {"lane_width": 3.5, "corner": 2.0, "arm_length": 50.0}})
+        );
+
+        let rows: &[(&str, &str, &str)] = &[
+            (
+                "t_junction with num_lanes",
+                "num_lanes: 2\nt_junction: {lane_width: 3.5, corner: 2.0, arm_length: 50.0}",
+                "`t_junction` and `num_lanes` cannot be in one road",
+            ),
+            (
+                "straight road with no num_lanes",
+                "lane_width: 3.5",
+                "missing field `num_lanes`",
+            ),
+            (
+                "t_junction with no arm_length",
+                "t_junction: {lane_width: 3.5, corner: 2.0}",
+                "missing field `arm_length`",
+            ),
+        ];
+        for (name, yaml, expected) in rows {
+            let err = serde_saphyr::from_str::<RoadSpec>(yaml)
+                .expect_err(&format!("row '{name}' must not parse"))
+                .to_string();
+            assert!(err.contains(expected), "row '{name}': got {err}");
+        }
+    }
+
     /// An omitted `lane_directions` means every declared lane drives forward.
     #[test]
     fn test_road_spec_parse_resolves_lane_directions_against_num_lanes() {
@@ -3052,6 +3279,7 @@ num_scenarios: 1
                 .unwrap_or_else(|e| panic!("row '{name}' must parse: {e}"));
             road.validate()
                 .unwrap_or_else(|e| panic!("row '{name}' must be valid: {e}"));
+            let road = road.as_straight().expect("a straight road");
             assert_eq!(road.lane_directions, *expected, "row '{name}'");
         }
     }

@@ -1,6 +1,6 @@
 //! YAML parser for DSL specifications
 
-use super::types::ScenarioSpec;
+use super::types::{RoadSpec, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use serde::Deserialize;
 use std::path::Path;
@@ -56,7 +56,7 @@ fn finish_spec(mut spec: ScenarioSpec) -> Result<ScenarioSpec> {
     spec.validate().map_err(ScenarioGenError::InvalidSpec)?;
 
     // Calculate and store road length for consistency
-    if let Some(road) = &mut spec.road {
+    if let Some(RoadSpec::Straight(road)) = &mut spec.road {
         // Use provided road_length, or calculate based on duration + max speed buffer
         let road_length = road.road_length.unwrap_or({
             // Calculate road length based on duration + max speed assumption
@@ -392,6 +392,7 @@ num_scenarios: 1
             let road = spec
                 .road
                 .unwrap_or_else(|| panic!("{case}: the spec has no road"));
+            let road = road.expect_straight();
             assert_eq!(
                 (road.num_lanes, road.lane_width, &road.lane_directions),
                 (*lanes, *width, directions),

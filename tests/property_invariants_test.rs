@@ -67,7 +67,7 @@
 
 mod common;
 
-use scenario_weaver::dsl::types::{ScenarioSpec, ValueOrRange};
+use scenario_weaver::dsl::types::{RoadSpec, ScenarioSpec, ValueOrRange};
 
 use common::check_scenario_invariants;
 
@@ -126,7 +126,7 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
 
     match axis {
         Axis::LaneWidth(lane_width) => {
-            if let Some(road) = spec.road.as_mut() {
+            if let Some(RoadSpec::Straight(road)) = spec.road.as_mut() {
                 road.lane_width = lane_width;
             }
         }

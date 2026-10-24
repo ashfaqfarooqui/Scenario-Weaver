@@ -464,22 +464,23 @@ impl Acceleration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dsl::types::StraightRoadSpec;
 
     #[test]
     fn test_scenario_creation() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let scenario = Scenario::new("cut_in_left".to_string(), 0.5, 10.0, road);
 
         assert_eq!(scenario.scenario_type, "cut_in_left");
         assert_eq!(scenario.time_step, 0.5);
         assert_eq!(scenario.duration, 10.0);
-        assert_eq!(scenario.road.num_lanes, 2);
-        assert_eq!(scenario.road.lane_width, 3.5);
+        assert_eq!(scenario.road.expect_straight().num_lanes, 2);
+        assert_eq!(scenario.road.lane_width(), 3.5);
         assert!(!scenario.scenario_id.is_empty());
     }
 
@@ -518,12 +519,12 @@ mod tests {
 
     #[test]
     fn test_json_serialization() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 10.0, road);
 
         let mut ego_traj = ActorTrajectory::new("ego".to_string(), "ego".to_string());
@@ -545,7 +546,7 @@ mod tests {
         let deserialized: Scenario = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.scenario_type, "cut_in_left");
         assert_eq!(deserialized.actors.len(), 1);
-        assert_eq!(deserialized.road.num_lanes, 2);
-        assert_eq!(deserialized.road.lane_width, 3.5);
+        assert_eq!(deserialized.road.expect_straight().num_lanes, 2);
+        assert_eq!(deserialized.road.lane_width(), 3.5);
     }
 }

@@ -102,7 +102,8 @@ impl ViewportBounds {
 
         // Include road extent in bounds to ensure all lanes are visible
         y_min = y_min.min(0.0);
-        y_max = y_max.max(scenario.road.num_lanes as f64 * scenario.road.lane_width);
+        let road = scenario.road.expect_straight();
+        y_max = y_max.max(road.num_lanes as f64 * road.lane_width);
 
         // Add padding (10% on each side)
         let x_range = x_max - x_min;

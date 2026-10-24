@@ -15,7 +15,7 @@ use z3::ast::{Bool, Int, Real};
 use z3::SatResult;
 
 use crate::dsl::types::{CoordinateSystem, ScenarioSpec};
-use crate::road::{LaneGraph, PairRelation, PathId, STRAIGHT_PATH};
+use crate::road::{LaneGraph, PairRelation, PathId};
 use crate::solver::backend::{SolverBackend, Z3Backend};
 use crate::solver::coordinate_encoder::CoordinateEncoder;
 use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
@@ -35,13 +35,10 @@ use crate::solver::encoders::cartesian::CartesianEncoder;
 #[doc(hidden)]
 pub const SIDEWALK_WIDTH: f64 = 2.0;
 
-/// The path of each actor of `spec`, by actor id. Stage 1 has only the straight road, thus
-/// each actor is on its one path, [`STRAIGHT_PATH`].
+/// The path of each actor of `spec`, by actor id. The scenario model of the spec gives the
+/// paths (D6, `ScenarioModel::actor_paths`).
 pub(crate) fn actor_paths(spec: &ScenarioSpec) -> BTreeMap<String, PathId> {
-    spec.actors
-        .iter()
-        .map(|a| (a.id.clone(), STRAIGHT_PATH.to_string()))
-        .collect()
+    spec.scenario_type.get_model().actor_paths(spec)
 }
 
 /// Trait providing read-only access to Z3 variables for scenario-specific constraints.
@@ -129,9 +126,14 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// coordinate system specified in the scenario spec.
     ///
     /// Note: This must be called within a `z3::with_z3_config()` callback.
+    ///
+    /// # Panics
+    /// If the road of `spec` does not compile. `ScenarioSpec::validate` rejects such a spec,
+    /// and generation validates the spec before it makes an encoder.
     pub fn with_backend(spec: ScenarioSpec, backend: B) -> Self {
         let horizon = spec.num_time_steps();
-        let road = crate::road::straight_graph(&spec);
+        let road = crate::road::lane_graph(&spec)
+            .unwrap_or_else(|e| panic!("a validated spec has a road that compiles: {e}"));
 
         // Dispatch to appropriate encoder based on coordinate system
         let coord_encoder: Box<dyn CoordinateEncoder<B>> = match spec.coordinate_system {

@@ -554,7 +554,7 @@ fn create_blocking_clause<B: Z3Backend + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::RoadSpec;
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::ltl::generator::LTLGenerator;
     use crate::test_support::cut_in_left_spec;
 
@@ -603,12 +603,12 @@ mod tests {
             scenario_type: "cut_in_left".to_string(),
             time_step: 0.5,
             duration: 1.0,
-            road: RoadSpec {
+            road: RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 1,
                 lane_width: 3.5,
                 lane_directions: vec![1],
                 road_length: None,
-            },
+            }),
             actors: vec![],
             validation: crate::scenario::model::ValidationInfo {
                 min_ttc: None,

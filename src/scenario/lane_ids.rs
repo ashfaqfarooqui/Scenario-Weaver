@@ -24,7 +24,7 @@
 //! than recomputing the mapping with its own counters, so the two files
 //! cannot drift apart again.
 
-use crate::dsl::types::RoadSpec;
+use crate::dsl::types::StraightRoadSpec;
 
 /// The OpenDRIVE road id used by every road this crate exports. There is
 /// always exactly one `<road>` per scenario (`xodr_exporter::export_to_xodr`
@@ -48,7 +48,7 @@ pub const XODR_ROAD_ID: &str = "0";
 // `tests/artifact_validation_test.rs` (`xodr_driving_lane_ids_match_lane_ids_helper`).
 #[doc(hidden)]
 #[must_use]
-pub fn lane_index_to_xodr_id(road: &RoadSpec, lane: usize) -> i64 {
+pub fn lane_index_to_xodr_id(road: &StraightRoadSpec, lane: usize) -> i64 {
     let n_forward: i64 = road
         .lane_directions
         .iter()
@@ -85,8 +85,8 @@ pub fn lane_index_to_xodr_id(road: &RoadSpec, lane: usize) -> i64 {
 mod tests {
     use super::*;
 
-    fn road(directions: Vec<i32>) -> RoadSpec {
-        RoadSpec {
+    fn road(directions: Vec<i32>) -> StraightRoadSpec {
+        StraightRoadSpec {
             num_lanes: directions.len(),
             lane_width: 3.5,
             lane_directions: directions,

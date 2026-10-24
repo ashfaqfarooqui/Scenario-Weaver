@@ -251,7 +251,7 @@ fn check_xosc_round_trip(
     }
 
     let road_start_x = xodr.road[0].plan_view.geometry[0].x.get::<meter>();
-    let lane_width = scenario.road.lane_width;
+    let lane_width = scenario.road.lane_width();
     let vertices = xosc_trajectory_vertices(&doc, name);
     for actor in &scenario.actors {
         let got = vertices.get(actor.id.as_str()).unwrap_or_else(|| {
@@ -362,7 +362,7 @@ fn check_xodr_structure(name: &str, doc: &opendrive::core::OpenDrive) {
 fn xodr_driving_lane_ids_match_lane_ids_helper() {
     for name in ["simple_bidirectional.yaml", "cut_in_left.yaml"] {
         let scenario = common::generate_example(name);
-        let road = &scenario.road;
+        let road = scenario.road.as_straight().expect("a straight road");
         assert!(
             road.lane_directions.len() >= 2,
             "{name}: expected a multi-lane road, got {:?}",

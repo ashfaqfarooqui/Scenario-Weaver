@@ -153,7 +153,11 @@ fn test_with_import_example_loads_from_its_own_directory() {
     let spec = scenario_weaver::dsl::parse_yaml_file(&path)
         .unwrap_or_else(|e| panic!("with_import.yaml should resolve its own imports: {e}"));
 
-    let road = spec.road.as_ref().expect("import should supply a road");
+    let road = spec
+        .road
+        .as_ref()
+        .and_then(|r| r.as_straight())
+        .expect("import should supply a straight road");
     assert_eq!(road.num_lanes, 4);
     assert_eq!(road.lane_directions, vec![1, 1, -1, -1]);
 

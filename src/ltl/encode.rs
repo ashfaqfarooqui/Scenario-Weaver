@@ -555,7 +555,7 @@ mod strictness_coverage_impl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{RoadSpec, ValueOrRange};
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec, ValueOrRange};
     use crate::solver::backend::SolverBackend;
     use crate::solver::encoder::{Z3Encoder, METRIC_TOL};
     use crate::solver::encoder_utils::extract_real;
@@ -756,12 +756,12 @@ mod tests {
 
             let mut spec = two_actor_same_lane_spec();
             spec.actors[1].direction = -1;
-            spec.road = Some(RoadSpec {
+            spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 2,
                 lane_width: 3.5,
                 lane_directions: vec![1, -1],
                 road_length: None,
-            });
+            }));
             spec.actors[1].lane = 1;
 
             // Variables only: the UNSAT must come from the two `Ahead` terms alone.

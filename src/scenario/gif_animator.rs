@@ -185,6 +185,10 @@ struct GifAnimator<'a> {
 
 impl<'a> GifAnimator<'a> {
     fn new(scenario: &'a Scenario, resolution: Resolution) -> Result<Self> {
+        scenario
+            .road
+            .straight_for("the GIF export")
+            .map_err(ScenarioGenError::GifExport)?;
         let config = AnimatorConfig::from_scenario(scenario, resolution);
 
         // Load embedded font
@@ -307,8 +311,9 @@ impl<'a> GifAnimator<'a> {
     /// Add lane markings
     fn draw_lane_markings(&self, image: &mut RgbImage) {
         // Use static road geometry from road spec
-        let num_lanes = self.scenario.road.num_lanes;
-        let lane_width = self.scenario.road.lane_width;
+        let road = self.scenario.road.expect_straight();
+        let num_lanes = road.num_lanes;
+        let lane_width = road.lane_width;
         let road_width = num_lanes as f64 * lane_width;
 
         // Draw lane dividers between lanes (dashed lines)
@@ -580,7 +585,7 @@ impl<'a> GifAnimator<'a> {
                 let step = crate::scenario::metrics::pair_step_metrics(
                     state1,
                     state2,
-                    self.scenario.road.lane_width,
+                    self.scenario.road.lane_width(),
                 );
                 if let Some(d) = step.distance {
                     min_distance = Some(min_distance.map_or(d, |m: f64| m.min(d)));
@@ -644,12 +649,12 @@ mod tests {
             scenario_type: "cut_in_left".to_string(),
             time_step: 1.0,
             duration: 1.0,
-            road: crate::dsl::types::RoadSpec {
+            road: crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
                 num_lanes: 2,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1],
                 road_length: None,
-            },
+            }),
             actors: vec![
                 ActorTrajectory {
                     id: "ego".to_string(),

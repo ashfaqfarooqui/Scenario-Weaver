@@ -7,7 +7,8 @@
 
 use crate::dsl::types::{
     ActorRole, ActorSpec, ConstraintModes, CoordinateSystem, LaneChangeConfig, LaneChangeDirection,
-    OptimizationTarget, RoadSpec, RulesSpec, ScenarioSpec, ScenarioType, ValueOrRange,
+    OptimizationTarget, RoadSpec, RulesSpec, ScenarioSpec, ScenarioType, StraightRoadSpec,
+    ValueOrRange,
 };
 use std::collections::HashMap;
 
@@ -38,12 +39,12 @@ pub(crate) fn actor(
 
 /// A road with `lane_directions.len()` lanes of 3.5 m.
 pub(crate) fn road(lane_directions: Vec<i32>) -> RoadSpec {
-    RoadSpec {
+    RoadSpec::Straight(StraightRoadSpec {
         num_lanes: lane_directions.len(),
         lane_width: 3.5,
         lane_directions,
         road_length: None,
-    }
+    })
 }
 
 /// A spec of `scenario_type` with `actors`: 0.5 s steps, 10 s, `min_ttc` 3 s,

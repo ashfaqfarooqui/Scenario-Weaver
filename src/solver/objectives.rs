@@ -343,7 +343,7 @@ impl GenericEncoder<OptimizerBackend> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::RoadSpec;
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::ltl::formula::LTLFormula;
     use crate::solver::measures::relative_speed;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
@@ -581,12 +581,12 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let mut spec = two_actor_same_lane_spec();
             spec.actors[1].lane = 3;
-            spec.road = Some(RoadSpec {
+            spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 5,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1, 1, 1, 1],
                 road_length: None,
-            });
+            }));
 
             // The npc has no lane change, so the spec is not a valid cut-in: use the
             // full pipeline with no LTL goal.
@@ -611,12 +611,12 @@ mod tests {
         z3::with_z3_config(&cfg2, || {
             let mut spec = two_actor_same_lane_spec();
             spec.actors[1].lane = 3;
-            spec.road = Some(RoadSpec {
+            spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 5,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1, 1, 1, 1],
                 road_length: None,
-            });
+            }));
 
             // The npc has no lane change, so the spec is not a valid cut-in: use the
             // full pipeline with no LTL goal.

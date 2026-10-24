@@ -431,8 +431,12 @@ fn rows() -> Vec<Row> {
             name: "road_length_per_second",
             base: pedestrian_yaml("[8.0, 12.0]", "[-5.0, 2.0]", "[0.8, 1.5]", "walk", ""),
             rules: "  road_length_per_second: 10.0\n",
-            with_rules: Outcome::Holds(|s| s.road.road_length == Some(100.0)),
-            by_default: Outcome::Holds(|s| s.road.road_length == Some(300.0)),
+            with_rules: Outcome::Holds(|s| {
+                s.road.as_straight().unwrap().road_length == Some(100.0)
+            }),
+            by_default: Outcome::Holds(|s| {
+                s.road.as_straight().unwrap().road_length == Some(300.0)
+            }),
         },
         Row {
             name: "sidewalk_width",

@@ -3,6 +3,8 @@
 //! Each scenario type (cut-in, overtake, pedestrian crossing) implements
 //! [`ScenarioModel`] to define its behavioral LTL formula and validation rules.
 
+use std::collections::BTreeMap;
+
 use crate::dsl::types::{ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, Proposition};
@@ -27,6 +29,19 @@ pub trait ScenarioModel: Send + Sync {
     /// This should include initial conditions and scenario-specific behaviors,
     /// but NOT safety constraints (those are handled by generate_safety()).
     fn generate_ltl(&self, spec: &ScenarioSpec) -> Result<LTLFormula>;
+
+    /// The path of each actor in the lane graph of the road, by actor id (D6). The relation
+    /// check, the default safety set and the encoder read this map. Validation rejects a
+    /// road whose lane graph does not have each of these paths.
+    ///
+    /// The default puts each actor on the one path of the straight road,
+    /// [`crate::road::STRAIGHT_PATH`].
+    fn actor_paths(&self, spec: &ScenarioSpec) -> BTreeMap<String, crate::road::PathId> {
+        spec.actors
+            .iter()
+            .map(|a| (a.id.clone(), crate::road::STRAIGHT_PATH.to_string()))
+            .collect()
+    }
 
     /// Generate safety constraints (optional, has default)
     ///
@@ -367,9 +382,12 @@ pub(super) fn push_speed_bounds(spec: &ScenarioSpec, constraints: &mut Vec<LTLFo
 ///
 /// `Ttcgt` and `DistanceGT` go only on the pairs whose paths have a shared frame. On the
 /// straight road this is each pair.
+///
+/// # Errors
+/// `InvalidSpec` if the road does not compile.
 fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     let mut constraints = Vec::new();
-    let graph = crate::road::straight_graph(spec);
+    let graph = crate::road::lane_graph(spec)?;
     let paths = crate::solver::encoder::actor_paths(spec);
     let pairs: Vec<_> = actor_pairs(spec)
         .into_iter()

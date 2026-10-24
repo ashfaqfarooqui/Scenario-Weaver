@@ -147,7 +147,7 @@ mod tests {
 
             // Lane values are valid
             for state in &actor.states {
-                assert!(state.cartesian.lane < spec.road.as_ref().unwrap().num_lanes);
+                assert!(state.cartesian.lane < spec.get_num_lanes());
             }
 
             // Velocity within reasonable bounds (acceleration range [-8, 3] over 10s)
@@ -188,9 +188,10 @@ mod tests {
         let spec = cut_in_left_spec();
         let scenario = run_extraction(&spec);
 
-        let road_spec = spec.road.as_ref().unwrap();
-        assert_eq!(scenario.road.num_lanes, road_spec.num_lanes);
-        assert_eq!(scenario.road.lane_width, road_spec.lane_width);
+        let road_spec = spec.road.as_ref().unwrap().expect_straight();
+        let road = scenario.road.expect_straight();
+        assert_eq!(road.num_lanes, road_spec.num_lanes);
+        assert_eq!(road.lane_width, road_spec.lane_width);
     }
 
     #[test]

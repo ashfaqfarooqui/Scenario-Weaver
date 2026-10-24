@@ -3,7 +3,7 @@
 //! Converts internal Scenario data structures to OpenSCENARIO XML format
 //! with complete trajectory-based actions using openscenario-rs builders.
 
-use crate::dsl::types::{ActorRole, RoadSpec};
+use crate::dsl::types::{ActorRole, StraightRoadSpec};
 use crate::error::Result;
 use crate::scenario::lane_ids::{lane_index_to_xodr_id, XODR_ROAD_ID};
 use crate::scenario::model::{Scenario, State};
@@ -47,6 +47,10 @@ pub fn export_to_xosc_with_road_file(scenario: &Scenario, xodr_path: &str) -> Re
 }
 
 fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<String> {
+    scenario
+        .road
+        .straight_for("the XOSC export")
+        .map_err(crate::error::ScenarioGenError::XoscExport)?;
     // Build scenario description for the header
     let description = build_scenario_description(scenario);
 
@@ -103,7 +107,7 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     // are placed in the same ManeuverGroup, which causes esmini conflicts
     for actor in &scenario.actors {
         // Build trajectory from actor states
-        let trajectory = build_trajectory(actor, &scenario.road, road_start_x)?;
+        let trajectory = build_trajectory(actor, scenario.road.expect_straight(), road_start_x)?;
 
         // Create a separate act for this actor
         let act_name = format!("{}_trajectory_act", actor.id);
@@ -181,7 +185,7 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
 /// bare `WorldPosition` that shares no identifier with the road network.
 fn build_trajectory(
     actor: &crate::scenario::model::ActorTrajectory,
-    road: &RoadSpec,
+    road: &StraightRoadSpec,
     road_start_x: f64,
 ) -> Result<openscenario_rs::types::actions::movement::Trajectory> {
     let mut polyline_builder = TrajectoryBuilder::new()
@@ -251,7 +255,7 @@ fn build_trajectory(
 /// arguments rather than through a validating builder (see the comment
 /// inside), so there is nothing here that can fail.
 fn lane_position(
-    road: &RoadSpec,
+    road: &StraightRoadSpec,
     lane: usize,
     x: f64,
     y: f64,
@@ -339,7 +343,7 @@ fn build_init_actions(
         // Lane-referenced initial position, matching the
         // trajectory vertices below so the whole file is self-consistent.
         let position = lane_position(
-            &scenario.road,
+            scenario.road.expect_straight(),
             initial_state.cartesian.lane,
             initial_state.position().x,
             initial_state.position().y,
@@ -422,12 +426,12 @@ mod tests {
     /// for the same lane index.
     #[test]
     fn test_export_to_xosc_contains_lane_position() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road.clone());
 
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
@@ -454,7 +458,8 @@ mod tests {
             "expected a LanePosition element in the exported .xosc"
         );
 
-        let expected_lane_id = crate::scenario::lane_ids::lane_index_to_xodr_id(&road, 1);
+        let expected_lane_id =
+            crate::scenario::lane_ids::lane_index_to_xodr_id(road.expect_straight(), 1);
         assert_eq!(
             expected_lane_id, -1,
             "lane 1 of an all-forward 2-lane road is xodr id -1"
@@ -485,12 +490,12 @@ mod tests {
     /// directly instead.
     #[test]
     fn test_lane_position_s_follows_road_start_for_negative_x() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 1,
             lane_width: 3.5,
             lane_directions: vec![-1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("backward_actor".to_string(), 0.5, 2.0, road.clone());
 
         // A backward-direction (direction = -1) actor driving from x=5 to
@@ -523,7 +528,14 @@ mod tests {
         // reported, for both the point exactly at the pulled-back road start
         // and one 5 m past it.
         let heading = 0.0;
-        let at_start = lane_position(&road, 0, road_start_x, 1.75, heading, road_start_x);
+        let at_start = lane_position(
+            road.expect_straight(),
+            0,
+            road_start_x,
+            1.75,
+            heading,
+            road_start_x,
+        );
         let s_at_start = at_start
             .lane_position()
             .as_ref()
@@ -535,7 +547,14 @@ mod tests {
             "world x == road_start_x must map to s=0, got {s_at_start}"
         );
 
-        let past_start = lane_position(&road, 0, road_start_x + 5.0, 1.75, heading, road_start_x);
+        let past_start = lane_position(
+            road.expect_straight(),
+            0,
+            road_start_x + 5.0,
+            1.75,
+            heading,
+            road_start_x,
+        );
         let s_past_start = past_start
             .lane_position()
             .as_ref()
@@ -565,12 +584,12 @@ mod tests {
             ),
         ];
         for (name, size) in rows {
-            let road = crate::dsl::types::RoadSpec {
+            let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
                 num_lanes: 2,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1],
                 road_length: None,
-            };
+            });
             let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road);
             let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
             ego.dimensions = size;
@@ -609,12 +628,12 @@ mod tests {
     /// requests via `with_revision`, not an accidental dependency default.
     #[test]
     fn test_export_to_xosc_declares_explicit_revision() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road);
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
         ego.add_state(State::new(
@@ -641,12 +660,12 @@ mod tests {
 
     #[test]
     fn test_scenario_description() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("test_scenario".to_string(), 0.5, 10.0, road);
 
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());

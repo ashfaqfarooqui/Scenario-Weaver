@@ -16,7 +16,7 @@ use thiserror::Error;
 pub(crate) use geometry::{Interval, Pose, Segment};
 pub(crate) use network::{LaneDef, LaneNetwork, PathDef, RoadNetwork};
 
-use crate::dsl::types::RoadSpec;
+use crate::dsl::types::{RoadSpec, ScenarioSpec, StraightRoadSpec};
 
 pub(crate) type LaneId = String;
 pub(crate) type PathId = String;
@@ -236,21 +236,56 @@ impl LaneGraph {
     }
 }
 
-/// The lane graph of the straight road of a scenario spec. A spec with no road gets two forward
-/// lanes of 3.5 m. A road with no length gets `duration * rules.road_length_per_second`, as
-/// the parser does. The solver reads lanes in `d`, thus the length does not change any value.
-pub(crate) fn straight_graph(spec: &crate::dsl::types::ScenarioSpec) -> LaneGraph {
-    let mut road = spec.road.clone().unwrap_or(RoadSpec {
-        num_lanes: 2,
-        lane_width: 3.5,
-        lane_directions: vec![1, 1],
-        road_length: None,
-    });
+/// The lane graph of the road of a scenario spec.
+///
+/// - A straight road compiles to one path, [`STRAIGHT_PATH`]. A spec with no road gets two
+///   forward lanes of 3.5 m. A road with no length gets
+///   `duration * rules.road_length_per_second`, as the parser does. The solver reads lanes in
+///   `d`, thus the length does not change any value.
+/// - A `t_junction` road compiles [`RoadNetwork::t_junction`] with its three values.
+///
+/// # Errors
+/// The [`RoadError`] of the compiler.
+pub(crate) fn lane_graph(spec: &ScenarioSpec) -> Result<LaneGraph, RoadError> {
+    let network = match &spec.road {
+        Some(RoadSpec::TJunction(junction)) => {
+            RoadNetwork::t_junction(junction.lane_width, junction.corner, junction.arm_length)
+        }
+        Some(RoadSpec::Straight(road)) => straight_network(spec, road.clone()),
+        None => straight_network(
+            spec,
+            StraightRoadSpec {
+                num_lanes: 2,
+                lane_width: 3.5,
+                lane_directions: vec![1, 1],
+                road_length: None,
+            },
+        ),
+    };
+    compile(&network)
+}
+
+/// The straight road `road` of `spec`, with a length.
+fn straight_network(spec: &ScenarioSpec, mut road: StraightRoadSpec) -> RoadNetwork {
     road.road_length
         .get_or_insert(spec.duration * spec.rules.road_length_per_second);
-    match compile(&RoadNetwork::Straight(road)) {
-        Ok(graph) => graph,
-        Err(e) => unreachable!("a straight road with a length compiles: {e}"),
+    RoadNetwork::Straight(road)
+}
+
+/// The lane graph of a spec with a straight road or no road, for tests.
+#[cfg(test)]
+pub(crate) fn straight_graph(spec: &ScenarioSpec) -> LaneGraph {
+    assert!(
+        !matches!(spec.road, Some(RoadSpec::TJunction(_))),
+        "straight_graph needs a straight road"
+    );
+    lane_graph(spec).expect("a straight road with a length compiles")
+}
+
+/// A road error is a validation error of the spec, with the text of the [`RoadError`].
+impl From<RoadError> for crate::error::ScenarioGenError {
+    fn from(e: RoadError) -> Self {
+        crate::error::ScenarioGenError::InvalidSpec(format!("road: {e}"))
     }
 }
 
@@ -299,7 +334,7 @@ pub(crate) fn compile(network: &RoadNetwork) -> Result<LaneGraph, RoadError> {
 
 /// One path along `y = 0`. Lane `i` is the band `d ∈ [i·w, (i+1)·w]` with its centre at
 /// `d = i·w + w/2`.
-fn compile_straight(spec: &RoadSpec) -> Result<LaneGraph, RoadError> {
+fn compile_straight(spec: &StraightRoadSpec) -> Result<LaneGraph, RoadError> {
     let length = spec.road_length.ok_or(RoadError::MissingRoadLength)?;
     let w = spec.lane_width;
     let n = spec.num_lanes;
@@ -690,7 +725,7 @@ mod tests {
     #[test]
     fn straight_road_compiles_to_one_path_with_a_band_for_each_lane() {
         let (w, length) = (3.5, 200.0);
-        let spec = RoadSpec {
+        let spec = StraightRoadSpec {
             num_lanes: 4,
             lane_width: w,
             lane_directions: vec![1, 1, -1, -1],
@@ -829,6 +864,49 @@ mod tests {
         );
     }
 
+    /// The `t_junction` key of the YAML reaches the road compiler: the lane graph of the spec
+    /// has the three paths of [`RoadNetwork::t_junction`] with the lengths of the YAML values,
+    /// and the left turn crosses the straight south-bound path.
+    #[test]
+    fn t_junction_yaml_gives_the_lane_graph_of_the_preset() {
+        let yaml = r#"
+scenario_type: cut_in_left
+time_step: 0.5
+duration: 10.0
+road:
+  t_junction:
+    lane_width: 3.5
+    corner: 2.0
+    arm_length: 50.0
+actors: []
+min_ttc: 3.0
+min_distance: 5.0
+num_scenarios: 1
+"#;
+        let spec: ScenarioSpec = serde_saphyr::from_str(yaml).expect("the spec parses");
+        let graph = lane_graph(&spec).expect("the T-junction compiles");
+
+        let (w, c, arm) = (3.5, 2.0, 50.0);
+        let r = 1.5 * w + c;
+        let lengths = [
+            ("left_turn", arm + r * FRAC_PI_2 + arm),
+            ("straight_nb", arm + 2.0 * (w + c) + arm),
+            ("straight_sb", arm + 2.0 * (w + c) + arm),
+        ];
+        assert_eq!(
+            graph.paths().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            lengths.map(|(id, _)| id)
+        );
+        for (id, length) in lengths {
+            close(graph.path(id).expect("path").length(), length, id);
+        }
+        let relation = graph.relation("left_turn", "straight_sb");
+        assert!(
+            matches!(relation, Some(PairRelation::Crossing { .. })),
+            "left_turn and straight_sb: expected Crossing, got {relation:?}"
+        );
+    }
+
     /// Each invalid lane network gives its own error.
     #[test]
     fn invalid_lane_networks_give_their_road_error() {
@@ -932,7 +1010,7 @@ mod tests {
             }
         }
 
-        let no_length = RoadSpec {
+        let no_length = StraightRoadSpec {
             num_lanes: 1,
             lane_width: 3.5,
             lane_directions: vec![1],
