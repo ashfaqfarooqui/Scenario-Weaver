@@ -170,10 +170,11 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
 
         // Merge imported content into main value
         // Currently only supports importing road specs: either a `road:` key, or a
-        // flat road spec (a file with `num_lanes`). A road in the main file wins.
+        // flat road spec (a file with `num_lanes` or `t_junction`). A road in the main
+        // file wins.
         let road = if let Some(road) = imported.get("road") {
             road.clone()
-        } else if imported.get("num_lanes").is_some() {
+        } else if imported.get("num_lanes").is_some() || imported.get("t_junction").is_some() {
             imported
         } else {
             return Err(ScenarioGenError::InvalidSpec(format!(

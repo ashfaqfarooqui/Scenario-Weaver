@@ -145,3 +145,25 @@ fn test_imported_road_matches_file_content() {
     assert_eq!(road_imported.lane_width, road_direct.lane_width);
     assert_eq!(road_imported.lane_directions, road_direct.lane_directions);
 }
+
+/// A flat road file with a `t_junction` key is read as the junction road, as a flat straight
+/// file is read as the straight road. `with_import.yaml` is a `cut_in_left` scenario, which
+/// has no path on a junction. Its validation error names the `t_junction` form, so the error
+/// shows that the import read the junction road. The import error for a file with no road is
+/// a different message.
+#[test]
+fn test_flat_t_junction_file_imports_as_junction_road() {
+    let fixture = ImportFixture::new("  - ../roads/junction.yaml");
+    fixture.write_road_file(
+        "junction.yaml",
+        "t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }\n",
+    );
+
+    let err = parse_yaml_file(&fixture.yaml)
+        .expect_err("cut_in_left has no path on a junction, so validation must fail");
+    assert!(
+        matches!(&err, ScenarioGenError::InvalidSpec(msg)
+            if msg.contains("scenario type `cut_in_left` does not accept a `t_junction` road")),
+        "expected the validation error for a t_junction road, got: {err:?}"
+    );
+}
