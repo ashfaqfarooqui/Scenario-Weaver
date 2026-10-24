@@ -48,22 +48,32 @@
 //! trajectory's internal consistency: `px`, `py`, `vx`, `vy`, `ax` and `ay`
 //! remain mutually consistent to machine precision, because `py` is integrated
 //! from the very `vy` the coupling defines.
+//!
+//! # On a curved path
+//!
+//! The variables are the path frame of the actor: `x` is `s`, `y` is `d`, and `θ` is the
+//! heading relative to the path tangent. Thus the small-angle bound on `θ` stays valid on a
+//! curve, and the motion in `(s, d)` is the same on each path. The curvature of the path
+//! does not go into the Z3 problem as a product with a variable. The extraction applies it
+//! in `f64`, when it maps the path state to the world. The curve speed cap is one linear
+//! rule for each curved segment and step, with a constant cap. Thus the problem stays in
+//! QF_LRA on a junction path.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use z3::ast::{Bool, Int, Real};
 use z3::Model;
 
 use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::road::{LaneGraph, STRAIGHT_PATH};
-use crate::scenario::model::{
-    Acceleration, ActorTrajectory, CartesianState, FrenetState, Position, State, Velocity,
-};
+use crate::road::{Interval, LaneGraph, Path};
+use crate::scenario::model::{ActorTrajectory, CartesianState, FrenetState, State};
 use crate::solver::backend::Z3Backend;
-use crate::solver::coordinate_encoder::{actor_path, world_heading, CoordinateEncoder};
+use crate::solver::coordinate_encoder::{
+    actor_path, path_to_world, world_heading, CoordinateEncoder,
+};
 use crate::solver::encoder_utils::{
-    collect_lane_change_data, collect_vehicle_initial_state, extract_int, extract_real,
-    real_from_f64,
+    collect_lane_change_data, collect_vehicle_initial_state, encode_curve_speed_cap, extract_int,
+    extract_real, real_from_f64, LaneChangeSteps,
 };
 use crate::solver::encoders::pedestrian::{
     encode_pedestrian_bounds_step, encode_pedestrian_initial_state,
@@ -71,10 +81,26 @@ use crate::solver::encoders::pedestrian::{
     extract_pedestrian_trajectory,
 };
 
+/// How the lanes of a path lie across it, in `d`.
+#[derive(Debug, Clone, Copy)]
+enum LateralFrame {
+    /// The lanes are side by side (the straight road). Lane `i` has its centre at
+    /// `d = i·w + w/2`. The actor can change lanes.
+    SideBySide,
+    /// The lanes follow each other in `s`, in one band of `d` (a junction path). `d` stays
+    /// on the centre of the band and the lane variable keeps one value. The encoder does not
+    /// encode a lane change on such a path (DESIGN.md, *Scope → Out*).
+    OneBand { band: Interval },
+}
+
 /// Bicycle model coordinate system encoder
 ///
 /// Uses (x, y, θ, v, δ) state variables with kinematic bicycle model dynamics.
 /// Enforces steering angle limits and turn radius constraints.
+///
+/// The variables are the path frame of each actor: `x` is `s` and `y` is `d` on the path of
+/// the actor, and `θ` is the heading relative to the path tangent. The extraction maps them
+/// to the world with the path.
 pub struct BicycleEncoder<B: Z3Backend> {
     /// Z3 backend (Solver or Optimizer)
     backend: B,
@@ -84,6 +110,10 @@ pub struct BicycleEncoder<B: Z3Backend> {
 
     /// Lane graph of the road
     lane_graph: LaneGraph,
+
+    /// The path in `lane_graph` of each actor. An actor whose path is not in `lane_graph`
+    /// has no entry; validation rejects such a spec.
+    paths: BTreeMap<String, Path>,
 
     /// Number of time steps
     horizon: usize,
@@ -165,11 +195,21 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// Create a new Bicycle encoder
     pub fn new(spec: ScenarioSpec, road: LaneGraph, backend: B) -> Self {
         let horizon = spec.num_time_steps();
+        let paths = spec
+            .actors
+            .iter()
+            .filter_map(|actor| {
+                actor_path(&road, &spec, &actor.id)
+                    .ok()
+                    .map(|path| (actor.id.clone(), path.clone()))
+            })
+            .collect();
 
         Self {
             backend,
             spec,
             lane_graph: road,
+            paths,
             horizon,
             positions_x: HashMap::new(),
             positions_y: HashMap::new(),
@@ -184,6 +224,51 @@ impl<B: Z3Backend> BicycleEncoder<B> {
             heading_coupled: HashMap::new(),
             longitudinal_vel: HashMap::new(),
         }
+    }
+
+    /// The path of `actor_id`, for the encoding.
+    ///
+    /// # Panics
+    /// If the actor has no path in the lane graph. Validation rejects such a spec.
+    fn expect_path(&self, actor_id: &str) -> &Path {
+        &self.paths[actor_id]
+    }
+
+    /// How the lanes of the path of `actor_id` lie across it.
+    fn lateral_frame(&self, actor_id: &str) -> LateralFrame {
+        let path = self.expect_path(actor_id);
+        // A compiled path has at least one lane.
+        let first = &path.lanes[0];
+        if path.lanes.iter().all(|pl| pl.s == first.s) {
+            LateralFrame::SideBySide
+        } else {
+            LateralFrame::OneBand {
+                band: path.lanes.iter().fold(first.d, |band, pl| band.hull(pl.d)),
+            }
+        }
+    }
+
+    /// The `d` of the centre of lane `lane` on the path of `actor_id`. On a path with one
+    /// band, this is the centre of the band for each lane.
+    fn lane_centre(&self, actor_id: &str, lane: usize) -> f64 {
+        match self.lateral_frame(actor_id) {
+            LateralFrame::SideBySide => self
+                .lane_graph
+                .lane_centre(&self.expect_path(actor_id).id, lane),
+            LateralFrame::OneBand { band } => 0.5 * (band.lo + band.hi),
+        }
+    }
+
+    /// The lane changes of each actor, from [`collect_lane_change_data`]. An actor on a path
+    /// with one band has no lane beside it, thus it has no entry: the encoder keeps it on the
+    /// centre of the band with the heading zero, as an actor with no lane change.
+    fn lane_change_data(&self) -> HashMap<String, Vec<LaneChangeSteps>> {
+        let mut data = collect_lane_change_data(&self.spec, self.horizon);
+        data.retain(|actor_id, _| {
+            !self.paths.contains_key(actor_id)
+                || matches!(self.lateral_frame(actor_id), LateralFrame::SideBySide)
+        });
+        data
     }
 
     /// Get bicycle parameters for an actor
@@ -238,7 +323,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
 
         // Lateral position at t=0 (computed from lane)
         let py_var = &self.positions_y[actor_id][0];
-        let py_initial = self.lane_graph.lane_centre(STRAIGHT_PATH, lane);
+        let py_initial = self.lane_centre(actor_id, lane);
         let py_val = real_from_f64(py_initial);
         self.backend.assert(&py_var.eq(&py_val));
 
@@ -368,8 +453,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// to produce pure LRA bounds — avoids mixed integer-real arithmetic with symbolic
     /// lane variables which makes the NRA solver much slower.
     fn encode_lane_coupling_with_lane_changes(&mut self) {
-        let lane_changes_data = collect_lane_change_data(&self.spec, self.horizon);
-        let num_lanes = self.lane_graph.lane_count(STRAIGHT_PATH);
+        let lane_changes_data = self.lane_change_data();
 
         // Collect actor IDs, initial lanes and travel direction to avoid
         // borrow checker issues
@@ -383,6 +467,9 @@ impl<B: Z3Backend> BicycleEncoder<B> {
 
         for (actor_id, initial_lane, actor_direction) in actor_data {
             if let Some(changes) = lane_changes_data.get(&actor_id) {
+                // `lane_change_data` gives an entry only for an actor on a path with lanes
+                // side by side.
+                let num_lanes = self.lane_graph.lane_count(&self.expect_path(&actor_id).id);
                 if changes.is_empty() {
                     // No lane changes: constant bounds for all time steps
                     for t in 0..=self.horizon {
@@ -457,8 +544,9 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     fn encode_lane_position_bounds_const(&mut self, actor_id: &str, t: usize, lane: usize) {
         let py_var = &self.positions_y[actor_id][t];
 
-        // Pin to lane center (consistent with cartesian encoder's lane coupling)
-        let center_py = self.lane_graph.lane_centre(STRAIGHT_PATH, lane);
+        // Pin to lane center (consistent with cartesian encoder's lane coupling). On a path
+        // with one band, this is the centre of the band.
+        let center_py = self.lane_centre(actor_id, lane);
         let center_val = real_from_f64(center_py);
         self.backend.assert(&py_var.eq(&center_val));
 
@@ -481,12 +569,15 @@ impl<B: Z3Backend> BicycleEncoder<B> {
         source_lane: usize,
         target_lane: usize,
     ) {
-        let lane_width = self.lane_graph.band_width(STRAIGHT_PATH, 0);
+        // Only an actor on a path with lanes side by side has a lane change
+        // (`lane_change_data`).
+        let path_id = self.expect_path(actor_id).id.clone();
+        let lane_width = self.lane_graph.band_width(&path_id, 0);
         let end_clamped = end_step.min(self.horizon);
 
         // Compute lane centers
-        let source_center = self.lane_graph.lane_centre(STRAIGHT_PATH, source_lane);
-        let target_center = self.lane_graph.lane_centre(STRAIGHT_PATH, target_lane);
+        let source_center = self.lane_graph.lane_centre(&path_id, source_lane);
+        let target_center = self.lane_graph.lane_centre(&path_id, target_lane);
 
         let source_center_val = real_from_f64(source_center);
         let target_center_val = real_from_f64(target_center);
@@ -581,7 +672,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
         }
 
         // Road bounds during transition
-        let num_lanes = self.lane_graph.lane_count(STRAIGHT_PATH);
+        let num_lanes = self.lane_graph.lane_count(&path_id);
         let road_min = Real::from_rational(0, 1);
         let road_max = real_from_f64(num_lanes as f64 * lane_width);
         for t in start_step..=end_clamped {
@@ -660,7 +751,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     /// bucket machinery is emitted. Restricting it to the lane-change windows
     /// is what keeps the Bool count — and the solve time — small.
     fn heading_active_steps(&self, actor_id: &str) -> Vec<usize> {
-        let lane_changes = collect_lane_change_data(&self.spec, self.horizon);
+        let lane_changes = self.lane_change_data();
         let Some(changes) = lane_changes.get(actor_id) else {
             return Vec::new();
         };
@@ -933,11 +1024,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         let zero = Real::from_rational(0, 1);
 
         // Collect lane change data to determine stable vs transition phases
-        let lane_changes_data = collect_lane_change_data(&self.spec, self.horizon);
-
-        // Same constant `cartesian.rs` computes for
-        // `encode_pedestrian_lateral_containment` below.
-        let road_width = self.lane_graph.cross_section_width(STRAIGHT_PATH);
+        let lane_changes_data = self.lane_change_data();
 
         // `max_lateral_acceleration` is a hard envelope with no `ConstraintMode`
         // of its own; it now bounds the acceleration that actually drives `d_dot`.
@@ -963,6 +1050,11 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
                 continue;
             }
             let actor_id = &actor.id;
+            // Same constant `cartesian.rs` computes for
+            // `encode_pedestrian_lateral_containment` below.
+            let road_width = self
+                .lane_graph
+                .cross_section_width(&self.expect_path(actor_id).id);
             for t in 0..=self.horizon {
                 encode_pedestrian_bounds_step(
                     &self.backend,
@@ -1154,6 +1246,22 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         // Tie θ and δ to the motion. Must run after the phase pinning above,
         // which is what tells it where the heading may be non-zero.
         self.encode_heading_coupling(dt);
+
+        // The curve speed cap of each curved segment of the path of each actor. A path of
+        // lines (the straight road) gives no rule. The cap reads `speed_v`: for a vehicle it
+        // is the speed along the path in each direction of travel, for a pedestrian it is
+        // `s_dot`, as in `cartesian.rs`.
+        for actor in &self.spec.actors {
+            let actor_id = &actor.id;
+            for rule in encode_curve_speed_cap(
+                &self.positions_x[actor_id],
+                &self.speed_v[actor_id],
+                &self.expect_path(actor_id).curvature_profile(),
+                self.spec.rules.curve_lateral_acceleration,
+            ) {
+                self.backend.assert(&rule);
+            }
+        }
     }
 
     fn encode_initial_conditions(&mut self) {
@@ -1168,9 +1276,11 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
             .filter(|a| a.role == ActorRole::Pedestrian)
             .cloned()
             .collect();
-        let road_width = self.lane_graph.cross_section_width(STRAIGHT_PATH);
         for actor in &pedestrians {
             let actor_id = &actor.id;
+            let road_width = self
+                .lane_graph
+                .cross_section_width(&self.expect_path(actor_id).id);
             let lane_var = &self.lanes[actor_id][0];
             // `try_from` rather than `as`: a lane index is a `usize` and the
             // wrapping cast the rest of this file still uses is a live lint.
@@ -1275,7 +1385,9 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         // helper: (speed_v, velocities_y) are their (vx, vy) and
         // (accelerations, accelerations_y) their (ax, ay), all real solver
         // variables rather than the `ay = 0.0` the bicycle path hard-codes.
-        let path = actor_path(&self.lane_graph, &self.spec, actor_id)?;
+        let path = self.paths.get(actor_id).ok_or_else(|| {
+            ScenarioGenError::ExtractionFailed(format!("actor '{actor_id}' has no path"))
+        })?;
         if let Some(actor) = self
             .spec
             .get_actor(actor_id)
@@ -1369,8 +1481,8 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
 
             // The path frame, from the path variables. `θ` is the heading relative to the
             // path tangent. For `direction: -1`, `vx = -v` and `vy = v̄·θ`, thus the heading
-            // relative to the tangent is `π - θ`. The accelerations have no path accessor;
-            // on the straight road they are the same values as `ax` and `ay`.
+            // relative to the tangent is `π - θ`. The accelerations have no path accessor:
+            // `ax` is `s_ddot` and `ay` (`accelerations_y`) is `d_ddot`.
             let s = extract_real(model, self.get_s(actor_id, t))?;
             let d = extract_real(model, self.get_d(actor_id, t))?;
             let s_dot = extract_real(model, self.get_s_dot(actor_id, t))?;
@@ -1381,12 +1493,17 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
                 std::f64::consts::PI - theta
             };
 
+            // The world state is the path state on the path. `px`, `py` and `vx` are `s`,
+            // `d` and `s_dot` (the same Z3 terms); `vy = v̄·θ` is `d_dot` (the coupling
+            // asserts it). On the straight road this map is the identity, bit for bit.
+            let (position, velocity, acceleration) = path_to_world(path, px, py, vx, vy, ax, ay);
+
             let state = State {
                 time,
                 cartesian: CartesianState {
-                    position: Position { x: px, y: py },
-                    velocity: Velocity { vx, vy },
-                    acceleration: Acceleration { ax, ay },
+                    position,
+                    velocity,
+                    acceleration,
                     lane,
                 },
                 frenet: Some(FrenetState {
@@ -1432,20 +1549,29 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
     }
 
     fn encode_lane_velocity_constraints(&mut self) {
-        // Encode lane bounds and single-lane-jump constraints
-        let num_lanes = self.lane_graph.lane_count(STRAIGHT_PATH);
-        let max_lane = Int::from_i64((num_lanes - 1) as i64);
+        // Encode lane bounds and single-lane-jump constraints. On a path with one band, the
+        // lane keeps its value.
         let zero_lane = Int::from_i64(0);
 
         for actor in &self.spec.actors {
             let actor_id = &actor.id;
+            let lanes = &self.lanes[actor_id];
 
-            for t in 0..=self.horizon {
-                let lane_var = &self.lanes[actor_id][t];
-
-                // Lane bounds: 0 <= lane <= (num_lanes - 1)
-                self.backend.assert(&lane_var.ge(&zero_lane));
-                self.backend.assert(&lane_var.le(&max_lane));
+            match self.lateral_frame(actor_id) {
+                LateralFrame::SideBySide => {
+                    let num_lanes = self.lane_graph.lane_count(&self.expect_path(actor_id).id);
+                    let max_lane = Int::from_i64((num_lanes - 1) as i64);
+                    for lane_var in &lanes[..=self.horizon] {
+                        // Lane bounds: 0 <= lane <= (num_lanes - 1)
+                        self.backend.assert(&lane_var.ge(&zero_lane));
+                        self.backend.assert(&lane_var.le(&max_lane));
+                    }
+                }
+                LateralFrame::OneBand { .. } => {
+                    for lane_var in &lanes[1..=self.horizon] {
+                        self.backend.assert(&lane_var.eq(&lanes[0]));
+                    }
+                }
             }
         }
 
@@ -2035,6 +2161,146 @@ mod tests {
             // Verify actor IDs
             assert_eq!(ego_traj.id, "ego");
             assert_eq!(npc_traj.id, "npc");
+        });
+    }
+
+    /// The default T-junction: lanes of `W` m, a corner of 2 m and arms of `ARM` m. The
+    /// `left_turn` path is the stem line on `s ∈ [0, ARM]`, a quarter arc of radius
+    /// `1.5·W + 2 = 7.25` m, and the north line.
+    const W: f64 = 3.5;
+    const ARM: f64 = 50.0;
+    const RADIUS: f64 = 1.5 * W + 2.0;
+
+    /// A solved encoder with one bicycle ego on the `left_turn` path, with no lane change.
+    /// Each step is 0.5 s. The scenario models do not put an actor on a junction path yet, so
+    /// the test sets the path of the ego.
+    fn solve_on_left_turn(
+        position: f64,
+        speed: f64,
+        duration: f64,
+    ) -> (BicycleEncoder<SolverBackend>, SatResult) {
+        let mut spec = create_bicycle_spec();
+        spec.road = Some(crate::dsl::types::RoadSpec::TJunction(
+            crate::dsl::types::TJunctionSpec {
+                lane_width: W,
+                corner: 2.0,
+                arm_length: ARM,
+            },
+        ));
+        let mut ego = spec.actors[0].clone();
+        ego.id = "ego".to_string();
+        ego.lane = 0;
+        ego.position = ValueOrRange::Value(position);
+        ego.initial_speed = ValueOrRange::Value(speed);
+        ego.acceleration = ValueOrRange::Range([-1.0, 1.0]);
+        ego.speed_limits = None;
+        ego.lane_changes = vec![];
+        spec.actors = vec![ego];
+        spec.max_velocity = None;
+        spec.duration = duration;
+        spec.time_step = 0.5;
+        let graph = crate::road::lane_graph(&spec).expect("the T-junction compiles");
+        let left_turn = graph.path("left_turn").expect("left-turn path").clone();
+        let mut encoder = BicycleEncoder::new(spec.clone(), graph, SolverBackend::new());
+        encoder.paths.insert("ego".to_string(), left_turn);
+        encode_all(&mut encoder, &spec);
+        let result = encoder.backend.check();
+        (encoder, result)
+    }
+
+    /// A bicycle ego that drives from the stem, over the arc, onto the north line: each
+    /// extracted world state is its path state mapped by the path (the `PathFrame`
+    /// comparison), `d` stays on the centre of the one band, and the lane keeps its value.
+    /// The last state is on the north line, at the world `x = W/2`, with the heading +90°.
+    #[test]
+    fn test_left_turn_world_state_is_the_path_state_on_the_curve() {
+        let cfg = Config::new();
+        z3::with_z3_config(&cfg, || {
+            let (encoder, result) = solve_on_left_turn(45.0, 4.0, 5.0);
+            assert_eq!(result, SatResult::Sat);
+            let model = encoder.backend.get_model().unwrap();
+            let trajectory = encoder
+                .extract_actor_trajectory(&model, "ego", "ego")
+                .unwrap();
+            let path = encoder
+                .lane_graph
+                .path("left_turn")
+                .expect("left-turn path");
+            let arc_end = ARM + RADIUS * std::f64::consts::FRAC_PI_2;
+
+            let lane = trajectory.states[0].cartesian.lane;
+            for st in &trajectory.states {
+                let f = st.frenet.as_ref().expect("path frame");
+                assert_eq!(f.path, "left_turn");
+                let (p, v, a) = path_to_world(path, f.s, f.d, f.s_dot, f.d_dot, f.s_ddot, f.d_ddot);
+                let (cp, cv, ca) = (
+                    &st.cartesian.position,
+                    &st.cartesian.velocity,
+                    &st.cartesian.acceleration,
+                );
+                let pairs = [
+                    ("x", cp.x, p.x),
+                    ("y", cp.y, p.y),
+                    ("vx", cv.vx, v.vx),
+                    ("vy", cv.vy, v.vy),
+                    ("ax", ca.ax, a.ax),
+                    ("ay", ca.ay, a.ay),
+                ];
+                for (name, got, want) in pairs {
+                    assert!(
+                        (got - want).abs() <= 1e-6,
+                        "t={}: {name} = {got}, the path frame (s={}, d={}) maps to {want}",
+                        st.time,
+                        f.s,
+                        f.d
+                    );
+                }
+                assert!(
+                    f.d.abs() <= 1e-9,
+                    "t={}: d = {} off the band centre",
+                    st.time,
+                    f.d
+                );
+                assert_eq!(st.cartesian.lane, lane, "t={}: the lane changed", st.time);
+            }
+
+            let last = trajectory.states.last().unwrap();
+            let s_last = last.frenet.as_ref().unwrap().s;
+            assert!(
+                s_last > arc_end,
+                "the ego ends at s = {s_last}, before the arc end"
+            );
+            assert!(
+                (last.cartesian.position.x - W / 2.0).abs() <= 1e-6,
+                "on the north line x = W/2, got {}",
+                last.cartesian.position.x
+            );
+            let heading = last.frenet.as_ref().unwrap().heading;
+            assert!(
+                (heading - std::f64::consts::FRAC_PI_2).abs() <= 1e-6,
+                "on the north line the heading is +90°, got {heading}"
+            );
+        });
+    }
+
+    /// The curve speed cap on the arc of `left_turn` is `sqrt(a_lat · R)`, with `a_lat` the
+    /// `rules.curve_lateral_acceleration` of the spec (default 3 m/s², a cap of about
+    /// 4.66 m/s). A bicycle ego that starts on the arc above the cap is unsat; below the cap
+    /// it is sat.
+    #[test]
+    fn test_left_turn_speed_on_the_arc_is_capped() {
+        let cfg = Config::new();
+        z3::with_z3_config(&cfg, || {
+            let cap = (create_bicycle_spec().rules.curve_lateral_acceleration * RADIUS).sqrt();
+            // (what, speed at s = ARM + 2 on the arc, expected)
+            let rows = [
+                ("above the cap", cap + 0.5, SatResult::Unsat),
+                ("below the cap", cap - 0.5, SatResult::Sat),
+            ];
+            for (what, speed, expected) in rows {
+                let (_, result) = solve_on_left_turn(ARM + 2.0, speed, 1.0);
+                assert_eq!(result, expected, "{what}: speed {speed}, cap {cap}");
+            }
         });
     }
 }
