@@ -270,9 +270,19 @@ fn print_scenario_summary(scenario: &scenario_weaver::scenario::model::Scenario)
     );
 
     // Print actor initial conditions
+    let straight = scenario.road.as_straight().is_some();
     for actor in &scenario.actors {
-        if let Some(initial) = actor.states.first() {
-            println!(
+        let Some(initial) = actor.states.first() else {
+            continue;
+        };
+        match initial.frenet.as_ref().filter(|_| !straight) {
+            // A junction has no lane index and no straight-road position: name the path and
+            // the distance along it.
+            Some(frame) => println!(
+                "  {} [{}]: path={}, s={:.2}, speed={:.2}",
+                actor.id, actor.role, frame.path, frame.s, frame.s_dot
+            ),
+            None => println!(
                 "  {} [{}]: lane={}, pos=({:.2}, {:.2}), vel=({:.2}, {:.2})",
                 actor.id,
                 actor.role,
@@ -281,7 +291,7 @@ fn print_scenario_summary(scenario: &scenario_weaver::scenario::model::Scenario)
                 initial.position().y,
                 initial.velocity().vx,
                 initial.velocity().vy
-            );
+            ),
         }
     }
 
