@@ -15,8 +15,13 @@ use opendrive::road::element_type::ElementType;
 use opendrive::road::geometry::geometry_type::GeometryType;
 use opendrive::road::Road;
 use scenario_weaver::dsl::types::{RoadSpec, RulesSpec, TJunctionSpec};
-use scenario_weaver::export_scenario_to_xodr;
-use scenario_weaver::scenario::model::Scenario;
+use scenario_weaver::scenario::model::{
+    Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
+};
+use scenario_weaver::{
+    export_scenario_to_gif, export_scenario_to_openlabel, export_scenario_to_svg,
+    export_scenario_to_xodr,
+};
 use uom::si::{angle::radian, curvature::radian_per_meter, length::meter};
 
 const LANE_WIDTH: f64 = 3.5;
@@ -199,6 +204,110 @@ fn junction_xodr_links_meet_at_the_lane_centres() {
             lane_centre(incoming, link.from, s_incoming),
             lane_centre(road, link.to, 0.0),
             link.from < 0,
+        );
+    }
+}
+
+/// A junction scenario with one actor that stands on the stem, as the solver cannot make
+/// one yet. The actor is small, so the lanes alone fix the bounds of the drawing.
+fn junction_scenario() -> Scenario {
+    let mut scenario = Scenario::new(
+        "turn_across_path".to_string(),
+        0.1,
+        0.2,
+        RoadSpec::TJunction(TJunctionSpec {
+            lane_width: LANE_WIDTH,
+            corner: 2.0,
+            arm_length: 50.0,
+        }),
+    );
+    let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
+    for i in 0..3 {
+        ego.add_state(State::new(
+            0.1 * i as f64,
+            Position::new(-30.0 + 0.1 * i as f64, -LANE_WIDTH / 2.0),
+            Velocity::new(1.0, 0.0),
+            Acceleration::new(0.0, 0.0),
+            0,
+        ));
+    }
+    scenario.add_actor(ego);
+    scenario
+}
+
+/// The number attribute `name` of the first element that has `marker`.
+fn attribute(svg: &str, marker: &str, name: &str) -> f64 {
+    let element = svg.split(marker).nth(1).expect("the marker is in the SVG");
+    let value = element
+        .split(&format!("{name}=\""))
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("the attribute is in the element");
+    value.parse().expect("a number")
+}
+
+/// The SVG of a junction draws one outline for each of the nine lanes of the T-junction, and
+/// every point of every outline is on the road surface. The bounds of the drawing must hold
+/// every lane point. A drawing with the bounds of a straight road puts the arms outside.
+#[test]
+fn junction_svg_draws_each_lane_inside_the_road_surface() {
+    let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
+
+    let surface = "fill=\"#2A2A2A\"";
+    let rect_start = svg[..svg.find(surface).expect("the road surface")]
+        .rfind("<rect")
+        .expect("a rect");
+    let rect = &svg[rect_start..];
+    let (x0, y0) = (attribute(rect, "<rect", "x"), attribute(rect, "<rect", "y"));
+    let x1 = x0 + attribute(rect, "<rect", "width");
+    let y1 = y0 + attribute(rect, "<rect", "height");
+
+    let lane_paths: Vec<&str> = svg
+        .split("<path ")
+        .skip(1)
+        .map(|chunk| chunk.split("/>").next().expect("an element"))
+        .filter(|element| element.contains("id=\"lane_"))
+        .collect();
+    assert_eq!(lane_paths.len(), 9, "one path for each lane");
+    for path in lane_paths {
+        let data = path
+            .split("d=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .expect("path data");
+        let numbers: Vec<f64> = data
+            .split_whitespace()
+            .filter_map(|token| token.parse().ok())
+            .collect();
+        assert!(numbers.len() >= 8, "a closed outline: {data}");
+        for point in numbers.chunks(2) {
+            let (x, y) = (point[0], point[1]);
+            assert!(
+                (x0 - 1e-6..=x1 + 1e-6).contains(&x) && (y0 - 1e-6..=y1 + 1e-6).contains(&y),
+                "lane point ({x}, {y}) is outside the road surface x {x0}..{x1}, y {y0}..{y1}"
+            );
+        }
+    }
+}
+
+/// GIF and OpenLABEL describe a straight road only. On a junction each gives an error that
+/// names the format and the road.
+#[test]
+fn gif_and_openlabel_reject_a_junction() {
+    let scenario = junction_scenario();
+    let results = [
+        ("GIF", export_scenario_to_gif(&scenario).map(|_| ())),
+        (
+            "OpenLABEL",
+            export_scenario_to_openlabel(&scenario).map(|_| ()),
+        ),
+    ];
+    for (format, result) in results {
+        let message = result.expect_err(format).to_string();
+        assert!(
+            message.contains(&format!("the {format} export needs a straight road"))
+                && message.contains("`t_junction`"),
+            "{format}: {message}"
         );
     }
 }

@@ -3,9 +3,12 @@
 //! Converts internal Scenario data structures to SVG static images
 //! showing vehicle trajectories, lane layout, and safety metrics.
 
-use super::visualization_common::{self, ActorVisualRole, Projection, ViewportBounds};
+use super::visualization_common::{
+    self, junction_lane_outlines, ActorVisualRole, LaneOutline, Projection, ViewportBounds,
+};
 use crate::error::Result;
 use crate::scenario::model::Scenario;
+use std::fmt::Write;
 use svg::node::element::{Circle, Group, Line, Path, Rectangle, Text};
 use svg::Document;
 
@@ -53,10 +56,6 @@ const VEHICLE_WIDTH: f64 = visualization_common::VEHICLE_WIDTH as f64;
 /// std::fs::write("scenario.svg", svg).unwrap();
 /// ```
 pub fn export_to_svg(scenario: &Scenario) -> Result<String> {
-    scenario
-        .road
-        .straight_for("the SVG export")
-        .map_err(crate::error::ScenarioGenError::InvalidSpec)?;
     let visualizer = SvgVisualizer::new(scenario);
     visualizer.generate()
 }
@@ -79,7 +78,12 @@ impl VisualizerConfig {
         // Compute scales
         let drawable_width = CANVAS_WIDTH - 2.0 * MARGIN;
         let drawable_height = CANVAS_HEIGHT - ROAD_MARGIN_TOP - MARGIN;
-        let projection = Projection::new(&bounds, drawable_width, drawable_height);
+        // A junction keeps one scale on both axes. The straight road fills the canvas.
+        let projection = if scenario.road.as_straight().is_some() {
+            Projection::new(&bounds, drawable_width, drawable_height)
+        } else {
+            Projection::new_uniform(&bounds, drawable_width, drawable_height)
+        };
 
         Self {
             canvas_width: CANVAS_WIDTH,
@@ -270,6 +274,27 @@ impl<'a> SvgVisualizer<'a> {
     /// Add lane markings
     fn add_lane_markings(&self, document: Document) -> Document {
         let mut group = Group::new().set("id", "lane_markings");
+
+        if let Some(outlines) = junction_lane_outlines(&self.scenario.road) {
+            for LaneOutline { id, points } in outlines {
+                let mut data = String::new();
+                for (i, (x, y)) in points.iter().enumerate() {
+                    let (svg_x, svg_y) = self.transform_coords(*x, *y);
+                    let command = if i == 0 { 'M' } else { 'L' };
+                    let _ = write!(data, "{command} {svg_x} {svg_y} ");
+                }
+                data.push('Z');
+                let outline = Path::new()
+                    .set("id", format!("lane_{id}"))
+                    .set("d", data)
+                    .set("fill", "none")
+                    .set("stroke", COLOR_LANE_MARKING)
+                    .set("stroke-width", 2)
+                    .set("opacity", 0.8);
+                group = group.add(outline);
+            }
+            return document.add(group);
+        }
 
         // Use static road geometry from road spec
         let road = self.scenario.road.expect_straight();

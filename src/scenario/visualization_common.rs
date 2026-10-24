@@ -10,6 +10,8 @@
 //! and each renderer adapts it to its own type at the call site rather than
 //! keeping a second copy of the literal.
 
+use crate::dsl::types::RoadSpec;
+use crate::road::{RoadNetwork, Segment};
 use crate::scenario::model::Scenario;
 
 /// A colour defined once, in both forms its two consumers need:
@@ -101,9 +103,18 @@ impl ViewportBounds {
         }
 
         // Include road extent in bounds to ensure all lanes are visible
-        y_min = y_min.min(0.0);
-        let road = scenario.road.expect_straight();
-        y_max = y_max.max(road.num_lanes as f64 * road.lane_width);
+        if let Some(outlines) = junction_lane_outlines(&scenario.road) {
+            for (x, y) in outlines.iter().flat_map(|lane| &lane.points) {
+                x_min = x_min.min(*x);
+                x_max = x_max.max(*x);
+                y_min = y_min.min(*y);
+                y_max = y_max.max(*y);
+            }
+        } else {
+            y_min = y_min.min(0.0);
+            let road = scenario.road.expect_straight();
+            y_max = y_max.max(road.num_lanes as f64 * road.lane_width);
+        }
 
         // Add padding (10% on each side)
         let x_range = x_max - x_min;
@@ -130,6 +141,63 @@ impl ViewportBounds {
     pub fn height(&self) -> f64 {
         self.y_max - self.y_min
     }
+}
+
+/// Points on an arc of a lane edge. A line needs only its two ends.
+const ARC_POINTS: usize = 16;
+
+/// A lane of a junction as a closed polyline in world coordinates.
+pub(crate) struct LaneOutline {
+    pub id: String,
+    pub points: Vec<(f64, f64)>,
+}
+
+/// The outline of each lane of a `t_junction` road, a closed
+/// polyline in world coordinates: the left edge in the direction of travel, then the right edge back.
+/// The order is the order of the lanes of the road network.
+/// Arcs are polylines of [`ARC_POINTS`] segments. The result is `None` for a straight road.
+///
+/// The lanes are those of [`RoadNetwork::t_junction`], which the lane graph compiles
+/// unchanged. This function needs no compiled graph, so it cannot fail.
+pub(crate) fn junction_lane_outlines(road: &RoadSpec) -> Option<Vec<LaneOutline>> {
+    let RoadSpec::TJunction(junction) = road else {
+        return None;
+    };
+    let RoadNetwork::Lanes(network) =
+        RoadNetwork::t_junction(junction.lane_width, junction.corner, junction.arm_length)
+    else {
+        unreachable!("the t_junction preset is a lane network");
+    };
+    let edge = |centreline: &[Segment], d: f64| -> Vec<(f64, f64)> {
+        let mut points = Vec::new();
+        for segment in centreline {
+            let steps = if segment.curvature == 0.0 {
+                1
+            } else {
+                ARC_POINTS
+            };
+            for i in 0..=steps {
+                points.push(segment.offset_point(segment.length * i as f64 / steps as f64, d));
+            }
+        }
+        points
+    };
+    Some(
+        network
+            .lanes
+            .iter()
+            .map(|lane| {
+                let mut outline = edge(&lane.centreline, lane.width / 2.0);
+                let mut right = edge(&lane.centreline, -lane.width / 2.0);
+                right.reverse();
+                outline.extend(right);
+                LaneOutline {
+                    id: lane.id.clone(),
+                    points: outline,
+                }
+            })
+            .collect(),
+    )
 }
 
 /// Actor role classification for color assignment.
@@ -180,6 +248,18 @@ impl Projection {
             y_max: bounds.y_max,
             x_scale: drawable_width / bounds.width(),
             y_scale: drawable_height / bounds.height(),
+        }
+    }
+
+    /// Like [`Projection::new`], but with one scale for both axes, so that a lane keeps its
+    /// shape. The scale is the smaller of the two. The drawing starts at the top left.
+    pub fn new_uniform(bounds: &ViewportBounds, drawable_width: f64, drawable_height: f64) -> Self {
+        let projection = Self::new(bounds, drawable_width, drawable_height);
+        let scale = projection.x_scale.min(projection.y_scale);
+        Self {
+            x_scale: scale,
+            y_scale: scale,
+            ..projection
         }
     }
 

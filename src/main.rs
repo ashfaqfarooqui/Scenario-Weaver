@@ -217,15 +217,25 @@ fn write_scenario(
     std::fs::write(&svg_path, svg)?;
     tracing::debug!("Wrote SVG to: {:?}", svg_path);
 
-    let gif_path = output_dir.join(format!("{}.gif", base));
-    let gif_bytes = scenario_weaver::export_scenario_to_gif(scenario)?;
-    std::fs::write(&gif_path, gif_bytes)?;
-    tracing::debug!("Wrote GIF to: {:?}", gif_path);
+    // GIF and OpenLABEL describe a straight road only. For another road, skip them.
+    if scenario.road.as_straight().is_some() {
+        let gif_path = output_dir.join(format!("{}.gif", base));
+        let gif_bytes = scenario_weaver::export_scenario_to_gif(scenario)?;
+        std::fs::write(&gif_path, gif_bytes)?;
+        tracing::debug!("Wrote GIF to: {:?}", gif_path);
 
-    let openlabel_path = output_dir.join(format!("{}.ol.json", base));
-    let openlabel = scenario_weaver::export_scenario_to_openlabel(scenario)?;
-    std::fs::write(&openlabel_path, openlabel)?;
-    tracing::debug!("Wrote OpenLabel to: {:?}", openlabel_path);
+        let openlabel_path = output_dir.join(format!("{}.ol.json", base));
+        let openlabel = scenario_weaver::export_scenario_to_openlabel(scenario)?;
+        std::fs::write(&openlabel_path, openlabel)?;
+        tracing::debug!("Wrote OpenLabel to: {:?}", openlabel_path);
+    } else {
+        for format in ["GIF", "OpenLABEL"] {
+            tracing::warn!(
+                "Skipped the {format} export of {base}: the road is `{}`",
+                scenario.road.form()
+            );
+        }
+    }
 
     Ok(())
 }
