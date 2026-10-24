@@ -1,6 +1,5 @@
 ---
 source: tests/snapshot_test.rs
-assertion_line: 80
 expression: json
 ---
 {
@@ -22,6 +21,11 @@ expression: json
     {
       "id": "ego",
       "role": "ego",
+      "dimensions": {
+        "length": 4.5,
+        "width": 1.8,
+        "height": 1.4
+      },
       "states": [
         {
           "time": 0.0,
@@ -2856,6 +2860,11 @@ expression: json
     {
       "id": "npc",
       "role": "npc",
+      "dimensions": {
+        "length": 4.5,
+        "width": 1.8,
+        "height": 1.4
+      },
       "states": [
         {
           "time": 0.0,
