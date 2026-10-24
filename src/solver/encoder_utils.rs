@@ -480,10 +480,6 @@ pub fn encode_same_lane_constraint(
 /// list. `profile` is [`Path::curvature_profile`](crate::road::Path::curvature_profile) of the
 /// path of the actor, and `a_lat_max` is `rules.curve_lateral_acceleration`. The caller
 /// asserts each rule.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "SWJ-24 and SWJ-25 assert this in each encoder")
-)]
 pub(crate) fn encode_curve_speed_cap(
     s: &[Real],
     s_dot: &[Real],

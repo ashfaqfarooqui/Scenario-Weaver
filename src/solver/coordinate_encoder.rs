@@ -179,10 +179,6 @@ pub(crate) fn velocity_heading(s_dot: f64, d_dot: f64, at_rest: f64) -> f64 {
 /// output is equal to its input bit for bit (with no `-0.0` input; Z3 gives none): `x = s`,
 /// `y = d`, `vx = s_dot`, `vy = d_dot`, `ax = s_ddot`, `ay = d_ddot`. At the end of a segment
 /// the map uses that segment, as [`Path::segment_at`] does.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "SWJ-24 and SWJ-25 call this from the extraction")
-)]
 pub(crate) fn path_to_world(
     path: &Path,
     s: f64,
