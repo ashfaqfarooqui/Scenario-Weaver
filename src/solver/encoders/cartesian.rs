@@ -19,8 +19,8 @@ use crate::solver::coordinate_encoder::{
 };
 use crate::solver::encoder::actor_paths;
 use crate::solver::encoder_utils::{
-    collect_lane_change_data, collect_vehicle_initial_state, encode_curve_speed_cap, extract_int,
-    extract_real, lateral_frame, real_from_f64, LateralFrame,
+    assert_lane_bounds, collect_lane_change_data, collect_vehicle_initial_state,
+    encode_curve_speed_cap, extract_int, extract_real, lateral_frame, real_from_f64, LateralFrame,
 };
 use crate::solver::encoders::pedestrian::{
     encode_pedestrian_bounds_step, encode_pedestrian_initial_state,
@@ -913,27 +913,15 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
 
         // Add lane bounds: 0 <= lane < num_lanes for all actors and time steps, on a path
         // with lanes side by side. On a path with one band, the lane keeps its value.
-        let zero_lane = Int::from_i64(0);
-
         for actor in &self.spec.actors {
             let actor_id = &actor.id;
             let lanes = &self.lanes[actor_id];
-            match self.lateral_frame(actor_id) {
-                LateralFrame::SideBySide {
-                    lanes: num_lanes, ..
-                } => {
-                    let max_lane = Int::from_i64((num_lanes - 1) as i64);
-                    for lane_var in &lanes[..=self.horizon] {
-                        self.backend.assert(&lane_var.ge(&zero_lane));
-                        self.backend.assert(&lane_var.le(&max_lane));
-                    }
-                }
-                LateralFrame::OneBand { .. } => {
-                    for lane_var in &lanes[1..=self.horizon] {
-                        self.backend.assert(&lane_var.eq(&lanes[0]));
-                    }
-                }
-            }
+            assert_lane_bounds(
+                &self.backend,
+                self.lateral_frame(actor_id),
+                lanes,
+                self.horizon,
+            );
         }
 
         // Add single-lane-jump constraint: |lane[t+1] - lane[t]| <= 1

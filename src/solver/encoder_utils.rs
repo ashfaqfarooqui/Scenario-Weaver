@@ -12,6 +12,7 @@ use crate::dsl::types::{
 };
 use crate::error::{Result, ScenarioGenError};
 use crate::road::{Interval, LaneGraph, Path};
+use crate::solver::backend::Z3Backend;
 
 /// How the lanes of a path lie across it, in `d`.
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +38,33 @@ pub(crate) fn lateral_frame(graph: &LaneGraph, path: &Path) -> LateralFrame {
     } else {
         LateralFrame::OneBand {
             band: path.lanes.iter().fold(first.d, |band, pl| band.hull(pl.d)),
+        }
+    }
+}
+
+/// Assert the bounds of the lane variable of one actor over `lanes[..=horizon]`. With lanes
+/// side by side, the variable is in `0..=lanes-1`. In one band, it keeps the value of step 0.
+pub(crate) fn assert_lane_bounds<B: Z3Backend>(
+    backend: &B,
+    frame: LateralFrame,
+    lanes: &[Int],
+    horizon: usize,
+) {
+    match frame {
+        LateralFrame::SideBySide {
+            lanes: num_lanes, ..
+        } => {
+            let zero_lane = Int::from_i64(0);
+            let max_lane = Int::from_i64((num_lanes - 1) as i64);
+            for lane_var in &lanes[..=horizon] {
+                backend.assert(&lane_var.ge(&zero_lane));
+                backend.assert(&lane_var.le(&max_lane));
+            }
+        }
+        LateralFrame::OneBand { .. } => {
+            for lane_var in &lanes[1..=horizon] {
+                backend.assert(&lane_var.eq(&lanes[0]));
+            }
         }
     }
 }
