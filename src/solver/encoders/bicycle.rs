@@ -65,7 +65,7 @@ use z3::Model;
 
 use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::road::{Interval, LaneGraph, Path};
+use crate::road::{LaneGraph, Path};
 use crate::scenario::model::{ActorTrajectory, CartesianState, FrenetState, State};
 use crate::solver::backend::Z3Backend;
 use crate::solver::coordinate_encoder::{
@@ -73,25 +73,13 @@ use crate::solver::coordinate_encoder::{
 };
 use crate::solver::encoder_utils::{
     collect_lane_change_data, collect_vehicle_initial_state, encode_curve_speed_cap, extract_int,
-    extract_real, real_from_f64, LaneChangeSteps,
+    extract_real, lateral_frame, real_from_f64, LaneChangeSteps, LateralFrame,
 };
 use crate::solver::encoders::pedestrian::{
     encode_pedestrian_bounds_step, encode_pedestrian_initial_state,
     encode_pedestrian_kinematics_step, encode_pedestrian_lateral_containment,
     extract_pedestrian_trajectory,
 };
-
-/// How the lanes of a path lie across it, in `d`.
-#[derive(Debug, Clone, Copy)]
-enum LateralFrame {
-    /// The lanes are side by side (the straight road). Lane `i` has its centre at
-    /// `d = i·w + w/2`. The actor can change lanes.
-    SideBySide,
-    /// The lanes follow each other in `s`, in one band of `d` (a junction path). `d` stays
-    /// on the centre of the band and the lane variable keeps one value. The encoder does not
-    /// encode a lane change on such a path (DESIGN.md, *Scope → Out*).
-    OneBand { band: Interval },
-}
 
 /// Bicycle model coordinate system encoder
 ///
@@ -236,26 +224,17 @@ impl<B: Z3Backend> BicycleEncoder<B> {
 
     /// How the lanes of the path of `actor_id` lie across it.
     fn lateral_frame(&self, actor_id: &str) -> LateralFrame {
-        let path = self.expect_path(actor_id);
-        // A compiled path has at least one lane.
-        let first = &path.lanes[0];
-        if path.lanes.iter().all(|pl| pl.s == first.s) {
-            LateralFrame::SideBySide
-        } else {
-            LateralFrame::OneBand {
-                band: path.lanes.iter().fold(first.d, |band, pl| band.hull(pl.d)),
-            }
-        }
+        lateral_frame(&self.lane_graph, self.expect_path(actor_id))
     }
 
     /// The `d` of the centre of lane `lane` on the path of `actor_id`. On a path with one
     /// band, this is the centre of the band for each lane.
     fn lane_centre(&self, actor_id: &str, lane: usize) -> f64 {
         match self.lateral_frame(actor_id) {
-            LateralFrame::SideBySide => self
+            LateralFrame::SideBySide { .. } => self
                 .lane_graph
                 .lane_centre(&self.expect_path(actor_id).id, lane),
-            LateralFrame::OneBand { band } => 0.5 * (band.lo + band.hi),
+            LateralFrame::OneBand { band } => band.mid(),
         }
     }
 
@@ -266,7 +245,10 @@ impl<B: Z3Backend> BicycleEncoder<B> {
         let mut data = collect_lane_change_data(&self.spec, self.horizon);
         data.retain(|actor_id, _| {
             !self.paths.contains_key(actor_id)
-                || matches!(self.lateral_frame(actor_id), LateralFrame::SideBySide)
+                || matches!(
+                    self.lateral_frame(actor_id),
+                    LateralFrame::SideBySide { .. }
+                )
         });
         data
     }
@@ -1558,7 +1540,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
             let lanes = &self.lanes[actor_id];
 
             match self.lateral_frame(actor_id) {
-                LateralFrame::SideBySide => {
+                LateralFrame::SideBySide { .. } => {
                     let num_lanes = self.lane_graph.lane_count(&self.expect_path(actor_id).id);
                     let max_lane = Int::from_i64((num_lanes - 1) as i64);
                     for lane_var in &lanes[..=self.horizon] {

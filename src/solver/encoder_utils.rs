@@ -11,7 +11,35 @@ use crate::dsl::types::{
     lane_change_start_past_horizon, ActorRole, LaneChangeDirection, ScenarioSpec,
 };
 use crate::error::{Result, ScenarioGenError};
-use crate::road::Interval;
+use crate::road::{Interval, LaneGraph, Path};
+
+/// How the lanes of a path lie across it, in `d`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum LateralFrame {
+    /// The lanes are side by side (the straight road). Lane `i` is the band
+    /// `[i·w, (i+1)·w]` with its centre at `d = i·w + w/2`. The lane variable can change.
+    SideBySide { lane_width: f64, lanes: usize },
+    /// The lanes follow each other in `s`, in one band of `d` (a junction path). `d` stays
+    /// in the band and the lane variable keeps one value. The encoder does not encode a lane
+    /// change on such a path (DESIGN.md, *Scope -> Out*).
+    OneBand { band: Interval },
+}
+
+/// How the lanes of `path` lie across it. `graph` is the lane graph that holds `path`.
+pub(crate) fn lateral_frame(graph: &LaneGraph, path: &Path) -> LateralFrame {
+    // A compiled path has at least one lane.
+    let first = &path.lanes[0];
+    if path.lanes.iter().all(|pl| pl.s == first.s) {
+        LateralFrame::SideBySide {
+            lane_width: graph.band_width(&path.id, 0),
+            lanes: path.lanes.len(),
+        }
+    } else {
+        LateralFrame::OneBand {
+            band: path.lanes.iter().fold(first.d, |band, pl| band.hull(pl.d)),
+        }
+    }
+}
 
 /// Resolved lane change timing for an actor, expressed as discrete time-step indices.
 #[derive(Debug, Clone)]

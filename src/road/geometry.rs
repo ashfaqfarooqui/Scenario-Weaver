@@ -20,10 +20,6 @@ impl Interval {
     }
 
     /// The centre of the interval.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "stage 2 of the junction work uses this")
-    )]
     pub fn mid(&self) -> f64 {
         0.5 * (self.lo + self.hi)
     }
