@@ -63,7 +63,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 | `max_velocity` | float (m/s) | no | none | Optional upper speed bound. Must be positive if set. Governed by `constraint_modes.max_velocity`. |
 | `min_velocity` | float (m/s) | no | none | Optional lower speed bound. Must be non-negative if set. Governed by `constraint_modes.min_velocity`. |
 | `min_lateral_distance` | float (m) | no | none | Optional lateral separation bound. Must be positive if set. Governed by `constraint_modes.min_lateral_distance`. Applies only while a pair is longitudinally close; see the note below. |
-| `max_relative_velocity` | float (m/s) | no | none | Optional closing-speed bound. Must be positive if set. Governed by `constraint_modes.max_relative_velocity`. |
+| `max_relative_velocity` | float (m/s) | no | none | Optional bound on the relative speed of a pair, `\|Δs_dot\|`. Must be positive if set. Governed by `constraint_modes.max_relative_velocity`. |
 | `max_acceleration` | float (m/s²) | no | none | **Report-only.** Must be positive if set. See the caveat below. |
 | `max_deceleration` | float (m/s²) | no | none | **Report-only.** Must be negative if set. See the caveat below. |
 | `bicycle_config` | `BicycleConfig` | no | none | Scenario-level default bicycle parameters. Only valid when `coordinate_system: bicycle`; rejected otherwise. See [`BicycleConfig`](#bicycleconfig). |

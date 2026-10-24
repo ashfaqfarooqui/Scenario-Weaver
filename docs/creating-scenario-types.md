@@ -74,7 +74,7 @@ behavioral requirement beyond kinematics (`head_on` is one, see below) returns `
 | `InLane { actor, lane }` | actor occupies the given lane |
 | `Ahead { actor1, actor2 }` | actor1 is longitudinally ahead of actor2 |
 | `DistanceGT { actor1, actor2, distance }` | longitudinal gap exceeds the threshold |
-| `TTCGT { actor1, actor2, ttc }` | time-to-collision exceeds the threshold |
+| `Ttcgt { actor1, actor2, ttc }` | time-to-collision exceeds the threshold |
 | `Approaching { follower, leader }` | follower is behind leader and gaining (the antecedent that makes an `enforce`d TTC non-vacuous, see below) |
 | `RelativeVelocityGT { actor1, actor2, velocity }` | speed difference exceeds the threshold |
 | `VelocityGT` / `VelocityLT { actor, velocity }` | longitudinal speed above/below a threshold |
@@ -85,13 +85,13 @@ behavioral requirement beyond kinematics (`head_on` is one, see below) returns `
 | `PedestrianTTCGuard { ego, pedestrian }` | the guard under which a pedestrian TTC is defined at all |
 
 Two of these, `Approaching` and `PedestrianTTCGuard`, exist specifically to avoid a vacuity
-trap. `TTCGT` is a guarded implication ("whenever this pair is converging, TTC exceeds the
-threshold"), so `G(TTCGT(...))` is satisfied vacuously by a pair that never converges at all, and
+trap. `Ttcgt` is a guarded implication ("whenever this pair is converging, TTC exceeds the
+threshold"), so `G(Ttcgt(...))` is satisfied vacuously by a pair that never converges at all, and
 an `enforce`d `min_ttc` then constrains nothing. Both `cut_in_left`/`cut_in_right` and
 `pedestrian_crossing` instead assert `G(antecedent → Approaching/PedestrianTTCGuard)`, where the
 antecedent is something the scenario's own behavior already forces true somewhere. If you are
 writing a new scenario type where TTC matters, and the type has actors that might never actually
-converge, follow the same pattern rather than asserting `TTCGT` bare, otherwise the validator
+converge, follow the same pattern rather than asserting `Ttcgt` bare, otherwise the validator
 can silently report `min_ttc: null` for a scenario that "enforced" it.
 
 ## Pair atoms and the pair relations
