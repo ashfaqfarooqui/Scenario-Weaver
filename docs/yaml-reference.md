@@ -193,6 +193,7 @@ satisfy the scenario's constraints.
 | `behavior` | map | no | `{}` | Scenario-specific behavior parameters. Only two keys are accepted; see [Behavior keys](#behavior-keys). |
 | `lane_changes` | list of `LaneChangeConfig` | no | `[]` | Zero or more lane changes, applied in order. Presence in the list means enabled, with no separate on/off flag. |
 | `bicycle_params` | `BicycleParams` | no | none | Per-actor bicycle parameters, overriding `bicycle_config`. Only valid under `coordinate_system: bicycle`; rejected otherwise. See [`BicycleParams`](#bicycleparams). |
+| `dimensions` | `{length, width, height}` (m) | no | vehicle 4.5 × 1.8 × 1.4; pedestrian 0.6 × 0.6 × 1.8 | The size of the actor. Each value must be finite and above 0. The `.xosc` export writes it as the `BoundingBox`, and the JSON output shows it. The solver does not read it: `min_distance` stays a distance from centre to centre. |
 
 **Direction must agree with the lane.** An actor's `direction` is not chosen
 independently – it is determined by the lane it occupies. Validation rejects a

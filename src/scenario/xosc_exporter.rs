@@ -26,28 +26,6 @@ use openscenario_rs::ScenarioBuilder;
 const OSC_REV_MAJOR: u16 = 1;
 const OSC_REV_MINOR: u16 = 3;
 
-/// Vehicle bounding-box dimensions used for every exported `PassengerCar`
-/// entity. These match `openscenario_rs::VehicleBuilder::car()`'s
-/// own preset exactly — made explicit here, via `with_dimensions`, so a
-/// change to that dependency default cannot silently change what this crate
-/// ships. The DSL does not yet carry per-actor dimensions (`ActorSpec` is
-/// built via plain struct literals with no `..Default::default()` in
-/// `src/scenarios/*.rs` and `src/solver/*.rs`, so adding required fields
-/// there is a larger change), so every vehicle uses this single constant
-/// set. `min_distance` therefore remains centre-to-centre, not
-/// bumper-to-bumper — a solver-side follow-up.
-const VEHICLE_LENGTH_M: f64 = 4.5;
-const VEHICLE_WIDTH_M: f64 = 1.8;
-const VEHICLE_HEIGHT_M: f64 = 1.4;
-
-/// Pedestrian bounding-box dimensions, matching
-/// `openscenario_rs::PedestrianBuilder::pedestrian()`'s own preset (see the
-/// `VEHICLE_*_M` doc comment above for why these are constants rather than
-/// DSL-configurable yet).
-const PEDESTRIAN_LENGTH_M: f64 = 0.6;
-const PEDESTRIAN_WIDTH_M: f64 = 0.6;
-const PEDESTRIAN_HEIGHT_M: f64 = 1.8;
-
 /// Export a scenario to OpenSCENARIO XML format
 ///
 /// Generates a complete OpenSCENARIO file with:
@@ -94,20 +72,19 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     let mut builder = header_builder.with_entities();
 
     // Add entities for each actor
+    // The size is explicit, so a change of the preset of the dependency cannot change the file.
     for actor in &scenario.actors {
+        let size = actor.dimensions;
         if actor.role == ActorRole::Pedestrian {
             builder = builder.add_pedestrian(&actor.id, |ped| {
-                ped.pedestrian().with_dimensions(
-                    PEDESTRIAN_LENGTH_M,
-                    PEDESTRIAN_WIDTH_M,
-                    PEDESTRIAN_HEIGHT_M,
-                )
+                ped.pedestrian()
+                    .with_dimensions(size.length, size.width, size.height)
             });
         } else {
             builder = builder.add_vehicle(&actor.id, |vehicle| {
                 vehicle
                     .car()
-                    .with_dimensions(VEHICLE_LENGTH_M, VEHICLE_WIDTH_M, VEHICLE_HEIGHT_M)
+                    .with_dimensions(size.length, size.width, size.height)
             });
         }
     }
@@ -571,40 +548,61 @@ mod tests {
         );
     }
 
-    /// Vehicle dimensions are emitted explicitly (not left to the
-    /// dependency's implicit `.car()` default) and match the constants this
-    /// file documents as the DSL's assumed default.
+    /// The `BoundingBox` of each vehicle is the `dimensions` of its `ActorTrajectory`: the
+    /// default size when the spec has no key, and the size of the key when it has one.
     #[test]
-    fn test_export_to_xosc_vehicle_dimensions_present() {
-        let road = crate::dsl::types::RoadSpec {
-            num_lanes: 2,
-            lane_width: 3.5,
-            lane_directions: vec![1, 1],
-            road_length: None,
-        };
-        let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road);
-        let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
-        ego.add_state(State::new(
-            0.0,
-            Position::new(0.0, 5.25),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        ));
-        ego.add_state(State::new(
-            0.5,
-            Position::new(7.5, 5.25),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        ));
-        scenario.add_actor(ego);
+    fn test_export_to_xosc_writes_actor_dimensions() {
+        use crate::dsl::types::ActorDimensions;
+        let rows = [
+            ("default", ActorDimensions::VEHICLE),
+            (
+                "custom",
+                ActorDimensions {
+                    length: 6.0,
+                    width: 2.1,
+                    height: 1.7,
+                },
+            ),
+        ];
+        for (name, size) in rows {
+            let road = crate::dsl::types::RoadSpec {
+                num_lanes: 2,
+                lane_width: 3.5,
+                lane_directions: vec![1, 1],
+                road_length: None,
+            };
+            let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road);
+            let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
+            ego.dimensions = size;
+            ego.add_state(State::new(
+                0.0,
+                Position::new(0.0, 5.25),
+                Velocity::new(15.0, 0.0),
+                Acceleration::new(0.0, 0.0),
+                1,
+            ));
+            ego.add_state(State::new(
+                0.5,
+                Position::new(7.5, 5.25),
+                Velocity::new(15.0, 0.0),
+                Acceleration::new(0.0, 0.0),
+                1,
+            ));
+            scenario.add_actor(ego);
 
-        let xml = export_to_xosc(&scenario).expect("export should succeed");
+            let xml = export_to_xosc(&scenario).expect("export should succeed");
 
-        assert!(xml.contains(&format!("length=\"{VEHICLE_LENGTH_M}\"")));
-        assert!(xml.contains(&format!("width=\"{VEHICLE_WIDTH_M}\"")));
-        assert!(xml.contains(&format!("height=\"{VEHICLE_HEIGHT_M}\"")));
+            for (key, value) in [
+                ("length", size.length),
+                ("width", size.width),
+                ("height", size.height),
+            ] {
+                assert!(
+                    xml.contains(&format!("{key}=\"{value}\"")),
+                    "row '{name}': BoundingBox must have {key}=\"{value}\""
+                );
+            }
+        }
     }
 
     /// The declared revision is the one this file explicitly

@@ -348,6 +348,7 @@ pub fn extract_pedestrian_trajectory(
     dt: f64,
 ) -> Result<ActorTrajectory> {
     let mut trajectory = ActorTrajectory::new(actor.id.clone(), "pedestrian".to_string());
+    trajectory.dimensions = actor.resolved_dimensions();
     let at_rest = if pedestrian_crosses_left_to_right(actor) {
         std::f64::consts::FRAC_PI_2
     } else {
@@ -423,6 +424,7 @@ mod tests {
             behavior: HashMap::new(),
             lane_changes: vec![],
             bicycle_params: None,
+            dimensions: None,
         }
     }
 
@@ -445,6 +447,7 @@ mod tests {
             behavior,
             lane_changes: vec![],
             bicycle_params: None,
+            dimensions: None,
         }
     }
 

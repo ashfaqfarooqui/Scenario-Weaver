@@ -654,11 +654,13 @@ mod tests {
                 ActorTrajectory {
                     id: "ego".to_string(),
                     role: ActorRole::Ego,
+                    dimensions: Default::default(),
                     states: ego_states,
                 },
                 ActorTrajectory {
                     id: "npc".to_string(),
                     role: ActorRole::Npc,
+                    dimensions: Default::default(),
                     states: npc_states,
                 },
             ],

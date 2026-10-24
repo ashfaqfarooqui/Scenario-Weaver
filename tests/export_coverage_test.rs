@@ -87,3 +87,36 @@ fn test_openlabel_objects_join_xosc_entities_by_name() {
         "frame 0 must carry all 3 actors' positions"
     );
 }
+
+/// The `dimensions` key of an actor reaches the `.xosc` of that actor, and only that actor.
+/// This runs the whole path: the spec, the extraction, the `ActorTrajectory` and the exporter.
+/// The unit test in `scenario::xosc_exporter` owns the exporter alone. It cannot see a lost
+/// copy in the extraction.
+#[test]
+fn test_actor_dimensions_key_reaches_xosc_bounding_box() {
+    let mut spec = common::parse_example("head_on_near_miss.yaml");
+    let index = spec
+        .actors
+        .iter()
+        .position(|a| a.id == "slow_npc")
+        .expect("head_on_near_miss.yaml has a slow_npc");
+    spec.actors[index].dimensions = Some(scenario_weaver::dsl::types::ActorDimensions {
+        length: 6.0,
+        width: 2.1,
+        height: 1.7,
+    });
+    let scenario = common::generate_spec_or_fail(spec);
+
+    let xosc = export_scenario_to_xosc(&scenario).unwrap();
+
+    assert_eq!(
+        xosc.matches("length=\"6\"").count(),
+        1,
+        "only slow_npc has length 6.0 m"
+    );
+    assert_eq!(
+        xosc.matches("length=\"4.5\"").count(),
+        2,
+        "ego and oncoming_npc keep the default 4.5 m"
+    );
+}

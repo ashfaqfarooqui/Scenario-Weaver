@@ -721,6 +721,7 @@ mod tests {
         let ego = ActorSpec {
             direction: -1,
             bicycle_params: params(),
+            dimensions: None,
             ..actor(
                 "ego",
                 ActorRole::Ego,
@@ -737,6 +738,7 @@ mod tests {
                 duration: ValueOrRange::Value(3.0),
             }],
             bicycle_params: params(),
+            dimensions: None,
             ..actor(
                 "npc",
                 ActorRole::Npc,

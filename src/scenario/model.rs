@@ -3,7 +3,7 @@
 //! A [`Scenario`] contains actor trajectories (position, velocity, acceleration
 //! at each time step) plus validation metrics (TTC, distance, violations).
 
-use crate::dsl::types::{ActorRole, RoadSpec};
+use crate::dsl::types::{ActorDimensions, ActorRole, RoadSpec};
 use serde::{Deserialize, Serialize};
 
 /// Complete scenario with all actor trajectories
@@ -43,6 +43,12 @@ pub struct ActorTrajectory {
 
     /// Actor role
     pub role: ActorRole,
+
+    /// Size of the actor. The extraction copies it from the spec (the `dimensions` key, or the
+    /// default for the role). The OpenSCENARIO export writes it as the `BoundingBox`. JSON
+    /// without this key reads as the vehicle size.
+    #[serde(default)]
+    pub dimensions: ActorDimensions,
 
     /// Sequence of states over time
     pub states: Vec<State>,
@@ -329,6 +335,7 @@ impl ActorTrajectory {
         Self {
             id,
             role,
+            dimensions: ActorDimensions::default_for(role),
             states: Vec::new(),
         }
     }

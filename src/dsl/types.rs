@@ -384,6 +384,50 @@ pub struct LaneChangeConfig {
     pub duration: ValueOrRange,
 }
 
+/// The size of the bounding box of an actor (m).
+///
+/// The OpenSCENARIO export writes it as the `BoundingBox` of the entity. The solver does not
+/// read it: `min_distance` stays a distance from centre to centre.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActorDimensions {
+    /// Length along the heading of the actor (m).
+    pub length: f64,
+    /// Width across the heading of the actor (m).
+    pub width: f64,
+    /// Height (m).
+    pub height: f64,
+}
+
+impl ActorDimensions {
+    /// Default size of a vehicle: 4.5 x 1.8 x 1.4 m, the preset of `openscenario-rs`.
+    pub const VEHICLE: Self = Self {
+        length: 4.5,
+        width: 1.8,
+        height: 1.4,
+    };
+    /// Default size of a pedestrian: 0.6 x 0.6 x 1.8 m, the preset of `openscenario-rs`.
+    pub const PEDESTRIAN: Self = Self {
+        length: 0.6,
+        width: 0.6,
+        height: 1.8,
+    };
+
+    /// The default size for `role`.
+    pub fn default_for(role: ActorRole) -> Self {
+        match role {
+            ActorRole::Pedestrian => Self::PEDESTRIAN,
+            ActorRole::Ego | ActorRole::Npc => Self::VEHICLE,
+        }
+    }
+}
+
+impl Default for ActorDimensions {
+    fn default() -> Self {
+        Self::VEHICLE
+    }
+}
+
 /// Kinematic bicycle model parameters for a single actor.
 ///
 /// Models vehicle dynamics with front-wheel steering. The minimum turn radius
@@ -1011,6 +1055,20 @@ pub struct ActorSpec {
     /// Bicycle model parameters (optional, overrides scenario-level bicycle_config)
     #[serde(default)]
     pub bicycle_params: Option<BicycleParams>,
+    /// Optional size of the actor. Without this key, a vehicle is 4.5 x 1.8 x 1.4 m and a
+    /// pedestrian is 0.6 x 0.6 x 1.8 m. Each value must be finite and positive. The output
+    /// trajectory carries the size, and the OpenSCENARIO export writes it. The solver does
+    /// not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimensions: Option<ActorDimensions>,
+}
+
+impl ActorSpec {
+    /// The size of the actor: `dimensions`, or the default for the role.
+    pub fn resolved_dimensions(&self) -> ActorDimensions {
+        self.dimensions
+            .unwrap_or_else(|| ActorDimensions::default_for(self.role))
+    }
 }
 
 /// Root configuration parsed from a YAML scenario file.
@@ -1411,6 +1469,22 @@ fn validate_speed_limits(actor: &ActorSpec, limits: &ValueOrRange) -> Result<(),
     Ok(())
 }
 
+/// Check the `dimensions` of the actor `id`: each value must be finite and positive.
+fn validate_dimensions(id: &str, size: &ActorDimensions) -> Result<(), String> {
+    for (name, value) in [
+        ("length", size.length),
+        ("width", size.width),
+        ("height", size.height),
+    ] {
+        if !value.is_finite() || value <= 0.0 {
+            return Err(format!(
+                "Actor {id}: dimensions.{name} must be finite and positive, got {value}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl ScenarioSpec {
     /// Get the ego actor (expects exactly one)
     pub fn ego(&self) -> Result<&ActorSpec, String> {
@@ -1725,6 +1799,9 @@ impl ScenarioSpec {
             }
             if let Some(limits) = &actor.speed_limits {
                 validate_speed_limits(actor, limits)?;
+            }
+            if let Some(size) = &actor.dimensions {
+                validate_dimensions(&actor.id, size)?;
             }
             // Validate lane changes.
             //
@@ -2584,6 +2661,36 @@ mod tests {
                 "cut-in that never reaches the ego lane",
                 |s| s.actors[0].lane = 0,
                 "never share a lane",
+            ),
+            (
+                "zero actor length",
+                |s| {
+                    s.actors[1].dimensions = Some(ActorDimensions {
+                        length: 0.0,
+                        ..ActorDimensions::VEHICLE
+                    })
+                },
+                "Actor npc: dimensions.length must be finite and positive, got 0",
+            ),
+            (
+                "negative actor width",
+                |s| {
+                    s.actors[1].dimensions = Some(ActorDimensions {
+                        width: -1.8,
+                        ..ActorDimensions::VEHICLE
+                    })
+                },
+                "Actor npc: dimensions.width must be finite and positive, got -1.8",
+            ),
+            (
+                "infinite actor height",
+                |s| {
+                    s.actors[1].dimensions = Some(ActorDimensions {
+                        height: f64::INFINITY,
+                        ..ActorDimensions::VEHICLE
+                    })
+                },
+                "Actor npc: dimensions.height must be finite and positive, got inf",
             ),
             (
                 "zero max_acceleration",

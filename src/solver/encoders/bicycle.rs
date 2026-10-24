@@ -1298,6 +1298,9 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
         }
 
         let mut trajectory = ActorTrajectory::new(actor_id.to_string(), role.to_string());
+        if let Some(actor) = self.spec.get_actor(actor_id) {
+            trajectory.dimensions = actor.resolved_dimensions();
+        }
 
         let dt = self.spec.time_step;
 

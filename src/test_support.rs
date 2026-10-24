@@ -32,6 +32,7 @@ pub(crate) fn actor(
         behavior: HashMap::new(),
         lane_changes: vec![],
         bicycle_params: None,
+        dimensions: None,
     }
 }
 

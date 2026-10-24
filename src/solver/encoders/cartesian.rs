@@ -745,6 +745,9 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
         }
 
         let mut trajectory = ActorTrajectory::new(actor_id.to_string(), role.to_string());
+        if let Some(actor) = self.spec.get_actor(actor_id) {
+            trajectory.dimensions = actor.resolved_dimensions();
+        }
         let at_rest = if self.spec.get_actor(actor_id).map_or(1, |a| a.direction) == 1 {
             0.0
         } else {
@@ -1060,6 +1063,7 @@ mod tests {
                 behavior: HashMap::new(),
                 lane_changes: vec![],
                 bicycle_params: None,
+                dimensions: None,
             }];
             spec.duration = 2.0;
             spec.time_step = 0.5;
@@ -1108,6 +1112,7 @@ mod tests {
                 behavior: HashMap::new(),
                 lane_changes: vec![],
                 bicycle_params: None,
+                dimensions: None,
             }];
             spec.duration = 2.0;
             spec.time_step = 0.5;
@@ -1155,6 +1160,7 @@ mod tests {
                     duration: ValueOrRange::Value(3.0),
                 }],
                 bicycle_params: None,
+                dimensions: None,
             }];
             spec.duration = 5.0;
             spec.time_step = 0.5;
@@ -1218,6 +1224,7 @@ mod tests {
                 behavior: HashMap::new(),
                 lane_changes: vec![],
                 bicycle_params: None,
+                dimensions: None,
             }];
             spec.duration = 3.0;
             spec.time_step = 0.5;

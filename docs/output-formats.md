@@ -55,6 +55,7 @@ solver produced, with nothing lost to a lossy export step.
     {
       "id": "ego",
       "role": "ego",
+      "dimensions": { "length": 4.5, "width": 1.8, "height": 1.4 },
       "states": [
         {
           "time": 0.0,
@@ -95,8 +96,12 @@ solver produced, with nothing lost to a lossy export step.
   `optimization` block with the requested `target` and the `optimal_value` Z3 found. If the
   spec has an `optimize:` key, the block also has `actors`: the two actor ids that the objective
   reads. Without `optimize:`, the key is absent and the objective reads all pairs of actors.
-- **Per actor**: `id`, `role` (`ego`, `npc`, or `pedestrian`), and `states`, one entry per time
-  step from `0.0` to `duration`.
+- **Per actor**: `id`, `role` (`ego`, `npc`, or `pedestrian`), `dimensions`, and `states`, one
+  entry per time step from `0.0` to `duration`.
+- **`dimensions`**: the size of the actor in metres: `length`, `width` and `height`. It is the
+  `dimensions` key of the actor in the spec. Without that key, a vehicle is 4.5 × 1.8 × 1.4 m
+  and a pedestrian is 0.6 × 0.6 × 1.8 m. The `.xosc` export writes it as the `BoundingBox` of the
+  entity. The solver does not read it. JSON without this key reads as the vehicle size.
 - **Per state**: `time`, plus a `cartesian` block with `position` (`x`, `y`), `velocity` (`vx`,
   `vy`), `acceleration` (`ax`, `ay`), and the current `lane` index. This is a flat 2D point-mass
   representation regardless of which coordinate system solved the scenario: a bicycle-model run's
@@ -154,12 +159,10 @@ A runnable OpenSCENARIO 1.3 file (the revision is declared explicitly via
   `export_to_xosc_with_road_file`, which is what `main.rs` calls) so the two files load together
   in a simulator.
 
-Two limitations worth knowing about before you feed a `.xosc` into strict tooling: vehicle and
-pedestrian bounding boxes are fixed constants (4.5m × 1.8m × 1.4m for vehicles, 0.6m × 0.6m × 1.8m
-for pedestrians, matching `openscenario-rs`'s own presets) rather than per-actor dimensions – the
-DSL does not yet carry per-actor sizing. As a direct consequence, `min_distance` in the validation
-block is centre-to-centre, not bumper-to-bumper; a reported minimum distance of 5m does not mean 5m
-of physical clearance.
+Two limitations are worth knowing before you feed a `.xosc` into strict tooling. First, the
+bounding box of each entity is the `dimensions` of the actor (see the [JSON section](#json-json)).
+The solver does not read it. Second, `min_distance` in the validation block is centre-to-centre,
+not bumper-to-bumper. A reported minimum distance of 5m does not mean 5m of physical clearance.
 
 **Programmatic export:** the export snippets use `parse_yaml_file`, so `imports:` work. See [Parsing a spec](#parsing-a-spec-without-re-reading-yaml).
 

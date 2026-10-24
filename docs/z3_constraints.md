@@ -1010,6 +1010,5 @@ defaults: `rules.ttc_levels` (the TTC ladder), `rules.bicycle_speed_bucket_width
 | `LANE_OVERLAP_EPS` | `src/solver/encoder_utils.rs` | `1e-6` m | The `f64` side of the same-lane test uses it. A threshold that is shifted by it would change each constant that Z3 sees. This changes the model of nearly every example. |
 | `TTC_CLOSING_SPEED_EPSILON` | `src/solver/encoder.rs` | `0.01` m/s | A pair with a closing speed below it is not approaching. The solver and the validator use it, so both measure TTC on the same states. |
 | `MAX_DECIMAL_DIGITS` | `src/solver/encoder_utils.rs` | `12` | A constant for Z3 has at most 12 digits after the point. A longer decimal makes the rational larger without a gain in accuracy. |
-| Vehicle size in the OpenSCENARIO export | `src/scenario/xosc_exporter.rs` | 4.5 m long, 1.8 m wide, 1.4 m high | This is the size of the preset of `openscenario-rs`. The export sets it, so a change in the dependency cannot change the file. The size has no YAML key yet. `min_distance` stays centre to centre. |
 
 A value moves from this table to a YAML key when it changes which scenario comes out.
