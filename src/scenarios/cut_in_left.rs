@@ -6,7 +6,7 @@
 
 use crate::dsl::types::{LaneChangeDirection, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::scenarios::ScenarioModel;
 
 /// Cut-in from left scenario model
@@ -72,11 +72,11 @@ impl CutInLeftModel {
 
         let base = LTLFormula::Atom(Proposition::InLane {
             actor: ego_id.to_string(),
-            lane: ego.lane,
+            lane: LaneRef::Index(ego.lane),
         })
         .and(LTLFormula::Atom(Proposition::InLane {
             actor: npc_id.to_string(),
-            lane: npc.lane,
+            lane: LaneRef::Index(npc.lane),
         }));
 
         // Only enforce the "NPC is ahead of ego" constraint when both actors travel in the
@@ -117,11 +117,11 @@ impl CutInLeftModel {
         // allows the solver to delay until the last time step.
         let merge = LTLFormula::Atom(Proposition::InLane {
             actor: npc_id.to_string(),
-            lane: initial_lane,
+            lane: LaneRef::Index(initial_lane),
         })
         .until(LTLFormula::Atom(Proposition::InLane {
             actor: npc_id.to_string(),
-            lane: target_lane,
+            lane: LaneRef::Index(target_lane),
         }));
 
         // A lane change alone is not a cut-in: the NPC could merge *behind* an ego

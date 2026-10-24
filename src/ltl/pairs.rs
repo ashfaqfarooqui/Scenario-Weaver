@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::ltl::formula::{LTLFormula, Proposition};
-use crate::road::{LaneGraph, PairRelation, PathId};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
+use crate::road::{Interval, LaneGraph, PairRelation, PathId};
 
 /// What a pair atom needs from the relation of the paths of its two actors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,11 +101,53 @@ pub(crate) fn check_pair_relations(
     }
 }
 
+/// The `s` interval on `path` of the lane or zone `name`: a lane of the lane graph on `path`,
+/// or the zone on `path` of its `Crossing` relation with one of `others`. `None` if `path`
+/// has no such lane or zone.
+pub(crate) fn named_interval<'a>(
+    graph: &LaneGraph,
+    path: &str,
+    others: impl IntoIterator<Item = &'a str>,
+    name: &str,
+) -> Option<Interval> {
+    if let Some(band) = graph
+        .path(path)?
+        .lanes
+        .iter()
+        .find(|band| band.lane == name)
+    {
+        return Some(band.s);
+    }
+    others
+        .into_iter()
+        .find_map(|other| match graph.relation(path, other)? {
+            PairRelation::Crossing { zone_a, .. } if zone_a.name == name => Some(zone_a.s),
+            _ => None,
+        })
+}
+
 fn check_atom(
     prop: &Proposition,
     graph: &LaneGraph,
     paths: &BTreeMap<String, PathId>,
 ) -> Result<(), String> {
+    if let Proposition::InLane {
+        actor,
+        lane: LaneRef::Named(name),
+    } = prop
+    {
+        let path = paths
+            .get(actor)
+            .ok_or_else(|| format!("`InLane` names the actor `{actor}`, which has no path"))?;
+        let others = paths.values().map(String::as_str);
+        return match named_interval(graph, path, others, name) {
+            Some(_) => Ok(()),
+            None => Err(format!(
+                "`InLane` on the actor `{actor}` names `{name}`, which is not a lane or a \
+                 zone on its path `{path}`"
+            )),
+        };
+    }
     let Some((atom, a, b, needs)) = pair_atom(prop) else {
         return Ok(());
     };
@@ -141,6 +183,13 @@ mod tests {
         LTLFormula::Atom(prop)
     }
 
+    fn in_lane(actor: &str, lane: &str) -> LTLFormula {
+        atom(Proposition::InLane {
+            actor: actor.into(),
+            lane: LaneRef::Named(lane.into()),
+        })
+    }
+
     fn distance(a: &str, b: &str) -> LTLFormula {
         atom(Proposition::DistanceGT {
             actor1: a.into(),
@@ -152,7 +201,8 @@ mod tests {
     /// A pair atom on a pair with no shared frame stops with an error that names the atom,
     /// the actors and the relation. The T-junction of `RoadNetwork::t_junction` gives one
     /// relation of each kind. On the straight road every pair is `Parallel`, and each pair
-    /// atom passes.
+    /// atom passes. An `InLane` that names a lane or zone not on the path of its actor stops
+    /// with an error that names the lane and the path.
     #[test]
     fn a_pair_atom_on_a_pair_with_no_shared_frame_gives_an_error() {
         let junction =
@@ -194,6 +244,25 @@ mod tests {
                 Some(&["`PedestrianTTCGuard`", "`ego`", "`npc`", "Merge"]),
             ),
             (ped_ttc.clone(), "straight_nb", "straight_nb", None),
+            // `InLane` names a lane or a zone on the path of its actor.
+            (
+                in_lane("ego", "left_turn~straight_sb"),
+                "left_turn",
+                "straight_sb",
+                None,
+            ),
+            (
+                in_lane("npc", "sb_through.1"),
+                "left_turn",
+                "straight_sb",
+                None,
+            ),
+            (
+                in_lane("ego", "sb_through.1"),
+                "left_turn",
+                "straight_sb",
+                Some(&["`InLane`", "`ego`", "`sb_through.1`", "`left_turn`"]),
+            ),
         ];
         for (formula, path_ego, path_npc, expected) in cases {
             let result = check_pair_relations(&formula, &junction, &on(path_ego, path_npc));

@@ -29,13 +29,6 @@ pub enum LTLFormula {
     Implies(Box<LTLFormula>, Box<LTLFormula>),
 
     /// Next (X phi) -- holds at the immediately following time step.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "only the tests of `ltl::encode` build an X formula"
-        )
-    )]
     Next(Box<LTLFormula>),
     /// Eventually (F phi) -- holds at some future time step.
     Eventually(Box<LTLFormula>),
@@ -45,11 +38,24 @@ pub enum LTLFormula {
     Until(Box<LTLFormula>, Box<LTLFormula>),
 }
 
+/// The lane of an `InLane` atom.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LaneRef {
+    /// The index of a lane across the path, from 0. The atom compares the lane variable of
+    /// the actor with the index.
+    Index(usize),
+    /// The id of a lane of the lane graph on the path of the actor, or the name of a zone on
+    /// that path. A zone is a lane segment with a name (DESIGN.md, *The atoms on a lane
+    /// graph*). The atom is true when `s` of the actor is in the `s` interval of that lane
+    /// or zone, ends included.
+    Named(String),
+}
+
 /// Atomic propositions about scenario state
 #[derive(Debug, Clone, PartialEq)]
 pub enum Proposition {
-    /// Actor is in a specific lane
-    InLane { actor: String, lane: usize },
+    /// Actor is in a specific lane or zone
+    InLane { actor: String, lane: LaneRef },
 
     /// Actor1 is ahead of Actor2 (longitudinally)
     Ahead { actor1: String, actor2: String },
@@ -214,7 +220,6 @@ impl LTLFormula {
     }
 
     /// Next (X φ) - true in next time step
-    #[cfg(test)]
     pub fn next(self) -> Self {
         LTLFormula::Next(Box::new(self))
     }

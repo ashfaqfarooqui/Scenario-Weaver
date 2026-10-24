@@ -11,7 +11,7 @@
 use z3::ast::{Int, Real};
 
 use crate::dsl::types::ScenarioSpec;
-use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::road::STRAIGHT_PATH;
 use crate::solver::encoder::{pair_frame, EncoderAccessor, PairFrame};
 use crate::solver::encoder_utils::real_from_f64;
@@ -215,11 +215,37 @@ fn encode_proposition(
     time: usize,
 ) -> z3::ast::Bool {
     match prop {
-        // InLane(actor, lane): lane_var[t] == lane
-        Proposition::InLane { actor, lane } => {
+        // InLane(actor, Index(lane)): lane_var[t] == lane
+        Proposition::InLane {
+            actor,
+            lane: LaneRef::Index(lane),
+        } => {
             let lane_var = accessor.get_lane_var(actor, time);
             let lane_val = Int::from_i64(*lane as i64);
             lane_var.eq(&lane_val)
+        }
+
+        // InLane(actor, Named(name)): lo <= s[t] <= hi, with `[lo, hi]` the `s` interval of
+        // the lane or zone `name` on the path of the actor. `ltl::pairs::check_pair_relations`
+        // rejects a name that is not on that path; here such a name gives `false`.
+        Proposition::InLane {
+            actor,
+            lane: LaneRef::Named(name),
+        } => {
+            let others = spec.actors.iter().map(|a| accessor.actor_path(&a.id));
+            let Some(interval) = crate::ltl::pairs::named_interval(
+                accessor.road_graph(),
+                accessor.actor_path(actor),
+                others,
+                name,
+            ) else {
+                return z3::ast::Bool::from_bool(false);
+            };
+            let s = accessor.get_s(actor, time);
+            z3::ast::Bool::and(&[
+                &s.ge(real_from_f64(interval.lo)),
+                &s.le(real_from_f64(interval.hi)),
+            ])
         }
 
         // Ahead(actor1, actor2): actor1 is ahead of actor2.
@@ -504,7 +530,9 @@ mod strictness_coverage_impl {
         use StrictnessCoverage::{Measured, NotApplicable, Unmeasured};
         match prop {
             // Discrete equality / positional ordering: no numeric threshold, so
-            // no boundary for `Violate` to land on exactly.
+            // no boundary for `Violate` to land on exactly. The named form of `InLane`
+            // compares `s` with the ends of a lane or zone of the lane graph, not with a
+            // YAML threshold.
             Proposition::InLane { .. } | Proposition::Ahead { .. } => NotApplicable,
 
             // Region-membership predicates used only inside `eventually()` goals
@@ -583,7 +611,7 @@ mod tests {
             z3::with_z3_config(&cfg, || {
                 let formula = LTLFormula::Atom(Proposition::InLane {
                     actor: "ego".to_string(),
-                    lane,
+                    lane: LaneRef::Index(lane),
                 });
                 let encoder =
                     encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
@@ -602,7 +630,7 @@ mod tests {
             // NPC should eventually be in lane 1
             let formula = LTLFormula::Atom(Proposition::InLane {
                 actor: "npc".to_string(),
-                lane: 1,
+                lane: LaneRef::Index(1),
             })
             .eventually();
 
@@ -635,7 +663,7 @@ mod tests {
             // Ego should always be in lane 1
             let formula = LTLFormula::Atom(Proposition::InLane {
                 actor: "ego".to_string(),
-                lane: 1,
+                lane: LaneRef::Index(1),
             })
             .always();
 
@@ -662,11 +690,11 @@ mod tests {
             // NPC stays in lane 0 until it moves to lane 1
             let formula = LTLFormula::Atom(Proposition::InLane {
                 actor: "npc".to_string(),
-                lane: 0,
+                lane: LaneRef::Index(0),
             })
             .until(LTLFormula::Atom(Proposition::InLane {
                 actor: "npc".to_string(),
-                lane: 1,
+                lane: LaneRef::Index(1),
             }));
 
             let encoder = encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
@@ -1076,7 +1104,7 @@ mod tests {
             // innermost X is taken at the horizon and has no next state.
             let inner = LTLFormula::Atom(Proposition::InLane {
                 actor: "ego".to_string(),
-                lane: 1,
+                lane: LaneRef::Index(1),
             });
             let formula = LTLFormula::Next(Box::new(LTLFormula::Next(Box::new(LTLFormula::Next(
                 Box::new(inner),
@@ -1117,7 +1145,7 @@ mod tests {
             let ego_lane = spec.ego().unwrap().lane;
             let formula = LTLFormula::Atom(Proposition::InLane {
                 actor: "ego".to_string(),
-                lane: ego_lane,
+                lane: LaneRef::Index(ego_lane),
             })
             .next()
             .always();
@@ -1431,7 +1459,7 @@ mod tests {
             (
                 Proposition::InLane {
                     actor: s("a"),
-                    lane: 0,
+                    lane: LaneRef::Index(0),
                 },
                 NotApplicable,
             ),

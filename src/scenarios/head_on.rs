@@ -15,7 +15,7 @@
 
 use crate::dsl::types::{ConstraintMode, LaneChangeDirection, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::scenarios::ScenarioModel;
 
 /// Head-on overtake scenario model
@@ -141,7 +141,7 @@ impl ScenarioModel for HeadOnModel {
 
         let in_original = LTLFormula::Atom(Proposition::InLane {
             actor: ego_id.to_string(),
-            lane: ego.lane,
+            lane: LaneRef::Index(ego.lane),
         });
         let ego_ahead = LTLFormula::Atom(Proposition::Ahead {
             actor1: ego_id.to_string(),

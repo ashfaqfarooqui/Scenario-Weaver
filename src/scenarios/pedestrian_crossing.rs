@@ -6,7 +6,7 @@
 
 use crate::dsl::types::ScenarioSpec;
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::scenarios::ScenarioModel;
 use crate::solver::encoder_utils::real_from_f64;
 
@@ -236,7 +236,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         // Ego stays in its lane
         let ego_in_lane = LTLFormula::Atom(Proposition::InLane {
             actor: ego_id.to_string(),
-            lane: ego.lane,
+            lane: LaneRef::Index(ego.lane),
         });
 
         // Get pedestrian

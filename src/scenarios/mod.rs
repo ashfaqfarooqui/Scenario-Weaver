@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::dsl::types::{ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 
 /// Trait for scenario-specific LTL generation and validation
 ///
@@ -41,6 +41,15 @@ pub trait ScenarioModel: Send + Sync {
             .iter()
             .map(|a| (a.id.clone(), crate::road::STRAIGHT_PATH.to_string()))
             .collect()
+    }
+
+    /// The conflict zone of each actor on its path, by actor id. The parser reads it to place
+    /// an actor at its `distance_to_zone` on a `t_junction` road. The default gives no zone.
+    ///
+    /// # Errors
+    /// `InvalidSpec` if the road does not compile.
+    fn actor_zones(&self, _spec: &ScenarioSpec) -> Result<BTreeMap<String, crate::road::Zone>> {
+        Ok(BTreeMap::new())
     }
 
     /// Generate safety constraints (optional, has default)
@@ -142,11 +151,11 @@ fn cut_in_conflict(
 
     let both_in_lane = LTLFormula::Atom(Proposition::InLane {
         actor: npc_id.to_string(),
-        lane: target_lane,
+        lane: LaneRef::Index(target_lane),
     })
     .and(LTLFormula::Atom(Proposition::InLane {
         actor: ego_id.to_string(),
-        lane: ego_lane,
+        lane: LaneRef::Index(ego_lane),
     }));
 
     let (follower, leader) = if direction >= 0 {
@@ -435,6 +444,7 @@ pub(crate) mod cut_in_right;
 pub(crate) mod head_on;
 pub(crate) mod overtake_left;
 pub(crate) mod pedestrian_crossing;
+pub(crate) mod turn_across_path;
 
 #[cfg(test)]
 mod tests {

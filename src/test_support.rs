@@ -72,6 +72,7 @@ pub(crate) fn spec(scenario_type: ScenarioType, actors: Vec<ActorSpec>) -> Scena
         coordinate_system: CoordinateSystem::Cartesian,
         bicycle_config: None,
         rules: RulesSpec::default(),
+        pet: None,
     }
 }
 

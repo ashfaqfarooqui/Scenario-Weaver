@@ -953,12 +953,12 @@ mod tests {
     /// encoder.
     #[test]
     fn test_unsatisfiable_constraints() {
-        use crate::ltl::formula::Proposition;
+        use crate::ltl::formula::{LaneRef, Proposition};
 
         let in_lane = |lane| {
             LTLFormula::Atom(Proposition::InLane {
                 actor: "ego".to_string(),
-                lane,
+                lane: LaneRef::Index(lane),
             })
         };
         let rows = [

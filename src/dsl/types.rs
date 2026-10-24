@@ -867,6 +867,9 @@ pub enum ScenarioType {
     PedestrianCrossing,
     /// Ego overtakes a slow vehicle on a bidirectional road, entering the oncoming lane.
     HeadOn,
+    /// On a `t_junction` road, ego turns left from the stem across the path of an NPC that
+    /// goes straight to the south. The NPC passes the conflict zone first.
+    TurnAcrossPath,
 }
 
 impl std::fmt::Display for ScenarioType {
@@ -877,6 +880,7 @@ impl std::fmt::Display for ScenarioType {
             ScenarioType::OvertakeLeft => write!(f, "overtake_left"),
             ScenarioType::PedestrianCrossing => write!(f, "pedestrian_crossing"),
             ScenarioType::HeadOn => write!(f, "head_on"),
+            ScenarioType::TurnAcrossPath => write!(f, "turn_across_path"),
         }
     }
 }
@@ -894,6 +898,9 @@ impl ScenarioType {
                 Box::new(crate::scenarios::pedestrian_crossing::PedestrianCrossingModel)
             }
             ScenarioType::HeadOn => Box::new(crate::scenarios::head_on::HeadOnModel),
+            ScenarioType::TurnAcrossPath => {
+                Box::new(crate::scenarios::turn_across_path::TurnAcrossPathModel)
+            }
         }
     }
 }
@@ -1002,6 +1009,76 @@ impl TJunctionSpec {
         }
         Ok(())
     }
+}
+
+/// The post-encroachment time (PET) of a pair of actors whose paths cross, in seconds.
+///
+/// The PET is the time from the step at which the first actor is out of its conflict zone
+/// to the step at which the second actor is in its conflict zone. The solver counts it in
+/// whole time steps (D4).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PetSpec {
+    /// The minimum PET. The solver requires `ceil(min / time_step)` steps or more. It must be
+    /// positive.
+    pub min: f64,
+    /// The maximum PET (optional). The solver permits `floor(max / time_step)` steps or less.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+}
+
+/// Steps closer than this to a whole number count as that whole number. Without it,
+/// `1.1 / 0.1 = 11.000000000000002` would round up to 12 steps.
+const PET_STEP_TOL: f64 = 1e-9;
+
+impl PetSpec {
+    /// The minimum PET in whole steps of `time_step`: `ceil(min / time_step)`.
+    pub fn min_steps(&self, time_step: f64) -> usize {
+        (self.min / time_step - PET_STEP_TOL).ceil().max(0.0) as usize
+    }
+
+    /// The maximum PET in whole steps of `time_step`: `floor(max / time_step)`.
+    pub fn max_steps(&self, time_step: f64) -> Option<usize> {
+        self.max
+            .map(|max| (max / time_step + PET_STEP_TOL).floor().max(0.0) as usize)
+    }
+
+    /// Validate the PET: `min` is finite and positive, and `max`, if set, gives at least as
+    /// many whole steps as `min`.
+    fn validate(&self, time_step: f64) -> Result<(), String> {
+        if !(self.min.is_finite() && self.min > 0.0) {
+            return Err(format!(
+                "pet.min must be finite and positive, got {}",
+                self.min
+            ));
+        }
+        if let (Some(max), Some(max_steps)) = (self.max, self.max_steps(time_step)) {
+            let min_steps = self.min_steps(time_step);
+            if !max.is_finite() || max_steps < min_steps {
+                return Err(format!(
+                    "pet.max {max} gives {max_steps} whole time steps of {time_step} s, fewer \
+                     than the {min_steps} steps of pet.min {}",
+                    self.min
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The value of `min_ttc` and `min_distance` of a spec on a `t_junction` road. The paths of
+/// the actors cross and have no shared frame, thus no gap and no TTC exist. The
+/// value is positive, so that validation accepts it, and it is too small for a check to fail.
+pub const UNUSED_ON_A_JUNCTION: f64 = f64::MIN_POSITIVE;
+
+/// The message for an actor key that a `t_junction` road does not take. The scenario type
+/// gives the path of each actor, thus the actor has no lane index and no direction of its
+/// own (D6).
+pub(crate) fn junction_actor_key_error(actor: &str, key: &str) -> String {
+    format!(
+        "Actor {actor}: a `t_junction` road takes no `{key}`: the scenario type gives the path \
+         of each actor. Remove `{key}`; give the start as `distance_to_zone`"
+    )
 }
 
 /// Single straight road with configurable lanes, widths, and per-lane directions.
@@ -1247,9 +1324,11 @@ pub struct ScenarioSpec {
     pub duration: f64,
     /// The actors. The spec must have exactly one ego actor.
     pub actors: Vec<ActorSpec>,
-    /// Minimum time-to-collision (s). It must be positive.
+    /// Minimum time-to-collision (s). It must be positive. On a `t_junction` road the YAML
+    /// does not give this key, and the parser sets [`UNUSED_ON_A_JUNCTION`].
     pub min_ttc: f64,
-    /// Minimum longitudinal distance (m). It must be positive.
+    /// Minimum longitudinal distance (m). It must be positive. On a `t_junction` road the YAML
+    /// does not give this key, and the parser sets [`UNUSED_ON_A_JUNCTION`].
     pub min_distance: f64,
     /// Road specification (optional, for bidirectional traffic)
     #[serde(default)]
@@ -1299,6 +1378,10 @@ pub struct ScenarioSpec {
     /// Behaviour rules that decide which scenarios exist (optional). Each key has a default.
     #[serde(default)]
     pub rules: RulesSpec,
+    /// The post-encroachment time of the actors whose paths cross (optional). The scenario
+    /// type `turn_across_path` requires it, and the other scenario types reject it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet: Option<PetSpec>,
 }
 
 /// Behaviour rules of the `rules:` block of a scenario YAML.
@@ -1784,6 +1867,16 @@ impl ScenarioSpec {
             ));
         }
 
+        if let Some(pet) = &self.pet {
+            if self.scenario_type != ScenarioType::TurnAcrossPath {
+                return Err(format!(
+                    "pet applies only to the scenario type turn_across_path, not to {}",
+                    self.scenario_type
+                ));
+            }
+            pet.validate(self.time_step)?;
+        }
+
         // Safety constraints
         if self.min_ttc <= 0.0 {
             return Err("min_ttc must be positive".to_string());
@@ -1912,6 +2005,24 @@ impl ScenarioSpec {
                 if min >= max {
                     return Err(format!(
                         "{} initial_speed range invalid: min >= max",
+                        actor.id
+                    ));
+                }
+            }
+            // On a junction the scenario type gives the path of each actor. The path has one
+            // lane across it, thus the actor has no lane index, no direction and no lane
+            // change. The parser rejects the YAML keys `lane` and `direction` there.
+            if matches!(self.road, Some(RoadSpec::TJunction(_))) {
+                if actor.lane != 0 {
+                    return Err(junction_actor_key_error(&actor.id, "lane"));
+                }
+                if actor.direction != 1 {
+                    return Err(junction_actor_key_error(&actor.id, "direction"));
+                }
+                if !actor.lane_changes.is_empty() {
+                    return Err(format!(
+                        "Actor {}: a `t_junction` road takes no `lane_changes`: the path of \
+                         the actor has one lane across it",
                         actor.id
                     ));
                 }
@@ -2561,6 +2672,22 @@ mod tests {
         }
     }
 
+    /// Make `s` a valid `turn_across_path` spec on a `t_junction` road: lane 0, direction +1
+    /// and no lane change for each actor.
+    fn on_junction(s: &mut ScenarioSpec) {
+        s.scenario_type = ScenarioType::TurnAcrossPath;
+        s.road = Some(RoadSpec::TJunction(TJunctionSpec {
+            lane_width: 3.5,
+            corner: 2.0,
+            arm_length: 50.0,
+        }));
+        for actor in &mut s.actors {
+            actor.lane = 0;
+            actor.direction = 1;
+            actor.lane_changes.clear();
+        }
+    }
+
     /// A `ScenarioSpec` mutation and the message substring `validate()` must
     /// answer it with.
     type SpecRow = (&'static str, fn(&mut ScenarioSpec), &'static str);
@@ -2599,6 +2726,53 @@ mod tests {
                     }))
                 },
                 "scenario type `cut_in_left` does not accept a `t_junction` road",
+            ),
+            (
+                "lane 1 on a junction actor",
+                |s| {
+                    on_junction(s);
+                    s.actors[0].lane = 1;
+                },
+                "Actor ego: a `t_junction` road takes no `lane`",
+            ),
+            (
+                "direction -1 on a junction actor",
+                |s| {
+                    on_junction(s);
+                    s.actors[1].direction = -1;
+                },
+                "Actor npc: a `t_junction` road takes no `direction`",
+            ),
+            (
+                "a lane change on a junction actor",
+                |s| {
+                    let lane_changes = s.actors[1].lane_changes.clone();
+                    on_junction(s);
+                    s.actors[1].lane_changes = lane_changes;
+                },
+                "Actor npc: a `t_junction` road takes no `lane_changes`",
+            ),
+            (
+                "pet on cut_in_left",
+                |s| {
+                    s.pet = Some(PetSpec {
+                        min: 1.0,
+                        max: None,
+                    })
+                },
+                "pet applies only to the scenario type turn_across_path",
+            ),
+            (
+                "pet.max with fewer whole steps than pet.min",
+                |s| {
+                    on_junction(s);
+                    // 0.5 s steps: min 1.1 s is 3 steps, max 1.4 s is 2 steps.
+                    s.pet = Some(PetSpec {
+                        min: 1.1,
+                        max: Some(1.4),
+                    });
+                },
+                "pet.max 1.4 gives 2 whole time steps of 0.5 s, fewer than the 3 steps",
             ),
             (
                 "zero time_step",

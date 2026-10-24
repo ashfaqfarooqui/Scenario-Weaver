@@ -10,7 +10,7 @@
 
 use crate::dsl::types::{LaneChangeDirection, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::scenarios::ScenarioModel;
 
 /// Overtake from left scenario model
@@ -127,12 +127,12 @@ impl OvertakeLeftModel {
         // Both start in the same lane
         let ego_lane = LTLFormula::Atom(Proposition::InLane {
             actor: ego_id.to_string(),
-            lane: ego.lane,
+            lane: LaneRef::Index(ego.lane),
         });
 
         let npc_lane = LTLFormula::Atom(Proposition::InLane {
             actor: npc_id.to_string(),
-            lane: npc.lane,
+            lane: LaneRef::Index(npc.lane),
         });
 
         // NPC is behind ego initially (ego is ahead of NPC)
@@ -158,13 +158,13 @@ impl OvertakeLeftModel {
         // Phase 1: NPC in original lane
         let in_original = LTLFormula::Atom(Proposition::InLane {
             actor: npc_id.to_string(),
-            lane: original_lane,
+            lane: LaneRef::Index(original_lane),
         });
 
         // Phase 2: NPC in passing lane
         let in_passing = LTLFormula::Atom(Proposition::InLane {
             actor: npc_id.to_string(),
-            lane: passing_lane,
+            lane: LaneRef::Index(passing_lane),
         });
 
         // Phase 3: NPC ahead of ego (for the return condition)
