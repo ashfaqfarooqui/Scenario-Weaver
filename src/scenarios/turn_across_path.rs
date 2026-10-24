@@ -121,8 +121,8 @@ impl ScenarioModel for TurnAcrossPathModel {
 
     /// The zone formulas, each through `push_constraint`:
     ///
-    /// - `constraint_modes.min_distance`: exclusion and order.
-    /// - `constraint_modes.min_ttc`: the PET minimum.
+    /// - `constraint_modes.zone_order`: exclusion and order.
+    /// - `constraint_modes.pet`: the PET minimum.
     ///
     /// The speed keys apply as for each other scenario type.
     fn generate_safety(&self, spec: &ScenarioSpec) -> Result<LTLFormula> {
@@ -133,7 +133,7 @@ impl ScenarioModel for TurnAcrossPathModel {
         let order = atoms.ego_in.clone().implies(atoms.npc_past.clone());
         push_constraint(
             &mut constraints,
-            spec.constraint_modes.min_distance(),
+            spec.constraint_modes.zone_order(),
             [exclusion, order],
             AtomPolarity::Positive,
         );
@@ -143,7 +143,7 @@ impl ScenarioModel for TurnAcrossPathModel {
         let pet = npc_leaves(&atoms).implies(nested_next(min_steps, &ego_out, LTLFormula::and));
         push_constraint(
             &mut constraints,
-            spec.constraint_modes.min_ttc(),
+            spec.constraint_modes.pet(),
             [pet],
             AtomPolarity::Positive,
         );

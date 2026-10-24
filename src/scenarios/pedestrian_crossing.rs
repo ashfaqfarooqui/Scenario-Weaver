@@ -653,6 +653,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
         assert_eq!(
             spec.constraint_modes.mode_for(Constraint::MinDistance),
@@ -725,6 +727,8 @@ mod tests {
                 min_velocity: ConstraintMode::Ignore,
                 min_lateral_distance: ConstraintMode::Ignore,
                 max_relative_velocity: ConstraintMode::Ignore,
+                zone_order: ConstraintMode::Enforce,
+                pet: ConstraintMode::Enforce,
             };
             let formula_str = format!("{}", model.generate_safety(&spec).unwrap());
             assert!(
@@ -747,6 +751,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
         assert_eq!(
             spec.constraint_modes.mode_for(Constraint::MinTtc),

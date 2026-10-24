@@ -540,7 +540,7 @@ impl BicycleConfig {
     }
 }
 
-/// Which of the six per-constraint modes is being asked for.
+/// Which of the eight per-constraint modes is being asked for.
 ///
 /// `ConstraintModes` used to expose seven public accessors
 /// (`min_ttc()`, `min_distance()`, ...) that were the same 4-line match
@@ -563,6 +563,10 @@ pub enum Constraint {
     MinLateralDistance,
     /// The `max_relative_velocity` constraint.
     MaxRelativeVelocity,
+    /// The `zone_order` constraint (`turn_across_path`: zone exclusion and order).
+    ZoneOrder,
+    /// The `pet` constraint (`turn_across_path`: the PET minimum).
+    Pet,
 }
 
 /// Per-constraint enforcement configuration.
@@ -605,6 +609,12 @@ pub enum ConstraintModes {
         min_lateral_distance: ConstraintMode,
         /// Mode of the `max_relative_velocity` constraint.
         max_relative_velocity: ConstraintMode,
+        /// Mode of the `zone_order` constraint: zone exclusion and order of
+        /// `turn_across_path`, which takes no `min_distance`.
+        zone_order: ConstraintMode,
+        /// Mode of the `pet` constraint: the PET minimum of `turn_across_path`, which
+        /// takes no `min_ttc`.
+        pet: ConstraintMode,
     },
     /// Bulk mode string: `"violate_all"`, `"ignore_all"`, or `"enforce_all"`.
     Shorthand(ConstraintShorthand),
@@ -655,6 +665,10 @@ struct DetailedConstraintModesRaw {
     min_lateral_distance: ConstraintMode,
     #[serde(default)]
     max_relative_velocity: ConstraintMode,
+    #[serde(default)]
+    zone_order: ConstraintMode,
+    #[serde(default)]
+    pet: ConstraintMode,
 }
 
 impl<'de> Deserialize<'de> for ConstraintModes {
@@ -672,7 +686,7 @@ impl<'de> Deserialize<'de> for ConstraintModes {
                     f,
                     "a mapping of individual constraint modes (min_ttc, min_distance, \
                      max_velocity, min_velocity, min_lateral_distance, \
-                     max_relative_velocity), or one of the strings \"violate_all\", \
+                     max_relative_velocity, zone_order, pet), or one of the strings \"violate_all\", \
                      \"ignore_all\", \"enforce_all\""
                 )
             }
@@ -723,6 +737,8 @@ impl<'de> Deserialize<'de> for ConstraintModes {
                     min_velocity: raw.min_velocity,
                     min_lateral_distance: raw.min_lateral_distance,
                     max_relative_velocity: raw.max_relative_velocity,
+                    zone_order: raw.zone_order,
+                    pet: raw.pet,
                 })
             }
         }
@@ -757,6 +773,8 @@ impl Default for ConstraintModes {
             min_velocity: ConstraintMode::Enforce,
             min_lateral_distance: ConstraintMode::Enforce,
             max_relative_velocity: ConstraintMode::Enforce,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         }
     }
 }
@@ -772,6 +790,8 @@ impl ConstraintModes {
                 min_velocity,
                 min_lateral_distance,
                 max_relative_velocity,
+                zone_order,
+                pet,
             } => match constraint {
                 Constraint::MinTtc => *min_ttc,
                 Constraint::MinDistance => *min_distance,
@@ -779,6 +799,8 @@ impl ConstraintModes {
                 Constraint::MinVelocity => *min_velocity,
                 Constraint::MinLateralDistance => *min_lateral_distance,
                 Constraint::MaxRelativeVelocity => *max_relative_velocity,
+                Constraint::ZoneOrder => *zone_order,
+                Constraint::Pet => *pet,
             },
             // This used to be duplicated seven times, once per
             // accessor, with a `_ => ConstraintMode::Enforce` fallback that
@@ -823,6 +845,16 @@ impl ConstraintModes {
     /// Get the mode for max_relative_velocity constraint
     pub fn max_relative_velocity(&self) -> ConstraintMode {
         self.mode_for(Constraint::MaxRelativeVelocity)
+    }
+
+    /// Get the mode for zone_order constraint
+    pub fn zone_order(&self) -> ConstraintMode {
+        self.mode_for(Constraint::ZoneOrder)
+    }
+
+    /// Get the mode for pet constraint
+    pub fn pet(&self) -> ConstraintMode {
+        self.mode_for(Constraint::Pet)
     }
 }
 
@@ -1883,6 +1915,29 @@ impl ScenarioSpec {
         }
         if self.min_distance <= 0.0 {
             return Err("min_distance must be positive".to_string());
+        }
+
+        // A junction has no `min_ttc` and no `min_distance`: the zone formulas read
+        // `zone_order` and `pet`. A bulk string sets all keys, thus only a mapping can misname.
+        if matches!(self.road, Some(RoadSpec::TJunction(_))) {
+            if let ConstraintModes::Detailed {
+                min_ttc,
+                min_distance,
+                ..
+            } = &self.constraint_modes
+            {
+                for (key, mode, replacement) in [
+                    ("min_ttc", min_ttc, "pet"),
+                    ("min_distance", min_distance, "zone_order"),
+                ] {
+                    if *mode != ConstraintMode::Enforce {
+                        return Err(format!(
+                            "a `t_junction` road takes no `constraint_modes.{key}`: use \
+                             `constraint_modes.{replacement}`"
+                        ));
+                    }
+                }
+            }
         }
 
         // Validate road specification

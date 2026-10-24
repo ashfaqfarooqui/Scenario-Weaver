@@ -139,11 +139,11 @@ fn the_npc_clears_the_zone_a_pet_before_the_ego_enters() {
     }
 }
 
-/// With `constraint_modes.min_ttc: violate`, the PET is below the minimum. The order holds,
-/// because `min_distance` stays `enforce`.
+/// With `constraint_modes.pet: violate`, the PET is below the minimum. The order holds,
+/// because `zone_order` stays `enforce`.
 #[test]
 fn a_violated_pet_is_below_the_minimum() {
-    let yaml = spec_yaml("constraint_modes: { min_ttc: violate }");
+    let yaml = spec_yaml("constraint_modes: { pet: violate }");
     let scenario =
         scenario_weaver::generate_single_scenario(&yaml).expect("the Violate spec must solve");
     let (npc_last, ego_first, pet) = order_and_pet(&scenario);
@@ -159,7 +159,7 @@ fn a_violated_pet_is_below_the_minimum() {
 #[test]
 fn each_junction_spec_error_names_its_key() {
     let base = spec_yaml("");
-    let rows: [(&str, String, &str); 7] = [
+    let rows: [(&str, String, &str); 9] = [
         (
             "lane on a junction actor",
             base.replacen("    role: ego\n", "    role: ego\n    lane: 0\n", 1),
@@ -174,6 +174,17 @@ fn each_junction_spec_error_names_its_key() {
             "min_ttc on a junction",
             spec_yaml("min_ttc: 2.0"),
             "a `t_junction` road takes no `min_ttc`",
+        ),
+        (
+            "min_ttc mode on a junction",
+            spec_yaml("constraint_modes: { min_ttc: violate }"),
+            "a `t_junction` road takes no `constraint_modes.min_ttc`: use `constraint_modes.pet`",
+        ),
+        (
+            "min_distance mode on a junction",
+            spec_yaml("constraint_modes: { min_distance: ignore }"),
+            "a `t_junction` road takes no `constraint_modes.min_distance`: use \
+             `constraint_modes.zone_order`",
         ),
         (
             "no distance_to_zone",

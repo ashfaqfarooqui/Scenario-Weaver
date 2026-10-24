@@ -144,6 +144,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
 
         let formula = LTLGenerator::generate(&spec).unwrap();
@@ -163,6 +165,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
 
         let formula = LTLGenerator::generate(&spec).unwrap();

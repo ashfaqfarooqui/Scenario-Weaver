@@ -971,6 +971,8 @@ mod tests {
                 min_velocity: ConstraintMode::Violate,
                 min_lateral_distance: ConstraintMode::Enforce,
                 max_relative_velocity: ConstraintMode::Enforce,
+                zone_order: ConstraintMode::Enforce,
+                pet: ConstraintMode::Enforce,
             };
 
             let encoder = standard_encoder(spec.clone());

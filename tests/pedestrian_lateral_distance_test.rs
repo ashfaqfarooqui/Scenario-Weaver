@@ -62,6 +62,8 @@ fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintMo
         min_velocity: ConstraintMode::Ignore,
         min_lateral_distance,
         max_relative_velocity: ConstraintMode::Ignore,
+        zone_order: ConstraintMode::Ignore,
+        pet: ConstraintMode::Ignore,
     }
 }
 

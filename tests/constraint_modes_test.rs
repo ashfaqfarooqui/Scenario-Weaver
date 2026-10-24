@@ -280,6 +280,8 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
         min_velocity,
         min_lateral_distance,
         max_relative_velocity,
+        zone_order,
+        pet,
     } = modes
     else {
         unreachable!("with_every_mode_ignored gives a Detailed mapping")
@@ -291,6 +293,8 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
         Constraint::MinVelocity => min_velocity,
         Constraint::MinLateralDistance => min_lateral_distance,
         Constraint::MaxRelativeVelocity => max_relative_velocity,
+        Constraint::ZoneOrder => zone_order,
+        Constraint::Pet => pet,
     } = mode;
 }
 
@@ -301,7 +305,7 @@ fn pinned_spec() -> ScenarioSpec {
     )
 }
 
-/// `spec` with a `Detailed` mapping that ignores all six fields, so that a
+/// `spec` with a `Detailed` mapping that ignores all eight fields, so that a
 /// row sets the mode of one field only.
 fn with_every_mode_ignored(mut spec: ScenarioSpec) -> ScenarioSpec {
     spec.constraint_modes = ConstraintModes::Detailed {
@@ -311,6 +315,8 @@ fn with_every_mode_ignored(mut spec: ScenarioSpec) -> ScenarioSpec {
         min_velocity: ConstraintMode::Ignore,
         min_lateral_distance: ConstraintMode::Ignore,
         max_relative_velocity: ConstraintMode::Ignore,
+        zone_order: ConstraintMode::Ignore,
+        pet: ConstraintMode::Ignore,
     };
     spec
 }
@@ -704,6 +710,8 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Ignore,
+            pet: ConstraintMode::Ignore,
         };
         set_mode(&mut spec.constraint_modes, field, ConstraintMode::Violate);
         spec
