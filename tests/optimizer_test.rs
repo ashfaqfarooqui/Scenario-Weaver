@@ -559,3 +559,29 @@ fn test_optimize_minimize_gap_reads_only_the_named_pair() {
          ({pair:.6}), else the test cannot tell the named pair from all pairs"
     );
 }
+
+/// Every scenario of a multi-scenario batch with `optimize:` names the pair of `optimize:`.
+///
+/// The batch runs `solve_one_optimized` in `src/solver/multi_solve.rs`. The single-scenario
+/// test above reaches only the other construction site of `OptimizationInfo`, in `lib.rs`.
+#[test]
+fn test_multi_scenario_optimize_names_the_pair_in_every_scenario() {
+    let yaml = format!(
+        "{}\noptimize:\n  minimize: gap\n  actors: [ego, oncoming_npc]\n",
+        common::load_example("overtake_with_opposite.yaml")
+    );
+    let scenarios = common::generate_multiple_or_fail(&yaml, 2);
+
+    assert_eq!(scenarios.len(), 2, "the batch must return two scenarios");
+    for (i, scenario) in scenarios.iter().enumerate() {
+        let info = scenario
+            .optimization
+            .as_ref()
+            .unwrap_or_else(|| panic!("scenario {i} of an `optimize:` batch has no optimization"));
+        assert_eq!(
+            info.actors,
+            Some(["ego".to_string(), "oncoming_npc".to_string()]),
+            "scenario {i}: the `optimization` block must name the pair of `optimize:`"
+        );
+    }
+}
