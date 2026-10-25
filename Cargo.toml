@@ -10,9 +10,6 @@ documentation = "https://docs.rs/scenario-weaver"
 readme = "README.md"
 keywords = ["scenario", "autonomous-driving", "openscenario", "smt", "z3"]
 categories = ["simulation", "science"]
-# D4: ship only what a user needs to build, read and try the crate.
-# Cargo reads these as gitignore patterns, so a leading "/" anchors each one
-# to the package root. Without it, "README.md" also matches nested files.
 include = [
     "/src/**",
     "/Cargo.toml",
@@ -61,9 +58,11 @@ svg = "0.18"
 
 # GIF animation
 image = { version = "0.25", default-features = false } # Pixel buffers only; GIF is encoded by `gif`
-gif = "0.14"       # GIF encoding
-imageproc = { version = "0.27", default-features = false, features = ["text"] } # Drawing and text rendering
-ab_glyph = "0.2"   # Font loading (compatible with imageproc)
+gif = "0.14" # GIF encoding
+imageproc = { version = "0.27", default-features = false, features = [
+    "text",
+] } # Drawing and text rendering
+ab_glyph = "0.2" # Font loading (compatible with imageproc)
 
 # OpenDRIVE (.xodr) road network export
 opendrive = "0.1"
