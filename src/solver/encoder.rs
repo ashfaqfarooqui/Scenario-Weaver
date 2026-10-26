@@ -485,16 +485,6 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
 
     // === Coordinate-specific accessors (for multi_solve.rs blocking clauses) ===
 
-    /// Get Cartesian x position (maps to longitudinal position)
-    pub fn get_position_x(&self, actor_id: &str, time: usize) -> &Real {
-        self.get_s(actor_id, time)
-    }
-
-    /// Get Cartesian x velocity (maps to longitudinal velocity)
-    pub fn get_velocity_x(&self, actor_id: &str, time: usize) -> &Real {
-        self.get_s_dot(actor_id, time)
-    }
-
     /// Get Cartesian y position (maps to lateral position)
     pub fn get_position_y(&self, actor_id: &str, time: usize) -> &Real {
         self.get_d(actor_id, time)

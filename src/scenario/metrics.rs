@@ -798,7 +798,10 @@ impl std::fmt::Display for DiversityReport {
 /// actor: the count of distinct lane sequences is wanted as a single
 /// batch-level number, and a composite is the natural reading of "distinct" applied
 /// to a whole scenario.
-fn lane_signature(scenario: &crate::scenario::model::Scenario) -> Vec<Vec<usize>> {
+///
+/// Each entry is the lane and the id of the path of the state. A junction actor has the same
+/// lane at every state, thus its path tells its route.
+fn lane_signature(scenario: &crate::scenario::model::Scenario) -> Vec<Vec<(usize, Option<&str>)>> {
     scenario
         .actors
         .iter()
@@ -806,15 +809,30 @@ fn lane_signature(scenario: &crate::scenario::model::Scenario) -> Vec<Vec<usize>
             actor
                 .states
                 .iter()
-                .map(crate::scenario::model::State::lane)
+                .map(|state| {
+                    (
+                        state.lane(),
+                        state.frenet.as_ref().map(|frenet| frenet.path.as_str()),
+                    )
+                })
                 .collect()
         })
         .collect()
 }
 
+/// The position along the path and the speed along the path of `state`: `s` and `s_dot` of
+/// its path frame. A state with no path frame has the world `x` and `vx`, which are `s` and
+/// `s_dot` on the straight road.
+fn path_position_and_speed(state: &crate::scenario::model::State) -> (f64, f64) {
+    state.frenet.as_ref().map_or_else(
+        || (state.position().x, state.velocity().vx),
+        |frenet| (frenet.s, frenet.s_dot),
+    )
+}
+
 /// This scenario's normalized continuous feature vector: for every actor whose
 /// `position` or `speed` is a declared [`ValueOrRange::Range`] in `spec`, the actor's
-/// x-position and `|vx|` at t=0 and at four points sampled across the trajectory
+/// position `s` and speed `|s_dot|` along its path at t=0 and at four points sampled across the trajectory
 /// (`H/4, H/2, 3H/4, H`, with `H` the last state index — the same four indices for
 /// every scenario in the batch, since they share `spec` and therefore a horizon).
 ///
@@ -846,7 +864,7 @@ fn continuous_features(
             let range = hi - lo;
             if range > 0.0 {
                 for idx in sample_indices {
-                    features.push(traj.states[idx].position().x / range);
+                    features.push(path_position_and_speed(&traj.states[idx]).0 / range);
                 }
             }
         }
@@ -855,7 +873,7 @@ fn continuous_features(
             let range = hi - lo;
             if range > 0.0 {
                 for idx in sample_indices {
-                    features.push(traj.states[idx].velocity().vx.abs() / range);
+                    features.push(path_position_and_speed(&traj.states[idx]).1.abs() / range);
                 }
             }
         }

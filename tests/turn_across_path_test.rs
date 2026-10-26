@@ -293,3 +293,46 @@ fn test_a_wrong_type_under_distance_to_zone_names_its_line() {
         other => panic!("expected YamlParse, got {:?}", other.map(|_| ())),
     }
 }
+
+/// A batch of three junction scenarios has three different starts, and the diversity score is
+/// above 0.05. The strata and the score read `s`, not the world `x`: at the
+/// junction the world `x` of the two paths is not the distance along the path.
+#[test]
+fn a_batch_of_three_differs_in_its_start_and_scores_above_zero() {
+    // The ego is fixed, thus only the NPC adds to the score. The NPC drives straight south,
+    // thus its world `x` is constant: a score from the world `x` is 0.
+    let yaml = spec_yaml("")
+        .replacen("num_scenarios: 1", "num_scenarios: 3", 1)
+        .replacen("[8.0, 15.0]", "10.0", 1)
+        .replacen("[3.0, 5.0]", "4.0", 1);
+    let spec = scenario_weaver::dsl::parser::parse_yaml(&yaml).expect("a valid spec");
+    let scenarios = common::generate_multiple_or_fail(&yaml, 3);
+    // The start (`s`, `s_dot`) of each actor, in the order of the scenarios.
+    let starts: Vec<Vec<(f64, f64)>> = scenarios
+        .iter()
+        .map(|scenario| {
+            ["ego", "npc"]
+                .map(|id| {
+                    let state = &scenario.get_actor(id).expect("an actor").states[0];
+                    let frenet = state.frenet.as_ref().expect("a path frame");
+                    (frenet.s, frenet.s_dot)
+                })
+                .to_vec()
+        })
+        .collect();
+    // The blocking clause: two scenarios differ in the start of at least one actor, by more
+    // than 0.5 m in `s` or 0.2 m/s in `s_dot`.
+    for (i, a) in starts.iter().enumerate() {
+        for b in &starts[i + 1..] {
+            let differs = a
+                .iter()
+                .zip(b)
+                .any(|(x, y)| (x.0 - y.0).abs() > 0.5 || (x.1 - y.1).abs() > 0.2);
+            assert!(differs, "equal starts in one batch: {starts:?}");
+        }
+    }
+    let diversity = scenario_weaver::scenario::scenario_diversity(&spec, &scenarios);
+    let min = diversity.min_pairwise_distance.expect("three scenarios");
+    // The three NPC starts are at least 0.5 m apart in a range of 10 m.
+    assert!(min > 0.05, "min pairwise distance {min}: {diversity}");
+}

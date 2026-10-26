@@ -313,20 +313,15 @@ fn solve_with_ladder(
 /// Assert one scenario's stratum cell: a closed interval on each stratified `t = 0`
 /// variable.
 ///
-/// Reuses the encoder's existing coordinate-agnostic accessors rather than reaching into
-/// a backend: `get_position_x`/`get_velocity_x` map to longitudinal position/velocity in
-/// both the Cartesian and the bicycle encoder.
+/// Reuses the path accessors `get_s` and `get_s_dot` of the encoder rather than reaching into
+/// a backend. They give the same variables in the Cartesian and the bicycle encoder.
 fn assert_strata<B: Z3Backend + 'static>(encoder: &mut GenericEncoder<B>, strata: &[StratumBound]) {
     for stratum in strata {
         // Cloned out of the encoder first: the accessors borrow it immutably and
         // `assert_constraint` needs it mutably.
         let var = match stratum.kind {
-            DimensionKind::LongitudinalPosition => {
-                encoder.get_position_x(&stratum.actor_id, 0).clone()
-            }
-            DimensionKind::LongitudinalVelocity => {
-                encoder.get_velocity_x(&stratum.actor_id, 0).clone()
-            }
+            DimensionKind::LongitudinalPosition => encoder.get_s(&stratum.actor_id, 0).clone(),
+            DimensionKind::LongitudinalVelocity => encoder.get_s_dot(&stratum.actor_id, 0).clone(),
         };
 
         let lo = real_from_f64(stratum.lo);
@@ -458,7 +453,7 @@ fn solve_one_optimized(
 /// no two scenarios are near-duplicates even on the ladder rungs where a stratum was
 /// dropped.
 ///
-/// Uses position_x and velocity_x for all coordinate systems (Cartesian and Bicycle both use x-axis).
+/// Uses `s` and `s_dot` for all coordinate systems (Cartesian and bicycle).
 ///
 /// The blocking clause is: !(actor1_equal AND actor2_equal AND ...)
 /// Which is equivalent to: (actor1_differs OR actor2_differs OR ...)
@@ -481,11 +476,15 @@ fn create_blocking_clause<B: Z3Backend + 'static>(
 
         // Block based on position_x and velocity_x (works for both Cartesian and Bicycle)
         let blocking_clause = {
-            let prev_px0 = actor_initial.position().x;
-            let prev_vx0 = actor_initial.velocity().vx;
+            // The encoder variables are `s` and `s_dot`. On the straight road they equal
+            // the world `x` and `vx`. On a junction path they do not.
+            let (prev_px0, prev_vx0) = actor_initial.frenet.as_ref().map_or(
+                (actor_initial.position().x, actor_initial.velocity().vx),
+                |f| (f.s, f.s_dot),
+            );
 
-            let actor_px0 = encoder.get_position_x(&actor.id, 0);
-            let actor_vx0 = encoder.get_velocity_x(&actor.id, 0);
+            let actor_px0 = encoder.get_s(&actor.id, 0);
+            let actor_vx0 = encoder.get_s_dot(&actor.id, 0);
 
             let prev_px0_z3 = real_from_f64(prev_px0);
             let prev_vx0_z3 = real_from_f64(prev_vx0);
@@ -506,8 +505,10 @@ fn create_blocking_clause<B: Z3Backend + 'static>(
 
             // For pedestrians, also block lateral (y-axis) initial conditions
             if actor.role == ActorRole::Pedestrian {
-                let prev_py0 = actor_initial.position().y;
-                let prev_vy0 = actor_initial.velocity().vy;
+                let (prev_py0, prev_vy0) = actor_initial.frenet.as_ref().map_or(
+                    (actor_initial.position().y, actor_initial.velocity().vy),
+                    |f| (f.d, f.d_dot),
+                );
 
                 let actor_py0 = encoder.get_position_y(&actor.id, 0);
                 let actor_vy0 = encoder.get_velocity_y(&actor.id, 0);
@@ -553,6 +554,7 @@ fn create_blocking_clause<B: Z3Backend + 'static>(
 
 #[cfg(test)]
 mod tests {
+    use super::test_support::standard_encoder;
     use super::*;
     use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::ltl::generator::LTLGenerator;
@@ -799,5 +801,49 @@ mod tests {
 
         let different = (px1 - px2).abs() > 0.01 || (vx1 - vx2).abs() > 0.01;
         assert!(different, "Scenarios should be different");
+    }
+
+    /// The blocking clause compares the previous start with `s` and `s_dot`, the variables of
+    /// the encoder. On a junction path the world `x` is not `s`. A clause on `x` blocks
+    /// nothing. Thus a solve that pins every start to the previous start must be unsatisfiable.
+    #[test]
+    fn blocking_clause_blocks_the_previous_junction_start() {
+        let yaml = "scenario_type: turn_across_path\ntime_step: 0.25\nduration: 7.0\n\
+                    num_scenarios: 2\nroad:\n  t_junction: { lane_width: 3.5, corner: 2.0, \
+                    arm_length: 50.0 }\npet: { min: 1.0 }\nactors:\n  \
+                    - { id: ego, role: ego, distance_to_zone: [8.0, 15.0], \
+                    initial_speed: [3.0, 5.0], acceleration: [-3.0, 2.0] }\n  \
+                    - { id: npc, role: npc, distance_to_zone: [5.0, 15.0], \
+                    initial_speed: [6.0, 9.0], acceleration: [-3.0, 2.0] }\n";
+        let spec = crate::dsl::parser::parse_yaml(yaml).expect("a valid junction spec");
+        let first = z3::with_z3_config(&Config::new(), || {
+            let encoder = standard_encoder(spec.clone());
+            assert_eq!(encoder.check(), SatResult::Sat);
+            let model = encoder.get_model().expect("a model");
+            encoder.extract_scenario(&model).expect("a scenario")
+        });
+        z3::with_z3_config(&Config::new(), || {
+            let mut encoder = standard_encoder(spec.clone());
+            for actor in &spec.actors {
+                let frenet = first.get_actor(&actor.id).expect("an actor").states[0]
+                    .frenet
+                    .clone()
+                    .expect("a path frame");
+                let s = encoder.get_s(&actor.id, 0).eq(real_from_f64(frenet.s));
+                let s_dot = encoder
+                    .get_s_dot(&actor.id, 0)
+                    .eq(real_from_f64(frenet.s_dot));
+                encoder.assert_constraint(&s);
+                encoder.assert_constraint(&s_dot);
+            }
+            assert_eq!(
+                encoder.check(),
+                SatResult::Sat,
+                "the previous start must be possible before the blocking clause"
+            );
+            let blocking = create_blocking_clause(&encoder, &first).expect("a clause");
+            encoder.assert_constraint(&blocking);
+            assert_eq!(encoder.check(), SatResult::Unsat);
+        });
     }
 }

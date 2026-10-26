@@ -54,9 +54,9 @@ pub const DEFAULT_DIVERSITY_SEED: u64 = 0x5745_4156_4552; // "WEAVER" in ASCII
 /// Which Z3 variable at `t = 0` a stratum constrains.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DimensionKind {
-    /// The actor's longitudinal position, `encoder.get_position_x(id, 0)`.
+    /// The actor's longitudinal position, `encoder.get_s(id, 0)`.
     LongitudinalPosition,
-    /// The actor's longitudinal velocity, `encoder.get_velocity_x(id, 0)`.
+    /// The actor's longitudinal velocity, `encoder.get_s_dot(id, 0)`.
     ///
     /// Signed: the encoder puts `vx[0]` in `[-speed_max, -speed_min]` for an actor
     /// with `direction: -1`, so the bounds carried here are signed to match.
