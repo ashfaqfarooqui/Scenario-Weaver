@@ -157,8 +157,9 @@ fn main() -> Result<()> {
     } else {
         // For multiple scenarios, print summary since files already written via callback
         tracing::info!(
-            "Wrote {} scenario(s) (JSON+XOSC+XODR+SVG+GIF+OL) to directory: {:?}",
+            "Wrote {} scenario(s) ({}) to directory: {:?}",
             scenarios.len(),
+            written_formats(&scenarios),
             cli.output
         );
     }
@@ -240,6 +241,15 @@ fn write_scenario(
     Ok(())
 }
 
+/// The formats that `write_scenario` wrote for these scenarios. GIF and OpenLABEL need a straight road.
+fn written_formats(scenarios: &[scenario_weaver::scenario::model::Scenario]) -> &'static str {
+    if scenarios.iter().all(|s| s.road.as_straight().is_some()) {
+        "JSON+XOSC+XODR+SVG+GIF+OL"
+    } else {
+        "JSON+XOSC+XODR+SVG"
+    }
+}
+
 /// Write scenarios to a directory (handles both single and multiple scenarios)
 fn write_scenarios(
     scenarios: &[scenario_weaver::scenario::model::Scenario],
@@ -251,8 +261,9 @@ fn write_scenarios(
     }
 
     tracing::info!(
-        "Wrote {} scenario(s) (JSON+XOSC+XODR+SVG+GIF+OL) to directory: {:?}",
+        "Wrote {} scenario(s) ({}) to directory: {:?}",
         scenarios.len(),
+        written_formats(scenarios),
         output_dir
     );
 
