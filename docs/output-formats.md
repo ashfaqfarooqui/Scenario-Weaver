@@ -135,10 +135,25 @@ solver produced, with nothing lost to a lossy export step.
   the same violations as data, in the same order. Each entry has a `time` in seconds, the
   `actors` (a list of actor IDs), a `kind` and the `message`. The `message` is the text line of
   `safety_violations`. The `kind` is one of `distance`, `ttc`, `lateral_distance`,
-  `relative_velocity`, `velocity`, `pedestrian_distance_box`, `pedestrian_box_tunnelling` and
-  `pedestrian_ttc`.
+  `relative_velocity`, `velocity`, `pedestrian_distance_box`, `pedestrian_box_tunnelling`,
+  `pedestrian_ttc` and `pet`.
   - If there is no violation, the JSON does not have the `violations` key.
   - Use `violations` in a program. Do not parse the text of `safety_violations`.
+- **`validation.pet`**: the post-encroachment time (PET) of each pair of actors whose paths
+  cross, as on the `t_junction` road. Each path has one conflict zone. Each entry has these
+  keys:
+  - `actors`: the two actor IDs, in the order of the spec.
+  - `first`: the ID of the actor that is in its zone first.
+  - `steps`: the PET in whole steps of `time_step`. It is the first step of the second actor
+    in its zone, minus the first step of the first actor out of its zone. A negative value
+    means that the two actors are in their zones at the same step.
+  - `seconds`: `steps` times `time_step`.
+
+  If an actor is never in its zone, the entry has no `first`, `steps` and `seconds`. If the
+  two actors are first in their zones at the same step, the entry has no `first`. A PET below
+  `pet.min` of the YAML is a violation of the kind `pet`. On a junction the validator measures
+  no gap and no TTC for a pair whose paths cross, thus `min_ttc` and `min_distance` are absent.
+  On a straight road no paths cross, and the JSON does not have the `pet` key.
 
 Use this format for post-processing, analysis pipelines, or feeding trajectories into your own
 tools – it is the only format that carries every field the solver produced.

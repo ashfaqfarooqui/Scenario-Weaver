@@ -597,41 +597,23 @@ const LANE_WIDTH: f64 = 3.5;
 const CORNER: f64 = 2.0;
 const ARM: f64 = 50.0;
 
-/// The zones of the two paths of `turn_across_path`, in closed form, as in
-/// `tests/turn_across_path_test.rs`. The derivation is in
-/// `src/road/mod.rs::t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`.
-/// The ego zone is the arc of radius `1.5·w + c` of the left turn, from the angle at which its
-/// outer edge meets the south-bound lane to its end. The NPC zone starts at the edge of the
-/// junction area and is `2·sqrt(w·(w + c))` long.
-fn pet_zones() -> ((f64, f64), (f64, f64)) {
-    let r = 1.5 * LANE_WIDTH + CORNER;
-    let ego_start = ARM + r * (CORNER / (2.0 * LANE_WIDTH + CORNER)).asin();
-    let ego = (ego_start, ARM + r * std::f64::consts::FRAC_PI_2);
-    let npc = (ARM, ARM + 2.0 * (LANE_WIDTH * (LANE_WIDTH + CORNER)).sqrt());
-    (ego, npc)
-}
-
 /// The PET in steps of a `turn_across_path` scenario, from `s` on the path frame of each
 /// actor: the first step of the ego in its zone minus the first step after the last step of
-/// the NPC in its zone.
+/// the NPC in its zone. The zones are the closed form of `common::invariants::junction_zone`.
 fn trajectory_pet_steps(scenario: &Scenario) -> i64 {
-    let (ego_zone, npc_zone) = pet_zones();
-    let steps_in = |id: &str, (lo, hi): (f64, f64)| -> Vec<i64> {
-        let actor = scenario
-            .actors
-            .iter()
-            .find(|a| a.id == id)
-            .expect("the actor");
-        (0..actor.states.len())
-            .filter(|&t| {
-                let s = actor.states[t].frenet.as_ref().expect("a path frame").s;
-                s >= lo - common::TOL && s <= hi + common::TOL
-            })
-            .map(|t| t as i64)
-            .collect()
+    use common::invariants::{junction_zone, steps_in_zone, LEFT_TURN, STRAIGHT_SB};
+    let junction = scenario_weaver::dsl::types::TJunctionSpec {
+        lane_width: LANE_WIDTH,
+        corner: CORNER,
+        arm_length: ARM,
     };
-    let ego_first = steps_in("ego", ego_zone)[0];
-    let npc_last = *steps_in("npc", npc_zone)
+    let steps_in = |id: &str, path: &str, other: &str| -> Vec<i64> {
+        let actor = scenario.get_actor(id).expect("the actor");
+        let zone = junction_zone(&junction, path, other).expect("a zone of the T-junction");
+        steps_in_zone(actor, zone)
+    };
+    let ego_first = steps_in("ego", LEFT_TURN, STRAIGHT_SB)[0];
+    let npc_last = *steps_in("npc", STRAIGHT_SB, LEFT_TURN)
         .last()
         .expect("the NPC is in its zone");
     ego_first - (npc_last + 1)
@@ -640,9 +622,6 @@ fn trajectory_pet_steps(scenario: &Scenario) -> i64 {
 /// `optimize: { minimize: pet, actors: [ego, npc] }` gives the PET minimum of the YAML,
 /// rounded up to whole steps (D4 a): `pet.min` 1.1 s in steps of 0.25 s is 5 steps, 1.25 s.
 /// The reported optimal value and the PET of the trajectory are both that minimum.
-///
-/// The junction trajectory does not pass the straight-road invariants yet (SWJ-28), thus
-/// this test uses `generate_single_scenario`, the solver entry with no invariants.
 #[test]
 fn test_optimize_minimize_pet_reaches_the_pet_minimum() {
     const TIME_STEP: f64 = 0.25;
@@ -670,8 +649,7 @@ actors:
     acceleration: [-3.0, 2.0]
 "#
     );
-    let scenario =
-        scenario_weaver::generate_single_scenario(&yaml).expect("the PET spec must solve");
+    let scenario = common::generate_or_fail(&yaml);
     let info = scenario
         .optimization
         .as_ref()

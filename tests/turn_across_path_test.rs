@@ -2,14 +2,16 @@
 //! `t_junction` road.
 //!
 //! The checks read the trajectory only. The zone of each path comes from the closed form of
-//! the T-junction geometry, not from the lane graph of the crate. The junction trajectory does
-//! not pass the straight-road invariants of `tests/common/invariants.rs` yet (SWJ-28), thus
-//! these tests use `generate_single_scenario`, the solver entry with no invariants.
+//! the T-junction geometry (`common::invariants::junction_zone`), not from the lane graph of
+//! the crate. Each scenario comes from `common::generate_or_fail`, thus it passes the
+//! invariants of `tests/common/invariants.rs`.
 
 mod common;
 
+use common::invariants::{junction_zone, steps_in_zone, LEFT_TURN, STRAIGHT_SB};
+use scenario_weaver::dsl::types::{RoadSpec, TJunctionSpec};
 use scenario_weaver::error::ScenarioGenError;
-use scenario_weaver::scenario::model::Scenario;
+use scenario_weaver::scenario::model::{Scenario, ViolationKind};
 
 const LANE_WIDTH: f64 = 3.5;
 const CORNER: f64 = 2.0;
@@ -18,23 +20,12 @@ const TIME_STEP: f64 = 0.25;
 const PET_MIN: f64 = 1.0;
 /// `ceil(PET_MIN / TIME_STEP)`.
 const PET_MIN_STEPS: usize = 4;
-/// An `s` closer than this to a zone end is in the zone: the zones are closed intervals.
-const TOL: f64 = 1e-9;
-
-/// The zone of the left turn: the arc of radius `R = 1.5·w + c` from the angle at which its
-/// outer edge meets the south-bound lane to its end. Derivation in
-/// `src/road/mod.rs::t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`.
-fn ego_zone() -> (f64, f64) {
-    let r = 1.5 * LANE_WIDTH + CORNER;
-    let start = ARM + r * (CORNER / (2.0 * LANE_WIDTH + CORNER)).asin();
-    (start, ARM + r * std::f64::consts::FRAC_PI_2)
-}
-
-/// The zone of the straight south-bound path: from the edge of the junction area for
-/// `2·sqrt(w·(w + c))`.
-fn npc_zone() -> (f64, f64) {
-    (ARM, ARM + 2.0 * (LANE_WIDTH * (LANE_WIDTH + CORNER)).sqrt())
-}
+/// The T-junction of each spec of this file.
+const JUNCTION: TJunctionSpec = TJunctionSpec {
+    lane_width: LANE_WIDTH,
+    corner: CORNER,
+    arm_length: ARM,
+};
 
 /// A `turn_across_path` spec with the PET minimum of 1 s. `extra` is YAML that the spec adds
 /// at the top level.
@@ -69,34 +60,34 @@ actors:
     )
 }
 
-/// The steps at which the actor `id` is in the zone `[lo, hi]`, from the `s` of its path frame.
-fn steps_in_zone(scenario: &Scenario, id: &str, (lo, hi): (f64, f64)) -> Vec<usize> {
+/// The steps at which the actor `id` is in the zone of its path against `other`.
+fn steps_in(scenario: &Scenario, id: &str, path: &str, other: &str) -> Vec<i64> {
     let actor = scenario
-        .actors
-        .iter()
-        .find(|a| a.id == id)
+        .get_actor(id)
         .unwrap_or_else(|| panic!("no actor {id}"));
-    actor
-        .states
-        .iter()
-        .enumerate()
-        .filter(|(_, state)| {
-            let s = state.frenet.as_ref().expect("a path frame").s;
-            s >= lo - TOL && s <= hi + TOL
-        })
-        .map(|(t, _)| t)
-        .collect()
+    let zone = junction_zone(&JUNCTION, path, other).expect("a zone of the T-junction");
+    steps_in_zone(actor, zone)
 }
 
 /// The zone order and the PET in steps, from the trajectory: the last step of the NPC in its
 /// zone, the first step of the ego in its zone, and the PET (the first step of the ego in
 /// its zone minus the first step after the NPC is out of its zone).
-fn order_and_pet(scenario: &Scenario) -> (usize, usize, i64) {
-    let npc_steps = steps_in_zone(scenario, "npc", npc_zone());
-    let ego_steps = steps_in_zone(scenario, "ego", ego_zone());
+///
+/// The PET in steps of `validation.pet` must be this PET.
+fn order_and_pet(scenario: &Scenario) -> (i64, i64, i64) {
+    let npc_steps = steps_in(scenario, "npc", STRAIGHT_SB, LEFT_TURN);
+    let ego_steps = steps_in(scenario, "ego", LEFT_TURN, STRAIGHT_SB);
     let npc_last = *npc_steps.last().expect("the NPC is in its zone at a step");
     let ego_first = *ego_steps.first().expect("the ego is in its zone at a step");
-    let pet = ego_first as i64 - (npc_last as i64 + 1);
+    let pet = ego_first - (npc_last + 1);
+    let [reported] = scenario.validation.pet.as_slice() else {
+        panic!("one PET entry: {:?}", scenario.validation.pet);
+    };
+    assert_eq!(
+        reported.steps,
+        Some(pet),
+        "validation.pet must be the PET of the trajectory"
+    );
     (npc_last, ego_first, pet)
 }
 
@@ -118,8 +109,11 @@ fn the_npc_clears_the_zone_a_pet_before_the_ego_enters() {
         ),
     ];
     for (name, yaml, max_steps) in rows {
-        let scenario = scenario_weaver::generate_single_scenario(&yaml)
-            .unwrap_or_else(|e| panic!("{name}: the spec must solve: {e}"));
+        let scenario = common::generate_or_fail(&yaml);
+        assert!(
+            matches!(scenario.road, RoadSpec::TJunction(_)),
+            "{name}: a junction"
+        );
         let (npc_last, ego_first, pet) = order_and_pet(&scenario);
         assert!(
             npc_last < ego_first,
@@ -139,19 +133,64 @@ fn the_npc_clears_the_zone_a_pet_before_the_ego_enters() {
     }
 }
 
-/// With `constraint_modes.pet: violate`, the PET is below the minimum. The order holds,
-/// because `zone_order` stays `enforce`.
+/// With `constraint_modes.pet: violate`, the PET is below the minimum, and the validator
+/// reports it as a PET violation. The order holds, because `zone_order` stays `enforce`.
 #[test]
 fn a_violated_pet_is_below_the_minimum() {
     let yaml = spec_yaml("constraint_modes: { pet: violate }");
-    let scenario =
-        scenario_weaver::generate_single_scenario(&yaml).expect("the Violate spec must solve");
+    let scenario = common::generate_or_fail(&yaml);
     let (npc_last, ego_first, pet) = order_and_pet(&scenario);
     assert!(npc_last < ego_first, "the order must still hold");
     assert!(
         pet < PET_MIN_STEPS as i64,
         "PET {pet} steps: Violate needs fewer than {PET_MIN_STEPS}"
     );
+    let validation = &scenario.validation;
+    let kinds: Vec<ViolationKind> = validation.violations.iter().map(|v| v.kind).collect();
+    assert_eq!(
+        kinds,
+        [ViolationKind::Pet],
+        "the validator must report the PET and nothing else: {:?}",
+        validation.safety_violations
+    );
+    assert!(!validation.all_constraints_satisfied);
+}
+
+/// A junction state off the `d` band of its path fails `Containment`, and only that check.
+/// The perturbation moves every state of the ego one lane width to the left, in `d` and in
+/// the world (through the map of the crate). The kinematics, the path frame and the PET do
+/// not change.
+#[test]
+fn a_junction_state_off_its_band_fails_containment() {
+    use common::{check_scenario_invariants, Invariant};
+    let (scenario, spec) = common::generate_yaml_with_spec(&spec_yaml(""));
+    let mut moved = scenario.clone();
+    let ego = moved
+        .actors
+        .iter()
+        .position(|a| a.id == "ego")
+        .expect("an ego");
+    for i in 0..moved.actors[ego].states.len() {
+        let frenet = {
+            let state = &mut moved.actors[ego].states[i];
+            let frenet = state.frenet.as_mut().expect("a path frame");
+            frenet.d += LANE_WIDTH;
+            frenet.clone()
+        };
+        let (p, v, a) =
+            scenario_weaver::path_state_to_world(&moved, &frenet).expect("a path of the road");
+        let cartesian = &mut moved.actors[ego].states[i].cartesian;
+        (
+            cartesian.position,
+            cartesian.velocity,
+            cartesian.acceleration,
+        ) = (p, v, a);
+    }
+    let fired: std::collections::BTreeSet<Invariant> = check_scenario_invariants(&moved, &spec)
+        .iter()
+        .map(|v| v.invariant)
+        .collect();
+    assert_eq!(fired, [Invariant::Containment].into());
 }
 
 /// Each error of a junction spec names its key: a straight-road key on a junction, a start

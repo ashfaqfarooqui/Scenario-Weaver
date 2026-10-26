@@ -229,6 +229,37 @@ pub struct ValidationInfo {
     /// List of acceleration constraint violations
     #[serde(default)]
     pub acceleration_violations: Vec<String>,
+
+    /// The post-encroachment time (PET) of each pair of actors whose paths cross, in the
+    /// order of the actors in the spec. Absent from the JSON when no pair has paths that
+    /// cross, thus on each straight road.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pet: Vec<PairPet>,
+}
+
+/// The post-encroachment time (PET) of one pair of actors whose paths cross.
+///
+/// Each path has one conflict zone, an `s` interval. An actor is in its zone at a step if
+/// `lo <= s <= hi`. The PET is a whole number of steps of `time_step` (D4 a): the first step
+/// of the second actor in its zone minus the first step of the first actor out of its zone.
+/// A negative value means that the two actors are in their zones at the same step.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PairPet {
+    /// The IDs of the two actors, in the order of the spec.
+    pub actors: [String; 2],
+
+    /// The ID of the actor that is in its zone first. Absent if an actor is never in its
+    /// zone, or if the two actors are first in their zones at the same step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<String>,
+
+    /// The PET in steps. Absent if an actor is never in its zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<i64>,
+
+    /// The PET in seconds: `steps * time_step`. Absent if an actor is never in its zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
 }
 
 /// One safety violation that the validator found.
@@ -274,6 +305,8 @@ pub enum ViolationKind {
     PedestrianBoxTunnelling,
     /// The TTC of an actor to a pedestrian is below `min_ttc`.
     PedestrianTtc,
+    /// The PET of a pair whose paths cross is below `pet.min`.
+    Pet,
 }
 
 impl Scenario {
@@ -296,6 +329,7 @@ impl Scenario {
                 max_acceleration: 0.0,
                 max_deceleration: 0.0,
                 acceleration_violations: Vec::new(),
+                pet: Vec::new(),
             },
         }
     }
@@ -309,6 +343,45 @@ impl Scenario {
     pub fn get_actor(&self, id: &str) -> Option<&ActorTrajectory> {
         self.actors.iter().find(|a| a.id == id)
     }
+}
+
+/// The world position, velocity and acceleration of the path state `frenet` on the road of
+/// `scenario`. `None` if the road has no path with the id `frenet.path`.
+///
+/// This is the map of the extraction (`path_to_world` in the crate): the reference point at
+/// `s` plus `d` along the normal, and the velocity and the acceleration with the curvature
+/// terms. On the straight road the map is the identity.
+// Not API (D7): `pub` and hidden only for `tests/common/invariants.rs` (`PathFrame`).
+#[doc(hidden)]
+#[must_use]
+pub fn path_state_to_world(
+    scenario: &Scenario,
+    frenet: &FrenetState,
+) -> Option<(Position, Velocity, Acceleration)> {
+    use crate::road::{compile, RoadNetwork};
+    let network = match &scenario.road {
+        RoadSpec::TJunction(junction) => {
+            RoadNetwork::t_junction(junction.lane_width, junction.corner, junction.arm_length)
+        }
+        // The map of a line does not read its length: past its end the line continues. A
+        // road with no length thus gets any length.
+        RoadSpec::Straight(road) => {
+            let mut road = road.clone();
+            road.road_length.get_or_insert(1.0);
+            RoadNetwork::Straight(road)
+        }
+    };
+    let graph = compile(&network).ok()?;
+    let path = graph.path(&frenet.path)?;
+    Some(crate::solver::coordinate_encoder::path_to_world(
+        path,
+        frenet.s,
+        frenet.d,
+        frenet.s_dot,
+        frenet.d_dot,
+        frenet.s_ddot,
+        frenet.d_ddot,
+    ))
 }
 
 impl ActorTrajectory {

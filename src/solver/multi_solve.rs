@@ -619,6 +619,7 @@ mod tests {
                 max_acceleration: 0.0,
                 max_deceleration: 0.0,
                 acceleration_violations: vec![],
+                pet: vec![],
             },
             optimization: None,
         }

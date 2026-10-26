@@ -470,10 +470,6 @@ pub(crate) fn pet_steps(
 /// is the first step of `b` in its zone minus the first step of `a` out of its zone after it
 /// passed. A negative value means that the two actors are in their zones at the same step.
 /// `None` if an actor is never in its zone.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "SWJ-28 reads it in the validator")
-)]
 pub(crate) fn pet_steps_f64(
     s_a: &[f64],
     zone_a: Interval,

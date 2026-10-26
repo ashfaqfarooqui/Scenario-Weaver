@@ -13,7 +13,8 @@ mod solver;
 
 pub use solver::DEFAULT_DIVERSITY_SEED;
 
-// Only the tests in `tests/` use these two items (D7). They are not part of the API.
+// Only the tests in `tests/` use these three items (D7). They are not part of the API.
+pub use scenario::model::path_state_to_world;
 pub use solver::encoder::SIDEWALK_WIDTH;
 pub use solver::encoder_utils::same_lane_f64;
 

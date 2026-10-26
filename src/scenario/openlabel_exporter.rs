@@ -481,6 +481,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
 
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
@@ -526,6 +527,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
 
         let mut npc = ActorTrajectory::new("npc".to_string(), "npc".to_string());
@@ -655,6 +657,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
         ego.add_state(State::new(
@@ -693,6 +696,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
         ego.add_state(State::new(
@@ -745,6 +749,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
         ego.add_state(State::new(
@@ -783,6 +788,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
 
         // Actor with ax > 0.5 (accelerating)
@@ -839,6 +845,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
 
         let mut ped = ActorTrajectory::new("ped".to_string(), "pedestrian".to_string());
@@ -953,6 +960,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
         ego.add_state(State::new(
@@ -1006,6 +1014,7 @@ mod tests {
             max_acceleration: 2.0,
             max_deceleration: -3.0,
             acceleration_violations: vec![],
+            pet: vec![],
         };
         let mut ped = ActorTrajectory::new("ped".to_string(), "pedestrian".to_string());
         ped.add_state(State::new(

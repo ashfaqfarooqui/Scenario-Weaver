@@ -37,10 +37,10 @@
 //! only the bounds that have no mode.
 
 use scenario_weaver::dsl::types::{
-    ActorRole, ActorSpec, ConstraintMode, ScenarioSpec, ScenarioType,
+    ActorRole, ActorSpec, ConstraintMode, RoadSpec, ScenarioSpec, ScenarioType, TJunctionSpec,
 };
-use scenario_weaver::same_lane_f64;
 use scenario_weaver::scenario::model::{ActorTrajectory, FrenetState, Scenario, State};
+use scenario_weaver::{path_state_to_world, same_lane_f64};
 
 /// Numeric tolerance for every comparison in this module.
 ///
@@ -271,21 +271,14 @@ fn check_kinematics(scenario: &Scenario, _spec: &ScenarioSpec, out: &mut Vec<Vio
 // ---------------------------------------------------------------------------
 
 /// The world state of `frenet` on its path, as `(x, y, vx, vy, ax, ay)`, or
-/// `None` for a path that this module does not know.
+/// `None` for a path that the road of `scenario` does not have.
 ///
-/// This module knows only the one path of the straight road, `"road"`. Its
-/// reference line is the road edge `y = 0` in the `+x` direction, so the map
-/// is the identity: `x = s`, `y = d`, and the same for the rates. A curved
-/// path also needs the curvature terms for the velocity and the acceleration.
-fn path_to_world(frenet: &FrenetState) -> Option<[f64; 6]> {
-    (frenet.path == "road").then_some([
-        frenet.s,
-        frenet.d,
-        frenet.s_dot,
-        frenet.d_dot,
-        frenet.s_ddot,
-        frenet.d_ddot,
-    ])
+/// The map is [`path_state_to_world`], the map of the crate, with the curvature
+/// terms for the velocity and the acceleration. On the straight road it is the
+/// identity: `x = s`, `y = d`, and the same for the rates.
+fn path_to_world(scenario: &Scenario, frenet: &FrenetState) -> Option<[f64; 6]> {
+    let (p, v, a) = path_state_to_world(scenario, frenet)?;
+    Some([p.x, p.y, v.vx, v.vy, a.ax, a.ay])
 }
 
 /// Every state has a path frame, and its world position, velocity and
@@ -303,7 +296,7 @@ fn check_path_frame(scenario: &Scenario, out: &mut Vec<Violation>) {
                 push(out, Invariant::PathFrame, format!("{at}: no path frame"));
                 continue;
             };
-            let Some(expected) = path_to_world(f) else {
+            let Some(expected) = path_to_world(scenario, f) else {
                 push(
                     out,
                     Invariant::PathFrame,
@@ -403,14 +396,23 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
             // `max_lateral_acceleration` has no ConstraintMode of its own: the
             // spec field is unconditional (`default_max_lateral_acceleration`),
             // so it is a hard envelope for every vehicle at every step.
+            //
+            // The bound is on `d_ddot`, the lateral acceleration in the path
+            // frame, as the encoder asserts it. On the straight road
+            // `d_ddot = ay`. On a curve the world `ay` also holds the
+            // longitudinal acceleration (on the north arm of the T-junction it
+            // is `s_ddot`), and the curve speed cap of the encoder bounds the
+            // part from the curvature. A state with no path frame is reported by
+            // `check_path_frame`, and this check reads its world `ay`.
             let ay_max = spec.max_lateral_acceleration;
-            if a.ay.abs() > ay_max + TOL {
+            let lateral = st.frenet.as_ref().map_or(a.ay, |f| f.d_ddot);
+            if lateral.abs() > ay_max + TOL {
                 push(
                     out,
                     Invariant::Envelope,
                     format!(
-                        "{at}: |ay| = {:.9} exceeds spec.max_lateral_acceleration {ay_max}",
-                        a.ay.abs()
+                        "{at}: |d_ddot| = {:.9} exceeds spec.max_lateral_acceleration {ay_max}",
+                        lateral.abs()
                     ),
                 );
             }
@@ -523,6 +525,15 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     // and this looks at all four.
     if spec.scenario_type == ScenarioType::PedestrianCrossing {
         check_pedestrian_constraint_modes(scenario, spec, out);
+        return;
+    }
+
+    // A junction spec has no `min_ttc` and no `min_distance`: the parser sets a
+    // placeholder for both (SWJ-26), and the validator measures no gap and no
+    // TTC for a pair whose paths cross. Its pair fields are `pet` and
+    // `zone_order`.
+    if matches!(spec.road, Some(RoadSpec::TJunction(_))) {
+        check_junction_constraint_modes(scenario, spec, out);
         return;
     }
 
@@ -748,6 +759,66 @@ fn judge(
     }
 }
 
+/// [`check_constraint_modes`] for a spec on a junction, against `validation.pet`.
+/// [`check_extraction_agreement`] derives each entry again from the trajectory.
+///
+/// | Field | `safe` formula (`turn_across_path.rs`) | Measured here |
+/// |---|---|---|
+/// | `pet` | after the NPC leaves its zone, the ego is out of its zone for `ceil(pet.min / time_step)` steps | smallest PET in steps of any pair, minus that number |
+/// | `zone_order` | `G ¬(E ∧ N)` and `G (E → NPC past its zone)` | smallest PET in steps of any pair, or `-1` if the ego is in its zone first or at the same step |
+///
+/// A breach of `zone_order` needs the ego first in its zone, or the two actors
+/// in their zones at the same step (a negative PET). A pair with no PET (an
+/// actor never in its zone) or a spec with no pair whose paths cross has no
+/// measurement, which is a breach under both modes, as in [`judge`].
+fn check_junction_constraint_modes(
+    scenario: &Scenario,
+    spec: &ScenarioSpec,
+    out: &mut Vec<Violation>,
+) {
+    let pets = &scenario.validation.pet;
+    let ego = spec.ego().ok().map(|a| a.id.clone());
+    let worst = |slack: &dyn Fn(i64, Option<&String>) -> f64| -> Option<Worst> {
+        if pets.iter().any(|p| p.steps.is_none()) {
+            return None;
+        }
+        worst_of(pets.iter().filter_map(|p| {
+            let steps = p.steps?;
+            Some((
+                slack(steps, p.first.as_ref()),
+                format!(
+                    "{}-{}: PET {steps} steps, first in its zone {:?}",
+                    p.actors[0], p.actors[1], p.first
+                ),
+            ))
+        }))
+    };
+
+    if let Some(pet) = spec.pet {
+        let min_steps = pet.min_steps(spec.time_step) as i64;
+        let measured = worst(&|steps, _| (steps - min_steps) as f64);
+        let bound = format!("PET >= {min_steps} steps");
+        judge(
+            scenario,
+            out,
+            "pet",
+            spec.constraint_modes.pet(),
+            &bound,
+            measured,
+        );
+    }
+    let measured = worst(&|steps, first| {
+        if first.is_none() || first == ego.as_ref() {
+            -1.0
+        } else {
+            steps as f64
+        }
+    });
+    let bound = "the NPC out of its zone before the ego is in its zone";
+    let mode = spec.constraint_modes.zone_order();
+    judge(scenario, out, "zone_order", mode, bound, measured);
+}
+
 /// The start of the `metrics.rs` message for a breach of the pedestrian
 /// distance box (`min_distance`).
 pub const PEDESTRIAN_BOX_BREACH: &str = "Pedestrian distance-box violation";
@@ -877,6 +948,10 @@ fn check_pedestrian_constraint_modes(
 /// throughout — only `py` carries position), so comparing it to a lane centre
 /// tests an artifact of the encoding, not a property of the scenario.
 fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
+    if let Some(RoadSpec::TJunction(junction)) = &spec.road {
+        check_junction_containment(scenario, junction, out);
+        return;
+    }
     let w = spec.get_lane_width();
     let num_lanes = spec.get_num_lanes();
     let road_top = num_lanes as f64 * w;
@@ -945,6 +1020,49 @@ fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vio
     }
 }
 
+/// [`check_containment`] on a junction. Each path of the T-junction has lanes
+/// that follow each other in `s`, in one band `d ∈ [-w/2, w/2]` about the
+/// reference line (the lane centre). The encoder keeps `d` in that band and the
+/// lane variable at one value (`LateralFrame::OneBand`). Thus each state has
+/// `d` in the band, and the `lane` of step 0.
+fn check_junction_containment(
+    scenario: &Scenario,
+    junction: &TJunctionSpec,
+    out: &mut Vec<Violation>,
+) {
+    let half = junction.lane_width / 2.0;
+    for traj in &scenario.actors {
+        let Some(lane0) = traj.states.first().map(State::lane) else {
+            continue;
+        };
+        for st in &traj.states {
+            let at = format!("{} at t={:.2}s", traj.id, st.time);
+            if let Some(f) = &st.frenet {
+                if f.d.abs() > half + TOL {
+                    push(
+                        out,
+                        Invariant::Containment,
+                        format!(
+                            "{at}: d = {:.9} on path '{}' outside the band [-{half}, {half}]",
+                            f.d, f.path
+                        ),
+                    );
+                }
+            }
+            if st.lane() != lane0 {
+                push(
+                    out,
+                    Invariant::Containment,
+                    format!(
+                        "{at}: lane = {}, but a junction path keeps the lane of step 0 ({lane0})",
+                        st.lane()
+                    ),
+                );
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 5. Forward progress
 // ---------------------------------------------------------------------------
@@ -958,6 +1076,10 @@ fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vio
 ///
 /// Pedestrians are excluded: a pedestrian crossing perpendicular to the road
 /// legitimately has `vx = 0` throughout.
+///
+/// The speed is `s_dot` of the path frame. On the straight road `s_dot = vx`.
+/// On a junction the world `vx` of an actor on the north or the south arm is 0
+/// while it moves.
 fn check_forward_progress(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     let vehicles: Vec<&ActorTrajectory> = scenario
         .actors
@@ -971,11 +1093,9 @@ fn check_forward_progress(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     let steps = vehicles[0].states.len();
     let stalled = (0..steps)
         .filter(|&i| {
-            vehicles.iter().all(|t| {
-                t.states
-                    .get(i)
-                    .is_some_and(|s| s.velocity().vx.abs() <= TOL)
-            })
+            vehicles
+                .iter()
+                .all(|t| t.states.get(i).is_some_and(|s| path_speed(s).abs() <= TOL))
         })
         .count();
 
@@ -986,9 +1106,9 @@ fn check_forward_progress(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
                 let n = t
                     .states
                     .iter()
-                    .filter(|s| s.velocity().vx.abs() <= TOL)
+                    .filter(|s| path_speed(s).abs() <= TOL)
                     .count();
-                format!("{}: {n}/{} steps at vx=0", t.id, t.states.len())
+                format!("{}: {n}/{} steps at s_dot=0", t.id, t.states.len())
             })
             .collect();
         push(
@@ -1007,6 +1127,15 @@ fn check_forward_progress(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     }
 }
 
+/// `s_dot` of the path frame of `state`, or the world `vx` for a state with no
+/// path frame (`check_path_frame` reports it).
+fn path_speed(state: &State) -> f64 {
+    state
+        .frenet
+        .as_ref()
+        .map_or(state.velocity().vx, |f| f.s_dot)
+}
+
 // ---------------------------------------------------------------------------
 // 6. Model-vs-extraction agreement
 // ---------------------------------------------------------------------------
@@ -1019,6 +1148,11 @@ fn check_forward_progress(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
 /// `src/scenario/extractor.rs` loses, reorders or rounds between the two shows
 /// up as a disagreement here. That file sits between the solver and every
 /// exporter and is otherwise covered only by its own inline unit tests.
+///
+/// The gap and the TTC are measured from the path frame (`s`, `d`), for each
+/// pair of actors on one path. On the straight road every actor is on the path
+/// `"road"`, with `s = x` and `d = y`. A pair on two paths has no gap and no
+/// TTC. On the T-junction such a pair has a PET instead: [`check_pet_agreement`].
 fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     let mut min_ttc: Option<f64> = None;
     let mut min_distance: Option<f64> = None;
@@ -1027,7 +1161,14 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
         for a2 in scenario.actors.iter().skip(i + 1) {
             let steps = a1.states.len().min(a2.states.len());
             for t in 0..steps {
-                let (s1, s2) = (&a1.states[t], &a2.states[t]);
+                // A state with no path frame is reported by `check_path_frame`.
+                let (Some(s1), Some(s2)) = (&a1.states[t].frenet, &a2.states[t].frenet) else {
+                    continue;
+                };
+                if s1.path != s2.path {
+                    continue;
+                }
+                let (lane1, lane2) = (a1.states[t].lane(), a2.states[t].lane());
                 // The library's own `f64` twin of
                 // `encoder_utils::encode_same_lane_constraint`, which is what
                 // both the encoder's propositions and
@@ -1041,26 +1182,20 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
                 // catch the extractor disagreeing with the encoder, so writing
                 // out a third copy of the predicate here would make it a test
                 // of whether three hand-copies of one formula still match.
-                let same_lane = same_lane_f64(
-                    s1.lane(),
-                    s2.lane(),
-                    s1.position().y,
-                    s2.position().y,
-                    spec.get_lane_width(),
-                );
+                let same_lane = same_lane_f64(lane1, lane2, s1.d, s2.d, spec.get_lane_width());
                 if !same_lane {
                     continue;
                 }
-                let distance = (s1.position().x - s2.position().x).abs();
+                let distance = (s1.s - s2.s).abs();
                 min_distance = Some(min_distance.map_or(distance, |m: f64| m.min(distance)));
 
                 // Mirrors the encoder: the actor behind must be closing on the
                 // actor ahead by more than `epsilon` for TTC to be defined.
                 let epsilon = 0.01;
-                let rel_vel = if s1.position().x > s2.position().x {
-                    s2.velocity().vx - s1.velocity().vx
-                } else if s2.position().x > s1.position().x {
-                    s1.velocity().vx - s2.velocity().vx
+                let rel_vel = if s1.s > s2.s {
+                    s2.s_dot - s1.s_dot
+                } else if s2.s > s1.s {
+                    s1.s_dot - s2.s_dot
                 } else {
                     continue;
                 };
@@ -1093,6 +1228,8 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
             ),
         }
     }
+
+    check_pet_agreement(scenario, spec, out);
 
     let max_accel = scenario
         .actors
@@ -1165,6 +1302,137 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
                 out,
                 Invariant::ExtractionAgreement,
                 format!("spec actor {:?} has no extracted trajectory", actor.id),
+            );
+        }
+    }
+}
+
+/// The path of the ego on the T-junction: from the stem, a left turn onto the
+/// north arm.
+pub const LEFT_TURN: &str = "left_turn";
+/// The path of an NPC on the T-junction: from the north arm, straight to the
+/// south arm.
+pub const STRAIGHT_SB: &str = "straight_sb";
+
+/// The conflict zone `[lo, hi]` of `path` against `other` on the T-junction,
+/// in closed form, or `None` if the two paths are not [`LEFT_TURN`] and
+/// [`STRAIGHT_SB`].
+///
+/// The derivation is in
+/// `src/road/mod.rs::t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`.
+/// The zone of the left turn is the arc of radius `R = 1.5·w + c`, from the
+/// angle at which its outer edge meets the south-bound lane to its end. The zone
+/// of the south-bound path starts at the edge of the junction area and is
+/// `2·sqrt(w·(w + c))` long. Both paths start `arm_length` before the junction
+/// area.
+pub fn junction_zone(junction: &TJunctionSpec, path: &str, other: &str) -> Option<(f64, f64)> {
+    let (w, c, arm) = (junction.lane_width, junction.corner, junction.arm_length);
+    match (path, other) {
+        (LEFT_TURN, STRAIGHT_SB) => {
+            let r = 1.5 * w + c;
+            let start = arm + r * (c / (2.0 * w + c)).asin();
+            Some((start, arm + r * std::f64::consts::FRAC_PI_2))
+        }
+        (STRAIGHT_SB, LEFT_TURN) => Some((arm, arm + 2.0 * (w * (w + c)).sqrt())),
+        _ => None,
+    }
+}
+
+/// The steps at which `traj` is in the zone `[lo, hi]`, from `s` of its path
+/// frame. The zone is closed. A state within [`TOL`] of an end is in the zone.
+pub fn steps_in_zone(traj: &ActorTrajectory, (lo, hi): (f64, f64)) -> Vec<i64> {
+    (0_i64..)
+        .zip(&traj.states)
+        .filter(|(_, st)| {
+            st.frenet
+                .as_ref()
+                .is_some_and(|f| f.s >= lo - TOL && f.s <= hi + TOL)
+        })
+        .map(|(t, _)| t)
+        .collect()
+}
+
+/// The PET in steps of a pair, from the steps of each actor in its zone: the
+/// first step of the second actor in its zone minus the first step after the
+/// last step of the first actor in its zone. `None` if an actor is never in its
+/// zone.
+pub fn pet_from_steps(in_a: &[i64], in_b: &[i64]) -> Option<i64> {
+    let (first_a, last_a) = (*in_a.first()?, *in_a.last()?);
+    let (first_b, last_b) = (*in_b.first()?, *in_b.last()?);
+    Some((first_b - last_a - 1).max(first_a - last_b - 1))
+}
+
+/// `validation.pet` agrees with the PET from the trajectories. On the
+/// T-junction each pair of actors on [`LEFT_TURN`] and [`STRAIGHT_SB`] has one
+/// entry, with the zones of [`junction_zone`]. On each other road
+/// `validation.pet` is empty.
+fn check_pet_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
+    let junction = match &spec.road {
+        Some(RoadSpec::TJunction(junction)) => Some(junction),
+        _ => None,
+    };
+    let path = |traj: &ActorTrajectory| {
+        traj.states
+            .first()
+            .and_then(|st| st.frenet.as_ref())
+            .map(|f| f.path.clone())
+    };
+    let mut expected = Vec::new();
+    for (i, a) in scenario.actors.iter().enumerate() {
+        for b in scenario.actors.iter().skip(i + 1) {
+            let (Some(path_a), Some(path_b)) = (path(a), path(b)) else {
+                continue;
+            };
+            let zones = junction.and_then(|j| {
+                junction_zone(j, &path_a, &path_b).zip(junction_zone(j, &path_b, &path_a))
+            });
+            let Some((zone_a, zone_b)) = zones else {
+                continue;
+            };
+            let (in_a, in_b) = (steps_in_zone(a, zone_a), steps_in_zone(b, zone_b));
+            let first = match (in_a.first(), in_b.first()) {
+                (Some(x), Some(y)) if x < y => Some(a.id.clone()),
+                (Some(x), Some(y)) if y < x => Some(b.id.clone()),
+                _ => None,
+            };
+            expected.push((
+                [a.id.clone(), b.id.clone()],
+                pet_from_steps(&in_a, &in_b),
+                first,
+            ));
+        }
+    }
+
+    let reported: Vec<_> = scenario
+        .validation
+        .pet
+        .iter()
+        .map(|p| (p.actors.clone(), p.steps, p.first.clone()))
+        .collect();
+    if reported != expected {
+        push(
+            out,
+            Invariant::ExtractionAgreement,
+            format!(
+                "validation.pet (actors, steps, first) = {reported:?} but the trajectories \
+                 give {expected:?}"
+            ),
+        );
+    }
+    for p in &scenario.validation.pet {
+        let from_steps = p.steps.map(|steps| steps as f64 * scenario.time_step);
+        let agrees = match (p.seconds, from_steps) {
+            (Some(s), Some(e)) => (s - e).abs() <= TOL,
+            (s, e) => s.is_none() && e.is_none(),
+        };
+        if !agrees {
+            push(
+                out,
+                Invariant::ExtractionAgreement,
+                format!(
+                    "validation.pet {:?}: seconds = {:?}, but steps · time_step = {from_steps:?}",
+                    p.actors, p.seconds
+                ),
             );
         }
     }

@@ -7,12 +7,15 @@
 //! of the solver that produced it — see `GenericEncoder::compute_validation_metrics`
 //! for the full audit of which `Proposition` each check corresponds to.
 
-use crate::scenario::model::{Violation, ViolationKind};
+use crate::road::{Interval, PairRelation};
+use crate::scenario::model::{PairPet, Violation, ViolationKind};
 use crate::scenarios::lateral_relevance_window;
 use crate::solver::backend::Z3Backend;
-use crate::solver::encoder::{GenericEncoder, METRIC_TOL, TTC_CLOSING_SPEED_EPSILON};
+use crate::solver::encoder::{
+    EncoderAccessor, GenericEncoder, METRIC_TOL, TTC_CLOSING_SPEED_EPSILON,
+};
 use crate::solver::encoder_utils::same_lane_f64;
-use crate::solver::measures::{gap_f64, relative_speed_f64, speed_f64, ttc_f64};
+use crate::solver::measures::{gap_f64, pet_steps_f64, relative_speed_f64, speed_f64, ttc_f64};
 
 impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// Extract scenario from Z3 model
@@ -111,6 +114,16 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// ordering, reintroduce the proposition alongside its row here and a
     /// check above, not before.
     ///
+    /// ## Pairs with no shared frame
+    ///
+    /// The pair checks above read a gap in `x` and a lane from `y`. They apply only to a pair
+    /// whose paths have a shared frame (`PairRelation::has_shared_frame`), which is each pair
+    /// on the straight road. A pair whose paths cross (`Crossing`, the T-junction) has no gap
+    /// and no TTC. It gets an entry in `validation.pet` instead, with the PET of
+    /// [`pet_steps_f64`] in whole steps (D4 a), and a `Pet` violation if the PET is below
+    /// `pet.min`. This is the `f64` form of the formula that `turn_across_path` asserts for
+    /// `constraint_modes.pet`. A pair whose paths do not meet gets no pair check.
+    ///
     /// ## The pedestrian branch, in detail
     ///
     /// `pedestrian_crossing.rs` only lowers `RectangularDistanceGT` /
@@ -151,6 +164,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         let mut min_ttc: Option<f64> = None;
         let mut min_distance: Option<f64> = None;
         let mut violations = Vec::new();
+        let mut pets = Vec::new();
 
         // The validator's "same lane" test must be the *same*
         // predicate the encoder asserts, or the tool enforces one thing and
@@ -193,6 +207,21 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 let traj2 = scenario.get_actor(id2).ok_or_else(|| {
                     crate::error::ScenarioGenError::ActorNotFound(format!("Actor {} missing", id2))
                 })?;
+
+                // The measures below read the straight road: a gap in `x` and a lane from
+                // `y`. They need a shared frame. A pair whose paths cross has a PET instead,
+                // and a pair whose paths do not meet has no pair measure.
+                let relation = self
+                    .road_graph()
+                    .relation(self.actor_path(id1), self.actor_path(id2));
+                if !relation.is_some_and(PairRelation::has_shared_frame) {
+                    if let Some(PairRelation::Crossing { zone_a, zone_b }) = relation {
+                        let (pet, violation) = self.pair_pet([traj1, traj2], [zone_a.s, zone_b.s]);
+                        violations.extend(violation);
+                        pets.push(pet);
+                    }
+                    continue;
+                }
 
                 // `RectangularDistanceGT`/`PedestrianTTCGT` are the only
                 // propositions any scenario type lowers for a pair involving a
@@ -576,8 +605,75 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         scenario.validation.safety_violations =
             violations.iter().map(ToString::to_string).collect();
         scenario.validation.violations = violations;
+        scenario.validation.pet = pets;
 
         Ok(())
+    }
+
+    /// The PET of a pair whose paths cross, from `s` of the path frame of each actor, and the
+    /// violation of `pet.min`, if there is one.
+    ///
+    /// `zones` are the zones of the two paths, from the `Crossing` relation. The PET is
+    /// [`pet_steps_f64`]. The actor that is in its zone first is the one with the lower first
+    /// step in its zone. The PET violates `pet.min` if the spec has a `pet` key and the PET
+    /// is below `pet.min` in whole steps (D4 a). The time of the violation is the first step
+    /// of the second actor in its zone. A pair with an actor that is never in its zone has no
+    /// PET and no violation.
+    fn pair_pet(
+        &self,
+        trajectories: [&crate::scenario::model::ActorTrajectory; 2],
+        zones: [Interval; 2],
+    ) -> (PairPet, Option<Violation>) {
+        // `s` at each step. The extraction always gives a path frame. A state with no path
+        // frame has no `s` (NaN), and NaN is in no zone.
+        let s = |traj: &crate::scenario::model::ActorTrajectory| -> Vec<f64> {
+            traj.states
+                .iter()
+                .map(|state| state.frenet.as_ref().map_or(f64::NAN, |f| f.s))
+                .collect()
+        };
+        let [traj_a, traj_b] = trajectories;
+        let [zone_a, zone_b] = zones;
+        let (s_a, s_b) = (s(traj_a), s(traj_b));
+        let steps = pet_steps_f64(&s_a, zone_a, &s_b, zone_b);
+        let first_in =
+            |s: &[f64], zone: Interval| s.iter().position(|&s| zone.lo <= s && s <= zone.hi);
+        let entries = first_in(&s_a, zone_a).zip(first_in(&s_b, zone_b));
+        let first = entries.and_then(|(a, b)| match a.cmp(&b) {
+            std::cmp::Ordering::Less => Some(traj_a.id.clone()),
+            std::cmp::Ordering::Greater => Some(traj_b.id.clone()),
+            std::cmp::Ordering::Equal => None,
+        });
+        let dt = self.spec.time_step;
+        let pet = PairPet {
+            actors: [traj_a.id.clone(), traj_b.id.clone()],
+            first,
+            steps,
+            seconds: steps.map(|steps| steps as f64 * dt),
+        };
+
+        let min_steps = self.spec.pet.map(|pet| pet.min_steps(dt));
+        // A negative PET is below each minimum.
+        let below = |steps: i64, min: usize| usize::try_from(steps).map_or(true, |s| s < min);
+        let violation = match (steps, min_steps, entries) {
+            (Some(steps), Some(min_steps), Some((a, b))) if below(steps, min_steps) => {
+                let time = a.max(b) as f64 * dt;
+                let (id_a, id_b) = (&traj_a.id, &traj_b.id);
+                Some(Violation {
+                    time,
+                    actors: vec![id_a.clone(), id_b.clone()],
+                    kind: ViolationKind::Pet,
+                    message: format!(
+                        "PET violation at t={time:.1}s: {id_a}-{id_b}: {steps} steps \
+                         ({:.2}s) < {min_steps} steps ({:.2}s)",
+                        steps as f64 * dt,
+                        min_steps as f64 * dt
+                    ),
+                })
+            }
+            _ => None,
+        };
+        (pet, violation)
     }
 }
 
