@@ -527,29 +527,39 @@ pub fn encode_same_lane_constraint(
 }
 
 /// The curve speed cap of one actor: for each curved segment `[lo, hi]` of curvature `κ` in
-/// `profile` and each step `t`, the rule `lo ≤ s[t] ≤ hi → s_dot[t] ≤ c`, with
+/// `profile` and each step pair `(t, t + 1)`, the rule
+/// `[s[t], s[t+1]] ∩ [lo, hi] ≠ ∅ → s_dot[t] ≤ c ∧ s_dot[t+1] ≤ c`, with
 /// `c = sqrt(a_lat_max / |κ|)`.
 ///
 /// At the speed `c` on the reference line of the segment, the lateral acceleration is
-/// `κ·c² = a_lat_max` (DESIGN.md, part 3). `c` is a constant for each segment, thus each rule
-/// is linear (QF_LRA). A line (`κ = 0`) gives no rule, so a straight road gives an empty
-/// list. `profile` is [`Path::curvature_profile`](crate::road::Path::curvature_profile) of the
-/// path of the actor, and `a_lat_max` is `rules.curve_lateral_acceleration`. The caller
-/// asserts each rule.
+/// `κ·c² = a_lat_max` (DESIGN.md, part 3). The rule reads the step pair and not one step: an
+/// actor can enter the segment, or cross all of it, between two steps. In one step the speed
+/// changes linearly, thus the two speeds of the pair bound the speed on the segment. The
+/// interval test does not need `s` to increase. `c` is a constant for each segment, thus each
+/// rule is linear (QF_LRA). With one step only, the pair is `(0, 0)`. A line (`κ = 0`) gives
+/// no rule, so a straight road gives an empty list. `profile` is
+/// [`Path::curvature_profile`](crate::road::Path::curvature_profile) of the path of the
+/// actor, and `a_lat_max` is `rules.curve_lateral_acceleration`. The caller asserts each rule.
 pub(crate) fn encode_curve_speed_cap(
     s: &[Real],
     s_dot: &[Real],
     profile: &[(Interval, f64)],
     a_lat_max: f64,
 ) -> Vec<Bool> {
+    let last = s.len().min(s_dot.len()).saturating_sub(1);
+    let pairs: Vec<(usize, usize)> = (0..last.max(1)).map(|t| (t, (t + 1).min(last))).collect();
     let mut rules = Vec::new();
     for (interval, curvature) in profile.iter().filter(|(_, k)| *k != 0.0) {
         let lo = real_from_f64(interval.lo);
         let hi = real_from_f64(interval.hi);
         let cap = real_from_f64((a_lat_max / curvature.abs()).sqrt());
-        for (s_t, s_dot_t) in s.iter().zip(s_dot) {
-            let on_segment = Bool::and(&[&s_t.ge(&lo), &s_t.le(&hi)]);
-            rules.push(on_segment.implies(s_dot_t.le(&cap)));
+        for &(t, u) in &pairs {
+            let touches_segment = Bool::and(&[
+                &Bool::or(&[&s[t].le(&hi), &s[u].le(&hi)]),
+                &Bool::or(&[&s[t].ge(&lo), &s[u].ge(&lo)]),
+            ]);
+            let below_cap = Bool::and(&[&s_dot[t].le(&cap), &s_dot[u].le(&cap)]);
+            rules.push(touches_segment.implies(below_cap));
         }
     }
     rules
@@ -1265,8 +1275,11 @@ mod tests {
 
     /// The cap on the `left_turn` path of the T-junction (`w = 3.5`, `corner = 2`, arms of
     /// 50 m): the arc has the radius `R = 7.25` m, thus with 3 m/s² the cap is
-    /// `sqrt(3 · 7.25) ≈ 4.66` m/s. An actor at `s` with the speed `s_dot` is unsat if and
-    /// only if `s` is on the arc and `s_dot` is above the cap. On the lines no cap applies.
+    /// `sqrt(3 · 7.25) ≈ 4.66` m/s. Each row fixes `s` and `s_dot` at the steps 0 and 1; a
+    /// `None` is free. A row is unsat if and only if the `s` interval of the two steps
+    /// touches the arc and one of the two speeds is above the cap. On the lines no cap
+    /// applies. The two last rows have no step on the arc: the actor enters the arc, or
+    /// crosses all of it, between the two steps (SWJ-36).
     #[test]
     fn test_curve_speed_cap_bounds_the_speed_on_the_arc_only() {
         use crate::road::{compile, RoadNetwork};
@@ -1278,57 +1291,72 @@ mod tests {
             .curvature_profile();
         let (arm, r, a_lat): (f64, f64, f64) = (50.0, 7.25, 3.0);
         let cap = (a_lat * r).sqrt();
-        // (what, s, s_dot, expected)
+        let arc_end = arm + r * std::f64::consts::FRAC_PI_2;
+        // (what, s at the steps 0 and 1, s_dot at the steps 0 and 1, expected)
         let rows = [
             (
                 "above the cap on the arc",
-                arm + 5.0,
-                cap + 0.1,
+                [None, Some(arm + 5.0)],
+                [None, Some(cap + 0.1)],
                 SatResult::Unsat,
             ),
             (
                 "below the cap on the arc",
-                arm + 5.0,
-                cap - 0.1,
+                [None, Some(arm + 5.0)],
+                [None, Some(cap - 0.1)],
                 SatResult::Sat,
             ),
             (
                 "above the cap at the arc end",
-                arm + r * std::f64::consts::FRAC_PI_2,
-                cap + 0.1,
+                [None, Some(arc_end)],
+                [None, Some(cap + 0.1)],
                 SatResult::Unsat,
             ),
             (
                 "above the cap on the stem line",
-                arm - 5.0,
-                cap + 10.0,
+                [None, Some(arm - 5.0)],
+                [None, Some(cap + 10.0)],
                 SatResult::Sat,
             ),
             (
                 "above the cap on the north line",
-                arm + 20.0,
-                cap + 10.0,
+                [None, Some(arm + 20.0)],
+                [None, Some(cap + 10.0)],
                 SatResult::Sat,
             ),
+            (
+                "above the cap on the stem line, then below the cap on the arc",
+                [Some(arm - 1.0), Some(arm + 1.0)],
+                [Some(cap + 1.0), Some(cap - 0.1)],
+                SatResult::Unsat,
+            ),
+            (
+                "above the cap over all of the arc in one step",
+                [Some(arm - 1.0), Some(arc_end + 1.0)],
+                [Some(cap + 10.0), Some(cap + 10.0)],
+                SatResult::Unsat,
+            ),
         ];
-        for (what, s_value, s_dot_value, expected) in rows {
+        for (what, s_values, s_dot_values, expected) in rows {
             let cfg = Config::new();
             z3::with_z3_config(&cfg, || {
                 let solver = Solver::new();
                 let s = [Real::new_const("s_0"), Real::new_const("s_1")];
                 let s_dot = [Real::new_const("s_dot_0"), Real::new_const("s_dot_1")];
-                // Step 0 is free; step 1 holds the case of the row.
-                solver.assert(&s[1].eq(&real_from_f64(s_value)));
-                solver.assert(&s_dot[1].eq(&real_from_f64(s_dot_value)));
-                let rules = encode_curve_speed_cap(&s, &s_dot, &profile, a_lat);
-                assert_eq!(rules.len(), 2, "one curved segment, two steps");
-                for rule in &rules {
-                    solver.assert(rule);
+                for (vars, values) in [(&s, s_values), (&s_dot, s_dot_values)] {
+                    for (var, value) in vars.iter().zip(values) {
+                        if let Some(value) = value {
+                            solver.assert(&var.eq(&real_from_f64(value)));
+                        }
+                    }
+                }
+                for rule in encode_curve_speed_cap(&s, &s_dot, &profile, a_lat) {
+                    solver.assert(&rule);
                 }
                 assert_eq!(
                     solver.check(),
                     expected,
-                    "{what}: s = {s_value}, s_dot = {s_dot_value}"
+                    "{what}: s = {s_values:?}, s_dot = {s_dot_values:?}"
                 );
             });
         }

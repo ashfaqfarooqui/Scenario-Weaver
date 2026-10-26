@@ -1017,20 +1017,28 @@ A value moves from this table to a YAML key when it changes which scenario comes
 
 ## 13. Curve speed cap
 
-Source: `encode_curve_speed_cap()` in `src/solver/encoder_utils.rs`. The encoders do not
-assert it yet. SWJ-24 (Cartesian) and SWJ-25 (bicycle) add it to each encoder.
+Source: `encode_curve_speed_cap()` in `src/solver/encoder_utils.rs`. The Cartesian encoder
+and the bicycle encoder assert it for each actor.
 
 A vehicle on a curve has the lateral acceleration `κ·v²`. Here `κ` is the curvature of the
 path and `v` is the speed. The rule `κ·v² ≤ a_lat_max` is not linear in `v`. But `κ` is a
 constant on each segment of the reference line of a path. Thus the rule on one segment is
 the linear bound `v ≤ c` with the constant `c = sqrt(a_lat_max / |κ|)`.
 
-For each actor, each segment `[lo, hi]` with `κ ≠ 0`, and each step `t`, the helper gives
-one rule:
+For each actor, each segment `[lo, hi]` with `κ ≠ 0`, and each step pair `(t, t+1)`, the
+helper gives one rule:
 
 ```text
-(s[t] ≥ lo ∧ s[t] ≤ hi) → s_dot[t] ≤ c
+((s[t] ≤ hi ∨ s[t+1] ≤ hi) ∧ (s[t] ≥ lo ∨ s[t+1] ≥ lo)) → (s_dot[t] ≤ c ∧ s_dot[t+1] ≤ c)
 ```
+
+The condition is true when the interval from `s[t]` to `s[t+1]` touches the segment. An actor
+can enter the segment, or cross all of the segment, between two steps. A rule at the steps only
+does not see these two cases. In one step the speed changes linearly, so the two speeds of the
+pair bound the speed on the segment. With one step only, the pair is `(0, 0)`.
+
+The rule is conservative. The speed at step `t` must be at most `c` also when the actor gets to
+the segment at the end of the step.
 
 `lo`, `hi` and `c` are rational constants (`real_from_f64`), so the rule stays in QF_LRA.
 `a_lat_max` is the YAML key `rules.curve_lateral_acceleration`. The default is 3.0 m/s². This
@@ -1039,8 +1047,7 @@ lane-keeping function of a car. The segments come from `Path::curvature_profile(
 `src/road/mod.rs`.
 
 The cap reads `s_dot`, the speed along the reference line. On a junction path the reference
-line is the lane centre, so `s_dot` is the speed of the vehicle when `d = 0`. The cap applies
-only at the steps. A short arc that a vehicle crosses between two steps gets no rule.
+line is the lane centre, so `s_dot` is the speed of the vehicle when `d = 0`.
 
 A line has `κ = 0` and gives no rule. The straight road has one line, so it gets no new
 assertion, and its scenarios do not change.
