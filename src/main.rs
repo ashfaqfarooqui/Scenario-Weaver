@@ -319,6 +319,17 @@ fn print_scenario_summary(scenario: &scenario_weaver::scenario::model::Scenario)
             "m"
         )
     );
+    for pair in &scenario.validation.pet {
+        let first = pair.first.as_deref().unwrap_or("none");
+        let pet = match (pair.steps, pair.seconds) {
+            (Some(steps), Some(seconds)) => format!("{steps} steps ({seconds:.2}s)"),
+            _ => "not evaluated".to_string(),
+        };
+        println!(
+            "  PET {} / {}: first={}, {}",
+            pair.actors[0], pair.actors[1], first, pet
+        );
+    }
     println!(
         "  All Constraints Satisfied: {}",
         scenario.validation.all_constraints_satisfied
