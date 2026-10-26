@@ -67,6 +67,24 @@ named pair. The other pairs still obey all constraints of the spec.
 
 The relative speed is `|v_a - v_b|` of the pair when the two actors are in the same lane.
 
+## The PET target
+
+`minimize: pet` is a fifth target. It has no row in the table above, because it has no
+`optimization_target` value. Only the `optimize` key selects it. The value
+`optimization_target: minimize_pet` is not accepted, and the CLI flag `--optimize` has no value
+for it.
+
+- **Unit.** The PET is in seconds. It is a whole number of steps, multiplied by `time_step`. The
+  optimizer cannot find a value between two steps.
+- **Guard.** Each of the two actors must be in its conflict zone at one step or more. A scenario
+  in which an actor never enters its zone has no PET, and the optimizer does not choose it.
+- **Pair.** The paths of the pair must cross. For any other pair, validation stops with an error.
+  The objective reads the pair that `actors` names.
+
+`optimization.optimal_value` gives the PET that Z3 found. The validator measures the same PET
+again in `validation.pet`. See [output-formats.md](output-formats.md). The definition of PET and
+a YAML example are in [yaml-reference.md](yaml-reference.md).
+
 Validation stops with an error for each of these:
 
 - A measure that is not in the table.
