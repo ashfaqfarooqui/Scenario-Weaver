@@ -16,7 +16,8 @@ use crate::solver::backend::{OptimizationTarget, OptimizerBackend, Z3Backend};
 use crate::solver::encoder::GenericEncoder;
 use crate::solver::encoder_utils::real_from_f64;
 use crate::solver::measures::{
-    directed_conflict, same_lane_gap, same_lane_relative_speed, DirectedConflict, GAP_SENTINEL,
+    directed_conflict, pet_steps, same_lane_gap, same_lane_relative_speed, DirectedConflict,
+    GAP_SENTINEL,
 };
 
 // The TTC ladder: candidate time-to-collision levels, in seconds, used by the `MinimizeTtc` and
@@ -68,6 +69,8 @@ impl GenericEncoder<OptimizerBackend> {
     /// - **`MaximizeSeverity`**: maximise the highest same-lane closing speed.
     /// - **`MaximizeTtc`**: maximise the smallest same-lane time-to-collision, over the
     ///   `rules.ttc_levels` ladder.
+    /// - **`MinimizePet`**: minimise the post-encroachment time of a pair whose paths cross,
+    ///   in whole steps of `time_step`.
     pub fn encode_objective(&mut self) {
         let target = self.coord_encoder.backend().target();
         match target {
@@ -82,6 +85,9 @@ impl GenericEncoder<OptimizerBackend> {
             }
             OptimizationTarget::MaximizeTtc => {
                 self.encode_maximize_ttc_objective();
+            }
+            OptimizationTarget::MinimizePet => {
+                self.encode_minimize_pet_objective();
             }
         }
     }
@@ -297,6 +303,36 @@ impl GenericEncoder<OptimizerBackend> {
             .assert(&obj.eq(Real::add(&term_refs)));
 
         self.coord_encoder.backend_mut().maximize(&obj);
+        self.coord_encoder.backend_mut().set_objective_var(obj);
+    }
+
+    /// MinimizePet: find the scenario with the smallest post-encroachment time (PET).
+    ///
+    /// The objective is [`pet_steps`] times `time_step`, in seconds (D4 a). Its guard is
+    /// asserted: each actor of the pair must be in its zone at one step or more, else the
+    /// pair has no PET. A pair whose paths do not cross has no PET, and the objective is
+    /// UNSAT; `ScenarioSpec::validate` rejects such a spec first.
+    fn encode_minimize_pet_objective(&mut self) {
+        let obj = Real::new_const("pet_obj");
+        let time_step = real_from_f64(self.spec.time_step);
+        let mut choices = Vec::new();
+        for (a, b) in self.spec.optimization_pairs() {
+            if let Some(pet) = pet_steps(self, &a, &b, self.horizon) {
+                choices.push(Bool::and(&[
+                    &pet.guard,
+                    &obj.eq(&(&pet.steps * &time_step)),
+                ]));
+            }
+        }
+        let refs: Vec<&Bool> = choices.iter().collect();
+        let some_pet = if refs.is_empty() {
+            Bool::from_bool(false)
+        } else {
+            Bool::or(&refs)
+        };
+        self.coord_encoder.backend_mut().assert(&some_pet);
+
+        self.coord_encoder.backend_mut().minimize(&obj);
         self.coord_encoder.backend_mut().set_objective_var(obj);
     }
 

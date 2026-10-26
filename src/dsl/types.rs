@@ -206,9 +206,9 @@ pub enum ConstraintMode {
 
 /// Optimization target for finding worst-case or best-case scenarios.
 ///
-/// Every variant is scored over the same "same lane" predicate and closing-speed floor
-/// that `compute_validation_metrics` uses when it reports `min_distance` and `min_ttc`,
-/// so the quantity optimised is the quantity reported. `docs/optimizer.md` documents the
+/// Each variant except `MinimizePet` is scored over the same "same lane" predicate and
+/// closing-speed floor that `compute_validation_metrics` uses when it reports
+/// `min_distance` and `min_ttc`, so the quantity optimised is the quantity reported. `docs/optimizer.md` documents the
 /// encoding; the objective region of `src/solver/encoder.rs` implements it.
 ///
 /// YAML spells these in `snake_case` (`minimize_ttc`); the CLI's `--optimize` spells the
@@ -242,6 +242,13 @@ pub enum OptimizationTarget {
     /// reported optimum is a certified **lower** bound on the min-TTC of the trajectory,
     /// and saturates at the top of `rules.ttc_levels` (60 s by default).
     MaximizeTtc,
+    /// Minimize the post-encroachment time (PET) of a pair whose paths cross — the
+    /// smallest time margin at the conflict zone.
+    ///
+    /// Only `optimize: { minimize: pet, actors: [a, b] }` selects it. The key
+    /// `optimization_target` does not accept it (D21).
+    #[serde(skip_deserializing)]
+    MinimizePet,
 }
 
 /// A measure that the `optimize:` key of a spec can name.
@@ -257,6 +264,9 @@ pub enum OptimizeMeasure {
     Ttc,
     /// The same-lane relative speed `|v_a - v_b|` of the pair (m/s).
     RelativeSpeed,
+    /// The post-encroachment time of a pair whose paths cross (s), in whole steps of
+    /// `time_step`.
+    Pet,
 }
 
 impl OptimizeMeasure {
@@ -266,7 +276,14 @@ impl OptimizeMeasure {
             OptimizeMeasure::Gap => "gap",
             OptimizeMeasure::Ttc => "ttc",
             OptimizeMeasure::RelativeSpeed => "relative_speed",
+            OptimizeMeasure::Pet => "pet",
         }
+    }
+
+    /// True if the measure needs a pair whose paths cross (`pet`), false if it needs a pair
+    /// with a shared frame (`gap`, `ttc`, `relative_speed`).
+    fn needs_crossing(self) -> bool {
+        self == OptimizeMeasure::Pet
     }
 }
 
@@ -294,8 +311,8 @@ impl OptimizeSpec {
     /// The [`OptimizationTarget`] with the same measure and direction, or `None` if the
     /// direction is missing, given twice, or not supported for the measure.
     ///
-    /// The supported pairs are the four values of `optimization_target`: minimize `gap`,
-    /// minimize `ttc`, maximize `ttc` and maximize `relative_speed`.
+    /// The supported pairs are minimize `gap`, minimize `ttc`, maximize `ttc`, maximize
+    /// `relative_speed` and minimize `pet`.
     pub fn target(&self) -> Option<OptimizationTarget> {
         match (self.minimize, self.maximize) {
             (Some(OptimizeMeasure::Gap), None) => Some(OptimizationTarget::MinimizeDistance),
@@ -304,6 +321,7 @@ impl OptimizeSpec {
             (None, Some(OptimizeMeasure::RelativeSpeed)) => {
                 Some(OptimizationTarget::MaximizeSeverity)
             }
+            (Some(OptimizeMeasure::Pet), None) => Some(OptimizationTarget::MinimizePet),
             _ => None,
         }
     }
@@ -320,7 +338,7 @@ impl OptimizeSpec {
         if self.target().is_none() {
             return Err(format!(
                 "optimize cannot {direction} {}; the supported targets are minimize \
-                 gap, minimize ttc, maximize ttc and maximize relative_speed",
+                 gap, minimize ttc, maximize ttc, maximize relative_speed and minimize pet",
                 measure.name()
             ));
         }
@@ -1855,6 +1873,66 @@ impl ScenarioSpec {
         pairs
     }
 
+    /// The measure of the optimizer target and the YAML key that names it: `optimize`, or
+    /// the legacy key `optimization_target`. `None` for no target.
+    fn optimization_measure(&self) -> Option<(OptimizeMeasure, &'static str)> {
+        if let Some(optimize) = &self.optimize {
+            return optimize
+                .minimize
+                .or(optimize.maximize)
+                .map(|measure| (measure, "optimize"));
+        }
+        let measure = match self.optimization_target {
+            OptimizationTarget::None => return None,
+            OptimizationTarget::MinimizeDistance => OptimizeMeasure::Gap,
+            OptimizationTarget::MinimizeTtc | OptimizationTarget::MaximizeTtc => {
+                OptimizeMeasure::Ttc
+            }
+            OptimizationTarget::MaximizeSeverity => OptimizeMeasure::RelativeSpeed,
+            OptimizationTarget::MinimizePet => OptimizeMeasure::Pet,
+        };
+        Some((measure, "optimization_target"))
+    }
+
+    /// Check the relation of the paths of each pair that the optimizer reads (D21). `pet`
+    /// needs a pair whose paths cross. `gap`, `ttc` and `relative_speed` do not accept such
+    /// a pair: it has no shared frame. A pair with an actor that has no path is skipped;
+    /// [`OptimizeSpec::validate`] reports an unknown actor.
+    fn check_optimization_relations(
+        &self,
+        graph: &crate::road::LaneGraph,
+        paths: &std::collections::BTreeMap<String, crate::road::PathId>,
+    ) -> Result<(), String> {
+        let Some((measure, key)) = self.optimization_measure() else {
+            return Ok(());
+        };
+        for (a, b) in self.optimization_pairs() {
+            let (Some(path_a), Some(path_b)) = (paths.get(&a), paths.get(&b)) else {
+                continue;
+            };
+            let Some(relation) = graph.relation(path_a, path_b) else {
+                continue;
+            };
+            let crossing = matches!(relation, crate::road::PairRelation::Crossing { .. });
+            if measure.needs_crossing() && !crossing {
+                return Err(format!(
+                    "{key}: `pet` needs a pair whose paths cross, but the paths `{path_a}` \
+                     and `{path_b}` of `{a}` and `{b}` have the relation {}",
+                    relation.kind()
+                ));
+            }
+            if !measure.needs_crossing() && crossing {
+                return Err(format!(
+                    "{key}: `{}` needs a pair with a shared frame, but the paths `{path_a}` \
+                     and `{path_b}` of `{a}` and `{b}` cross. Use `optimize: {{ minimize: \
+                     pet, actors: [{a}, {b}] }}`",
+                    measure.name()
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Validate the specification
     pub fn validate(&self) -> Result<(), String> {
         // Ensure road specification is present
@@ -1952,6 +2030,7 @@ impl ScenarioSpec {
                     road.form()
                 ));
             }
+            self.check_optimization_relations(&graph, &paths)?;
         }
 
         // `lane_width` had a lower bound but no upper one, and the
@@ -2568,58 +2647,114 @@ mod tests {
         );
     }
 
-    /// Each error of the `optimize:` key, through the YAML parser. A row gives the YAML
-    /// lines added to `examples/cut_in_left.yaml` (actors `ego` and `npc`) and a part of
-    /// the message.
+    /// Each error of the `optimize:` key, and of `optimization_target` on a pair that it
+    /// cannot read, through the YAML parser. A row gives the base spec, the YAML lines added
+    /// to it and the parts of the message. `examples/cut_in_left.yaml` has the actors `ego`
+    /// and `npc` on a straight road (relation `Parallel`). `JUNCTION` has them on paths that
+    /// cross (relation `Crossing`).
     #[test]
     fn test_optimize_rejects_each_invalid_target() {
-        let base = include_str!("../../examples/cut_in_left.yaml");
-        let rows = [
+        let straight = include_str!("../../examples/cut_in_left.yaml");
+        const JUNCTION: &str = r#"
+scenario_type: turn_across_path
+time_step: 0.25
+duration: 7.0
+num_scenarios: 1
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+pet: { min: 1.0 }
+actors:
+  - { id: ego, role: ego, distance_to_zone: 10.0, initial_speed: 4.0, acceleration: [-3.0, 2.0] }
+  - { id: npc, role: npc, distance_to_zone: 10.0, initial_speed: 8.0, acceleration: [-3.0, 2.0] }
+"#;
+        let rows: [(&str, &str, &str, &[&str]); 11] = [
             (
                 "unknown measure",
-                "optimize: { minimize: pet, actors: [ego, npc] }",
-                "unknown variant `pet`",
+                straight,
+                "optimize: { minimize: speed, actors: [ego, npc] }",
+                &["unknown variant `speed`"],
             ),
             (
                 "unknown actor",
+                straight,
                 "optimize: { minimize: gap, actors: [ego, ghost] }",
-                "optimize.actors names `ghost`, which is not an actor of the spec",
+                &["optimize.actors names `ghost`, which is not an actor of the spec"],
             ),
             (
                 "direction not supported",
+                straight,
                 "optimize: { maximize: gap, actors: [ego, npc] }",
-                "optimize cannot maximize gap",
+                &["optimize cannot maximize gap"],
             ),
             (
                 "both keys",
+                straight,
                 "optimization_target: minimize_ttc\noptimize: { minimize: ttc, actors: [ego, npc] }",
-                "set optimize or optimization_target, not both",
+                &["set optimize or optimization_target, not both"],
             ),
             (
                 "no direction",
+                straight,
                 "optimize: { actors: [ego, npc] }",
-                "exactly one of minimize: and maximize:",
+                &["exactly one of minimize: and maximize:"],
             ),
             (
                 "two directions",
+                straight,
                 "optimize: { minimize: gap, maximize: ttc, actors: [ego, npc] }",
-                "exactly one of minimize: and maximize:",
+                &["exactly one of minimize: and maximize:"],
             ),
             (
                 "same actor twice",
+                straight,
                 "optimize: { minimize: gap, actors: [ego, ego] }",
-                "optimize.actors must name two different actors",
+                &["optimize.actors must name two different actors"],
+            ),
+            (
+                "pet on a Parallel pair",
+                straight,
+                "optimize: { minimize: pet, actors: [ego, npc] }",
+                &[
+                    "optimize: `pet` needs a pair whose paths cross",
+                    "of `ego` and `npc` have the relation Parallel",
+                ],
+            ),
+            (
+                "gap on a Crossing pair",
+                JUNCTION,
+                "optimize: { minimize: gap, actors: [ego, npc] }",
+                &[
+                    "optimize: `gap` needs a pair with a shared frame",
+                    "of `ego` and `npc` cross",
+                ],
+            ),
+            (
+                "legacy key on a Crossing pair (D21 b)",
+                JUNCTION,
+                "optimization_target: minimize_ttc",
+                &[
+                    "optimization_target: `ttc` needs a pair with a shared frame",
+                    "Use `optimize: { minimize: pet, actors: [ego, npc] }`",
+                ],
+            ),
+            (
+                "minimize_pet in the legacy key (D21 a)",
+                straight,
+                "optimization_target: minimize_pet",
+                &["unknown variant `minimize_pet`"],
             ),
         ];
-        for (name, lines, expected) in rows {
+        for (name, base, lines, expected) in rows {
             let yaml = format!("{base}\n{lines}\n");
             let err = crate::dsl::parser::parse_yaml(&yaml)
                 .expect_err(&format!("{name}: the spec must be rejected"))
                 .to_string();
-            assert!(
-                err.contains(expected),
-                "{name}: the error must contain `{expected}`, got: {err}"
-            );
+            for part in expected {
+                assert!(
+                    err.contains(part),
+                    "{name}: the error must contain `{part}`, got: {err}"
+                );
+            }
         }
     }
 

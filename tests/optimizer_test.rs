@@ -311,7 +311,9 @@ mod objective {
                 effective_closing_speed,
                 f64::max,
             ),
-            OptimizationTarget::None => f64::NAN,
+            // Only `optimize:` selects PET, on a pair whose paths cross:
+            // `test_optimize_minimize_pet_reaches_the_pet_minimum` measures it.
+            OptimizationTarget::None | OptimizationTarget::MinimizePet => f64::NAN,
         }
     }
 
@@ -584,4 +586,109 @@ fn test_multi_scenario_optimize_names_the_pair_in_every_scenario() {
             "scenario {i}: the `optimization` block must name the pair of `optimize:`"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// SWJ-27 — minimize the PET of a pair whose paths cross
+// ---------------------------------------------------------------------------
+
+/// The T-junction of the PET spec: lane width, corner radius, arm length (m).
+const LANE_WIDTH: f64 = 3.5;
+const CORNER: f64 = 2.0;
+const ARM: f64 = 50.0;
+
+/// The zones of the two paths of `turn_across_path`, in closed form, as in
+/// `tests/turn_across_path_test.rs`. The derivation is in
+/// `src/road/mod.rs::t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`.
+/// The ego zone is the arc of radius `1.5·w + c` of the left turn, from the angle at which its
+/// outer edge meets the south-bound lane to its end. The NPC zone starts at the edge of the
+/// junction area and is `2·sqrt(w·(w + c))` long.
+fn pet_zones() -> ((f64, f64), (f64, f64)) {
+    let r = 1.5 * LANE_WIDTH + CORNER;
+    let ego_start = ARM + r * (CORNER / (2.0 * LANE_WIDTH + CORNER)).asin();
+    let ego = (ego_start, ARM + r * std::f64::consts::FRAC_PI_2);
+    let npc = (ARM, ARM + 2.0 * (LANE_WIDTH * (LANE_WIDTH + CORNER)).sqrt());
+    (ego, npc)
+}
+
+/// The PET in steps of a `turn_across_path` scenario, from `s` on the path frame of each
+/// actor: the first step of the ego in its zone minus the first step after the last step of
+/// the NPC in its zone.
+fn trajectory_pet_steps(scenario: &Scenario) -> i64 {
+    let (ego_zone, npc_zone) = pet_zones();
+    let steps_in = |id: &str, (lo, hi): (f64, f64)| -> Vec<i64> {
+        let actor = scenario
+            .actors
+            .iter()
+            .find(|a| a.id == id)
+            .expect("the actor");
+        (0..actor.states.len())
+            .filter(|&t| {
+                let s = actor.states[t].frenet.as_ref().expect("a path frame").s;
+                s >= lo - common::TOL && s <= hi + common::TOL
+            })
+            .map(|t| t as i64)
+            .collect()
+    };
+    let ego_first = steps_in("ego", ego_zone)[0];
+    let npc_last = *steps_in("npc", npc_zone)
+        .last()
+        .expect("the NPC is in its zone");
+    ego_first - (npc_last + 1)
+}
+
+/// `optimize: { minimize: pet, actors: [ego, npc] }` gives the PET minimum of the YAML,
+/// rounded up to whole steps (D4 a): `pet.min` 1.1 s in steps of 0.25 s is 5 steps, 1.25 s.
+/// The reported optimal value and the PET of the trajectory are both that minimum.
+///
+/// The junction trajectory does not pass the straight-road invariants yet (SWJ-28), thus
+/// this test uses `generate_single_scenario`, the solver entry with no invariants.
+#[test]
+fn test_optimize_minimize_pet_reaches_the_pet_minimum() {
+    const TIME_STEP: f64 = 0.25;
+    const MIN_STEPS: i64 = 5;
+    let yaml = format!(
+        r#"
+scenario_type: turn_across_path
+time_step: {TIME_STEP}
+duration: 7.0
+num_scenarios: 1
+road:
+  t_junction: {{ lane_width: {LANE_WIDTH}, corner: {CORNER}, arm_length: {ARM} }}
+pet: {{ min: 1.1 }}
+optimize: {{ minimize: pet, actors: [ego, npc] }}
+actors:
+  - id: ego
+    role: ego
+    distance_to_zone: [8.0, 15.0]
+    initial_speed: [3.0, 5.0]
+    acceleration: [-3.0, 2.0]
+  - id: npc
+    role: npc
+    distance_to_zone: [5.0, 15.0]
+    initial_speed: [6.0, 9.0]
+    acceleration: [-3.0, 2.0]
+"#
+    );
+    let scenario =
+        scenario_weaver::generate_single_scenario(&yaml).expect("the PET spec must solve");
+    let info = scenario
+        .optimization
+        .as_ref()
+        .expect("`optimize:` must record optimization info");
+    assert_eq!(info.target, "MinimizePet");
+    let reported = info
+        .optimal_value
+        .expect("MinimizePet must report an optimal value");
+    let pet = trajectory_pet_steps(&scenario);
+    println!("reported={reported:.6} s, trajectory PET={pet} steps");
+
+    assert_eq!(
+        pet, MIN_STEPS,
+        "the PET of the trajectory must be the minimum of {MIN_STEPS} steps"
+    );
+    assert!(
+        (reported - MIN_STEPS as f64 * TIME_STEP).abs() <= common::TOL,
+        "optimization.optimal_value {reported:.9} must be {MIN_STEPS} steps of {TIME_STEP} s"
+    );
 }

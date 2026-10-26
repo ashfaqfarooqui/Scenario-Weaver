@@ -1,4 +1,4 @@
-//! The measures of a pair or of one actor: gap, closing speed, TTC and speed.
+//! The measures of a pair or of one actor: gap, closing speed, TTC, PET and speed.
 //!
 //! Each measure has one definition here. A measure has up to three forms:
 //!
@@ -8,6 +8,7 @@
 //! | Relative speed | [`relative_speed_above`] (`RelativeVelocityGT`) | [`relative_speed`], [`same_lane_relative_speed`] | [`relative_speed_f64`] |
 //! | Closing speed | [`encode_approaching`] (`Approaching`) | [`DirectedConflict::closing`] | [`closing_speed_f64`] |
 //! | TTC | [`encode_ttc_constraint`] (`Ttcgt`) | [`directed_conflict`] | [`ttc_f64`] |
+//! | PET | none: no atom reads a PET (`turn_across_path` writes it with `InLane` and `X`) | [`pet_steps`] | [`pet_steps_f64`] |
 //! | Speed | [`speed_at_least`] (`VelocityGT`), [`speed_at_most`] (`VelocityLT`) | none: no objective reads a speed | [`speed_f64`] |
 //!
 //! The validator reads the `f64` forms through
@@ -20,6 +21,7 @@
 
 use z3::ast::{Bool, Real};
 
+use crate::road::{Interval, PairRelation};
 use crate::solver::encoder::TTC_CLOSING_SPEED_EPSILON;
 use crate::solver::encoder::{pair_frame, same_lane_guard, EncoderAccessor};
 use crate::solver::encoder_utils::real_from_f64;
@@ -382,6 +384,116 @@ pub(crate) fn ttc_f64(s_a: f64, s_dot_a: f64, s_b: f64, s_dot_b: f64) -> Option<
 }
 
 // ---------------------------------------------------------------------------
+// PET
+// ---------------------------------------------------------------------------
+
+/// The PET of a pair, as Z3 terms. The values are only valid under `guard`.
+pub(crate) struct PetSteps {
+    /// Each actor of the pair is in its zone at one step or more.
+    pub(crate) guard: Bool,
+    /// The PET in whole steps of `time_step` (D4 a). See [`pet_steps_f64`].
+    pub(crate) steps: Real,
+}
+
+/// The Z3 form of the post-encroachment time (PET) of a pair whose paths cross, in whole
+/// steps, from step 0 to step `horizon`. `None` if the relation of the two paths is not
+/// `Crossing`: then the pair has no zone and no PET.
+///
+/// The zone test is the one of the named `InLane` atom (`src/ltl/encode.rs`): `lo <= s <=
+/// hi`, closed, with the zone of each path from the `Crossing` relation. The value is the
+/// formula of [`pet_steps_f64`]. The first and the last step of each actor in its zone are
+/// `ite` chains over constant step numbers, thus the term is linear (QF_LRA). It does not
+/// need `s` to increase.
+pub(crate) fn pet_steps(
+    accessor: &dyn EncoderAccessor,
+    a: &str,
+    b: &str,
+    horizon: usize,
+) -> Option<PetSteps> {
+    let Some(PairRelation::Crossing { zone_a, zone_b }) = accessor
+        .road_graph()
+        .relation(accessor.actor_path(a), accessor.actor_path(b))
+    else {
+        return None;
+    };
+    // The zone test at each step, with the step number.
+    let in_zone = |actor: &str, zone: Interval| -> Vec<(i64, Bool)> {
+        let (lo, hi) = (real_from_f64(zone.lo), real_from_f64(zone.hi));
+        (0_i64..)
+            .zip(0..=horizon)
+            .map(|(n, t)| {
+                let s = accessor.get_s(actor, t);
+                (n, Bool::and(&[&s.ge(&lo), &s.le(&hi)]))
+            })
+            .collect()
+    };
+    let (in_a, in_b) = (in_zone(a, zone_a.s), in_zone(b, zone_b.s));
+
+    let step = |t: i64| Real::from_rational(t, 1);
+    // The first step in the zone: `ite(in[0], 0, ite(in[1], 1, …, H + 1))`.
+    let first = |in_zone: &[(i64, Bool)]| {
+        let after = in_zone.last().map_or(0, |(t, _)| t + 1);
+        in_zone
+            .iter()
+            .rev()
+            .fold(step(after), |rest, (t, in_t)| in_t.ite(&step(*t), &rest))
+    };
+    // The last step in the zone: `ite(in[H], H, ite(in[H-1], H-1, …, -1))`.
+    let last = |in_zone: &[(i64, Bool)]| {
+        in_zone
+            .iter()
+            .fold(step(-1), |rest, (t, in_t)| in_t.ite(&step(*t), &rest))
+    };
+    let one = step(1);
+    // The PET if `b` passes first, and the PET if `a` passes first.
+    let b_passes_first = &first(&in_a) - &last(&in_b) - &one;
+    let a_passes_first = &first(&in_b) - &last(&in_a) - &one;
+    let steps = b_passes_first
+        .ge(&a_passes_first)
+        .ite(&b_passes_first, &a_passes_first);
+
+    let ever = |in_zone: &[(i64, Bool)]| {
+        Bool::or(&in_zone.iter().map(|(_, in_t)| in_t).collect::<Vec<_>>())
+    };
+    Some(PetSteps {
+        guard: Bool::and(&[&ever(&in_a), &ever(&in_b)]),
+        steps,
+    })
+}
+
+/// The `f64` form of the PET of a pair whose paths cross, in whole steps (D4 a).
+///
+/// `s_a` and `s_b` give `s` of each actor at each step. `zone_a` and `zone_b` are the zones
+/// of the two paths. An actor is in its zone at a step if `zone.lo <= s <= zone.hi`. Let
+/// `first_x` and `last_x` be the first and the last step of the actor `x` in its zone. Then
+/// the PET is `max(first_b - last_a - 1, first_a - last_b - 1)`. If `a` passes first, this
+/// is the first step of `b` in its zone minus the first step of `a` out of its zone after it
+/// passed. A negative value means that the two actors are in their zones at the same step.
+/// `None` if an actor is never in its zone.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "SWJ-28 reads it in the validator")
+)]
+pub(crate) fn pet_steps_f64(
+    s_a: &[f64],
+    zone_a: Interval,
+    s_b: &[f64],
+    zone_b: Interval,
+) -> Option<i64> {
+    let steps_in = |s: &[f64], zone: Interval| -> Vec<i64> {
+        (0_i64..)
+            .zip(s)
+            .filter(|(_, &s)| zone.lo <= s && s <= zone.hi)
+            .map(|(t, _)| t)
+            .collect()
+    };
+    let (in_a, in_b) = (steps_in(s_a, zone_a), steps_in(s_b, zone_b));
+    let (first_a, last_a) = (*in_a.first()?, *in_a.last()?);
+    let (first_b, last_b) = (*in_b.first()?, *in_b.last()?);
+    Some((first_b - last_a - 1).max(first_a - last_b - 1))
+}
+
+// ---------------------------------------------------------------------------
 // Speed
 // ---------------------------------------------------------------------------
 
@@ -444,4 +556,122 @@ pub(crate) fn speed_at_most(
 /// The `f64` form of the speed: `|s_dot|`.
 pub(crate) fn speed_f64(s_dot: f64) -> f64 {
     s_dot.abs()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::solver::backend::SolverBackend;
+    use crate::solver::encoder::GenericEncoder;
+    use crate::solver::encoder_utils::extract_real;
+    use z3::{Config, SatResult};
+
+    /// A `turn_across_path` spec of 2 s in steps of 0.25 s: steps 0 to 8.
+    const JUNCTION: &str = r#"
+scenario_type: turn_across_path
+time_step: 0.25
+duration: 2.0
+num_scenarios: 1
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+pet: { min: 1.0 }
+actors:
+  - id: ego
+    role: ego
+    distance_to_zone: 10.0
+    initial_speed: [3.0, 5.0]
+    acceleration: [-3.0, 2.0]
+  - id: npc
+    role: npc
+    distance_to_zone: 10.0
+    initial_speed: [6.0, 9.0]
+    acceleration: [-3.0, 2.0]
+"#;
+
+    /// `s` at one step, from a code: `b` before the zone, `l` on its start, `m` in it, `h` on
+    /// its end, `a` after it.
+    fn s_at(code: char, zone: Interval) -> f64 {
+        match code {
+            'b' => zone.lo - 1.0,
+            'l' => zone.lo,
+            'm' => zone.mid(),
+            'h' => zone.hi,
+            'a' => zone.hi + 1.0,
+            _ => panic!("unknown code {code}"),
+        }
+    }
+
+    /// The Z3 form [`pet_steps`] and the `f64` form [`pet_steps_f64`] give the same PET for
+    /// each trajectory, also with an actor exactly on an end of its zone. Each row also
+    /// gives the expected PET in steps, from the definition (first step of the second
+    /// actor in its zone minus the first step of the first actor out of its zone).
+    #[test]
+    fn pet_z3_and_f64_forms_agree_at_the_zone_ends() {
+        // (name, codes of npc, codes of ego, PET in steps)
+        let rows: [(&str, &str, &str, Option<i64>); 6] = [
+            ("npc first, ends exact", "lmhaaaaaa", "bbbbblmha", Some(2)),
+            (
+                "npc first, ego next step",
+                "bmhaaaaaa",
+                "bbblmhaaa",
+                Some(0),
+            ),
+            ("ego first", "bbbbbblmh", "lmhaaaaaa", Some(3)),
+            (
+                "both in the zone at step 2",
+                "bmmmaaaaa",
+                "bbmmaaaaa",
+                Some(-2),
+            ),
+            (
+                "ego leaves and comes back",
+                "bbbmaaaaa",
+                "mbbbbbbhb",
+                Some(-4),
+            ),
+            ("ego never in its zone", "lmhaaaaaa", "bbbbbbbbb", None),
+        ];
+        for (name, npc, ego, expected) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let spec = crate::dsl::parser::parse_yaml(JUNCTION).expect("the spec parses");
+                let mut encoder = GenericEncoder::with_backend(spec, SolverBackend::new());
+                encoder.create_variables();
+                let horizon = encoder.horizon();
+                let Some(PairRelation::Crossing { zone_a, zone_b }) = encoder
+                    .road_graph()
+                    .relation(encoder.actor_path("npc"), encoder.actor_path("ego"))
+                    .cloned()
+                else {
+                    panic!("{name}: the paths of npc and ego must cross");
+                };
+                let mut s = |actor: &str, codes: &str, zone: Interval| -> Vec<f64> {
+                    assert_eq!(codes.len(), horizon + 1, "{name}: one code for each step");
+                    let values: Vec<f64> = codes.chars().map(|c| s_at(c, zone)).collect();
+                    for (t, value) in values.iter().enumerate() {
+                        let pin = encoder.get_s(actor, t).eq(real_from_f64(*value));
+                        encoder.assert_constraint(&pin);
+                    }
+                    values
+                };
+                let s_npc = s("npc", npc, zone_a.s);
+                let s_ego = s("ego", ego, zone_b.s);
+
+                let f64_form = pet_steps_f64(&s_npc, zone_a.s, &s_ego, zone_b.s);
+                assert_eq!(f64_form, expected, "{name}: f64 form");
+
+                let pet = pet_steps(&encoder, "npc", "ego", horizon).expect("a Crossing pair");
+                encoder.assert_constraint(&pet.guard);
+                match expected {
+                    None => assert_eq!(encoder.check(), SatResult::Unsat, "{name}: Z3 guard"),
+                    Some(steps) => {
+                        assert_eq!(encoder.check(), SatResult::Sat, "{name}: Z3 guard");
+                        let model = encoder.get_model().expect("a model");
+                        let z3_form = extract_real(&model, &pet.steps).expect("a value");
+                        assert_eq!(z3_form, steps as f64, "{name}: Z3 form");
+                    }
+                }
+            });
+        }
+    }
 }

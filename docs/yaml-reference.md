@@ -519,16 +519,45 @@ keys:
 | `maximize` | measure | one of the two | The measure to maximize. |
 | `actors` | list of two ids | yes | The two actors of the pair. Each id must be an actor of the spec. |
 
-The measures are `gap`, `ttc` and `relative_speed`. Four combinations are valid:
-`minimize: gap`, `minimize: ttc`, `maximize: ttc` and `maximize: relative_speed`. They have the
-same objectives as `minimize_distance`, `minimize_ttc`, `maximize_ttc` and `maximize_severity`.
-Validation stops with an error for each other combination.
+The measures are `gap`, `ttc`, `relative_speed` and `pet`. Five combinations are valid:
+`minimize: gap`, `minimize: ttc`, `maximize: ttc`, `maximize: relative_speed` and
+`minimize: pet`. The first four have the same objectives as `minimize_distance`,
+`minimize_ttc`, `maximize_ttc` and `maximize_severity`. Validation stops with an error for each
+other combination.
 
 ```yaml
 optimize:
   minimize: ttc
   actors: [ego, npc]
 ```
+
+`pet` is the post-encroachment time of a pair whose paths cross, in seconds. It is a whole
+number of steps of `time_step`. Let `A` be the actor that passes its conflict zone first. The
+PET is then the first step of the other actor in its zone, minus the first step of `A` out of
+its zone. Only `optimize` selects `pet`. The key `optimization_target` has no value for it.
+
+```yaml
+scenario_type: turn_across_path
+time_step: 0.25
+duration: 7.0
+num_scenarios: 1
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+pet: { min: 1.1 }   # 5 whole steps: the optimum is 1.25 s
+optimize:
+  minimize: pet
+  actors: [ego, npc]
+actors:
+  - { id: ego, role: ego, distance_to_zone: [8.0, 15.0], initial_speed: [3.0, 5.0], acceleration: [-3.0, 2.0] }
+  - { id: npc, role: npc, distance_to_zone: [5.0, 15.0], initial_speed: [6.0, 9.0], acceleration: [-3.0, 2.0] }
+```
+
+The measure must fit the relation of the paths of the pair:
+
+- `pet` needs a pair whose paths cross, for example the ego and the NPC of `turn_across_path`.
+- `gap`, `ttc` and `relative_speed` need a pair with a shared frame. Validation stops with an
+  error if the paths of the pair cross. This rule also applies to each value of
+  `optimization_target`.
 
 A spec cannot set both `optimize` and `optimization_target`.
 

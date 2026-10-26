@@ -72,6 +72,9 @@ pub enum OptimizationTarget {
     /// Maximize the smallest same-lane time-to-collision, over the `rules.ttc_levels` ladder.
     /// Finds the safest scenario **by TTC**, which is not the same as the largest gap.
     MaximizeTtc,
+    /// Minimize the post-encroachment time (PET) of a pair whose paths cross, in whole steps
+    /// of `time_step`.
+    MinimizePet,
 }
 
 /// Backend using Z3's Optimize (supports optimization objectives)

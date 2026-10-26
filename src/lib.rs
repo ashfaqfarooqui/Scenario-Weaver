@@ -142,6 +142,7 @@ pub(crate) fn dsl_target_to_backend_target(
         Dsl::MinimizeDistance => Ok(Backend::MinimizeDistance),
         Dsl::MaximizeSeverity => Ok(Backend::MaximizeSeverity),
         Dsl::MaximizeTtc => Ok(Backend::MaximizeTtc),
+        Dsl::MinimizePet => Ok(Backend::MinimizePet),
         Dsl::None => Err(ScenarioGenError::InvalidSpec(
             "OptimizationTarget::None passed to optimizer path".to_string(),
         )),
