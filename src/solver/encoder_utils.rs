@@ -853,7 +853,7 @@ mod tests {
         ScenarioSpec {
             time_step: 0.1,
             duration: 5.0,
-            min_ttc: 2.0,
+            min_ttc: Some(2.0),
             ..crate::test_support::spec(ScenarioType::CutInLeft, actors)
         }
     }

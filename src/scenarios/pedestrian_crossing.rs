@@ -83,6 +83,8 @@ impl ScenarioModel for PedestrianCrossingModel {
             .ok_or_else(|| ScenarioGenError::InvalidSpec("No pedestrian found".to_string()))?;
 
         let mut constraints = Vec::new();
+        let min_ttc = spec.straight_min_ttc()?;
+        let min_distance = spec.straight_min_distance()?;
 
         // Rectangular safety box (simplest linear constraint, very fast Z3 solving)
         // For perpendicular crossing: lateral distance is more critical than longitudinal
@@ -104,8 +106,8 @@ impl ScenarioModel for PedestrianCrossingModel {
             [LTLFormula::Atom(Proposition::RectangularDistanceGT {
                 actor1: ego.id.clone(),
                 actor2: pedestrian.id.clone(),
-                threshold_x: spec.min_distance / spec.rules.pedestrian_box_divisors[0], // Longitudinal: half the threshold
-                threshold_y: spec.min_distance / spec.rules.pedestrian_box_divisors[1], // Lateral: slightly more conservative
+                threshold_x: min_distance / spec.rules.pedestrian_box_divisors[0], // Longitudinal: half the threshold
+                threshold_y: min_distance / spec.rules.pedestrian_box_divisors[1], // Lateral: slightly more conservative
             })],
             super::AtomPolarity::Positive,
         );
@@ -148,7 +150,7 @@ impl ScenarioModel for PedestrianCrossingModel {
             [LTLFormula::Atom(Proposition::PedestrianTTCGT {
                 ego: ego.id.clone(),
                 pedestrian: pedestrian.id.clone(),
-                ttc: spec.min_ttc,
+                ttc: min_ttc,
             })],
             super::AtomPolarity::Positive,
         );
@@ -385,7 +387,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         // branch), so the two agree on which crossings count.
         if spec.constraint_modes.min_distance() == crate::dsl::types::ConstraintMode::Enforce {
             let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
-            let threshold_y = spec.min_distance / spec.rules.pedestrian_box_divisors[1];
+            let threshold_y = spec.straight_min_distance()? / spec.rules.pedestrian_box_divisors[1];
             let ty = real_from_f64(threshold_y);
             let neg_ty = real_from_f64(-threshold_y);
             let zero = real_from_f64(0.0);

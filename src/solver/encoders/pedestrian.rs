@@ -414,6 +414,7 @@ mod tests {
     fn make_pedestrian(id: &str, lane: usize, position: ValueOrRange) -> ActorSpec {
         ActorSpec {
             id: id.to_string(),
+            distance_to_zone: None,
             role: ActorRole::Pedestrian,
             lane,
             position,
@@ -437,6 +438,7 @@ mod tests {
         );
         ActorSpec {
             id: id.to_string(),
+            distance_to_zone: None,
             role: ActorRole::Pedestrian,
             lane,
             position,

@@ -528,9 +528,8 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
         return;
     }
 
-    // A junction spec has no `min_ttc` and no `min_distance`: the parser sets a
-    // placeholder for both (SWJ-26), and the validator measures no gap and no
-    // TTC for a pair whose paths cross. Its pair fields are `pet` and
+    // A junction spec has no `min_ttc` and no `min_distance` (SWJ-42), and the validator
+    // measures no gap and no TTC for a pair whose paths cross. Its pair fields are `pet` and
     // `zone_order`.
     if matches!(spec.road, Some(RoadSpec::TJunction(_))) {
         check_junction_constraint_modes(scenario, spec, out);
@@ -541,14 +540,14 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
         (
             "min_ttc",
             spec.constraint_modes.min_ttc(),
-            spec.min_ttc,
+            spec.min_ttc.expect("a straight spec has min_ttc"),
             scenario.validation.min_ttc,
             "s",
         ),
         (
             "min_distance",
             spec.constraint_modes.min_distance(),
-            spec.min_distance,
+            spec.min_distance.expect("a straight spec has min_distance"),
             scenario.validation.min_distance,
             "m",
         ),
@@ -715,7 +714,8 @@ pub fn lateral_relevance_window(spec: &ScenarioSpec) -> f64 {
         .speed_limits
         .as_ref()
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
-    (spec.min_ttc * top_speed).max(spec.min_distance / 2.0)
+    // A junction has neither key, and the window is 0 there.
+    (spec.min_ttc.unwrap_or(0.0) * top_speed).max(spec.min_distance.unwrap_or(0.0) / 2.0)
 }
 
 /// Apply the decision rule of [`check_constraint_modes`] to one field.

@@ -291,7 +291,7 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
             "spec.min_distance = measured min_distance + 1",
             &[Invariant::ConstraintModes],
             |s, spec| {
-                spec.min_distance = s.validation.min_distance.unwrap() + 1.0;
+                spec.min_distance = Some(s.validation.min_distance.unwrap() + 1.0);
             },
         ),
         (

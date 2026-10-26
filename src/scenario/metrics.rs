@@ -222,6 +222,9 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     }
                     continue;
                 }
+                // A pair with a shared frame is on a straight road, which gives both limits.
+                let ttc_limit = self.spec.straight_min_ttc()?;
+                let distance_limit = self.spec.straight_min_distance()?;
 
                 // `RectangularDistanceGT`/`PedestrianTTCGT` are the only
                 // propositions any scenario type lowers for a pair involving a
@@ -288,8 +291,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         // a measurement within METRIC_TOL of clearing a side
                         // counts as clearing it.
                         let [divisor_x, divisor_y] = self.spec.rules.pedestrian_box_divisors;
-                        let threshold_x = self.spec.min_distance / divisor_x;
-                        let threshold_y = self.spec.min_distance / divisor_y;
+                        let threshold_x = distance_limit / divisor_x;
+                        let threshold_y = distance_limit / divisor_y;
                         let dx = (other_state.position().x - ped_state.position().x).abs();
                         let dy = (other_state.position().y - ped_state.position().y).abs();
                         let box_safe =
@@ -391,7 +394,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         let ego_vx = other_state.velocity().vx;
                         if ped_on_road && ego_behind && ego_vx > TTC_CLOSING_SPEED_EPSILON {
                             let ttc = dx / ego_vx;
-                            if ttc < self.spec.min_ttc - METRIC_TOL {
+                            if ttc < ttc_limit - METRIC_TOL {
                                 let time = t as f64 * self.spec.time_step;
                                 violations.push(Violation {
                                     time,
@@ -400,7 +403,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                     message: format!(
                                         "Pedestrian TTC violation at t={:.1}s: {}-{}: \
                                          {:.2}s < {:.2}s",
-                                        time, other_id, ped_id, ttc, self.spec.min_ttc
+                                        time, other_id, ped_id, ttc, ttc_limit
                                     ),
                                 });
                             }
@@ -409,7 +412,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         // Check minimum distance violation. `step.distance` is
                         // `Some` only if the pair is in the same lane.
                         if let Some(d) = step.distance {
-                            if d < self.spec.min_distance - METRIC_TOL {
+                            if d < distance_limit - METRIC_TOL {
                                 let time = t as f64 * self.spec.time_step;
                                 violations.push(Violation {
                                     time,
@@ -417,7 +420,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                     kind: ViolationKind::Distance,
                                     message: format!(
                                         "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
-                                        time, id1, id2, d, self.spec.min_distance
+                                        time, id1, id2, d, distance_limit
                                     ),
                                 });
                             }
@@ -426,7 +429,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         // TTC violation. `step.ttc` is `Some` only if the pair
                         // is in the same lane and the rear actor is closing.
                         if let Some(ttc) = step.ttc {
-                            if ttc < self.spec.min_ttc - METRIC_TOL {
+                            if ttc < ttc_limit - METRIC_TOL {
                                 let time = t as f64 * self.spec.time_step;
                                 violations.push(Violation {
                                     time,
@@ -434,7 +437,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                     kind: ViolationKind::Ttc,
                                     message: format!(
                                         "TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
-                                        time, id1, id2, ttc, self.spec.min_ttc
+                                        time, id1, id2, ttc, ttc_limit
                                     ),
                                 });
                             }
@@ -998,23 +1001,24 @@ mod tests {
             // closing_speed` non-strictly and Z3 answers on the boundary, and
             // recovering a TTC by dividing two rounded `f64`s lands a ULP low
             // — 2.999999999999991 against a threshold of 3.
+            let (spec_ttc, spec_distance) = (spec.min_ttc.unwrap(), spec.min_distance.unwrap());
             assert!(
                 scenario
                     .validation
                     .min_ttc
-                    .is_none_or(|ttc| ttc >= spec.min_ttc - 1e-6),
+                    .is_none_or(|ttc| ttc >= spec_ttc - 1e-6),
                 "Min TTC {:?} should be >= {}",
                 scenario.validation.min_ttc,
-                spec.min_ttc
+                spec_ttc
             );
             assert!(
                 scenario
                     .validation
                     .min_distance
-                    .is_none_or(|d| d >= spec.min_distance),
+                    .is_none_or(|d| d >= spec_distance),
                 "Min distance {:?} should be >= {}",
                 scenario.validation.min_distance,
-                spec.min_distance
+                spec_distance
             );
         });
     }
@@ -1284,15 +1288,15 @@ mod tests {
 
         let mut spec = cut_in_left_spec();
         spec.scenario_type = ScenarioType::PedestrianCrossing;
-        spec.min_distance = 2.6;
+        spec.min_distance = Some(2.6);
         spec.actors[1].role = ActorRole::Pedestrian;
         spec.rules.pedestrian_box_divisors = [2.5, 1.25];
 
         // What `compute_validation_metrics` measures against, computed from
         // the divisors of the spec.
         let [divisor_x, divisor_y] = spec.rules.pedestrian_box_divisors;
-        let measured_threshold_x = spec.min_distance / divisor_x;
-        let measured_threshold_y = spec.min_distance / divisor_y;
+        let measured_threshold_x = spec.min_distance.unwrap() / divisor_x;
+        let measured_threshold_y = spec.min_distance.unwrap() / divisor_y;
 
         // What `generate_safety` actually asserts.
         let model = crate::scenarios::pedestrian_crossing::PedestrianCrossingModel;

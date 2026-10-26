@@ -294,8 +294,9 @@ pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
         .speed_limits
         .as_ref()
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
-    let reachable_in_ttc = spec.min_ttc * top_speed;
-    let box_threshold_x = spec.min_distance / spec.rules.pedestrian_box_divisors[0];
+    // A `t_junction` road takes neither key: no gap or TTC exists there, so the window is 0.
+    let reachable_in_ttc = spec.min_ttc.unwrap_or(0.0) * top_speed;
+    let box_threshold_x = spec.min_distance.unwrap_or(0.0) / spec.rules.pedestrian_box_divisors[0];
     Ok(reachable_in_ttc.max(box_threshold_x))
 }
 
@@ -407,6 +408,13 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
         })
         .collect();
 
+    // A spec with no pair that has a shared frame needs neither key.
+    let (min_ttc, min_distance) = if pairs.is_empty() {
+        (0.0, 0.0)
+    } else {
+        (spec.straight_min_ttc()?, spec.straight_min_distance()?)
+    };
+
     push_constraint(
         &mut constraints,
         spec.constraint_modes.min_ttc(),
@@ -414,7 +422,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
             LTLFormula::Atom(Proposition::Ttcgt {
                 actor1: a1.to_string(),
                 actor2: a2.to_string(),
-                ttc: spec.min_ttc,
+                ttc: min_ttc,
             })
         }),
         AtomPolarity::Positive,
@@ -427,7 +435,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
             LTLFormula::Atom(Proposition::DistanceGT {
                 actor1: a1.to_string(),
                 actor2: a2.to_string(),
-                distance: spec.min_distance,
+                distance: min_distance,
             })
         }),
         AtomPolarity::Positive,

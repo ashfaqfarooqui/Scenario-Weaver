@@ -393,12 +393,12 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
             ModeRow {
                 field: Constraint::MinTtc,
                 why_unsat: "the pair shares a lane at t = 6 s with a TTC of 10 m / 5 m/s = 2 s",
-                set_bound: |s| s.min_ttc = 3.0,
+                set_bound: |s| s.min_ttc = Some(3.0),
             },
             ModeRow {
                 field: Constraint::MinDistance,
                 why_unsat: "the pair shares a lane at t = 6 s with a 10 m gap",
-                set_bound: |s| s.min_distance = 12.0,
+                set_bound: |s| s.min_distance = Some(12.0),
             },
             ModeRow {
                 field: Constraint::MaxVelocity,
@@ -462,7 +462,7 @@ fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
             Constraint::MinLateralDistance,
             ConstraintMode::Enforce,
             |s| {
-                s.min_ttc = 0.5;
+                s.min_ttc = Some(0.5);
                 s.min_lateral_distance = Some(2.0);
             },
         ),
@@ -506,7 +506,7 @@ fn test_violate_of_min_lateral_distance_is_a_near_miss_inside_the_window() {
         Constraint::MinLateralDistance,
         ConstraintMode::Violate,
     );
-    spec.min_ttc = 1.0;
+    spec.min_ttc = Some(1.0);
     for (actor, px) in spec.actors.iter_mut().zip([30.0, 60.0]) {
         actor.position = ValueOrRange::Value(px);
     }
@@ -606,7 +606,7 @@ fn test_head_on_lowers_the_speed_and_lateral_bounds() {
                 why_unsat: "the ego and slow_npc start in lane 0, |dy| = 0, and the window \
                             W = 100 s · 15 m/s = 1500 m covers the whole scenario",
                 set_bound: |s| {
-                    s.min_ttc = 100.0;
+                    s.min_ttc = Some(100.0);
                     s.min_lateral_distance = Some(1.0);
                 },
             },
@@ -829,11 +829,12 @@ fn test_min_distance_is_lane_guarded() {
     let ego = scenario.get_actor("ego").expect("ego");
     let npc = scenario.get_actor("npc").expect("npc");
     let gap_at_start = (ego.states[0].position().x - npc.states[0].position().x).abs();
+    let min_distance = spec.min_distance.expect("a straight spec has min_distance");
     assert!(
-        gap_at_start < spec.min_distance,
+        gap_at_start < min_distance,
         "the fixture is meant to start the pair inside min_distance ({} m) in \
          different lanes; measured {gap_at_start:.4} m",
-        spec.min_distance
+        min_distance
     );
     assert_ne!(
         ego.states[0].lane(),
@@ -848,8 +849,8 @@ fn test_min_distance_is_lane_guarded() {
         .min_distance
         .expect("min_distance must be measured: the pair does share a lane after the merge");
     assert!(
-        measured >= spec.min_distance,
+        measured >= min_distance,
         "same-lane min_distance should be >= {:.1}, got {measured:.4}",
-        spec.min_distance
+        min_distance
     );
 }

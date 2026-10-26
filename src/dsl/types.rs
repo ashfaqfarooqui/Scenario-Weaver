@@ -1116,11 +1116,6 @@ impl PetSpec {
     }
 }
 
-/// The value of `min_ttc` and `min_distance` of a spec on a `t_junction` road. The paths of
-/// the actors cross and have no shared frame, thus no gap and no TTC exist. The
-/// value is positive, so that validation accepts it, and it is too small for a check to fail.
-pub const UNUSED_ON_A_JUNCTION: f64 = f64::MIN_POSITIVE;
-
 /// The message for an actor key that a `t_junction` road does not take. The scenario type
 /// gives the path of each actor, thus the actor has no lane index and no direction of its
 /// own (D6).
@@ -1128,6 +1123,15 @@ pub(crate) fn junction_actor_key_error(actor: &str, key: &str) -> String {
     format!(
         "Actor {actor}: a `t_junction` road takes no `{key}`: the scenario type gives the path \
          of each actor. Remove `{key}`; give the start as `distance_to_zone`"
+    )
+}
+
+/// The message for a `constraint_modes` key that a `t_junction` road does not take.
+/// `replacement` is the key of `turn_across_path` that takes its place.
+pub(crate) fn junction_mode_key_error(key: &str, replacement: &str) -> String {
+    format!(
+        "a `t_junction` road takes no `constraint_modes.{key}`: use \
+         `constraint_modes.{replacement}`"
     )
 }
 
@@ -1300,17 +1304,29 @@ impl From<RoadSpec> for RoadSpecInput {
 ///
 /// Position and speed can be fixed values or ranges; ranges let the Z3 solver
 /// choose concrete values that satisfy all constraints.
+///
+/// The YAML gives the start of the actor in one of two forms. On a straight road, the actor
+/// has `lane`, `direction` and `position`. On a `t_junction` road, the scenario type gives
+/// the path of the actor, and the actor has `distance_to_zone` and none of the three other
+/// keys. The YAML reader accepts both forms, so that a wrong key or value in either form
+/// keeps its line and column.
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "ActorSpecInput", into = "ActorSpecInput")]
 pub struct ActorSpec {
     /// Identifier of the actor. The output trajectory has the same `id`.
     pub id: String,
     /// Role of the actor.
     pub role: ActorRole,
-    /// Index of the lane at the start, from 0. Lane 0 has the lowest y.
+    /// Index of the lane at the start, from 0. Lane 0 has the lowest y. On a `t_junction`
+    /// road the actor has one lane across its path, and the value is 0.
     pub lane: usize,
-    /// Longitudinal position x at the start (m).
+    /// Longitudinal position x at the start (m). On a `t_junction` road the value is the `s`
+    /// on the path of the actor. The parser sets it from `distance_to_zone`.
     pub position: ValueOrRange,
+    /// The distance (m) along the path of the actor from its start to the start of its
+    /// conflict zone, as a value or `[min, max]`. It is `Some` for an actor on a `t_junction`
+    /// road, and `None` on a straight road.
+    pub distance_to_zone: Option<ValueOrRange>,
     /// Speed at `t = 0` (m/s), as a magnitude. The YAML key is `initial_speed`. For a vehicle, `direction` gives the sign
     /// of `vx`. For a pedestrian, this is the crossing speed, capped at the pedestrian
     /// limit of its walking mode.
@@ -1328,26 +1344,125 @@ pub struct ActorSpec {
     /// have this key: its crossing speed comes from `initial_speed` and `walking_mode`.
     /// This bound is always a hard constraint on one actor. It is not related to the
     /// spec-wide `max_velocity` and `min_velocity`.
-    #[serde(default)]
     pub speed_limits: Option<ValueOrRange>,
-    /// Direction of travel: +1 for forward (+x), -1 for backward (-x)
+    /// Direction of travel: +1 for forward (+x), -1 for backward (-x). On a `t_junction`
+    /// road the value is +1: the path of the actor gives the direction.
     pub direction: i32,
     /// Scenario-specific behavior parameters
-    #[serde(default)]
     pub behavior: std::collections::HashMap<String, serde_json::Value>,
     /// Lane change configurations (multiple sequential lane changes supported)
     /// Empty vec means no lane changes. Presence in vec implies enabled.
-    #[serde(default)]
     pub lane_changes: Vec<LaneChangeConfig>,
     /// Bicycle model parameters (optional, overrides scenario-level bicycle_config)
-    #[serde(default)]
     pub bicycle_params: Option<BicycleParams>,
     /// Optional size of the actor. Without this key, a vehicle is 4.5 x 1.8 x 1.4 m and a
     /// pedestrian is 0.6 x 0.6 x 1.8 m. Each value must be finite and positive. The output
     /// trajectory carries the size, and the OpenSCENARIO export writes it. The solver does
     /// not read it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dimensions: Option<ActorDimensions>,
+}
+
+/// The YAML shape of [`ActorSpec`]. A key of the start is absent in one of the two forms,
+/// and a serde field default cannot tell which form the actor has. The conversion
+/// to [`ActorSpec`] checks that each actor gives the keys of one form.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ActorSpecInput {
+    id: String,
+    role: ActorRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lane: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    position: Option<ValueOrRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    distance_to_zone: Option<ValueOrRange>,
+    initial_speed: ValueOrRange,
+    acceleration: ValueOrRange,
+    #[serde(default)]
+    speed_limits: Option<ValueOrRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    direction: Option<i32>,
+    #[serde(default)]
+    behavior: std::collections::HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    lane_changes: Vec<LaneChangeConfig>,
+    #[serde(default)]
+    bicycle_params: Option<BicycleParams>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dimensions: Option<ActorDimensions>,
+}
+
+impl TryFrom<ActorSpecInput> for ActorSpec {
+    type Error = String;
+
+    fn try_from(input: ActorSpecInput) -> Result<Self, String> {
+        let id = &input.id;
+        let keys = [
+            ("lane", input.lane.is_some()),
+            ("direction", input.direction.is_some()),
+            ("position", input.position.is_some()),
+        ];
+        let (lane, direction, position) = if input.distance_to_zone.is_some() {
+            if let Some((key, _)) = keys.iter().find(|(_, set)| *set) {
+                return Err(junction_actor_key_error(id, key));
+            }
+            (0, 1, ValueOrRange::Value(0.0))
+        } else {
+            let missing: Vec<&str> = keys
+                .iter()
+                .filter(|(_, set)| !set)
+                .map(|(key, _)| *key)
+                .collect();
+            match (input.lane, input.direction, input.position) {
+                (Some(lane), Some(direction), Some(position)) => (lane, direction, position),
+                _ if missing.len() == keys.len() => {
+                    return Err(format!(
+                        "Actor {id}: a `t_junction` road needs `distance_to_zone`, the \
+                         distance in metres from the start of the actor to its conflict zone \
+                         (a number or [min, max]); a straight road needs `lane`, `direction` \
+                         and `position`"
+                    ));
+                }
+                _ => return Err(format!("Actor {id}: missing field `{}`", missing[0])),
+            }
+        };
+        Ok(ActorSpec {
+            id: input.id,
+            role: input.role,
+            lane,
+            position,
+            distance_to_zone: input.distance_to_zone,
+            initial_speed: input.initial_speed,
+            acceleration: input.acceleration,
+            speed_limits: input.speed_limits,
+            direction,
+            behavior: input.behavior,
+            lane_changes: input.lane_changes,
+            bicycle_params: input.bicycle_params,
+            dimensions: input.dimensions,
+        })
+    }
+}
+
+impl From<ActorSpec> for ActorSpecInput {
+    fn from(actor: ActorSpec) -> Self {
+        let on_junction = actor.distance_to_zone.is_some();
+        ActorSpecInput {
+            id: actor.id,
+            role: actor.role,
+            lane: (!on_junction).then_some(actor.lane),
+            position: (!on_junction).then_some(actor.position),
+            distance_to_zone: actor.distance_to_zone,
+            initial_speed: actor.initial_speed,
+            acceleration: actor.acceleration,
+            speed_limits: actor.speed_limits,
+            direction: (!on_junction).then_some(actor.direction),
+            behavior: actor.behavior,
+            lane_changes: actor.lane_changes,
+            bicycle_params: actor.bicycle_params,
+            dimensions: actor.dimensions,
+        }
+    }
 }
 
 impl ActorSpec {
@@ -1374,12 +1489,14 @@ pub struct ScenarioSpec {
     pub duration: f64,
     /// The actors. The spec must have exactly one ego actor.
     pub actors: Vec<ActorSpec>,
-    /// Minimum time-to-collision (s). It must be positive. On a `t_junction` road the YAML
-    /// does not give this key, and the parser sets [`UNUSED_ON_A_JUNCTION`].
-    pub min_ttc: f64,
-    /// Minimum longitudinal distance (m). It must be positive. On a `t_junction` road the YAML
-    /// does not give this key, and the parser sets [`UNUSED_ON_A_JUNCTION`].
-    pub min_distance: f64,
+    /// Minimum time-to-collision (s). It must be positive. A straight road needs this key.
+    /// A `t_junction` road takes no `min_ttc`: its value is `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_ttc: Option<f64>,
+    /// Minimum longitudinal distance (m). It must be positive. A straight road needs this
+    /// key. A `t_junction` road takes no `min_distance`: its value is `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_distance: Option<f64>,
     /// Road specification (optional, for bidirectional traffic)
     #[serde(default)]
     pub road: Option<RoadSpec>,
@@ -1793,6 +1910,26 @@ fn validate_dimensions(id: &str, size: &ActorDimensions) -> Result<(), String> {
 }
 
 impl ScenarioSpec {
+    /// The `min_ttc` of a spec on a straight road.
+    ///
+    /// # Errors
+    /// `InvalidSpec` if the spec has no `min_ttc`. A validated straight spec has it.
+    pub(crate) fn straight_min_ttc(&self) -> crate::error::Result<f64> {
+        self.min_ttc.ok_or_else(|| {
+            crate::error::ScenarioGenError::InvalidSpec("missing field `min_ttc`".to_string())
+        })
+    }
+
+    /// The `min_distance` of a spec on a straight road.
+    ///
+    /// # Errors
+    /// `InvalidSpec` if the spec has no `min_distance`. A validated straight spec has it.
+    pub(crate) fn straight_min_distance(&self) -> crate::error::Result<f64> {
+        self.min_distance.ok_or_else(|| {
+            crate::error::ScenarioGenError::InvalidSpec("missing field `min_distance`".to_string())
+        })
+    }
+
     /// Get the ego actor (expects exactly one)
     pub fn ego(&self) -> Result<&ActorSpec, String> {
         self.actors
@@ -1987,12 +2124,20 @@ impl ScenarioSpec {
             pet.validate(self.time_step)?;
         }
 
-        // Safety constraints
-        if self.min_ttc <= 0.0 {
-            return Err("min_ttc must be positive".to_string());
-        }
-        if self.min_distance <= 0.0 {
-            return Err("min_distance must be positive".to_string());
+        // Safety constraints. A junction has neither key: the road check below reports it,
+        // so that a scenario type with no path on a junction gives the error about the road.
+        let on_junction = matches!(self.road, Some(RoadSpec::TJunction(_)));
+        for (key, value) in [
+            ("min_ttc", self.min_ttc),
+            ("min_distance", self.min_distance),
+        ] {
+            match value {
+                Some(value) if !on_junction && value <= 0.0 => {
+                    return Err(format!("{key} must be positive"));
+                }
+                None if !on_junction => return Err(format!("missing field `{key}`")),
+                _ => {}
+            }
         }
 
         // A junction has no `min_ttc` and no `min_distance`: the zone formulas read
@@ -2009,10 +2154,7 @@ impl ScenarioSpec {
                     ("min_distance", min_distance, "zone_order"),
                 ] {
                     if *mode != ConstraintMode::Enforce {
-                        return Err(format!(
-                            "a `t_junction` road takes no `constraint_modes.{key}`: use \
-                             `constraint_modes.{replacement}`"
-                        ));
+                        return Err(junction_mode_key_error(key, replacement));
                     }
                 }
             }
@@ -2031,6 +2173,18 @@ impl ScenarioSpec {
                 ));
             }
             self.check_optimization_relations(&graph, &paths)?;
+        }
+        for (key, value) in [
+            ("min_ttc", self.min_ttc),
+            ("min_distance", self.min_distance),
+        ] {
+            if on_junction && value.is_some() {
+                return Err(format!(
+                    "a `t_junction` road takes no `{key}`: the paths of the actors cross and \
+                     have no shared frame. Remove `{key}`; give the time margin of the pair as \
+                     `pet`"
+                ));
+            }
         }
 
         // `lane_width` had a lower bound but no upper one, and the
@@ -2145,9 +2299,11 @@ impl ScenarioSpec {
             }
             // On a junction the scenario type gives the path of each actor. The path has one
             // lane across it, thus the actor has no lane index, no direction and no lane
-            // change. The parser rejects the YAML keys `lane` and `direction` there.
+            // change. The YAML reader rejects the keys `lane`, `direction` and `position` on an
+            // actor with `distance_to_zone`. Thus an actor without it has them. The fields are
+            // public, so the values that the reader gives are also checked.
             if matches!(self.road, Some(RoadSpec::TJunction(_))) {
-                if actor.lane != 0 {
+                if actor.distance_to_zone.is_none() || actor.lane != 0 {
                     return Err(junction_actor_key_error(&actor.id, "lane"));
                 }
                 if actor.direction != 1 {
@@ -2160,6 +2316,12 @@ impl ScenarioSpec {
                         actor.id
                     ));
                 }
+            } else if actor.distance_to_zone.is_some() {
+                return Err(format!(
+                    "Actor {}: `distance_to_zone` applies to a `t_junction` road only. Give \
+                     `lane`, `direction` and `position`",
+                    actor.id
+                ));
             }
             // Validate lane number
             if actor.lane >= num_lanes {
@@ -2862,8 +3024,9 @@ actors:
         }
     }
 
-    /// Make `s` a valid `turn_across_path` spec on a `t_junction` road: lane 0, direction +1
-    /// and no lane change for each actor.
+    /// Make `s` a valid `turn_across_path` spec on a `t_junction` road: no `min_ttc` and no
+    /// `min_distance`, and for each actor lane 0, direction +1, no lane change and a
+    /// `distance_to_zone`.
     fn on_junction(s: &mut ScenarioSpec) {
         s.scenario_type = ScenarioType::TurnAcrossPath;
         s.road = Some(RoadSpec::TJunction(TJunctionSpec {
@@ -2871,9 +3034,12 @@ actors:
             corner: 2.0,
             arm_length: 50.0,
         }));
+        s.min_ttc = None;
+        s.min_distance = None;
         for actor in &mut s.actors {
             actor.lane = 0;
             actor.direction = 1;
+            actor.distance_to_zone = Some(ValueOrRange::Value(10.0));
             actor.lane_changes.clear();
         }
     }
@@ -2994,12 +3160,12 @@ actors:
             ),
             (
                 "zero min_ttc",
-                |s| s.min_ttc = 0.0,
+                |s| s.min_ttc = Some(0.0),
                 "min_ttc must be positive",
             ),
             (
                 "zero min_distance",
-                |s| s.min_distance = 0.0,
+                |s| s.min_distance = Some(0.0),
                 "min_distance must be positive",
             ),
             (

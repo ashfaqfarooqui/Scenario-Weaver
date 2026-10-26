@@ -23,6 +23,7 @@ pub(crate) fn actor(
 ) -> ActorSpec {
     ActorSpec {
         id: id.to_string(),
+        distance_to_zone: None,
         role,
         lane,
         position,
@@ -55,8 +56,8 @@ pub(crate) fn spec(scenario_type: ScenarioType, actors: Vec<ActorSpec>) -> Scena
         time_step: 0.5,
         duration: 10.0,
         actors,
-        min_ttc: 3.0,
-        min_distance: 5.0,
+        min_ttc: Some(3.0),
+        min_distance: Some(5.0),
         road: None,
         num_scenarios: 1,
         constraint_modes: ConstraintModes::default(),
@@ -154,7 +155,7 @@ pub(crate) fn overtake_left_spec() -> ScenarioSpec {
         )
     };
     ScenarioSpec {
-        min_ttc: 2.0,
+        min_ttc: Some(2.0),
         road: Some(road(vec![1, 1])),
         ..spec(ScenarioType::OvertakeLeft, vec![ego, npc])
     }
@@ -199,7 +200,7 @@ pub(crate) fn head_on_spec() -> ScenarioSpec {
         )
     };
     ScenarioSpec {
-        min_ttc: 2.0,
+        min_ttc: Some(2.0),
         road: Some(road(vec![1, -1])),
         ..spec(ScenarioType::HeadOn, vec![ego, slow_npc, oncoming_npc])
     }
@@ -229,8 +230,8 @@ pub(crate) fn pedestrian_crossing_spec() -> ScenarioSpec {
         )
     };
     ScenarioSpec {
-        min_ttc: 2.0,
-        min_distance: 2.0,
+        min_ttc: Some(2.0),
+        min_distance: Some(2.0),
         road: Some(road(vec![1, 1])),
         ..spec(ScenarioType::PedestrianCrossing, vec![ego, pedestrian])
     }

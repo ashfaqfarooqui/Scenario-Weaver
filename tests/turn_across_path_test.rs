@@ -198,7 +198,7 @@ fn a_junction_state_off_its_band_fails_containment() {
 #[test]
 fn each_junction_spec_error_names_its_key() {
     let base = spec_yaml("");
-    let rows: [(&str, String, &str); 9] = [
+    let rows: [(&str, String, &str); 10] = [
         (
             "lane on a junction actor",
             base.replacen("    role: ego\n", "    role: ego\n    lane: 0\n", 1),
@@ -217,6 +217,11 @@ fn each_junction_spec_error_names_its_key() {
         (
             "min_ttc mode on a junction",
             spec_yaml("constraint_modes: { min_ttc: violate }"),
+            "a `t_junction` road takes no `constraint_modes.min_ttc`: use `constraint_modes.pet`",
+        ),
+        (
+            "min_ttc mode enforce on a junction",
+            spec_yaml("constraint_modes: { min_ttc: enforce }"),
             "a `t_junction` road takes no `constraint_modes.min_ttc`: use `constraint_modes.pet`",
         ),
         (
@@ -253,12 +258,38 @@ fn each_junction_spec_error_names_its_key() {
     for (name, yaml, expected) in rows {
         let result = scenario_weaver::dsl::parser::parse_yaml(&yaml)
             .and_then(scenario_weaver::generate_single_scenario_from_spec);
-        match result {
-            Err(ScenarioGenError::InvalidSpec(message)) => assert!(
-                message.contains(expected),
-                "{name}: `{message}` lacks `{expected}`"
-            ),
-            other => panic!("{name}: expected InvalidSpec, got {:?}", other.map(|_| ())),
+        // A key error comes from the serde path and keeps its line and column. The other
+        // errors come from validation.
+        let message = match result {
+            Err(ScenarioGenError::InvalidSpec(message)) => message,
+            Err(ScenarioGenError::YamlParse(error)) => error.to_string(),
+            other => panic!("{name}: expected an error, got {:?}", other.map(|_| ())),
+        };
+        assert!(
+            message.contains(expected),
+            "{name}: `{message}` lacks `{expected}`"
+        );
+    }
+}
+
+/// A wrong type under `distance_to_zone` is a YAML error that names the line of the key, as
+/// it is on a straight road. The YAML error tells the user where to look.
+#[test]
+fn test_a_wrong_type_under_distance_to_zone_names_its_line() {
+    let yaml = spec_yaml("").replacen("[8.0, 15.0]", "fast", 1);
+    let line = yaml
+        .lines()
+        .position(|text| text.contains("distance_to_zone: fast"))
+        .expect("the YAML has the wrong value")
+        + 1;
+    match scenario_weaver::dsl::parser::parse_yaml(&yaml) {
+        Err(ScenarioGenError::YamlParse(error)) => {
+            let message = error.to_string();
+            assert!(
+                message.contains(&format!("line {line}")),
+                "`{message}` lacks `line {line}`"
+            );
         }
+        other => panic!("expected YamlParse, got {:?}", other.map(|_| ())),
     }
 }

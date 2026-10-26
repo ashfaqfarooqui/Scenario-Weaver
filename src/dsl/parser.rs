@@ -1,8 +1,6 @@
 //! YAML parser for DSL specifications
 
-use super::types::{
-    junction_actor_key_error, RoadSpec, ScenarioSpec, ValueOrRange, UNUSED_ON_A_JUNCTION,
-};
+use super::types::{junction_mode_key_error, RoadSpec, ScenarioSpec, ValueOrRange};
 use crate::error::{Result, ScenarioGenError};
 use serde::Deserialize;
 use std::path::Path;
@@ -10,9 +8,7 @@ use std::path::Path;
 /// Parse YAML string into ScenarioSpec
 pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
     if let Ok(value) = serde_saphyr::from_str::<serde_json::Value>(yaml_content) {
-        if is_junction(&value) {
-            return finish_spec(junction_spec(value)?);
-        }
+        reject_junction_mode_keys(&value)?;
     }
     let spec: ScenarioSpec =
         serde_saphyr::from_str(yaml_content).map_err(|e| yaml_error(e, yaml_content))?;
@@ -31,89 +27,47 @@ fn is_junction(document: &serde_json::Value) -> bool {
         .is_some()
 }
 
-/// Deserialize a document with a `t_junction` road.
-///
-/// The scenario type gives the path of each actor (D6), and the paths cross. Thus:
-/// - An actor has no `lane`, `direction` or `position`. It gives `distance_to_zone` (a number
-///   or `[min, max]`), the distance from its start to its conflict zone. Its `position` is the
-///   `s` on its path at that distance before the zone, its `lane` is 0 and its `direction` is
-///   +1.
-/// - The spec has no `min_ttc` and no `min_distance`. Both get [`UNUSED_ON_A_JUNCTION`].
-///
-/// A document that also gives each straight-road key is validated first as it is. Thus a
-/// scenario type with no path on a junction gives the validation error that names the road.
-fn junction_spec(mut value: serde_json::Value) -> Result<ScenarioSpec> {
-    let invalid = |message: String| ScenarioGenError::InvalidSpec(message);
-    if let Ok(spec) = ScenarioSpec::deserialize(&value) {
-        spec.validate().map_err(invalid)?;
+/// Reject a `constraint_modes` mapping of a `t_junction` document that gives `min_ttc` or
+/// `min_distance`, also with the value `enforce`. The mode types have a default for each key,
+/// thus the types cannot tell an absent key from an `enforce` key. A bulk string sets all keys,
+/// thus only a mapping can misname.
+fn reject_junction_mode_keys(document: &serde_json::Value) -> Result<()> {
+    if !is_junction(document) {
+        return Ok(());
     }
-    let document = value.as_object_mut().ok_or_else(|| {
-        ScenarioGenError::YamlStructure(
-            "Expected a YAML mapping at the top level of the scenario file".to_string(),
-        )
-    })?;
-    for key in ["min_ttc", "min_distance"] {
-        if document.contains_key(key) {
-            return Err(invalid(format!(
-                "a `t_junction` road takes no `{key}`: the paths of the actors cross and have \
-                 no shared frame. Remove `{key}`; give the time margin of the pair as `pet`"
+    let Some(modes) = document
+        .get("constraint_modes")
+        .and_then(serde_json::Value::as_object)
+    else {
+        return Ok(());
+    };
+    for (key, replacement) in [("min_ttc", "pet"), ("min_distance", "zone_order")] {
+        if modes.contains_key(key) {
+            return Err(ScenarioGenError::InvalidSpec(junction_mode_key_error(
+                key,
+                replacement,
             )));
         }
-        document.insert(key.to_string(), UNUSED_ON_A_JUNCTION.into());
     }
-
-    let mut starts = Vec::new();
-    let actors = document
-        .get_mut("actors")
-        .and_then(serde_json::Value::as_array_mut);
-    for actor in actors.into_iter().flatten() {
-        let Some(actor) = actor.as_object_mut() else {
-            continue;
-        };
-        let id = actor
-            .get("id")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("?")
-            .to_string();
-        for key in ["lane", "direction", "position"] {
-            if actor.contains_key(key) {
-                return Err(invalid(junction_actor_key_error(&id, key)));
-            }
-        }
-        let distance = actor.remove(DISTANCE_TO_ZONE).ok_or_else(|| {
-            invalid(format!(
-                "Actor {id}: a `t_junction` road needs `{DISTANCE_TO_ZONE}`, the distance in \
-                 metres from the start of the actor to its conflict zone (a number or [min, max])"
-            ))
-        })?;
-        let distance = ValueOrRange::deserialize(distance)
-            .map_err(|e| invalid(format!("Actor {id}: {DISTANCE_TO_ZONE}: {e}")))?;
-        actor.insert("lane".to_string(), 0.into());
-        actor.insert("direction".to_string(), 1.into());
-        actor.insert("position".to_string(), 0.0.into());
-        starts.push((id, distance));
-    }
-
-    let mut spec = ScenarioSpec::deserialize(value)
-        .map_err(|e| ScenarioGenError::YamlParse(serde::de::Error::custom(e)))?;
-    place_at_zone_distance(&mut spec, &starts)?;
-    Ok(spec)
+    Ok(())
 }
 
-/// Set the `position` of each actor of `starts` to the `s` on its path at its distance before
-/// its conflict zone.
+/// Set the `position` of each actor that has `distance_to_zone` to the `s` on its path at that
+/// distance before its conflict zone. An actor on a straight road has no `distance_to_zone`.
 ///
 /// # Errors
 /// `InvalidSpec` if the spec is not valid, if the scenario type gives the actor no zone, or if
 /// the distance is not positive or is longer than the path before the zone.
-fn place_at_zone_distance(
-    spec: &mut ScenarioSpec,
-    starts: &[(String, ValueOrRange)],
-) -> Result<()> {
+fn place_at_zone_distance(spec: &mut ScenarioSpec) -> Result<()> {
     // The road, the scenario type and the paths must be valid before the zones exist.
     spec.validate().map_err(ScenarioGenError::InvalidSpec)?;
     let zones = spec.scenario_type.get_model().actor_zones(spec)?;
-    for (id, distance) in starts {
+    let starts: Vec<(String, ValueOrRange)> = spec
+        .actors
+        .iter()
+        .filter_map(|actor| Some((actor.id.clone(), actor.distance_to_zone.clone()?)))
+        .collect();
+    for (id, distance) in &starts {
         let invalid = |message: String| {
             ScenarioGenError::InvalidSpec(format!("Actor {id}: {DISTANCE_TO_ZONE} {message}"))
         };
@@ -194,6 +148,11 @@ fn finish_spec(mut spec: ScenarioSpec) -> Result<ScenarioSpec> {
     // Validate the parsed specification
     spec.validate().map_err(ScenarioGenError::InvalidSpec)?;
 
+    // An actor on a junction gives the distance to its zone. Its start is on its path.
+    if matches!(spec.road, Some(RoadSpec::TJunction(_))) {
+        place_at_zone_distance(&mut spec)?;
+    }
+
     // Calculate and store road length for consistency
     if let Some(RoadSpec::Straight(road)) = &mut spec.road {
         // Use provided road_length, or calculate based on duration + max speed buffer
@@ -258,9 +217,7 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
     })?;
 
     let Some(imports) = document.remove("imports") else {
-        if is_junction(&value) {
-            return junction_spec(value);
-        }
+        reject_junction_mode_keys(&value)?;
         return serde_saphyr::from_str(yaml_content).map_err(|e| yaml_error(e, yaml_content));
     };
 
@@ -326,9 +283,7 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
         document.entry("road").or_insert(road);
     }
 
-    if is_junction(&value) {
-        return junction_spec(value);
-    }
+    reject_junction_mode_keys(&value)?;
     ScenarioSpec::deserialize(value)
         .map_err(|e| ScenarioGenError::YamlParse(serde::de::Error::custom(e)))
 }

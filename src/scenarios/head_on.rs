@@ -197,6 +197,8 @@ impl ScenarioModel for HeadOnModel {
 
         let mut constraints = Vec::new();
 
+        let min_ttc = spec.straight_min_ttc()?;
+        let min_distance = spec.straight_min_distance()?;
         let ttc_mode = spec.constraint_modes.min_ttc();
         let dist_mode = spec.constraint_modes.min_distance();
 
@@ -225,8 +227,8 @@ impl ScenarioModel for HeadOnModel {
                     &mut constraints,
                     &actor1.id,
                     &actor2.id,
-                    spec.min_ttc,
-                    spec.min_distance,
+                    min_ttc,
+                    min_distance,
                     ttc_for_pair,
                     dist_for_pair,
                 );

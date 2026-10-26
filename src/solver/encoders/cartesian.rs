@@ -1121,6 +1121,7 @@ mod tests {
             let mut spec = create_test_spec();
             spec.actors = vec![ActorSpec {
                 id: "fwd".to_string(),
+                distance_to_zone: None,
                 role: ActorRole::Ego,
                 lane: 0,
                 position: ValueOrRange::Value(0.0),
@@ -1170,6 +1171,7 @@ mod tests {
             let mut spec = create_test_spec();
             spec.actors = vec![ActorSpec {
                 id: "bwd".to_string(),
+                distance_to_zone: None,
                 role: ActorRole::Ego,
                 lane: 0,
                 position: ValueOrRange::Value(100.0),
@@ -1214,6 +1216,7 @@ mod tests {
             // Single actor with a lane change from lane 0 to lane 1 (Right for direction=1)
             spec.actors = vec![ActorSpec {
                 id: "lc".to_string(),
+                distance_to_zone: None,
                 role: ActorRole::Npc,
                 lane: 0,
                 position: ValueOrRange::Value(50.0),
@@ -1282,6 +1285,7 @@ mod tests {
             let mut spec = create_test_spec();
             spec.actors = vec![ActorSpec {
                 id: "ego".to_string(),
+                distance_to_zone: None,
                 role: ActorRole::Ego,
                 lane: 0,
                 position: ValueOrRange::Value(0.0),
@@ -1363,6 +1367,7 @@ mod tests {
         ));
         spec.actors = vec![ActorSpec {
             id: "ego".to_string(),
+            distance_to_zone: None,
             role: ActorRole::Ego,
             lane: 0,
             position: ValueOrRange::Value(position),
