@@ -439,8 +439,8 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// |---|---|---|
 /// | `min_ttc` | `Ttcgt`: same lane ∧ closing ⟹ `gap ≥ min_ttc · closing` | `validation.min_ttc` |
 /// | `min_distance` | `DistanceGT`: same lane ⟹ `\|dx\| ≥ min_distance` | `validation.min_distance` |
-/// | `max_velocity` | `VelocityLT`, each actor: `\|vx\| ≤ max_velocity` | largest `\|vx\|` of any actor |
-/// | `min_velocity` | `VelocityGT`, each actor: `\|vx\| ≥ min_velocity` | smallest `\|vx\|` of any actor |
+/// | `max_velocity` | `VelocityLT`, each actor: `\|s_dot\| ≤ max_velocity` | largest `\|s_dot\|` of any actor |
+/// | `min_velocity` | `VelocityGT`, each actor: `\|s_dot\| ≥ min_velocity` | smallest `\|s_dot\|` of any actor |
 /// | `min_lateral_distance` | `RectangularDistanceGT`, each pair: `\|dx\| ≥ W ∨ \|dy\| ≥ d`, `W` from [`lateral_relevance_window`] | smallest `max(\|dx\| − W, \|dy\| − d)` of any pair |
 /// | `max_relative_velocity` | `¬RelativeVelocityGT`, each pair: `\|vx1 − vx2\| ≤ v` | largest `\|vx1 − vx2\|` of any pair |
 ///
@@ -626,6 +626,14 @@ fn per_pair(
     }))
 }
 
+/// The acceleration of `state` along its path: `s_ddot`, or the world `ax` with no path frame.
+fn path_acceleration(state: &State) -> f64 {
+    state
+        .frenet
+        .as_ref()
+        .map_or(state.acceleration().ax, |f| f.s_ddot)
+}
+
 /// The fields of the table on [`check_constraint_modes`] that this check
 /// re-derives from the trajectories, step by step.
 ///
@@ -637,7 +645,8 @@ fn check_per_step_constraint_modes(
     out: &mut Vec<Violation>,
 ) {
     let modes = &spec.constraint_modes;
-    let vx = |s: &State| s.velocity().vx.abs();
+    // The speed along the path, as the encoder bounds it (`s_dot = vx` on the straight road).
+    let speed = |s: &State| path_speed(s).abs();
     let dvx = |s1: &State, s2: &State| (s1.velocity().vx - s2.velocity().vx).abs();
     let dx = |s1: &State, s2: &State| (s1.position().x - s2.position().x).abs();
     let dy = |s1: &State, s2: &State| (s1.position().y - s2.position().y).abs();
@@ -645,10 +654,10 @@ fn check_per_step_constraint_modes(
     if let Some(vmax) = spec.max_velocity {
         let worst = per_actor(
             scenario,
-            |s| vmax - vx(s),
-            |s| format!("|vx| = {:.9}", vx(s)),
+            |s| vmax - speed(s),
+            |s| format!("|s_dot| = {:.9}", speed(s)),
         );
-        let bound = format!("|vx| <= {vmax} m/s");
+        let bound = format!("|s_dot| <= {vmax} m/s");
         judge(
             scenario,
             out,
@@ -661,10 +670,10 @@ fn check_per_step_constraint_modes(
     if let Some(vmin) = spec.min_velocity {
         let worst = per_actor(
             scenario,
-            |s| vx(s) - vmin,
-            |s| format!("|vx| = {:.9}", vx(s)),
+            |s| speed(s) - vmin,
+            |s| format!("|s_dot| = {:.9}", speed(s)),
         );
-        let bound = format!("|vx| >= {vmin} m/s");
+        let bound = format!("|s_dot| >= {vmin} m/s");
         judge(
             scenario,
             out,
@@ -1235,13 +1244,13 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
         .actors
         .iter()
         .flat_map(|t| t.states.iter())
-        .map(|s| s.acceleration().ax)
+        .map(path_acceleration)
         .fold(0.0_f64, f64::max);
     let max_decel = scenario
         .actors
         .iter()
         .flat_map(|t| t.states.iter())
-        .map(|s| s.acceleration().ax)
+        .map(path_acceleration)
         .fold(0.0_f64, f64::min);
 
     for (name, recomputed, reported) in [

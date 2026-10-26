@@ -337,59 +337,72 @@ fn a_batch_of_three_differs_in_its_start_and_scores_above_zero() {
     assert!(min > 0.05, "min pairwise distance {min}: {diversity}");
 }
 
-/// The validator reads the speed of a junction run on the path of each actor: `|s_dot|`, as
-/// the encoder does. The NPC drives south, thus its world `vx` is near 0 at each step, but its
-/// `s_dot` is the speed along its path.
+/// The validator and the invariants read the speed of a junction run on the path of each
+/// actor: `|s_dot|`, as the encoder does. The NPC drives south, thus its world `vx` is near 0
+/// at each step, but its `s_dot` is the speed along its path.
 ///
-/// With `min_velocity: violate`, the solver puts `|s_dot|` below the minimum at a step. The
-/// validator must flag only the steps with `|s_dot|` below the minimum, and not each NPC step
-/// with a small `|vx|`.
+/// The validator must flag only the steps with `|s_dot|` below `min_velocity`, and not each
+/// NPC step with a small `|vx|`:
+/// - With `violate`, the solver puts `|s_dot|` below the minimum at one step or more.
+/// - With `enforce`, `|s_dot|` stays above the minimum. The invariants of
+///   `common::generate_or_fail` must accept this run, although `|vx|` of the NPC is below it.
 #[test]
 fn the_validator_reads_the_speed_along_the_path() {
-    const MIN_VELOCITY: f64 = 3.0;
-    let yaml = spec_yaml(&format!(
-        "min_velocity: {MIN_VELOCITY}\nconstraint_modes: {{ min_velocity: violate }}"
-    ));
-    let scenario = common::generate_or_fail(&yaml);
-    let validation = &scenario.validation;
-    let flagged: Vec<(&str, f64)> = validation
-        .violations
-        .iter()
-        .filter(|v| v.kind == ViolationKind::Velocity)
-        .map(|v| (v.actors[0].as_str(), v.time))
-        .collect();
-    let is_flagged = |id: &str, time: f64| flagged.iter().any(|&(a, t)| a == id && t == time);
+    // (mode, minimum speed)
+    let rows = [("violate", 3.0), ("enforce", 1.0)];
+    for (mode, min_velocity) in rows {
+        let yaml = spec_yaml(&format!(
+            "min_velocity: {min_velocity}\nconstraint_modes: {{ min_velocity: {mode} }}"
+        ));
+        let scenario = common::generate_or_fail(&yaml);
+        let flagged: Vec<(&str, f64)> = scenario
+            .validation
+            .violations
+            .iter()
+            .filter(|v| v.kind == ViolationKind::Velocity)
+            .map(|v| (v.actors[0].as_str(), v.time))
+            .collect();
+        let is_flagged = |id: &str, time: f64| flagged.iter().any(|&(a, t)| a == id && t == time);
 
-    let mut npc_fast_steps = 0;
-    for actor in &scenario.actors {
-        for state in &actor.states {
-            let s_dot = state.frenet.as_ref().expect("a path frame").s_dot.abs();
-            let flagged_here = is_flagged(&actor.id, state.time);
-            if flagged_here {
-                assert!(
-                    s_dot < MIN_VELOCITY,
-                    "{} at t={}: flagged, but |s_dot| = {s_dot}",
-                    actor.id,
-                    state.time
-                );
-            }
-            if s_dot > MIN_VELOCITY + 0.01 {
-                assert!(
-                    !flagged_here,
-                    "{} at t={}: |s_dot| = {s_dot} is above {MIN_VELOCITY}, but flagged",
-                    actor.id, state.time
-                );
-                if actor.id == "npc" {
-                    // The precondition: `|vx|` alone gives a false violation here.
+        let mut npc_fast_steps = 0;
+        for actor in &scenario.actors {
+            for state in &actor.states {
+                let s_dot = state.frenet.as_ref().expect("a path frame").s_dot.abs();
+                let flagged_here = is_flagged(&actor.id, state.time);
+                if flagged_here {
                     assert!(
-                        state.velocity().vx.abs() < MIN_VELOCITY,
-                        "the NPC drives south"
+                        s_dot < min_velocity,
+                        "{mode}: {} at t={}: flagged, but |s_dot| = {s_dot}",
+                        actor.id,
+                        state.time
                     );
-                    npc_fast_steps += 1;
+                }
+                if s_dot > min_velocity + 0.01 {
+                    assert!(
+                        !flagged_here,
+                        "{mode}: {} at t={}: |s_dot| = {s_dot} is above {min_velocity}, but \
+                         flagged",
+                        actor.id, state.time
+                    );
+                    if actor.id == "npc" {
+                        // The precondition: `|vx|` alone gives a false violation here.
+                        assert!(
+                            state.velocity().vx.abs() < min_velocity,
+                            "{mode}: the NPC drives south"
+                        );
+                        npc_fast_steps += 1;
+                    }
                 }
             }
         }
+        assert!(
+            npc_fast_steps > 0,
+            "{mode}: the NPC needs a step above the minimum"
+        );
+        assert_eq!(
+            flagged.is_empty(),
+            mode == "enforce",
+            "{mode}: the flagged steps are {flagged:?}"
+        );
     }
-    assert!(npc_fast_steps > 0, "the NPC needs a step above the minimum");
-    assert!(!flagged.is_empty(), "Violate needs one flagged step");
 }

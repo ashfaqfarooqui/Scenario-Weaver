@@ -565,14 +565,18 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             }
         }
 
-        // Compute acceleration metrics
+        // Compute acceleration metrics. The acceleration is `s_ddot`, the
+        // acceleration along the path. On the straight road `s_ddot = ax`.
         let mut max_accel = 0.0;
         let mut max_decel = 0.0;
         let mut accel_violations = Vec::new();
 
         for actor_traj in &scenario.actors {
             for state in &actor_traj.states {
-                let ax = state.acceleration().ax;
+                let ax = state
+                    .frenet
+                    .as_ref()
+                    .map_or(state.acceleration().ax, |frenet| frenet.s_ddot);
 
                 // Track maximum values
                 if ax > max_accel {
