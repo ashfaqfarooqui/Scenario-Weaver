@@ -12,7 +12,30 @@ pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
     }
     let spec: ScenarioSpec =
         serde_saphyr::from_str(yaml_content).map_err(|e| yaml_error(e, yaml_content))?;
+    require_straight_thresholds(&spec, yaml_content)?;
     finish_spec(spec)
+}
+
+/// The two keys that a straight document must give. `ScenarioSpec` holds them as `Option`
+/// because a `t_junction` document takes neither, so serde does not report them as missing.
+/// This type has no other field, so serde reports the missing key with its line and column.
+#[derive(Deserialize)]
+struct StraightThresholds {
+    #[allow(dead_code)]
+    min_ttc: f64,
+    #[allow(dead_code)]
+    min_distance: f64,
+}
+
+/// Give the YAML error, with line and column, if a straight document has no `min_ttc` or no
+/// `min_distance`. `yaml_content` is the text that `spec` came from.
+fn require_straight_thresholds(spec: &ScenarioSpec, yaml_content: &str) -> Result<()> {
+    let is_straight = !matches!(spec.road, Some(RoadSpec::TJunction(_)));
+    if is_straight && (spec.min_ttc.is_none() || spec.min_distance.is_none()) {
+        serde_saphyr::from_str::<StraightThresholds>(yaml_content)
+            .map_err(ScenarioGenError::YamlParse)?;
+    }
+    Ok(())
 }
 
 /// The actor key of the start on a `t_junction` road: the distance in metres along the path
@@ -218,7 +241,10 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
 
     let Some(imports) = document.remove("imports") else {
         reject_junction_mode_keys(&value)?;
-        return serde_saphyr::from_str(yaml_content).map_err(|e| yaml_error(e, yaml_content));
+        let spec: ScenarioSpec =
+            serde_saphyr::from_str(yaml_content).map_err(|e| yaml_error(e, yaml_content))?;
+        require_straight_thresholds(&spec, yaml_content)?;
+        return Ok(spec);
     };
 
     if document.contains_key("lane_width") {
@@ -541,5 +567,30 @@ num_scenarios: 1
             matches!(&err, ScenarioGenError::YamlStructure(msg) if msg.contains("mapping")),
             "expected YamlStructure, got: {err:?}"
         );
+    }
+
+    /// A straight document needs `min_ttc` and `min_distance`. The error is a `YamlParse`
+    /// error, so the user gets the line, as for any other missing key.
+    #[test]
+    fn test_parse_yaml_straight_missing_threshold_has_a_line() {
+        for (kept, missing) in [
+            ("min_ttc: 3.0\n", "min_distance"),
+            ("min_distance: 5.0\n", "min_ttc"),
+        ] {
+            let yaml = format!(
+                "scenario_type: cut_in_left\ntime_step: 0.5\nduration: 10.0\nnum_scenarios: 1\nroad:\n  num_lanes: 2\n  lane_width: 3.5\n  lane_directions: [1, 1]\n{kept}\
+actors:\n  - id: ego\n    role: ego\n    lane: 1\n    position: 50.0\n    initial_speed: 15.0\n    direction: 1\n    acceleration: [-8.0, 3.0]\n"
+            );
+            let err =
+                parse_yaml(&yaml).expect_err("a straight document without the key is invalid");
+            let ScenarioGenError::YamlParse(inner) = &err else {
+                panic!("expected YamlParse, got: {err:?}");
+            };
+            let text = inner.to_string();
+            assert!(
+                text.contains(&format!("missing field `{missing}`")) && text.contains("line"),
+                "expected a missing-field error with a line, got: {text}"
+            );
+        }
     }
 }
