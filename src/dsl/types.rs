@@ -986,18 +986,7 @@ impl RoadSpec {
         }
     }
 
-    /// The straight road. For a junction, a message that names `output`, the output that
-    /// needs a straight road. Each exporter calls this until it can write a junction.
-    pub(crate) fn straight_for(&self, output: &str) -> Result<&StraightRoadSpec, String> {
-        self.as_straight().ok_or_else(|| {
-            format!(
-                "{output} needs a straight road; the road is `{}`",
-                self.form()
-            )
-        })
-    }
-
-    /// The straight road, for code that runs after [`RoadSpec::straight_for`] gave `Ok`.
+    /// The straight road, for code that runs after a check that the road is straight.
     ///
     /// # Panics
     /// If the road is a junction.

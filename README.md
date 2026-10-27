@@ -146,7 +146,7 @@ python3 scripts/esmini_compare.py examples/turn_across_path.yaml
 
 - [`examples/turn_across_path.yaml`](examples/turn_across_path.yaml) is the example spec.
 - [`scripts/esmini_compare.py`](scripts/esmini_compare.py) runs the exported `.xosc` in esmini. It compares each pose of esmini with the solver trajectory.
-- A junction scenario writes JSON, OpenSCENARIO, OpenDRIVE and SVG. The tool skips GIF and OpenLabel and logs a warning.
+- A junction scenario writes all six files. The OpenLABEL file of a junction has no tags.
 - The YAML keys are in [docs/yaml-reference.md](docs/yaml-reference.md#t_junction). The exports are in [docs/output-formats.md](docs/output-formats.md#t-junction-roads).
 
 ## Output Formats

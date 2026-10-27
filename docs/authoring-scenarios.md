@@ -308,8 +308,7 @@ Five things differ from the straight road:
 - **The speed on the arc.** The solver caps the speed of the ego on the arc of the left turn.
   The ego starts slow in the example, so it can brake to the cap before the arc. Give each actor
   a `speed_limits` floor, so that no actor stops in the junction.
-- **The outputs.** You get JSON, `.xosc`, `.xodr` and SVG. The tool skips the GIF and the
-  OpenLABEL file. To compare the `.xosc` with the solver trajectory in esmini, run
+- **The outputs.** You get all six files. The OpenLABEL file has no tags. To compare the `.xosc` with the solver trajectory in esmini, run
   `python3 scripts/esmini_compare.py examples/turn_across_path.yaml`
   ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)).
 

@@ -154,7 +154,8 @@ impl AnimatorConfig {
         // Compute scales
         let drawable_width = f64::from(canvas_width - 2 * margin);
         let drawable_height = f64::from(canvas_height - road_area_top - margin);
-        let projection = Projection::new(&bounds, drawable_width, drawable_height);
+        let projection =
+            Projection::for_road(&scenario.road, &bounds, drawable_width, drawable_height);
 
         // Number of frames = number of states
         let num_frames = if !scenario.actors.is_empty() {
@@ -185,10 +186,6 @@ struct GifAnimator<'a> {
 
 impl<'a> GifAnimator<'a> {
     fn new(scenario: &'a Scenario, resolution: Resolution) -> Result<Self> {
-        scenario
-            .road
-            .straight_for("the GIF export")
-            .map_err(ScenarioGenError::GifExport)?;
         let config = AnimatorConfig::from_scenario(scenario, resolution);
 
         // Load embedded font
@@ -310,6 +307,25 @@ impl<'a> GifAnimator<'a> {
 
     /// Add lane markings
     fn draw_lane_markings(&self, image: &mut RgbImage) {
+        // A junction draws the outline of each lane, as the SVG does.
+        if let Some(outlines) = visualization_common::junction_lane_outlines(&self.scenario.road) {
+            for outline in outlines {
+                let points: Vec<(f32, f32)> = outline
+                    .points
+                    .iter()
+                    .map(|&(x, y)| {
+                        let (px, py) = self.transform_coords(x, y);
+                        (px as f32, py as f32)
+                    })
+                    .collect();
+                for (i, &start) in points.iter().enumerate() {
+                    let end = points[(i + 1) % points.len()];
+                    draw_line_segment_mut(image, start, end, COLOR_LANE_MARKING);
+                }
+            }
+            return;
+        }
+
         // Use static road geometry from road spec
         let road = self.scenario.road.expect_straight();
         let num_lanes = road.num_lanes;
@@ -514,7 +530,7 @@ impl<'a> GifAnimator<'a> {
     /// Draw metrics overlay
     fn draw_metrics_overlay(&self, image: &mut RgbImage, frame_idx: usize) {
         let current_time = frame_idx as f64 * self.scenario.time_step;
-        let (current_ttc, current_distance) = self.compute_frame_metrics(frame_idx);
+        let is_junction = self.scenario.road.as_straight().is_none();
 
         let scale = PxScale::from(24.0);
 
@@ -525,19 +541,38 @@ impl<'a> GifAnimator<'a> {
         );
         draw_text_mut(image, COLOR_TEXT, 20, 20, scale, &self.font, &time_text);
 
-        // Current TTC
-        let ttc_text = format!(
-            "TTC: {}",
-            crate::scenario::model::format_optional_metric(current_ttc, "s")
-        );
-        draw_text_mut(image, COLOR_TEXT, 20, 50, scale, &self.font, &ttc_text);
+        if is_junction {
+            // The pair has crossing paths and no shared frame, so there is no TTC and no
+            // distance along a lane. Show the smallest PET of the scenario.
+            let pet = self
+                .scenario
+                .validation
+                .pet
+                .iter()
+                .filter_map(|pair| pair.seconds)
+                .reduce(f64::min);
+            let pet_text = format!(
+                "PET: {}",
+                crate::scenario::model::format_optional_metric(pet, "s")
+            );
+            draw_text_mut(image, COLOR_TEXT, 20, 50, scale, &self.font, &pet_text);
+        } else {
+            let (current_ttc, current_distance) = self.compute_frame_metrics(frame_idx);
 
-        // Current distance
-        let dist_text = format!(
-            "Distance: {}",
-            crate::scenario::model::format_optional_metric(current_distance, "m")
-        );
-        draw_text_mut(image, COLOR_TEXT, 20, 80, scale, &self.font, &dist_text);
+            // Current TTC
+            let ttc_text = format!(
+                "TTC: {}",
+                crate::scenario::model::format_optional_metric(current_ttc, "s")
+            );
+            draw_text_mut(image, COLOR_TEXT, 20, 50, scale, &self.font, &ttc_text);
+
+            // Current distance
+            let dist_text = format!(
+                "Distance: {}",
+                crate::scenario::model::format_optional_metric(current_distance, "m")
+            );
+            draw_text_mut(image, COLOR_TEXT, 20, 80, scale, &self.font, &dist_text);
+        }
 
         // Overall status (right side)
         let status_text = if self.scenario.validation.all_constraints_satisfied {

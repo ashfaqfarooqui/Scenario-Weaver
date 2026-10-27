@@ -8,7 +8,7 @@ finishes – none of them re-derives its own data, so the JSON, the `.xosc`, and
 disagree about what actually happened in a scenario. If you only need one format, generating all
 six still costs nothing extra: the solve dominates the runtime, not the export.
 
-A `t_junction` road gives four of the six formats: JSON, `.xosc`, `.xodr` and SVG. See
+A `t_junction` road gives all six formats. The OpenLABEL file has no tags. See
 [T-junction roads](#t-junction-roads).
 
 For how a scenario spec turns into that `Scenario` value in the first place, see
@@ -403,10 +403,12 @@ JSON, `.xosc`, `.xodr` and SVG. The example is
   `.xodr` of the same run.
 - **SVG.** The picture shows each lane of the junction as a closed outline, with one scale on
   both axes. The picture shows the trajectories as on a straight road.
-- **GIF and OpenLABEL.** These two formats describe a straight road only. The exporters
-  (`export_scenario_to_gif`, `export_scenario_to_openlabel`) return an error that says
-  "needs a straight road; the road is `t_junction`". The CLI does not call them for a junction.
-  It logs a warning for each skipped file and writes the other four.
+- **GIF.** The animation draws each lane of the junction as the SVG does, with one scale on
+  both axes. The overlay shows the smallest PET of the scenario. It shows no TTC and no distance,
+  because the paths of a junction pair cross and the pair has no shared lane.
+- **OpenLABEL.** The file has `metadata`, `ontologies`, `objects` and `frames` as on a straight
+  road. It has no tags, because the tags (lane count, travel direction) describe a straight
+  road. The CLI writes all six files for a junction.
 
 To check the exports, run `python3 scripts/esmini_compare.py examples/turn_across_path.yaml`
 ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)). The script runs the tool, runs

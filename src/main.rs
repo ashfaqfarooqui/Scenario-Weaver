@@ -159,7 +159,7 @@ fn main() -> Result<()> {
         tracing::info!(
             "Wrote {} scenario(s) ({}) to directory: {:?}",
             scenarios.len(),
-            written_formats(&scenarios),
+            WRITTEN_FORMATS,
             cli.output
         );
     }
@@ -218,37 +218,21 @@ fn write_scenario(
     std::fs::write(&svg_path, svg)?;
     tracing::debug!("Wrote SVG to: {:?}", svg_path);
 
-    // GIF and OpenLABEL describe a straight road only. For another road, skip them.
-    if scenario.road.as_straight().is_some() {
-        let gif_path = output_dir.join(format!("{}.gif", base));
-        let gif_bytes = scenario_weaver::export_scenario_to_gif(scenario)?;
-        std::fs::write(&gif_path, gif_bytes)?;
-        tracing::debug!("Wrote GIF to: {:?}", gif_path);
+    let gif_path = output_dir.join(format!("{}.gif", base));
+    let gif_bytes = scenario_weaver::export_scenario_to_gif(scenario)?;
+    std::fs::write(&gif_path, gif_bytes)?;
+    tracing::debug!("Wrote GIF to: {:?}", gif_path);
 
-        let openlabel_path = output_dir.join(format!("{}.ol.json", base));
-        let openlabel = scenario_weaver::export_scenario_to_openlabel(scenario)?;
-        std::fs::write(&openlabel_path, openlabel)?;
-        tracing::debug!("Wrote OpenLabel to: {:?}", openlabel_path);
-    } else {
-        for format in ["GIF", "OpenLABEL"] {
-            tracing::warn!(
-                "Skipped the {format} export of {base}: the road is `{}`",
-                scenario.road.form()
-            );
-        }
-    }
+    let openlabel_path = output_dir.join(format!("{}.ol.json", base));
+    let openlabel = scenario_weaver::export_scenario_to_openlabel(scenario)?;
+    std::fs::write(&openlabel_path, openlabel)?;
+    tracing::debug!("Wrote OpenLabel to: {:?}", openlabel_path);
 
     Ok(())
 }
 
-/// The formats that `write_scenario` wrote for these scenarios. GIF and OpenLABEL need a straight road.
-fn written_formats(scenarios: &[scenario_weaver::scenario::model::Scenario]) -> &'static str {
-    if scenarios.iter().all(|s| s.road.as_straight().is_some()) {
-        "JSON+XOSC+XODR+SVG+GIF+OL"
-    } else {
-        "JSON+XOSC+XODR+SVG"
-    }
-}
+/// The formats that `write_scenario` writes for each scenario.
+const WRITTEN_FORMATS: &str = "JSON+XOSC+XODR+SVG+GIF+OL";
 
 /// Write scenarios to a directory (handles both single and multiple scenarios)
 fn write_scenarios(
@@ -263,7 +247,7 @@ fn write_scenarios(
     tracing::info!(
         "Wrote {} scenario(s) ({}) to directory: {:?}",
         scenarios.len(),
-        written_formats(scenarios),
+        WRITTEN_FORMATS,
         output_dir
     );
 

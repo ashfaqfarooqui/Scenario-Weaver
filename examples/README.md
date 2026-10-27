@@ -52,7 +52,7 @@ cargo run --release -- -i examples/pedestrian_wide_road.yaml -o output/
 ```
 
 ### turn_across_path.yaml
-At a T-junction, the ego turns left from the stem. The NPC drives straight through from north to south, across the path of the ego. The post-encroachment time (PET) is from 0.5 s to 1.5 s. A junction run writes four files: no `.gif` and no `.ol.json`. `scripts/esmini_compare.py` runs the export in esmini and compares the positions and the headings with the solver trajectory.
+At a T-junction, the ego turns left from the stem. The NPC drives straight through from north to south, across the path of the ego. The post-encroachment time (PET) is from 0.5 s to 1.5 s. A junction run writes all six files. `scripts/esmini_compare.py` runs the export in esmini and compares the positions and the headings with the solver trajectory.
 ```bash
 cargo run --release -- -i examples/turn_across_path.yaml -o output/
 python3 scripts/esmini_compare.py examples/turn_across_path.yaml

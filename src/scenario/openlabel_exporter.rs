@@ -140,10 +140,6 @@ struct TagValue {
 
 /// Export a scenario to OpenLabel 1.0.0 JSON format.
 pub fn export_to_openlabel(scenario: &Scenario) -> Result<String> {
-    scenario
-        .road
-        .straight_for("the OpenLABEL export")
-        .map_err(ScenarioGenError::OpenLabelExport)?;
     let now = Utc::now().to_rfc3339();
     let scenario_id = format!("SW-{}", scenario.scenario_id.to_uppercase());
     let comment = format!(
@@ -202,8 +198,12 @@ pub fn export_to_openlabel(scenario: &Scenario) -> Result<String> {
 /// Chosen above typical sensor noise floor to avoid tagging near-constant-speed trajectories.
 const ACCELERATION_TAG_THRESHOLD: f64 = 0.5;
 
+/// The tags describe a straight road (lane count, travel direction). A road of another form
+/// gets no tag.
 fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
-    let road = scenario.road.expect_straight();
+    let Some(road) = scenario.road.as_straight() else {
+        return BTreeMap::new();
+    };
     debug_assert_eq!(
         road.num_lanes,
         road.lane_directions.len(),

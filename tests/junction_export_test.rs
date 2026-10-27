@@ -264,26 +264,28 @@ fn junction_svg_draws_each_lane_inside_the_road_surface() {
     }
 }
 
-/// GIF and OpenLABEL describe a straight road only. On a junction each gives an error that
-/// names the format and the road.
+/// A junction writes a GIF and an OpenLABEL file. The GIF has more than one frame. The
+/// OpenLABEL file has the metadata of the straight road and no tag, because the tags describe a
+/// straight road.
 #[test]
-fn gif_and_openlabel_reject_a_junction() {
+fn gif_and_openlabel_export_a_junction() {
     let scenario = junction_scenario();
-    let results = [
-        ("GIF", export_scenario_to_gif(&scenario).map(|_| ())),
-        (
-            "OpenLABEL",
-            export_scenario_to_openlabel(&scenario).map(|_| ()),
-        ),
-    ];
-    for (format, result) in results {
-        let message = result.expect_err(format).to_string();
-        assert!(
-            message.contains(&format!("the {format} export needs a straight road"))
-                && message.contains("`t_junction`"),
-            "{format}: {message}"
-        );
+
+    let bytes = export_scenario_to_gif(&scenario).expect("the GIF of a junction");
+    let mut decoder = gif::DecodeOptions::new()
+        .read_info(bytes.as_slice())
+        .expect("a GIF");
+    let mut frames = 0;
+    while decoder.read_next_frame().expect("a frame").is_some() {
+        frames += 1;
     }
+    assert!(frames > 1, "the GIF has {frames} frame(s)");
+
+    let json = export_scenario_to_openlabel(&scenario).expect("the OpenLABEL of a junction");
+    let file: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+    let openlabel = &file["openlabel"];
+    assert_eq!(openlabel["metadata"]["schema_version"], "1.0.0");
+    assert_eq!(openlabel["tags"], serde_json::json!({}), "no tag");
 }
 
 /// A `turn_across_path` spec that solves, with a duration long enough for the ego to leave the

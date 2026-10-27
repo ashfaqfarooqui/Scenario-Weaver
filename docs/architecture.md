@@ -130,9 +130,9 @@ OpenLABEL 1.0.0 `.ol.json` with one object per actor and one frame per time step
 The XODR is written before the XOSC so the road filename is ready for the XOSC to
 reference. See [output formats](output-formats.md) for the details of each.
 
-A `t_junction` road gets four of the six: JSON, `.xosc`, `.xodr` and `.svg`. The GIF and the
-OpenLABEL exporter describe a straight road only. They return an error for a junction, and the
-CLI skips them with a warning. The `.xosc` of a junction holds a `LanePosition` for each state.
+A `t_junction` road gets all six files. The GIF draws the lanes of the junction as the SVG does.
+The OpenLABEL file of a junction has `metadata`, `ontologies`, `objects` and `frames`, and no
+tags. The `.xosc` of a junction holds a `LanePosition` for each state.
 The tool computes it from the path frame of the state and the map of the lane graph to the
 XODR roads. See
 [T-junction roads](output-formats.md#t-junction-roads).

@@ -263,6 +263,21 @@ impl Projection {
         }
     }
 
+    /// The projection of a road: the straight road fills the canvas, and a junction keeps one
+    /// scale on both axes ([`Projection::new_uniform`]).
+    pub(crate) fn for_road(
+        road: &RoadSpec,
+        bounds: &ViewportBounds,
+        drawable_width: f64,
+        drawable_height: f64,
+    ) -> Self {
+        if road.as_straight().is_some() {
+            Self::new(bounds, drawable_width, drawable_height)
+        } else {
+            Self::new_uniform(bounds, drawable_width, drawable_height)
+        }
+    }
+
     /// Map a scenario-space `(x, y)` into render space, offset from
     /// `(origin_x, origin_y)`.
     pub fn transform(&self, x: f64, y: f64, origin_x: f64, origin_y: f64) -> (f64, f64) {
