@@ -301,6 +301,10 @@ pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("simple_bidirectional.yaml", Expect::Solvable),
     ("speed_limit_violation.yaml", Expect::Solvable),
     ("turn_across_path.yaml", Expect::Solvable),
+    ("turn_across_path_batch.yaml", Expect::Solvable),
+    ("turn_across_path_bicycle.yaml", Expect::Solvable),
+    ("turn_across_path_min_pet.yaml", Expect::Solvable),
+    ("turn_across_path_pet_violate.yaml", Expect::Solvable),
     ("unsafe_following.yaml", Expect::Solvable),
     ("with_import.yaml", Expect::Solvable),
 ];

@@ -58,6 +58,33 @@ cargo run --release -- -i examples/turn_across_path.yaml -o output/
 python3 scripts/esmini_compare.py examples/turn_across_path.yaml
 ```
 
+### turn_across_path_min_pet.yaml
+The same junction as `turn_across_path.yaml`. The optimizer (`optimize: { minimize: pet, actors: [ego, npc] }`) finds the smallest PET that the range allows. The result is 2 steps (0.50 s).
+```bash
+cargo run --release -- -i examples/turn_across_path_min_pet.yaml -o output/
+python3 scripts/esmini_compare.py examples/turn_across_path_min_pet.yaml
+```
+
+### turn_across_path_pet_violate.yaml
+The same junction, with `constraint_modes: { pet: violate }`. The solved PET is outside the range of `pet`. The CLI reports the PET violation. The zone exclusion and the order of the actors stay in Enforce mode.
+```bash
+cargo run --release -- -i examples/turn_across_path_pet_violate.yaml -o output/
+python3 scripts/esmini_compare.py examples/turn_across_path_pet_violate.yaml
+```
+
+### turn_across_path_bicycle.yaml
+The same junction with `coordinate_system: bicycle`. The bicycle model drives the curved path of the ego. The wheelbase is 2.7 m and the largest steering angle is 0.6 rad. The minimum turn radius is then 3.95 m. The left turn has a radius of 7.25 m, so the turn is possible.
+```bash
+cargo run --release -- -i examples/turn_across_path_bicycle.yaml -o output/
+python3 scripts/esmini_compare.py examples/turn_across_path_bicycle.yaml
+```
+
+### turn_across_path_batch.yaml
+The same junction with `num_scenarios: 4`. The solver writes four different scenarios (`scenario_0` to `scenario_3`). `scripts/esmini_compare.py` needs one scenario, so it does not run on this file.
+```bash
+cargo run --release -- -i examples/turn_across_path_batch.yaml -o output/
+```
+
 ---
 
 ## Bicycle Model Scenarios
