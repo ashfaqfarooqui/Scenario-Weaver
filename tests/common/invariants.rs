@@ -442,7 +442,7 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// | `max_velocity` | `VelocityLT`, each actor: `\|s_dot\| ≤ max_velocity` | largest `\|s_dot\|` of any actor |
 /// | `min_velocity` | `VelocityGT`, each actor: `\|s_dot\| ≥ min_velocity` | smallest `\|s_dot\|` of any actor |
 /// | `min_lateral_distance` | `RectangularDistanceGT`, each pair: `\|dx\| ≥ W ∨ \|dy\| ≥ d`, `W` from [`lateral_relevance_window`] | smallest `max(\|dx\| − W, \|dy\| − d)` of any pair |
-/// | `max_relative_velocity` | `¬RelativeVelocityGT`, each pair: `\|vx1 − vx2\| ≤ v` | largest `\|vx1 − vx2\|` of any pair |
+/// | `max_relative_velocity` | `¬RelativeVelocityGT`, each pair: `\|s_dot1 − s_dot2\| ≤ v` | largest `\|s_dot1 − s_dot2\|` of any pair |
 ///
 /// `max_velocity`, `min_velocity`, `min_lateral_distance` and
 /// `max_relative_velocity` are `Option`s. When the spec does not set the
@@ -647,7 +647,7 @@ fn check_per_step_constraint_modes(
     let modes = &spec.constraint_modes;
     // The speed along the path, as the encoder bounds it (`s_dot = vx` on the straight road).
     let speed = |s: &State| path_speed(s).abs();
-    let dvx = |s1: &State, s2: &State| (s1.velocity().vx - s2.velocity().vx).abs();
+    let relative_speed = |s1: &State, s2: &State| (path_speed(s1) - path_speed(s2)).abs();
     let dx = |s1: &State, s2: &State| (s1.position().x - s2.position().x).abs();
     let dy = |s1: &State, s2: &State| (s1.position().y - s2.position().y).abs();
 
@@ -686,10 +686,10 @@ fn check_per_step_constraint_modes(
     if let Some(dvmax) = spec.max_relative_velocity {
         let worst = per_pair(
             scenario,
-            |s1, s2| dvmax - dvx(s1, s2),
-            |s1, s2| format!("|vx1 - vx2| = {:.9}", dvx(s1, s2)),
+            |s1, s2| dvmax - relative_speed(s1, s2),
+            |s1, s2| format!("|s_dot1 - s_dot2| = {:.9}", relative_speed(s1, s2)),
         );
-        let bound = format!("|vx1 - vx2| <= {dvmax} m/s");
+        let bound = format!("|s_dot1 - s_dot2| <= {dvmax} m/s");
         let mode = modes.max_relative_velocity();
         judge(scenario, out, "max_relative_velocity", mode, &bound, worst);
     }

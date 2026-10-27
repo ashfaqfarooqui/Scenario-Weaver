@@ -103,7 +103,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// | **`RectangularDistanceGT`** (`min_lateral_distance`) | `scenarios/mod.rs::push_lateral_distance_bound`, every pair of every scenario type, all three modes | `min_lateral_distance` block, **guarded**: `\|dy\| >= d` is required only where `\|dx\| < W`, `W = ` [`lateral_relevance_window`] | **agrees** — same window function, same non-strict boundary. Any pair that is ever in one lane (a cut-in, an overtake, a crossing pedestrian) breaks the unguarded reading, so the guard is the property, not a relaxation of it (SW-51, SWT-45) |
     /// | **`VelocityLT`** (`max_velocity`) | `scenarios/mod.rs:262`, all actors, unguarded | per-actor `\|s_dot\|` check | measured (a test-only re-derivation also exists in `tests/common/invariants.rs`) |
     /// | **`VelocityGT`** (`min_velocity`) | `scenarios/mod.rs:274`, all actors, unguarded | per-actor `\|s_dot\|` check | measured. No corpus example sets it; covered by a constructed test below |
-    /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs:245`, all pairs, unguarded, negated polarity | per-pair `\|vx1-vx2\|` check | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field |
+    /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all pairs, no lane guard, negated polarity; `false` on a pair with no shared frame | per-pair `\|s_dot1-s_dot2\|` check, on a pair with a shared frame only | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field. A `Crossing` pair gets no check: the encoder does not bound it, and `turn_across_path` rejects the key |
     /// | **`RectangularDistanceGT`** (pedestrian `min_distance`) | `pedestrian_crossing.rs:75`, `Enforce` only | box check for pairs containing a pedestrian, rather than the generic `same_lane`-gated `\|dx\|` — a pedestrian's lane is pinned to 0 (`pedestrian_crossing.rs:232`) and so is the ego's, making `same_lane` structurally true | **measured differently from the generic pair check** — see doc note on the pedestrian branch below |
     /// | **`PedestrianTTCGT`** (pedestrian `min_ttc`) | `pedestrian_crossing.rs:128`, `Enforce` only | guarded ego-behind/on-road TTC check, mirroring the encoder's own guard | **measured differently**, same root cause as the row above |
     ///
@@ -482,13 +482,18 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     // `RelativeVelocityGT` (`max_relative_velocity`).
                     // `scenarios/mod.rs` lowers this for every pair,
                     // unguarded by lane, with `Negated` polarity: the safe
-                    // condition is `|vx1 - vx2| <= max_relative_velocity`
+                    // condition is `|s_dot1 - s_dot2| <= max_relative_velocity`
                     // (non-strict — the negation of the encoder's strict
                     // `.gt`). See `unsafe_following.yaml`, an adversarial
                     // corpus example built to violate exactly this field.
+                    // The speeds are `s_dot`, as in `measures::relative_speed_above`.
+                    // On the straight road `s_dot = vx`. A pair with no shared frame
+                    // does not get to this check: the atom is `false` there.
                     if let Some(max_rel_vel) = self.spec.max_relative_velocity {
-                        let rel_vel =
-                            relative_speed_f64(state1.velocity().vx, state2.velocity().vx);
+                        let rel_vel = relative_speed_f64(
+                            path_position_and_speed(state1).1,
+                            path_position_and_speed(state2).1,
+                        );
                         if rel_vel > max_rel_vel + METRIC_TOL {
                             let time = t as f64 * self.spec.time_step;
                             violations.push(Violation {

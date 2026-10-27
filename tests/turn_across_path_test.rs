@@ -193,12 +193,15 @@ fn a_junction_state_off_its_band_fails_containment() {
     assert_eq!(fired, [Invariant::Containment].into());
 }
 
-/// Each error of a junction spec names its key: a straight-road key on a junction, a start
-/// that the junction cannot place, a missing PET, and `turn_across_path` on a straight road.
+/// Each error of a junction spec names its key: a straight-road key on a junction, a pair key
+/// that needs a shared frame, a start that the junction cannot place, a missing PET, and
+/// `turn_across_path` on a straight road. The pair of a `turn_across_path` run crosses, thus
+/// the encoder does not bound `max_relative_velocity` there and the validator does not check
+/// it.
 #[test]
 fn each_junction_spec_error_names_its_key() {
     let base = spec_yaml("");
-    let rows: [(&str, String, &str); 10] = [
+    let rows: [(&str, String, &str); 11] = [
         (
             "lane on a junction actor",
             base.replacen("    role: ego\n", "    role: ego\n    lane: 0\n", 1),
@@ -213,6 +216,12 @@ fn each_junction_spec_error_names_its_key() {
             "min_ttc on a junction",
             spec_yaml("min_ttc: 2.0"),
             "a `t_junction` road takes no `min_ttc`",
+        ),
+        (
+            "max_relative_velocity on a junction",
+            spec_yaml("max_relative_velocity: 5.0"),
+            "turn_across_path takes no `max_relative_velocity`: the paths of the ego and the \
+             npc cross and have no shared frame",
         ),
         (
             "min_ttc mode on a junction",
