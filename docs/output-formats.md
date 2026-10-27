@@ -118,10 +118,14 @@ solver produced, with nothing lost to a lossy export step.
   - On the straight road the path is `road`. Its reference line is the road edge `y = 0` in
     the `+x` direction. Thus `s = x`, `d = y`, and the rates are equal to the `cartesian`
     values.
-  - The cartesian model and a pedestrian get the heading from `atan2(d_dot, s_dot)`. If the
+  - The heading is the heading of the path tangent at `s` plus the heading of the actor relative
+    to that tangent. The two rules below give the relative part. On the straight road the
+    tangent heading is `0`, so the relative part is the whole heading. On a path with a curve,
+    for example in a junction, the tangent heading is not `0`.
+  - The cartesian model and a pedestrian get the relative heading from `atan2(d_dot, s_dot)`. If the
     actor does not move, the heading is its travel direction: `0` for `direction: 1`, `π` for
     `direction: -1`, `π/2` for a `left_to_right` pedestrian and `-π/2` for `right_to_left`.
-  - The bicycle model gets the heading from its heading θ: θ for `direction: 1`, and `π - θ`
+  - The bicycle model gets the relative heading from its heading θ: θ for `direction: 1`, and `π - θ`
     for `direction: -1`.
   - The extraction of a solved scenario always writes `frenet`. JSON from an older version does
     not have it. Such JSON still loads, with no path frame.
