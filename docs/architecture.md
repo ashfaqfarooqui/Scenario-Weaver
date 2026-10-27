@@ -130,6 +130,13 @@ OpenLABEL 1.0.0 `.ol.json` with one object per actor and one frame per time step
 The XODR is written before the XOSC so the road filename is ready for the XOSC to
 reference. See [output formats](output-formats.md) for the details of each.
 
+A `t_junction` road gets four of the six: JSON, `.xosc`, `.xodr` and `.svg`. The GIF and the
+OpenLABEL exporter describe a straight road only. They return an error for a junction, and the
+CLI skips them with a warning. The `.xosc` of a junction holds a `LanePosition` for each state.
+The tool computes it from the path frame of the state and the map of the lane graph to the
+XODR roads. See
+[T-junction roads](output-formats.md#t-junction-roads).
+
 ## The encoder architecture
 
 The solver layer supports more than one coordinate system without duplicating the
@@ -218,9 +225,25 @@ to the left. A lane is a band of `d` on a path (`Path`, `PathLane`). On the stra
 reference line is `y = 0`, thus `s = x` and `d = y`, and lane `i` is the band
 `d ∈ [i·w, (i+1)·w]`. See [coordinate systems](coordinate-systems.md#the-path-frame).
 
-Stage 1 compiles only the straight road: one path (`STRAIGHT_PATH`) with one band for each lane.
-Each actor is on that path (`actor_paths` in `src/solver/encoder.rs`). The compiler also accepts
-a network of lanes made of lines and arcs (`RoadNetwork::Lanes`), but no YAML key builds one.
+The road of the YAML (`RoadSpec`) has two forms. The path of each actor comes from
+`ScenarioModel::actor_paths`.
+
+- The straight road has one path (`STRAIGHT_PATH`) with one band for each lane. Every actor is on
+  that path.
+- The `t_junction` road is a network of lanes made of lines and arcs (`RoadNetwork::Lanes`,
+  `RoadNetwork::t_junction` in `src/road/network.rs`). The lanes follow each other in `s`, and a
+  path is a chain of lanes. The compiler makes three paths from the preset: `left_turn` (stem to
+  north arm), `straight_nb` and `straight_sb`. The `left_turn` path has an arc. The compiler
+  gives the curvature of each segment (`Path::curvature_profile`). The encoders use it for the
+  curve speed cap (see
+  [z3_constraints.md](z3_constraints.md#13-curve-speed-cap)).
+
+On a junction, two paths can cross. The compiler finds the conflict zone of each path
+(`src/road/zones.rs`): the `s` interval in which its lane band overlaps the band of the other
+path. The pair gets the relation `Crossing { zone_a, zone_b }`. The scenario type
+`turn_across_path` reads the two zones through the atom `InLane` on a zone name. The solver and
+the validator measure the PET from the same zones (`pet_steps` in `src/solver/measures.rs`).
+The PET is a count of whole time steps.
 
 For each pair of paths, the lane graph gives one `PairRelation`:
 
@@ -292,7 +315,7 @@ safety formula (most scenario types keep the default), and
 `add_z3_constraints` for the rare case that needs direct Z3 assertions beyond the LTL
 encoding.
 
-Five scenario types ship today. The `ScenarioType` enum in `src/dsl/types.rs` maps
+Six scenario types ship today. The `ScenarioType` enum in `src/dsl/types.rs` maps
 each YAML `scenario_type` value to its model through `get_model`:
 
 | `scenario_type` | Model | Behavior |
@@ -302,6 +325,7 @@ each YAML `scenario_type` value to its model through `get_model`:
 | `overtake_left` | `OvertakeLeftModel` | NPC overtakes ego via the left lane |
 | `pedestrian_crossing` | `PedestrianCrossingModel` | pedestrian crosses while ego approaches |
 | `head_on` | `HeadOnModel` | ego overtakes into the oncoming lane on a bidirectional road |
+| `turn_across_path` | `TurnAcrossPathModel` | on a `t_junction` road, ego turns left across the path of an NPC |
 
 Adding a new type means implementing the trait and registering the variant. The full
 walkthrough is in [creating scenario types](creating-scenario-types.md).
@@ -336,13 +360,22 @@ from 1.86 m of its declared 60 m range to 48 m, and the ego's from no spread
 shows the aggregate effect: min pairwise L∞ distance rose from 0.0108 to 0.4000, mean
 from 0.0516 to 0.6950.
 
+On a junction, the parser turns `distance_to_zone` into a `position:` range on the path of the
+actor. The solver stratifies that range.
+
+The diversity report reads `s` and `s_dot` of the path frame of each state, and the lane
+signature of a state holds its path id. On the straight road these are `x` and `vx`.
+
 The **blocking clause** stays underneath as a safety net. It is not the primary
 mechanism. After each solve it asserts a clause that excludes a near duplicate
 (0.5 m / 0.2 m/s at `t = 0`) of the solution just found. Two scenarios then cannot be
-near duplicates, even if their strata collapse under the fallback ladder described below.
-The clause does not by itself produce spread, and it does not touch anything beyond the
-`t = 0` position and velocity. See
+near duplicates, even if their strata collapse under the fallback ladder described below. The
+clause does not by itself produce spread, and it does not touch anything beyond the `t = 0`
+position and velocity. See
 [blocking clauses](z3_constraints.md#6-multi-scenario-blocking-clauses).
+
+The clause compares `s` and `s_dot` of each actor on its own path. On a junction path these
+differ from the world `x` and `vx`.
 
 Neither mechanism reaches manoeuvre structure. `distinct_lane_sequences` on the same
 run is `1/5` before and after: every scenario still performs the same lane change at
@@ -400,6 +433,7 @@ src/
     overtake_left.rs
     pedestrian_crossing.rs
     head_on.rs
+    turn_across_path.rs      junction model: zone atoms and the PET formulas
   scenario/
     model.rs                 Scenario, ActorTrajectory, State, ValidationInfo
     lane_ids.rs              Lane-id mapping shared by the XOSC and XODR exporters

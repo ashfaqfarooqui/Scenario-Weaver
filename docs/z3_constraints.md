@@ -1051,3 +1051,45 @@ line is the lane centre, so `s_dot` is the speed of the vehicle when `d = 0`.
 
 A line has `κ = 0` and gives no rule. The straight road has one line, so it gets no new
 assertion, and its scenarios do not change.
+
+---
+
+## 14. Post-encroachment time (PET)
+
+Source: `src/scenarios/turn_across_path.rs` (the formulas) and `pet_steps()` in
+`src/solver/measures.rs` (the measure).
+
+Two actors on paths with the relation `Crossing` have one conflict zone each. Let `E` be "the ego
+is in its zone" and `N` be "the NPC is in its zone". Each is the atom `InLane` with a zone name:
+`lo ≤ s[t] ≤ hi`, ends included (LRA).
+
+The PET is a whole number of steps. Let `last_N` be the last step of the NPC in its zone, and let
+`first_E` be the first step of the ego in its zone. Then the PET is `first_E - last_N - 1`
+steps.
+
+A negative value means that the two actors are in their zones at the same step.
+
+`turn_across_path` writes the PET bounds with the present atoms and `X`. It uses no new
+proposition. `N ∧ X ¬N` is true at the step `last_N`.
+
+| Bound | Formula | Nested `X` |
+|---|---|---|
+| PET of `k` steps or more (`pet.min`) | `G ((N ∧ X ¬N) → X(¬E ∧ X(¬E ∧ …)))` | `k` |
+| PET of `m` steps or less (`pet.max`) | `G ((N ∧ X ¬N) → X(E ∨ X(E ∨ …)))` | `m + 1` |
+
+`k` is `ceil(min / time_step)` and `m` is `floor(max / time_step)`. A tolerance of
+`1e-9` steps stops a quotient such as `1.1 / 0.1 = 11.000000000000002` from rounding up to 12
+(`PetSpec::min_steps` in `src/dsl/types.rs`). Each formula expands to a finite boolean formula
+over linear atoms, thus the encoding stays in QF_LRA. The minimum formula is a safety formula,
+and `constraint_modes.pet` sets its mode. The maximum formula is in the behaviour formula and
+has no mode.
+
+Two `F` formulas, `F N` and `F E`, make both actors reach their zones. Without them, an actor
+that stops before its zone makes each `G` formula true with no conflict.
+
+The optimizer target `minimize: pet` and the validator use the measure `pet_steps()`. For each
+actor, the first and the last step in the zone are `ite` chains over constant step numbers, thus
+the term is linear. The measure is valid only under a guard: each actor is in its zone at one
+step or more. The `f64` form `pet_steps_f64()` gives the same value to the validator. The value
+is `max(first_b - last_a - 1, first_a - last_b - 1)`. See
+[optimizer.md](optimizer.md#the-pet-target).

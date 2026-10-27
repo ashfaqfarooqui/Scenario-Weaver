@@ -8,6 +8,9 @@ finishes – none of them re-derives its own data, so the JSON, the `.xosc`, and
 disagree about what actually happened in a scenario. If you only need one format, generating all
 six still costs nothing extra: the solve dominates the runtime, not the export.
 
+A `t_junction` road gives four of the six formats: JSON, `.xosc`, `.xodr` and SVG. See
+[T-junction roads](#t-junction-roads).
+
 For how a scenario spec turns into that `Scenario` value in the first place, see
 [architecture.md](architecture.md); for the coordinate systems the trajectories are expressed in,
 see [coordinate-systems.md](coordinate-systems.md).
@@ -370,6 +373,41 @@ std::fs::write("scenario.ol.json", openlabel_json)?;
 # Ok(())
 # }
 ```
+
+---
+
+## T-junction roads
+
+A spec with the road `t_junction` (see [yaml-reference.md](yaml-reference.md#t_junction)) writes
+JSON, `.xosc`, `.xodr` and SVG. The example is
+[`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml).
+
+- **JSON.** The `frenet` block of each state gives the path (`left_turn` or `straight_sb`), `s`
+  and `d` on it. The `validation` block has the key `pet` (see
+  [`validation.pet`](#json-json)). It has no `min_ttc` and no `min_distance`. A junction state
+  has the lane index 0, because the path has one lane across it.
+- **`.xodr`.** The file has six roads and one `<junction>` with the id `100`. Three roads are
+  arms (`stem`, `south` and `north`, each 50 m long in the example) with `junction="-1"`. Three
+  connecting roads (`left_turn`, `nb_through` and `sb_through`) have `junction="100"`. The
+  `<junction>` has one `<connection>` for each connecting road. The roads use the same lines and
+  arcs as the solver (`JunctionLayout` in `src/scenario/lane_ids.rs`). A junction road has no
+  sidewalk.
+- **`.xosc`.** Each state of the `FollowTrajectoryAction` is a `LanePosition`. The tool takes the
+  lane of the path at the `s` of the state and maps it to a `roadId` and a `laneId` of the
+  `.xodr`. The `s` of the position is the distance on that road. The `offset` is the `d` of the
+  state from the centre of the lane. The heading is `frenet.heading`. Use the `.xosc` with the
+  `.xodr` of the same run.
+- **SVG.** The picture shows each lane of the junction as a closed outline, with one scale on
+  both axes. The picture shows the trajectories as on a straight road.
+- **GIF and OpenLABEL.** These two formats describe a straight road only. The exporters
+  (`export_scenario_to_gif`, `export_scenario_to_openlabel`) return an error that says
+  "needs a straight road; the road is `t_junction`". The CLI does not call them for a junction.
+  It logs a warning for each skipped file and writes the other four.
+
+To check the exports, run `python3 scripts/esmini_compare.py examples/turn_across_path.yaml`
+([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)). The script runs the tool, runs
+esmini 3.8.1 on the `.xosc`, and compares each pose of esmini with the solver trajectory. The
+script exits 1 if a distance is above 0.5 m or a heading is off by more than 0.05 rad.
 
 ---
 

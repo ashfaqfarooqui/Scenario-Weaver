@@ -16,8 +16,11 @@ a different solver, encoder, or search strategy.
 
 ## Constraint modes
 
-Each of the six controllable constraints (`min_ttc`, `min_distance`, `max_velocity`,
-`min_velocity`, `min_lateral_distance`, and `max_relative_velocity`) takes one of three modes:
+Each of the eight controllable constraints (`min_ttc`, `min_distance`, `max_velocity`,
+`min_velocity`, `min_lateral_distance`, `max_relative_velocity`, `zone_order`, and `pet`) takes
+one of three modes. The keys `zone_order` and `pet` belong to `turn_across_path` on a
+`t_junction` road (see [yaml-reference.md](yaml-reference.md#pet)). That road takes the keys
+`min_ttc` and `min_distance` in no mode.
 
 | Mode | LTL shape | Meaning |
 |------|-----------|---------|
@@ -69,7 +72,7 @@ message, and the bulk shorthand has no effect on the two fields.
 constraint_modes: violate_all   # or ignore_all (omit every constraint), or enforce_all (the default)
 ```
 
-**Per-constraint mapping** sets each of the six independently:
+**Per-constraint mapping** sets each of the eight independently:
 
 ```yaml
 constraint_modes:

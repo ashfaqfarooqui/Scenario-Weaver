@@ -45,7 +45,15 @@ pub trait ScenarioModel: Send + Sync {
 
 Only `generate_ltl` is required. Most scenario types implement `validate` and `generate_ltl` and
 take the default `generate_safety`; `add_z3_constraints` is rarely needed at all – none of the
-five current types override it.
+six current types override it.
+
+Two more methods have defaults that fit a straight road:
+
+- `actor_paths(spec)` gives the path of each actor in the lane graph. The default puts each actor
+  on the one path of the straight road. A junction type gives each actor one of the paths of the
+  road, for example `left_turn`.
+- `actor_zones(spec)` gives the conflict zone of each actor on its path. The default gives no
+  zone. The parser uses the zone to place an actor at its `distance_to_zone`.
 
 ## LTL propositions and combinators
 
@@ -108,8 +116,10 @@ graph gives one `PairRelation` for each pair of paths (`src/road/mod.rs`):
 | `Crossing { zone_a, zone_b }` | No. The lane bands overlap in one zone on each path. |
 | `None` | No. The lane bands do not overlap. |
 
-At this stage, the road compiler builds only the straight road. Each actor is on its one path,
-so each pair is `Parallel` with offset 0, and each pair atom is valid.
+On the straight road, each actor is on its one path, so each pair is `Parallel` with offset 0,
+and each pair atom is valid. On a `t_junction` road, the paths `left_turn` and `straight_sb` are
+`Crossing`, so a pair atom on the ego and the NPC stops generation. Use the zone atoms of
+[A junction scenario type](#a-junction-scenario-type-turn_across_path) for such a pair.
 
 These atoms are pair atoms: `Ahead`, `DistanceGT`, `Ttcgt`, `Approaching`,
 `RectangularDistanceGT` and `RelativeVelocityGT` need a shared frame (`Parallel` or `Merge`).
@@ -152,6 +162,10 @@ pair from `src/solver/measures.rs`. Do not write a second formula for it.
     step is enough.
   - `Ignore` adds nothing.
   - If `atoms` is empty (a pair field on a spec with one actor), all three modes add nothing.
+
+  The caller reads the mode of the field from `spec.constraint_modes`. There are eight keys. The
+  keys `zone_order` and `pet` are the modes of `turn_across_path` (`zone_order()` and `pet()` on
+  `ConstraintModes`).
 
   See [adversarial-generation.md](adversarial-generation.md) for what each mode means at the YAML
   level.
@@ -202,7 +216,39 @@ lane-change scenario types:
 `overtake_left` composes two sequential lane changes (into the passing lane, then back) the way
 `head_on`'s ego does.
 
-## The five current scenario types
+## A junction scenario type: `turn_across_path`
+
+`src/scenarios/turn_across_path.rs` is the model of a pair of actors whose paths cross. It runs
+on the `t_junction` road only. The ego is on the path `left_turn` and the NPC is on the path
+`straight_sb`. The relation of the two paths is `Crossing`: each path has one conflict zone, and
+the two paths share no `s` frame. Thus the model uses no pair atom. It uses `InLane` on a zone.
+
+- **`InLane` on a zone.** `LaneRef::Named(name)` names a lane of the lane graph or a zone of the
+  path of the actor. The name of a zone is `<path>~<other path>`, for example
+  `left_turn~straight_sb`. The atom is true when `s` of the actor is in the `s` interval of the
+  zone, ends included (`src/ltl/encode.rs`, `encode_proposition`). `E` is `InLane` of the ego in
+  its zone and `N` is `InLane` of the NPC in its zone.
+- **Zone exclusion and order.** `constraint_modes.zone_order` governs `G ¬(E ∧ N)` and
+  `G (E → Past)`. `Past` is `InLane` of the NPC on one of the lanes of its path after its zone.
+- **PET.** The PET is a whole number of steps. `pet.min` gives `k` steps, and the formula is
+  `G ((N ∧ X ¬N) → X(¬E ∧ X(¬E ∧ …)))` with `k` nested `X`. `constraint_modes.pet` governs it.
+  If `pet.max` gives `m` steps, `generate_ltl` adds `G ((N ∧ X ¬N) → X(E ∨ X(E ∨ …)))` with
+  `m + 1` nested `X`. The encoding is in [z3_constraints.md](z3_constraints.md#14-post-encroachment-time-pet).
+- **`F` on both zones.** `generate_ltl` requires that both actors reach their zones. Without this,
+  an actor that stops before its zone makes each `G` true and gives no conflict.
+- **Rejected keys.** `validate` rejects `min_lateral_distance` and `max_relative_velocity`,
+  because the paths have no shared frame. It also requires exactly one ego, one NPC and a `pet`
+  key. The model calls `push_constraint` for the zone formulas and `push_speed_bounds` for the
+  speed keys.
+- **Curve speed cap.** Both encoders cap the speed of a vehicle on the arc of the left turn. The
+  model does not state this cap. See
+  [z3_constraints.md](z3_constraints.md#13-curve-speed-cap).
+
+The example is [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml). Run
+`python3 scripts/esmini_compare.py examples/turn_across_path.yaml` to compare the exported
+`.xosc` with the solver trajectory in esmini.
+
+## The six current scenario types
 
 | Type | YAML value | One-line description |
 |------|------------|----------------------|
@@ -211,6 +257,7 @@ lane-change scenario types:
 | `OvertakeLeft` | `overtake_left` | NPC starts behind the ego, passes via the left lane (two sequential lane changes), and ends up ahead. |
 | `PedestrianCrossing` | `pedestrian_crossing` | A pedestrian crosses the road perpendicular to the ego's path while the ego approaches. |
 | `HeadOn` | `head_on` | The ego overtakes a slower vehicle on a bidirectional road, briefly entering the oncoming lane where a third actor approaches head-on. |
+| `TurnAcrossPath` | `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. A PET bound separates the two. |
 
 ## Step-by-step: adding a new scenario type
 

@@ -41,6 +41,32 @@ Each `State` in the output has a `frenet` block. It holds the path frame of the 
 `velocity` and `acceleration` stay in world coordinates. The two agree on the straight road. See
 [output-formats.md](./output-formats.md).
 
+### The path frame on a T-junction
+
+The `t_junction` road (see [yaml-reference.md](./yaml-reference.md#t_junction)) has three paths:
+`left_turn`, `straight_nb` and `straight_sb`. The scenario type gives each actor one path. For
+example, `turn_across_path` puts the ego on `left_turn` and the NPC on `straight_sb`.
+
+- The reference line of a path is the centre of its lane, made of lines and one arc. Thus
+  `d = 0` is the centre of the lane. The `left_turn` arc has the radius `1.5 * lane_width +
+  corner` (see [yaml-reference.md](./yaml-reference.md#t_junction)).
+- `s` and `d` are not `x` and `y`. The map from `(s, d)` to the world is the reference point at
+  `s` plus `d` along the normal (`path_to_world` in `src/solver/coordinate_encoder.rs`). On an
+  arc the velocity and the acceleration get the curvature terms.
+- The heading in the `frenet` block is the heading of the path tangent at `s` plus the heading
+  of the actor relative to that tangent.
+- The two paths of a pair can cross. They then have no shared `s` frame. A pair atom
+  (`DistanceGT`, `Ttcgt` and the others) is not valid on such a pair. The scenario type uses the
+  atom `InLane` on a conflict zone and the PET, a count of whole time steps, in its place.
+- On a curved segment the solver caps the speed along the path. The cap is
+  `sqrt(a_lat / |κ|)` for the curvature `κ` of the segment, where `a_lat` is
+  `rules.curve_lateral_acceleration` (3.0 m/s² by default). See
+  [z3_constraints.md](./z3_constraints.md#13-curve-speed-cap).
+
+Both models work on any path. The road does not select the model and does not restrict it.
+The key `coordinate_system` chooses the model as on a straight road. An actor on a junction
+path has the lane index 0, because the path has one lane across it.
+
 ---
 
 ## The two models at a glance

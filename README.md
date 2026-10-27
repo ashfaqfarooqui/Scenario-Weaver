@@ -17,6 +17,7 @@ Automatically generate diverse, safety-critical driving test scenarios from high
 - **Multiple coordinate systems** — Cartesian (x, y) and kinematic Bicycle (x, y, θ, v)
 - **Multi-scenario diversity** — stratified sampling gives each scenario its own part of each range. A seed makes a batch reproducible
 - **Six output formats** — JSON, OpenSCENARIO, OpenDRIVE, SVG, GIF, OpenLabel
+- **T-junction** — the `t_junction` road and `turn_across_path`: an ego turns left across an NPC path, with a PET bound
 
 ## Requirements
 
@@ -127,9 +128,31 @@ num_scenarios: 1
 
 Road definitions can be shared across files using `imports: [roads/3_lane_highway.yaml]`.
 
+## T-junction
+
+The road key `t_junction` builds a T-junction from three values: `lane_width`, `corner` and `arm_length`.
+The scenario type `turn_across_path` is the only type that accepts this road.
+
+The ego comes from the stem and turns left onto the north arm. The NPC drives from north to south. The two paths cross in one conflict zone.
+
+- The key `pet: { min, max }` sets the post-encroachment time (PET) of the two actors, in whole time steps.
+- The solver caps the speed of a vehicle on the arc of the left turn.
+- Each actor gives `distance_to_zone`, the distance from its start to its conflict zone. This key replaces `lane`, `direction` and `position`.
+
+```bash
+cargo run --release -- -i examples/turn_across_path.yaml -o output/
+python3 scripts/esmini_compare.py examples/turn_across_path.yaml
+```
+
+- [`examples/turn_across_path.yaml`](examples/turn_across_path.yaml) is the example spec.
+- [`scripts/esmini_compare.py`](scripts/esmini_compare.py) runs the exported `.xosc` in esmini. It compares each pose of esmini with the solver trajectory.
+- A junction scenario writes JSON, OpenSCENARIO, OpenDRIVE and SVG. The tool skips GIF and OpenLabel and logs a warning.
+- The YAML keys are in [docs/yaml-reference.md](docs/yaml-reference.md#t_junction). The exports are in [docs/output-formats.md](docs/output-formats.md#t-junction-roads).
+
 ## Output Formats
 
 Outputs JSON, OpenSCENARIO (.xosc), OpenDRIVE (.xodr), SVG, GIF, and OpenLabel (.ol.json) automatically.
+A `t_junction` road gives the first four only (see [T-junction](#t-junction)).
 See [docs/output-formats.md](docs/output-formats.md) for format details and programmatic Rust API.
 
 ## Development

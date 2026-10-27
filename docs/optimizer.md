@@ -12,6 +12,10 @@ a spec's constraints still allow.
 Use it when you need a specific boundary scenario rather than an arbitrary valid one: the
 tightest gap that still satisfies every constraint, or the safest scenario the spec admits.
 
+The key `optimization_target` and the CLI flag `--optimize` have four targets. The key
+`optimize` has a fifth target, `pet`, for a pair of actors on a `t_junction` road. See
+[The PET target](#the-pet-target).
+
 ## Usage
 
 ```bash
