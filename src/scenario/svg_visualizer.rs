@@ -4,12 +4,13 @@
 //! showing vehicle trajectories, lane layout, and safety metrics.
 
 use super::visualization_common::{
-    self, junction_lane_outlines, ActorVisualRole, LaneOutline, Projection, ViewportBounds,
+    self, junction_lane_outlines, smallest_pet, ActorVisualRole, LaneOutline, Projection,
+    ViewportBounds,
 };
 use crate::error::Result;
 use crate::scenario::model::Scenario;
 use std::fmt::Write;
-use svg::node::element::{Circle, Group, Line, Path, Rectangle, Text};
+use svg::node::element::{Circle, Group, Line, Path, Rectangle, TSpan, Text};
 use svg::Document;
 
 // Canvas dimensions (matched with GIF animator for consistency)
@@ -78,12 +79,8 @@ impl VisualizerConfig {
         // Compute scales
         let drawable_width = CANVAS_WIDTH - 2.0 * MARGIN;
         let drawable_height = CANVAS_HEIGHT - ROAD_MARGIN_TOP - MARGIN;
-        // A junction keeps one scale on both axes. The straight road fills the canvas.
-        let projection = if scenario.road.as_straight().is_some() {
-            Projection::new(&bounds, drawable_width, drawable_height)
-        } else {
-            Projection::new_uniform(&bounds, drawable_width, drawable_height)
-        };
+        let projection =
+            Projection::for_road(&scenario.road, &bounds, drawable_width, drawable_height);
 
         Self {
             canvas_width: CANVAS_WIDTH,
@@ -224,6 +221,29 @@ impl<'a> SvgVisualizer<'a> {
         } else {
             "✗ VIOLATED"
         };
+
+        if self.scenario.road.as_straight().is_none() {
+            // The pair has crossing paths and no shared frame, so there is no TTC and no
+            // distance along a lane. The status is a span of the same line, so the two cannot
+            // overlap.
+            let status = TSpan::new(status_text)
+                .set("font-weight", "bold")
+                .set("fill", status_color);
+            let text = Text::new(format!(
+                "PET: {} | Max Accel: {:.2} m/s² | Max Decel: {:.2} m/s² | Constraints: ",
+                crate::scenario::model::format_optional_metric(smallest_pet(val), "s"),
+                val.max_acceleration,
+                val.max_deceleration
+            ))
+            .set("x", self.config.canvas_width / 2.0)
+            .set("y", metrics_y)
+            .set("text-anchor", "middle")
+            .set("font-family", "Arial, sans-serif")
+            .set("font-size", 14)
+            .set("fill", COLOR_TEXT)
+            .add(status);
+            return document.add(group.add(text));
+        }
 
         // Metrics text
         let text = Text::new(format!(

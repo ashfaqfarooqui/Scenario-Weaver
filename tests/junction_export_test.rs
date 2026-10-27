@@ -220,13 +220,8 @@ fn attribute(svg: &str, marker: &str, name: &str) -> f64 {
     value.parse().expect("a number")
 }
 
-/// The SVG of a junction draws one outline for each of the nine lanes of the T-junction, and
-/// every point of every outline is on the road surface. The bounds of the drawing must hold
-/// every lane point. A drawing with the bounds of a straight road puts the arms outside.
-#[test]
-fn junction_svg_draws_each_lane_inside_the_road_surface() {
-    let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
-
+/// The road surface of the SVG as `(x0, y0, x1, y1)`.
+fn road_surface(svg: &str) -> (f64, f64, f64, f64) {
     let surface = "fill=\"#2A2A2A\"";
     let rect_start = svg[..svg.find(surface).expect("the road surface")]
         .rfind("<rect")
@@ -235,7 +230,11 @@ fn junction_svg_draws_each_lane_inside_the_road_surface() {
     let (x0, y0) = (attribute(rect, "<rect", "x"), attribute(rect, "<rect", "y"));
     let x1 = x0 + attribute(rect, "<rect", "width");
     let y1 = y0 + attribute(rect, "<rect", "height");
+    (x0, y0, x1, y1)
+}
 
+/// Every point of the nine lane outlines of the SVG of a junction, as `(x, y)`.
+fn lane_points(svg: &str) -> Vec<(f64, f64)> {
     let lane_paths: Vec<&str> = svg
         .split("<path ")
         .skip(1)
@@ -243,6 +242,7 @@ fn junction_svg_draws_each_lane_inside_the_road_surface() {
         .filter(|element| element.contains("id=\"lane_"))
         .collect();
     assert_eq!(lane_paths.len(), 9, "one path for each lane");
+    let mut points = Vec::new();
     for path in lane_paths {
         let data = path
             .split("d=\"")
@@ -254,14 +254,64 @@ fn junction_svg_draws_each_lane_inside_the_road_surface() {
             .filter_map(|token| token.parse().ok())
             .collect();
         assert!(numbers.len() >= 8, "a closed outline: {data}");
-        for point in numbers.chunks(2) {
-            let (x, y) = (point[0], point[1]);
-            assert!(
-                (x0 - 1e-6..=x1 + 1e-6).contains(&x) && (y0 - 1e-6..=y1 + 1e-6).contains(&y),
-                "lane point ({x}, {y}) is outside the road surface x {x0}..{x1}, y {y0}..{y1}"
-            );
-        }
+        points.extend(numbers.chunks(2).map(|point| (point[0], point[1])));
     }
+    points
+}
+
+/// The SVG of a junction draws one outline for each of the nine lanes of the T-junction, and
+/// every point of every outline is on the road surface. The bounds of the drawing must hold
+/// every lane point. A drawing with the bounds of a straight road puts the arms outside.
+#[test]
+fn junction_svg_draws_each_lane_inside_the_road_surface() {
+    let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
+    let (x0, y0, x1, y1) = road_surface(&svg);
+    for (x, y) in lane_points(&svg) {
+        assert!(
+            (x0 - 1e-6..=x1 + 1e-6).contains(&x) && (y0 - 1e-6..=y1 + 1e-6).contains(&y),
+            "lane point ({x}, {y}) is outside the road surface x {x0}..{x1}, y {y0}..{y1}"
+        );
+    }
+}
+
+/// The junction keeps one scale on both axes, so the T is narrower than the wide road area. It
+/// must be in the middle of the area: the box of the lanes has its centre at the centre of the
+/// road surface. In this scenario the lanes alone fix the bounds, so this holds on both axes.
+#[test]
+fn junction_svg_centres_the_lanes_on_the_road_surface() {
+    let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
+    let (x0, y0, x1, y1) = road_surface(&svg);
+    let points = lane_points(&svg);
+    let (lo_x, hi_x) = points.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+        (lo.min(p.0), hi.max(p.0))
+    });
+    let (lo_y, hi_y) = points.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+        (lo.min(p.1), hi.max(p.1))
+    });
+    let (dx, dy) = (
+        (lo_x + hi_x) / 2.0 - (x0 + x1) / 2.0,
+        (lo_y + hi_y) / 2.0 - (y0 + y1) / 2.0,
+    );
+    assert!(
+        dx.abs() < 1.0 && dy.abs() < 1.0,
+        "the lanes x {lo_x}..{hi_x}, y {lo_y}..{hi_y} are off the centre of the road surface \
+         x {x0}..{x1}, y {y0}..{y1} by ({dx}, {dy}) px"
+    );
+}
+
+/// A junction has no TTC and no distance along a lane. The metrics line of the SVG shows the
+/// PET, as the GIF overlay does.
+#[test]
+fn junction_svg_metrics_line_shows_pet_not_ttc() {
+    let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
+    let metrics = svg
+        .split("id=\"metrics\"")
+        .nth(1)
+        .and_then(|rest| rest.split("</g>").next())
+        .expect("the metrics group");
+    assert!(metrics.contains("PET: "), "no PET in {metrics}");
+    assert!(!metrics.contains("Min TTC"), "a TTC in {metrics}");
+    assert!(!metrics.contains("Min Distance"), "a distance in {metrics}");
 }
 
 /// A junction writes a GIF and an OpenLABEL file. The GIF has more than one frame. The

@@ -3,7 +3,9 @@
 //! Converts internal Scenario data structures to animated GIF showing
 //! vehicle trajectories evolving over time with real-time metrics overlay.
 
-use super::visualization_common::{self, ActorVisualRole, Projection, ViewportBounds};
+use super::visualization_common::{
+    self, smallest_pet, ActorVisualRole, Projection, ViewportBounds,
+};
 use crate::error::{Result, ScenarioGenError};
 use crate::scenario::model::{ActorTrajectory, Scenario, Velocity};
 use ab_glyph::{FontArc, PxScale};
@@ -544,13 +546,7 @@ impl<'a> GifAnimator<'a> {
         if is_junction {
             // The pair has crossing paths and no shared frame, so there is no TTC and no
             // distance along a lane. Show the smallest PET of the scenario.
-            let pet = self
-                .scenario
-                .validation
-                .pet
-                .iter()
-                .filter_map(|pair| pair.seconds)
-                .reduce(f64::min);
+            let pet = smallest_pet(&self.scenario.validation);
             let pet_text = format!(
                 "PET: {}",
                 crate::scenario::model::format_optional_metric(pet, "s")

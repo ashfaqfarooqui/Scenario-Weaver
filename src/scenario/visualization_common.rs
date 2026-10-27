@@ -12,7 +12,7 @@
 
 use crate::dsl::types::RoadSpec;
 use crate::road::{RoadNetwork, Segment};
-use crate::scenario::model::Scenario;
+use crate::scenario::model::{Scenario, ValidationInfo};
 
 /// A colour defined once, in both forms its two consumers need:
 /// an SVG hex string and an `[u8; 3]` RGB triple (the `image` crate's `Rgb<u8>`
@@ -143,6 +143,16 @@ impl ViewportBounds {
     }
 }
 
+/// The smallest PET of the scenario in seconds, or `None` if no pair has a PET. The SVG header
+/// and the GIF overlay show it on a road that is not straight.
+pub(crate) fn smallest_pet(validation: &ValidationInfo) -> Option<f64> {
+    validation
+        .pet
+        .iter()
+        .filter_map(|pair| pair.seconds)
+        .reduce(f64::min)
+}
+
 /// Points on an arc of a lane edge. A line needs only its two ends.
 const ARC_POINTS: usize = 16;
 
@@ -252,14 +262,18 @@ impl Projection {
     }
 
     /// Like [`Projection::new`], but with one scale for both axes, so that a lane keeps its
-    /// shape. The scale is the smaller of the two. The drawing starts at the top left.
+    /// shape. The scale is the smaller of the two. The drawing is in the centre of the free
+    /// axis: the unused width (or height) is split in two equal margins.
     pub fn new_uniform(bounds: &ViewportBounds, drawable_width: f64, drawable_height: f64) -> Self {
         let projection = Self::new(bounds, drawable_width, drawable_height);
         let scale = projection.x_scale.min(projection.y_scale);
+        let free_width = drawable_width / scale - bounds.width();
+        let free_height = drawable_height / scale - bounds.height();
         Self {
+            x_min: bounds.x_min - free_width / 2.0,
+            y_max: bounds.y_max + free_height / 2.0,
             x_scale: scale,
             y_scale: scale,
-            ..projection
         }
     }
 
