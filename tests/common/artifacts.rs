@@ -119,3 +119,36 @@ pub fn assert_valid_xodr(xodr: &str, label: &str) {
         "{label}: xodr parsed but has no <road> elements"
     );
 }
+
+/// The world point and the heading of the point `(s, t)` of the reference line of `road`,
+/// in closed form from the line or arc `<geometry>` at `s`. In ASAM OpenDRIVE, positive `t`
+/// is on the left. An `s` less than the start of the road uses the first geometry.
+pub fn xodr_world(road: &opendrive::road::Road, s: f64, t: f64) -> (f64, f64, f64) {
+    use opendrive::road::geometry::geometry_type::GeometryType;
+    use uom::si::{angle::radian, curvature::radian_per_meter, length::meter};
+    const EPS: f64 = 1e-6;
+    let geometry = road
+        .plan_view
+        .geometry
+        .iter()
+        .rev()
+        .find(|g| g.s.get::<meter>() <= s + EPS)
+        .unwrap_or(&road.plan_view.geometry[0]);
+    let (x0, y0) = (geometry.x.get::<meter>(), geometry.y.get::<meter>());
+    let h0 = geometry.hdg.get::<radian>();
+    let ds = s - geometry.s.get::<meter>();
+    let (x, y, h) = match &geometry.r#type {
+        GeometryType::Line(_) => (x0 + ds * h0.cos(), y0 + ds * h0.sin(), h0),
+        GeometryType::Arc(arc) => {
+            let k = arc.curvature.get::<radian_per_meter>();
+            let h = h0 + k * ds;
+            (
+                x0 + (h.sin() - h0.sin()) / k,
+                y0 - (h.cos() - h0.cos()) / k,
+                h,
+            )
+        }
+        other => panic!("road {}: no closed form for geometry {other:?}", road.id),
+    };
+    (x - t * h.sin(), y + t * h.cos(), h)
+}

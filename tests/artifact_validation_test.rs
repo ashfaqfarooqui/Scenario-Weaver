@@ -354,37 +354,6 @@ fn xodr_lane_centre_t(road: &opendrive::road::Road, lane_id: i64) -> Option<f64>
     Some(lane_id.signum() as f64 * (inner + own / 2.0))
 }
 
-/// The point at `(s, t)` of the reference line of `road`, from the line or arc
-/// `<geometry>` at `s`. It is the closed form of `lane_centre` in `junction_export_test.rs`.
-fn xodr_world(road: &opendrive::road::Road, s: f64, t: f64) -> (f64, f64) {
-    use opendrive::road::geometry::geometry_type::GeometryType;
-    use uom::si::{angle::radian, curvature::radian_per_meter};
-    let geometry = road
-        .plan_view
-        .geometry
-        .iter()
-        .rev()
-        .find(|g| g.s.get::<meter>() <= s + EPS)
-        .unwrap_or(&road.plan_view.geometry[0]);
-    let (x0, y0) = (geometry.x.get::<meter>(), geometry.y.get::<meter>());
-    let h0 = geometry.hdg.get::<radian>();
-    let ds = s - geometry.s.get::<meter>();
-    let (x, y, h) = match &geometry.r#type {
-        GeometryType::Line(_) => (x0 + ds * h0.cos(), y0 + ds * h0.sin(), h0),
-        GeometryType::Arc(arc) => {
-            let k = arc.curvature.get::<radian_per_meter>();
-            let h = h0 + k * ds;
-            (
-                x0 + (h.sin() - h0.sin()) / k,
-                y0 - (h.cos() - h0.cos()) / k,
-                h,
-            )
-        }
-        other => panic!("road {}: no closed form for geometry {other:?}", road.id),
-    };
-    (x - t * h.sin(), y + t * h.cos())
-}
-
 /// The world point of a junction `LanePosition`: the centre of lane `laneId` of road
 /// `roadId` at `s`, moved by `offset` to the left.
 fn junction_vertex_world(
@@ -400,7 +369,8 @@ fn junction_vertex_world(
             vertex.road_id, vertex.lane_id
         )
     });
-    xodr_world(road, vertex.s, t + vertex.offset)
+    let (x, y, _) = common::artifacts::xodr_world(road, vertex.s, t + vertex.offset);
+    (x, y)
 }
 
 /// [`check_xodr_road_length_covers_trajectories`] and

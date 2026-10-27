@@ -12,7 +12,6 @@ mod common;
 use opendrive::core::OpenDrive;
 use opendrive::junction::contact_point::ContactPoint;
 use opendrive::road::element_type::ElementType;
-use opendrive::road::geometry::geometry_type::GeometryType;
 use opendrive::road::Road;
 use scenario_weaver::dsl::types::{RoadSpec, RulesSpec, TJunctionSpec};
 use scenario_weaver::scenario::model::{
@@ -22,7 +21,7 @@ use scenario_weaver::{
     export_scenario_to_gif, export_scenario_to_openlabel, export_scenario_to_svg,
     export_scenario_to_xodr, export_scenario_to_xosc,
 };
-use uom::si::{angle::radian, curvature::radian_per_meter, length::meter};
+use uom::si::length::meter;
 
 const LANE_WIDTH: f64 = 3.5;
 const TOL: f64 = 1e-9;
@@ -50,34 +49,9 @@ fn road_by_id<'a>(doc: &'a OpenDrive, id: &str) -> &'a Road {
         .unwrap_or_else(|| panic!("no road {id}"))
 }
 
-/// The point and the heading of the centre of lane `lane` of `road` at `s`, from the line or
-/// arc `<geometry>` at `s`. The centre of lane -1 is at `t = -w/2`, of lane +1 at `t = w/2`.
-fn lane_centre(road: &Road, lane: i64, s: f64) -> (f64, f64, f64) {
-    let geometry = road
-        .plan_view
-        .geometry
-        .iter()
-        .rev()
-        .find(|g| g.s.get::<meter>() <= s + TOL)
-        .expect("a geometry at s");
-    let (x0, y0) = (geometry.x.get::<meter>(), geometry.y.get::<meter>());
-    let h0 = geometry.hdg.get::<radian>();
-    let ds = s - geometry.s.get::<meter>();
-    let (x, y, h) = match &geometry.r#type {
-        GeometryType::Line(_) => (x0 + ds * h0.cos(), y0 + ds * h0.sin(), h0),
-        GeometryType::Arc(arc) => {
-            let k = arc.curvature.get::<radian_per_meter>();
-            let h = h0 + k * ds;
-            (
-                x0 + (h.sin() - h0.sin()) / k,
-                y0 - (h.cos() - h0.cos()) / k,
-                h,
-            )
-        }
-        other => panic!("road {}: unexpected geometry {other:?}", road.id),
-    };
-    let t = lane.signum() as f64 * LANE_WIDTH / 2.0;
-    (x - t * h.sin(), y + t * h.cos(), h)
+/// The lateral position `t` of the centre of lane `lane`: -w/2 for lane -1, w/2 for lane +1.
+fn lane_t(lane: i64) -> f64 {
+    lane.signum() as f64 * LANE_WIDTH / 2.0
 }
 
 /// The `s` of the end `contact` of `road`.
@@ -158,8 +132,8 @@ fn junction_xodr_links_meet_at_the_lane_centres() {
                     "road {} at s = {end} and road {} lane {other_lane}",
                     road.id, other.id
                 ),
-                lane_centre(road, -1, end),
-                lane_centre(other, other_lane, contact_s(other, contact)),
+                common::artifacts::xodr_world(road, end, lane_t(-1)),
+                common::artifacts::xodr_world(other, contact_s(other, contact), lane_t(other_lane)),
                 other_lane < 0,
             );
         }
@@ -201,8 +175,8 @@ fn junction_xodr_links_meet_at_the_lane_centres() {
         };
         assert_meet(
             &format!("connection {}", connection.id),
-            lane_centre(incoming, link.from, s_incoming),
-            lane_centre(road, link.to, 0.0),
+            common::artifacts::xodr_world(incoming, s_incoming, lane_t(link.from)),
+            common::artifacts::xodr_world(road, 0.0, lane_t(link.to)),
             link.from < 0,
         );
     }
