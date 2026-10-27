@@ -204,7 +204,7 @@ impl<'a> SvgVisualizer<'a> {
 
     /// Add metrics bar with safety information
     fn add_metrics_bar(&self, document: Document) -> Document {
-        let mut group = Group::new().set("id", "metrics");
+        let group = Group::new().set("id", "metrics");
 
         let val = &self.scenario.validation;
         let metrics_y = 80;
@@ -222,19 +222,29 @@ impl<'a> SvgVisualizer<'a> {
             "✗ VIOLATED"
         };
 
-        if self.scenario.road.as_straight().is_none() {
+        // The status is a span of the same line, so the two cannot overlap.
+        let status = TSpan::new(status_text)
+            .set("font-weight", "bold")
+            .set("fill", status_color);
+        let line = if self.scenario.road.as_straight().is_none() {
             // The pair has crossing paths and no shared frame, so there is no TTC and no
-            // distance along a lane. The status is a span of the same line, so the two cannot
-            // overlap.
-            let status = TSpan::new(status_text)
-                .set("font-weight", "bold")
-                .set("fill", status_color);
-            let text = Text::new(format!(
+            // distance along a lane.
+            format!(
                 "PET: {} | Max Accel: {:.2} m/s² | Max Decel: {:.2} m/s² | Constraints: ",
                 crate::scenario::model::format_optional_metric(smallest_pet(val), "s"),
                 val.max_acceleration,
                 val.max_deceleration
-            ))
+            )
+        } else {
+            format!(
+                "Min TTC: {} | Min Distance: {} | Max Accel: {:.2} m/s² | Max Decel: {:.2} m/s² | Constraints: ",
+                crate::scenario::model::format_optional_metric(val.min_ttc, "s"),
+                crate::scenario::model::format_optional_metric(val.min_distance, "m"),
+                val.max_acceleration,
+                val.max_deceleration
+            )
+        };
+        let text = Text::new(line)
             .set("x", self.config.canvas_width / 2.0)
             .set("y", metrics_y)
             .set("text-anchor", "middle")
@@ -242,37 +252,7 @@ impl<'a> SvgVisualizer<'a> {
             .set("font-size", 14)
             .set("fill", COLOR_TEXT)
             .add(status);
-            return document.add(group.add(text));
-        }
-
-        // Metrics text
-        let text = Text::new(format!(
-            "Min TTC: {} | Min Distance: {} | Max Accel: {:.2} m/s² | Max Decel: {:.2} m/s² | Constraints: ",
-            crate::scenario::model::format_optional_metric(val.min_ttc, "s"),
-            crate::scenario::model::format_optional_metric(val.min_distance, "m"),
-            val.max_acceleration,
-            val.max_deceleration
-        ))
-            .set("x", self.config.canvas_width / 2.0)
-            .set("y", metrics_y)
-            .set("text-anchor", "middle")
-            .set("font-family", "Arial, sans-serif")
-            .set("font-size", 14)
-            .set("fill", COLOR_TEXT);
-        group = group.add(text);
-
-        // Status text with color
-        let status = Text::new(status_text.to_string())
-            .set("x", self.config.canvas_width / 2.0 + 320.0)
-            .set("y", metrics_y)
-            .set("text-anchor", "start")
-            .set("font-family", "Arial, sans-serif")
-            .set("font-size", 14)
-            .set("font-weight", "bold")
-            .set("fill", status_color);
-        group = group.add(status);
-
-        document.add(group)
+        document.add(group.add(text))
     }
 
     /// Add road surface
@@ -814,5 +794,19 @@ mod tests {
         assert!(svg.contains("cut_in_left"));
         assert!(svg.contains("Min TTC"));
         assert!(svg.contains("Legend"));
+    }
+
+    /// The status is a span of the metrics `<text>`, so a long metrics line cannot overlap it.
+    #[test]
+    fn test_straight_status_is_inside_the_metrics_text() {
+        let svg = export_to_svg(&create_test_scenario()).unwrap();
+        let metrics = svg
+            .split("id=\"metrics\"")
+            .nth(1)
+            .and_then(|rest| rest.split("</g>").next())
+            .expect("the metrics group");
+        assert_eq!(metrics.matches("<text").count(), 1, "in {metrics}");
+        let (_, after_tspan) = metrics.split_once("<tspan").expect("a tspan in the text");
+        assert!(after_tspan.contains("✓ SAFE"), "in {metrics}");
     }
 }
