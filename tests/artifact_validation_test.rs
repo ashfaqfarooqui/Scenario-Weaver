@@ -65,8 +65,10 @@ const EPS: f64 = 1e-6;
 // ---------------------------------------------------------------------------
 
 /// One trajectory vertex as the `.xosc` stores it: the `LanePosition`
-/// `s` and `offset`, and the vertex `time`.
+/// `roadId`, `laneId`, `s` and `offset`, and the vertex `time`.
 struct XoscVertex {
+    road_id: String,
+    lane_id: i64,
     s: f64,
     offset: f64,
     time: f64,
@@ -150,7 +152,22 @@ fn xosc_trajectory_vertices(
                                                             )
                                                         })
                                                     };
+                                                    let text = |v: &openscenario_rs::types::basic::OSString, what: &str| {
+                                                        v.as_literal().cloned().unwrap_or_else(|| {
+                                                            panic!(
+                                                                "{label}: actor '{actor_id}' vertex {what} is not a literal"
+                                                            )
+                                                        })
+                                                    };
                                                     vertices_out.push(XoscVertex {
+                                                        road_id: text(&lane.road_id, "roadId"),
+                                                        lane_id: text(&lane.lane_id, "laneId")
+                                                            .parse()
+                                                            .unwrap_or_else(|e| {
+                                                                panic!(
+                                                                    "{label}: actor '{actor_id}' vertex laneId is not an integer: {e}"
+                                                                )
+                                                            }),
                                                         s: literal(&lane.s, "s"),
                                                         offset: lane
                                                             .offset
@@ -196,6 +213,10 @@ fn xosc_trajectory_vertices(
 /// `.xodr` reference line and `lane_center = lane * lane_width + lane_width / 2`.
 /// This check reads `road_start_x` from the exported `.xodr` and compares
 /// `x`, `y` and `time` of each vertex with the state at the same index.
+///
+/// On a `t_junction` road a vertex names one road of the junction `.xodr`. The
+/// check computes the world point of the vertex from the `<geometry>` of that
+/// road ([`junction_vertex_world`]), not from the map of the crate.
 fn check_xosc_round_trip(
     name: &str,
     scenario: &Scenario,
@@ -269,9 +290,12 @@ fn check_xosc_round_trip(
             got.len()
         );
         for (i, (vertex, state)) in got.iter().zip(&actor.states).enumerate() {
-            let lane_center = state.lane() as f64 * lane_width + lane_width / 2.0;
-            let x = vertex.s + road_start_x;
-            let y = vertex.offset + lane_center;
+            let (x, y) = if scenario.road.as_straight().is_some() {
+                let lane_center = state.lane() as f64 * lane_width + lane_width / 2.0;
+                (vertex.s + road_start_x, vertex.offset + lane_center)
+            } else {
+                junction_vertex_world(xodr, vertex, name)
+            };
             assert!(
                 (x - state.position().x).abs() < EPS
                     && (y - state.position().y).abs() < EPS
@@ -283,6 +307,159 @@ fn check_xosc_round_trip(
                 state.position().y,
                 state.time
             );
+        }
+    }
+}
+
+/// The road of `doc` with the id `id`.
+fn xodr_road<'a>(
+    doc: &'a opendrive::core::OpenDrive,
+    id: &str,
+) -> Option<&'a opendrive::road::Road> {
+    doc.road.iter().find(|r| r.id == id)
+}
+
+/// The width (`<width a=…>`) of each lane of one side of the first lane section of `road`,
+/// keyed by lane id.
+fn xodr_lane_widths(road: &opendrive::road::Road) -> HashMap<i64, f64> {
+    let section = road.lanes.lane_section.first();
+    let right = section
+        .right
+        .iter()
+        .flat_map(|r| r.lane.iter().map(|l| (l.id, &l.base)));
+    let left = section
+        .left
+        .iter()
+        .flat_map(|l| l.lane.iter().map(|l| (l.id, &l.base)));
+    right
+        .chain(left)
+        .filter_map(|(id, base)| {
+            base.choice.iter().find_map(|c| match c {
+                opendrive::lane::lane_choice::LaneChoice::Width(w) => Some((id, w.a)),
+                opendrive::lane::lane_choice::LaneChoice::Border(_) => None,
+            })
+        })
+        .collect()
+}
+
+/// The lateral position `t` of the centre of lane `lane_id` of `road`: the sum of the
+/// widths of the lanes between it and the reference line, plus half its own width. The
+/// sign is the sign of the lane id: in ASAM OpenDRIVE, positive ids are on the left.
+fn xodr_lane_centre_t(road: &opendrive::road::Road, lane_id: i64) -> Option<f64> {
+    let widths = xodr_lane_widths(road);
+    let own = *widths.get(&lane_id)?;
+    let inner: f64 = (1..lane_id.abs())
+        .map(|k| widths.get(&(k * lane_id.signum())).copied())
+        .sum::<Option<f64>>()?;
+    Some(lane_id.signum() as f64 * (inner + own / 2.0))
+}
+
+/// The point at `(s, t)` of the reference line of `road`, from the line or arc
+/// `<geometry>` at `s`. It is the closed form of `lane_centre` in `junction_export_test.rs`.
+fn xodr_world(road: &opendrive::road::Road, s: f64, t: f64) -> (f64, f64) {
+    use opendrive::road::geometry::geometry_type::GeometryType;
+    use uom::si::{angle::radian, curvature::radian_per_meter};
+    let geometry = road
+        .plan_view
+        .geometry
+        .iter()
+        .rev()
+        .find(|g| g.s.get::<meter>() <= s + EPS)
+        .unwrap_or(&road.plan_view.geometry[0]);
+    let (x0, y0) = (geometry.x.get::<meter>(), geometry.y.get::<meter>());
+    let h0 = geometry.hdg.get::<radian>();
+    let ds = s - geometry.s.get::<meter>();
+    let (x, y, h) = match &geometry.r#type {
+        GeometryType::Line(_) => (x0 + ds * h0.cos(), y0 + ds * h0.sin(), h0),
+        GeometryType::Arc(arc) => {
+            let k = arc.curvature.get::<radian_per_meter>();
+            let h = h0 + k * ds;
+            (
+                x0 + (h.sin() - h0.sin()) / k,
+                y0 - (h.cos() - h0.cos()) / k,
+                h,
+            )
+        }
+        other => panic!("road {}: no closed form for geometry {other:?}", road.id),
+    };
+    (x - t * h.sin(), y + t * h.cos())
+}
+
+/// The world point of a junction `LanePosition`: the centre of lane `laneId` of road
+/// `roadId` at `s`, moved by `offset` to the left.
+fn junction_vertex_world(
+    doc: &opendrive::core::OpenDrive,
+    vertex: &XoscVertex,
+    name: &str,
+) -> (f64, f64) {
+    let road = xodr_road(doc, &vertex.road_id)
+        .unwrap_or_else(|| panic!("{name}: the .xodr has no road '{}'", vertex.road_id));
+    let t = xodr_lane_centre_t(road, vertex.lane_id).unwrap_or_else(|| {
+        panic!(
+            "{name}: road '{}' has no lane {}",
+            vertex.road_id, vertex.lane_id
+        )
+    });
+    xodr_world(road, vertex.s, t + vertex.offset)
+}
+
+/// [`check_xodr_road_length_covers_trajectories`] and
+/// [`check_actors_stay_within_road_surface`] on a `t_junction` road, where each actor
+/// drives on a sequence of roads. Each `LanePosition` of the `.xosc` must name a road of
+/// the `.xodr` and an `s` inside `[0, length]` of that road, and its `t` (lane centre
+/// plus `offset`) must be inside the lanes of that road.
+fn check_junction_positions_on_xodr_roads(
+    name: &str,
+    xosc: &str,
+    doc: &opendrive::core::OpenDrive,
+    failures: &mut Vec<String>,
+) {
+    let parsed = openscenario_rs::parse_from_str(xosc)
+        .unwrap_or_else(|e| panic!("{name}: xosc did not parse: {e}"));
+    let mut vertices: Vec<_> = xosc_trajectory_vertices(&parsed, name)
+        .into_iter()
+        .collect();
+    vertices.sort_by(|a, b| a.0.cmp(&b.0));
+    for (actor, path) in &vertices {
+        for vertex in path {
+            let at = format!("{name}: actor '{actor}' at t={}", vertex.time);
+            let Some(road) = xodr_road(doc, &vertex.road_id) else {
+                failures.push(format!("{at}: the .xodr has no road '{}'", vertex.road_id));
+                continue;
+            };
+            let length = road.length.get::<meter>();
+            if vertex.s < -EPS || vertex.s > length + EPS {
+                failures.push(format!(
+                    "{at}: s={:.2} outside road '{}' [0, {length:.2}]",
+                    vertex.s, road.id
+                ));
+            }
+            let widths = xodr_lane_widths(road);
+            let left: f64 = widths
+                .iter()
+                .filter(|(id, _)| **id > 0)
+                .map(|(_, w)| w)
+                .sum();
+            let right: f64 = widths
+                .iter()
+                .filter(|(id, _)| **id < 0)
+                .map(|(_, w)| w)
+                .sum();
+            match xodr_lane_centre_t(road, vertex.lane_id) {
+                Some(centre) => {
+                    let t = centre + vertex.offset;
+                    if t < -right - EPS || t > left + EPS {
+                        failures.push(format!(
+                            "{at}: t={t:.2} outside road '{}' surface [{:.2}, {left:.2}]",
+                            road.id, -right
+                        ));
+                    }
+                }
+                None => failures.push(format!(
+                    "{at}: road '{}' has no lane {}",
+                    road.id, vertex.lane_id
+                )),
+            }
         }
     }
 }
@@ -653,8 +830,12 @@ fn every_example_exports_valid_artifacts() {
         }
         check_xosc_round_trip(name, &scenario, &xosc, &xodr);
         check_xodr_structure(name, &xodr);
-        check_xodr_road_length_covers_trajectories(name, &scenario, &xodr, &mut failures);
-        check_actors_stay_within_road_surface(name, &scenario, &xodr, &mut failures);
+        if scenario.road.as_straight().is_some() {
+            check_xodr_road_length_covers_trajectories(name, &scenario, &xodr, &mut failures);
+            check_actors_stay_within_road_surface(name, &scenario, &xodr, &mut failures);
+        } else {
+            check_junction_positions_on_xodr_roads(name, &xosc, &xodr, &mut failures);
+        }
         check_svg_viewbox_contains_actor_markers(name, &svg);
     }
     assert!(

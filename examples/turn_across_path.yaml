@@ -1,0 +1,50 @@
+# ─── Scenario: Turn Across Path at a T-junction ───
+#
+# The ego comes from the stem of the T-junction and turns left onto the north
+# arm. The NPC drives straight through from north to south. The two paths
+# cross in the junction area.
+#
+# Actors:
+#   - ego: path left_turn, 8-15 m before its conflict zone, 3-5 m/s
+#   - npc: path straight_sb, 5-15 m before its conflict zone, 6-9 m/s
+#   Each actor has a speed_limits floor. Thus no actor stops in the junction,
+#   and no actor stands still (esmini drifts when a vehicle stands still).
+#   The ego starts slow, so it can brake to the curve speed cap before the arc.
+#
+# Road: t_junction preset, lane width 3.5 m, corner 2.0 m, arms of 50 m
+# Duration: 12.0 s at 0.25 s time steps
+#
+# PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Enforce.
+#   Set `constraint_modes: { pet: violate }` to get a PET outside this range.
+#   Add `optimize: { minimize: pet, actors: [ego, npc] }` to get the smallest PET.
+#
+# Run:
+#   cargo run --release -- -i examples/turn_across_path.yaml -o output/
+#   python3 scripts/esmini_compare.py examples/turn_across_path.yaml
+#
+scenario_type: turn_across_path
+
+time_step: 0.25
+duration: 12.0
+
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+
+pet: { min: 0.5, max: 1.5 }
+
+actors:
+  - id: ego
+    role: ego
+    distance_to_zone: [8.0, 15.0]
+    initial_speed: [3.0, 5.0]
+    speed_limits: [2.0, 6.0]
+    acceleration: [-3.0, 2.0]
+
+  - id: npc
+    role: npc
+    distance_to_zone: [5.0, 15.0]
+    initial_speed: [6.0, 9.0]
+    speed_limits: [3.0, 10.0]
+    acceleration: [-3.0, 2.0]
+
+num_scenarios: 1

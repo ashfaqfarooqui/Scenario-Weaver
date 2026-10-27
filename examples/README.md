@@ -1,6 +1,6 @@
 # Examples
 
-This directory contains 23 YAML scenario specifications covering the full range of ScenarioWeaver features.
+This directory contains 24 YAML scenario specifications covering the full range of ScenarioWeaver features.
 
 ## Running an Example
 
@@ -49,6 +49,13 @@ cargo run --release -- -i examples/pedestrian_running.yaml -o output/
 Pedestrian walks across a wider 3-lane road (10.5 m) while the ego vehicle drives in the middle lane. Tests pedestrian dynamics over a longer crossing distance.
 ```bash
 cargo run --release -- -i examples/pedestrian_wide_road.yaml -o output/
+```
+
+### turn_across_path.yaml
+At a T-junction, the ego turns left from the stem. The NPC drives straight through from north to south, across the path of the ego. The post-encroachment time (PET) is from 0.5 s to 1.5 s. A junction run writes four files: no `.gif` and no `.ol.json`. `scripts/esmini_compare.py` runs the export in esmini and compares the positions and the headings with the solver trajectory.
+```bash
+cargo run --release -- -i examples/turn_across_path.yaml -o output/
+python3 scripts/esmini_compare.py examples/turn_across_path.yaml
 ```
 
 ---
