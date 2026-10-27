@@ -33,8 +33,8 @@ struct Cli {
     input: PathBuf,
 
     /// Output directory for generated scenarios
-    #[arg(short, long, value_name = "DIR")]
-    output: PathBuf,
+    #[arg(short, long, value_name = "DIR", required_unless_present = "pin_check")]
+    output: Option<PathBuf>,
 
     /// Number of scenarios to generate (overrides YAML file)
     #[arg(short, long)]
@@ -60,7 +60,22 @@ struct Cli {
     /// constant.
     #[arg(long, default_value_t = scenario_weaver::DEFAULT_DIVERSITY_SEED)]
     seed: u64,
+
+    /// Check that the encoder of the input spec accepts the trajectories of a scenario JSON
+    /// file. Prints `SAT` or `UNSAT` on stdout and exits with 0 for SAT, 3 for UNSAT and 1
+    /// for an error. Writes no files.
+    ///
+    /// The check pins the world position and velocity of each actor at each step (box
+    /// 1e-6). It includes the LTL, the safety set and the scenario constraints. It does not
+    /// include the diversity constraints of a multi-scenario run or the optimizer
+    /// objective: pin each `scenario_<n>.json` alone against the spec. `--adversarial`
+    /// applies. `-n`, `--optimize` and `--seed` do not.
+    #[arg(long, value_name = "SCENARIO_JSON", hide = true)]
+    pin_check: Option<PathBuf>,
 }
+
+/// The exit code of `--pin-check` for UNSAT. An error exits with 1.
+const PIN_CHECK_UNSAT_EXIT: i32 = 3;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -72,10 +87,15 @@ fn main() -> Result<()> {
         Level::INFO
     };
 
-    tracing_subscriber::fmt()
+    let logger = tracing_subscriber::fmt()
         .with_max_level(log_level)
-        .with_target(false)
-        .init();
+        .with_target(false);
+    // The verdict of `--pin-check` is the only line on stdout.
+    if cli.pin_check.is_some() {
+        logger.with_writer(std::io::stderr).init();
+    } else {
+        logger.init();
+    }
 
     tracing::info!("ScenarioWeaver");
     tracing::info!("Loading specification from: {:?}", cli.input);
@@ -92,6 +112,19 @@ fn main() -> Result<()> {
         tracing::warn!("CLI override: Setting all constraints to VIOLATE mode");
         spec.constraint_modes = ConstraintModes::Shorthand(ConstraintShorthand::ViolateAll);
     }
+
+    if let Some(json_path) = &cli.pin_check {
+        let json = std::fs::read_to_string(json_path)
+            .with_context(|| format!("Failed to read {}", json_path.display()))?;
+        let scenario: scenario_weaver::scenario::model::Scenario = serde_json::from_str(&json)
+            .with_context(|| format!("Failed to parse {}", json_path.display()))?;
+        let sat = scenario_weaver::pin_check(spec, &scenario)
+            .with_context(|| format!("Failed to pin {}", json_path.display()))?;
+        println!("{}", if sat { "SAT" } else { "UNSAT" });
+        std::process::exit(if sat { 0 } else { PIN_CHECK_UNSAT_EXIT });
+    }
+    // clap requires `-o` when `--pin-check` is absent.
+    let output = cli.output.context("--output is required")?;
 
     // Apply CLI override for optimization target
     if let Some(optimize) = &cli.optimize {
@@ -118,7 +151,7 @@ fn main() -> Result<()> {
     let scenarios = if num_scenarios == 1 {
         vec![scenario_weaver::generate_single_scenario_from_spec(spec)?]
     } else {
-        let output_dir = cli.output.clone();
+        let output_dir = output.clone();
         let callback_rules = rules.clone();
         let callback = |i: usize,
                         scenario: &scenario_weaver::scenario::model::Scenario|
@@ -153,14 +186,14 @@ fn main() -> Result<()> {
 
     // Write output for single scenario (multiple scenarios written via callback)
     if num_scenarios == 1 {
-        write_scenarios(&scenarios, &rules, &cli.output)?;
+        write_scenarios(&scenarios, &rules, &output)?;
     } else {
         // For multiple scenarios, print summary since files already written via callback
         tracing::info!(
             "Wrote {} scenario(s) ({}) to directory: {:?}",
             scenarios.len(),
             WRITTEN_FORMATS,
-            cli.output
+            output
         );
     }
 

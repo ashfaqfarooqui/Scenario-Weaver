@@ -94,6 +94,30 @@ pub fn generate_single_scenario_from_spec(spec: dsl::types::ScenarioSpec) -> Res
     }
 }
 
+/// Check that the encoder of `spec` accepts the trajectories of `scenario`: `Ok(true)` for
+/// SAT, `Ok(false)` for UNSAT.
+///
+/// Not API. The hidden flag `--pin-check` of the binary uses it for the cross-check of two
+/// encoders (D11 of the paths campaign). The check pins the world position and velocity of
+/// each actor at each step, with a box of 1e-6. It adds the LTL, the safety set and the
+/// constraints of the scenario type. It does not add the diversity constraints of a
+/// multi-solve or an optimizer objective.
+///
+/// # Errors
+/// - [`ScenarioGenError::InvalidSpec`] if the spec is not valid, or if a trajectory does
+///   not have one state for each step of the spec.
+/// - [`ScenarioGenError::ActorNotFound`] if `scenario` has no trajectory for an actor of
+///   the spec.
+/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide.
+#[doc(hidden)]
+pub fn pin_check(spec: dsl::types::ScenarioSpec, scenario: &Scenario) -> Result<bool> {
+    match solver::pin::pin_check(spec, scenario)? {
+        SatResult::Sat => Ok(true),
+        SatResult::Unsat => Ok(false),
+        SatResult::Unknown => Err(ScenarioGenError::SolverUnknown),
+    }
+}
+
 /// Generate scenario using standard Z3 Solver (SAT checking)
 fn generate_with_solver(
     spec: dsl::types::ScenarioSpec,

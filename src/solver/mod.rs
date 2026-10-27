@@ -13,6 +13,7 @@ pub mod encoders;
 pub(crate) mod measures;
 pub mod multi_solve;
 pub mod objectives;
+pub(crate) mod pin;
 
 pub use backend::Z3Backend;
 pub use diversity::DEFAULT_DIVERSITY_SEED;
