@@ -35,7 +35,7 @@ lane into the ego's lane ahead of it. This is the scenario shipped as
 Every file opens by naming the behavioral model and the time frame.
 
 ```yaml fragment
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 time_step: 0.1
 duration: 10.0

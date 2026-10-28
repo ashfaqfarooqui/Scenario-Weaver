@@ -162,7 +162,7 @@ num_scenarios: 1
 fn cut_in_yaml(npc_speed: &str, npc_position: &str, lane_change_duration: &str) -> String {
     format!(
         r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 road:
@@ -196,7 +196,7 @@ num_scenarios: 1
 
 /// The bicycle-model cut-in of `examples/cut_in_right_bicycle.yaml`, with a coarser step.
 const BICYCLE_CUT_IN: &str = r#"
-scenario_type: cut_in_right
+scenario_type: enter_lead
 coordinate_system: bicycle
 time_step: 0.25
 duration: 10.0

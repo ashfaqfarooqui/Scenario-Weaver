@@ -8,6 +8,7 @@ use std::path::Path;
 /// Parse YAML string into ScenarioSpec
 pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
     if let Ok(value) = serde_saphyr::from_str::<serde_json::Value>(yaml_content) {
+        reject_removed_scenario_type(&value)?;
         reject_junction_mode_keys(&value)?;
     }
     let spec: ScenarioSpec =
@@ -138,6 +139,27 @@ const REMOVED_ACTOR_SPEED: &str = "speed was renamed; use initial_speed";
 const REMOVED_ACTOR_DIRECTION: &str = "the path of the actor gives the direction of travel; \
      remove `direction`, or set `path:`";
 
+/// The scenario types that `enter_lead` replaced (D12 (a)). The direction of the lane changes
+/// of the NPC gives the side.
+const REMOVED_CUT_IN_TYPES: [&str; 2] = ["cut_in_left", "cut_in_right"];
+
+/// Reject a document whose `scenario_type` is a removed name, with a message that names the
+/// replacement. serde would only list the present names.
+fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
+    match document
+        .get("scenario_type")
+        .and_then(serde_json::Value::as_str)
+    {
+        Some(old) if REMOVED_CUT_IN_TYPES.contains(&old) => {
+            Err(ScenarioGenError::InvalidSpec(format!(
+                "scenario_type `{old}` was removed; use `enter_lead`. The direction of the \
+                 lane changes of the npc gives the side"
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// True if an actor of `document` sets `key`.
 fn has_actor_key(document: &serde_json::Map<String, serde_json::Value>, key: &str) -> bool {
     document
@@ -228,6 +250,7 @@ pub fn parse_yaml_file(path: &Path) -> Result<ScenarioSpec> {
 fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpec> {
     let mut value: serde_json::Value =
         serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
+    reject_removed_scenario_type(&value)?;
     let document = value.as_object_mut().ok_or_else(|| {
         ScenarioGenError::YamlStructure(
             "Expected a YAML mapping at the top level of the scenario file".to_string(),
@@ -322,7 +345,7 @@ mod tests {
     #[test]
     fn test_parse_valid_yaml() {
         let yaml = r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 time_step: 0.5
 duration: 10.0
@@ -356,7 +379,7 @@ num_scenarios: 1
         let spec = result.unwrap();
         assert_eq!(
             spec.scenario_type,
-            super::super::types::ScenarioType::CutInLeft
+            super::super::types::ScenarioType::EnterLead
         );
         assert_eq!(spec.time_step, 0.5);
         assert_eq!(spec.ego().unwrap().lane, 1);
@@ -366,7 +389,7 @@ num_scenarios: 1
     #[test]
     fn test_parse_fixed_values() {
         let yaml = r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 road:
@@ -401,7 +424,7 @@ num_scenarios: 1
     #[test]
     fn test_parse_range_values() {
         let yaml = r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 road:
@@ -441,7 +464,7 @@ num_scenarios: 1
 
     /// The scenario that the import rows below share. Lanes 0 and 1 drive forward in
     /// every road of the table, so only the road decides the outcome.
-    const IMPORT_SCENARIO: &str = r#"scenario_type: cut_in_left
+    const IMPORT_SCENARIO: &str = r#"scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 actors:
@@ -570,6 +593,36 @@ num_scenarios: 1
         );
     }
 
+    /// The removed scenario types `cut_in_left` and `cut_in_right` give an error that names
+    /// `enter_lead` (D12 (a)), on the text path and on the path with `imports:`.
+    #[test]
+    fn test_removed_cut_in_type_names_enter_lead() {
+        let road = "num_lanes: 2\nlane_width: 3.0\nlane_directions: [1, 1]\n";
+        for old in ["cut_in_left", "cut_in_right"] {
+            let scenario = IMPORT_SCENARIO.replacen(
+                "scenario_type: enter_lead",
+                &format!("scenario_type: {old}"),
+                1,
+            );
+            let with_import = format!("imports:\n  - road.yaml\n{scenario}");
+            for (path, result) in [
+                ("parse_yaml", parse_yaml(&scenario)),
+                (
+                    "imports",
+                    parse_in_dir(&[("scenario.yaml", &with_import), ("road.yaml", road)]),
+                ),
+            ] {
+                match result {
+                    Err(ScenarioGenError::InvalidSpec(msg)) => assert!(
+                        msg.contains(&format!("`{old}`")) && msg.contains("use `enter_lead`"),
+                        "{old} ({path}): got {msg:?}"
+                    ),
+                    other => panic!("{old} ({path}): expected InvalidSpec, got {other:?}"),
+                }
+            }
+        }
+    }
+
     /// A scenario file whose top level is not a mapping cannot hold `imports:` or a road
     /// to merge into, and `parse_yaml_file` says so with `YamlStructure`.
     #[test]
@@ -591,7 +644,7 @@ num_scenarios: 1
             ("min_distance: 5.0\n", "min_ttc"),
         ] {
             let yaml = format!(
-                "scenario_type: cut_in_left\ntime_step: 0.5\nduration: 10.0\nnum_scenarios: 1\nroad:\n  num_lanes: 2\n  lane_width: 3.5\n  lane_directions: [1, 1]\n{kept}\
+                "scenario_type: enter_lead\ntime_step: 0.5\nduration: 10.0\nnum_scenarios: 1\nroad:\n  num_lanes: 2\n  lane_width: 3.5\n  lane_directions: [1, 1]\n{kept}\
 actors:\n  - id: ego\n    role: ego\n    lane: 1\n    position: 50.0\n    initial_speed: 15.0\n    acceleration: [-8.0, 3.0]\n"
             );
             let err =

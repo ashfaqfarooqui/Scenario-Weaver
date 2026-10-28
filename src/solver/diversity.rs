@@ -322,7 +322,7 @@ mod tests {
         ScenarioSpec {
             num_scenarios: 5,
             road: Some(road(vec![1, 1])),
-            ..spec(ScenarioType::CutInLeft, actors)
+            ..spec(ScenarioType::EnterLead, actors)
         }
     }
 

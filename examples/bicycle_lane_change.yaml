@@ -23,7 +23,7 @@
 # Run:
 #   cargo run --release -- -i examples/bicycle_lane_change.yaml -o output/
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 coordinate_system: bicycle
 time_step: 0.1
 duration: 10.0

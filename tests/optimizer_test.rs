@@ -34,7 +34,7 @@ fn test_optimize_none_via_normal_path() {
         scenario.optimization.is_none(),
         "Normal path should not have optimization info"
     );
-    assert_eq!(scenario.scenario_type, "cut_in_left");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert!(!scenario.actors.is_empty());
 }
 

@@ -83,7 +83,7 @@ mod tests {
         spec.actors[1].lane = 1;
         spec.actors[1].position = ValueOrRange::Value(80.0);
         spec.actors[1].initial_speed = ValueOrRange::Value(9.0);
-        // Two lane changes that cancel. `CutInLeftModel::validate` requires
+        // Two lane changes that cancel. `EnterLeadModel::validate` requires
         // the npc to declare at least one, and also requires them to *end*
         // in the ego's lane. A single `Left` change would satisfy the first
         // rule and violate the second: it would take the npc to lane 0 and
@@ -199,7 +199,7 @@ mod tests {
         let spec = cut_in_left_spec();
         let scenario = run_extraction(&spec);
 
-        assert_eq!(scenario.scenario_type, "cut_in_left");
+        assert_eq!(scenario.scenario_type, "enter_lead");
         assert_eq!(scenario.time_step, spec.time_step);
         assert_eq!(scenario.duration, spec.duration);
         // scenario_id should be a non-empty UUID-like string

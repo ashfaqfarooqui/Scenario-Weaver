@@ -146,7 +146,7 @@ declared mode per constraint, and be explicit in code (and in a comment) about w
 a TTC violation but the minimum distance is still respected throughout:
 
 ```yaml
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 

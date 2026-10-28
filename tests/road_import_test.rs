@@ -160,10 +160,10 @@ fn test_flat_t_junction_file_imports_as_junction_road() {
     );
 
     let err = parse_yaml_file(&fixture.yaml)
-        .expect_err("cut_in_left has no path on a junction, so validation must fail");
+        .expect_err("enter_lead has no path on a junction, so validation must fail");
     assert!(
         matches!(&err, ScenarioGenError::InvalidSpec(msg)
-            if msg.contains("scenario type `cut_in_left` does not accept a `t_junction` road")),
+            if msg.contains("scenario type `enter_lead` does not accept a `t_junction` road")),
         "expected the validation error for a t_junction road, got: {err:?}"
     );
 }

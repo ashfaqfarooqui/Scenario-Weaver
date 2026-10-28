@@ -21,7 +21,7 @@
 # Run:
 #   cargo run --release -- -i examples/cut_in_left_optimize_min_ttc.yaml -o output/ --optimize min-ttc
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 time_step: 0.5
 duration: 10.0

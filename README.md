@@ -85,7 +85,7 @@ Options:
 ## YAML Specification
 
 ```yaml
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.1
 duration: 10.0
 

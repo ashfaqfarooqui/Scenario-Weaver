@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 const VALID_YAML: &str = r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 
@@ -118,7 +118,7 @@ fn test_generate_single_scenario_lane_out_of_range() {
     // Actor must be in lane 5 on a 2-lane road: rejected by spec validation,
     // before the solver is reached.
     let yaml = r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 

@@ -27,7 +27,7 @@
 # Run:
 #   cargo run --release -- -i examples/multi_lane_safety.yaml -o output/
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 num_scenarios: 1

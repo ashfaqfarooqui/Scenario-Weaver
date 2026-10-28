@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn test_generate_validation_failure() {
         let mut spec = cut_in_left_spec();
-        // Remove lane changes from NPC — CutInLeft requires at least one
+        // Remove lane changes from NPC — EnterLead requires at least one
         spec.actors[1].lane_changes = vec![];
 
         let result = LTLGenerator::generate(&spec);

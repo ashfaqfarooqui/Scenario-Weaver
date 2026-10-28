@@ -26,7 +26,7 @@
 imports:
   - ../roads/4_lane_bidirectional.yaml
 
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 # Time configuration
 time_step: 0.5

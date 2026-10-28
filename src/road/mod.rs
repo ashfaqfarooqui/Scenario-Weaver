@@ -1031,7 +1031,7 @@ mod tests {
     #[test]
     fn t_junction_yaml_gives_the_lane_graph_of_the_preset() {
         let yaml = r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 road:

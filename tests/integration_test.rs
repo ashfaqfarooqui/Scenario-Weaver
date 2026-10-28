@@ -15,7 +15,7 @@ fn test_generate_single_scenario_integration() {
     let scenario = common::generate_or_fail(&yaml_content);
 
     // Verify basic structure
-    assert_eq!(scenario.scenario_type, "cut_in_left");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert_eq!(scenario.time_step, 0.1);
     assert_eq!(scenario.duration, 10.0);
     assert_eq!(scenario.actors.len(), 2);
@@ -108,7 +108,7 @@ fn test_generate_multiple_scenarios_integration() {
         println!("\n--- Scenario {} ---", i);
 
         // Basic structure
-        assert_eq!(scenario.scenario_type, "cut_in_left");
+        assert_eq!(scenario.scenario_type, "enter_lead");
         assert_eq!(scenario.actors.len(), 2);
 
         // Get actors

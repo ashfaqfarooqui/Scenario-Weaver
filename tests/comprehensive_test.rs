@@ -19,7 +19,7 @@ use scenario_weaver::error::ScenarioGenError;
 #[test]
 fn test_cut_in_right_scenario() {
     let yaml = r"
-scenario_type: cut_in_right
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 
@@ -54,7 +54,7 @@ num_scenarios: 1
 
     let scenario = common::generate_or_fail(yaml);
 
-    assert_eq!(scenario.scenario_type, "cut_in_right");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert!(scenario.actors.len() >= 2, "Need at least ego + npc");
 
     let npc = scenario.get_actor("npc").expect("npc actor");
@@ -127,7 +127,7 @@ fn test_parse_invalid_yaml() {
 #[test]
 fn test_parse_missing_actors() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 road:
@@ -147,7 +147,7 @@ num_scenarios: 1
 #[test]
 fn test_parse_range_values() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 
@@ -199,7 +199,7 @@ num_scenarios: 1
 #[test]
 fn test_parse_fixed_values() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 
@@ -256,7 +256,7 @@ num_scenarios: 1
 fn test_conflicting_constraints_have_no_model() {
     // Ego and NPC very close, but require huge min_distance — should be UNSAT
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 
@@ -301,7 +301,7 @@ num_scenarios: 1
 #[test]
 fn test_zero_duration_scenario() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 0.0
 
@@ -352,7 +352,7 @@ num_scenarios: 1
 #[test]
 fn test_multi_scenario_cut_in_right() {
     let yaml = r"
-scenario_type: cut_in_right
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 
@@ -390,7 +390,7 @@ num_scenarios: 2
     assert_eq!(scenarios.len(), 2, "num_scenarios: 2 must give 2 scenarios");
 
     for (i, s) in scenarios.iter().enumerate() {
-        assert_eq!(s.scenario_type, "cut_in_right");
+        assert_eq!(s.scenario_type, "enter_lead");
         assert!(s.actors.len() >= 2);
         println!(
             "  Scenario {i}: npc_px={:.2}",

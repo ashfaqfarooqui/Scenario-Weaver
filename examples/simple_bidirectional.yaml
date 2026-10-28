@@ -23,7 +23,7 @@
 # Run:
 #   cargo run --release -- -i examples/simple_bidirectional.yaml -o output/
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 # Time configuration
 time_step: 0.5

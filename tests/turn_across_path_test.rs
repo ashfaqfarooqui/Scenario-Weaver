@@ -274,7 +274,7 @@ fn each_junction_spec_error_names_its_key() {
         (
             "turn_across_path on a straight road",
             common::load_example("cut_in_left.yaml").replacen(
-                "scenario_type: cut_in_left",
+                "scenario_type: enter_lead",
                 "scenario_type: turn_across_path",
                 1,
             ),

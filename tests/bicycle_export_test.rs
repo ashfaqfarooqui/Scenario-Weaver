@@ -22,7 +22,7 @@ fn generate_bicycle_cut_in_right() -> scenario_weaver::scenario::model::Scenario
 fn test_bicycle_cut_in_right_generation() {
     let scenario = generate_bicycle_cut_in_right();
 
-    assert_eq!(scenario.scenario_type, "cut_in_right");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert_eq!(scenario.actors.len(), 2, "Should have ego + npc");
 
     let npc = scenario.get_actor("npc").expect("npc actor");

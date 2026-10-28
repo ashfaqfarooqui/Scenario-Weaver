@@ -1,6 +1,7 @@
 # ─── Scenario: Cut-in from Right ───
 #
 # An NPC in the right lane performs a left lane change into the ego's lane.
+# CRUISE base scenario: enter_lead_r (the NPC enters the ego lane from the right).
 #
 # Actors:
 #   - ego: lane 0 (left), 14-16 m/s forward, position 45-55m
@@ -22,7 +23,7 @@
 # Run:
 #   cargo run --release -- -i examples/cut_in_right.yaml -o output/
 #
-scenario_type: cut_in_right
+scenario_type: enter_lead
 
 # Time configuration
 time_step: 0.1        # 0.5 second discretization

@@ -214,7 +214,7 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
 
     // Motion: map scenario type to ontology motion tag
     let motion_tag = match scenario.scenario_type.as_str() {
-        t if t.contains("cut_in") => "MotionCutIn",
+        "enter_lead" => "MotionCutIn",
         t if t.contains("cut_out") => "MotionCutOut",
         t if t.contains("overtake") => "MotionOvertake",
         t if t.contains("pedestrian") => "MotionWalk",
@@ -471,7 +471,7 @@ mod tests {
             lane_directions: vec![1, 1],
             road_length: None,
         });
-        let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
+        let mut scenario = Scenario::new("enter_lead".to_string(), 0.1, 5.0, road);
         scenario.validation = ValidationInfo {
             min_ttc: Some(3.0),
             min_distance: Some(10.0),

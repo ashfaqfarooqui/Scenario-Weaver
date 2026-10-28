@@ -132,8 +132,8 @@ pub trait ScenarioModel: Send + Sync {
 /// proposition under `F(⋁ over pairs)` — works but is unaffordable: `cut_in_left` went
 /// from 4 s to 12 s for one scenario, and >500 s for the five it declares. A disjunction
 /// over the horizon asks Z3 to *search* for the instant. Here the antecedent is one the
-/// template already forces — `cut_in_behavior`'s `Until` makes `InLane(npc, target_lane)`
-/// true at some step, and the ego, which has no lane changes, holds its lane — so
+/// template already forces — the `Until` of `EnterLeadModel::generate_ltl` makes
+/// `InLane(npc, target_lane)` true at some step, and the ego, which has no lane changes, holds its lane — so
 /// `G(antecedent → Approaching)` cannot be satisfied vacuously, and every conjunct is an
 /// implication Z3 *propagates* rather than a disjunct it chooses between. That is the
 /// same speed-bucket lesson (guards that partition, not selectors Z3 picks) applied to
@@ -149,27 +149,16 @@ pub trait ScenarioModel: Send + Sync {
 /// antecedent false — which no cut-in spec can reach today, since the templates give the
 /// ego no `lane_changes`, but which a future spec that did would silently re-open.
 ///
-/// **Two cases add nothing, and both are deliberate.**
+/// **One case adds nothing, on purpose.** If the NPC does not end in the lane of the ego
+/// (`target_lane != ego_lane`), "cuts in front of the ego" has no meaning. A conflict
+/// under a lane that the ego is not in is UNSAT. `ScenarioSpec::validate` rejects such an
+/// `enter_lead` spec, because its `enforce`d `min_ttc` is never measured.
 ///
-/// *The NPC does not end up in the ego's lane* (`target_lane != ego_lane`): then "cuts in
-/// front of the ego" has no referent, and asserting a conflict under a lane the ego is not
-/// in would be unsatisfiable rather than merely inapplicable. Such a spec leaves an
-/// `enforce`d `min_ttc` vacuous — the two actors never share a lane, so no TTC is ever
-/// defined — and nothing here can change that; it is a mis-specified cut-in, and
-/// `tests/bidirectional_test.rs::test_backward_lane_velocity` is one.
+/// **A pair on opposite paths is not valid.** `EnterLeadModel::validate` requires the
+/// relation `Parallel` (D9 (b)). An oncoming NPC that merges into the lane of the ego must
+/// cross the ego, and after that it is not ahead. Thus this conflict is UNSAT for such a pair.
 ///
-/// *The two actors travel in opposite directions*: then the ego is not following the NPC
-/// at all, it is meeting it, and the conflict is **structural** — an oncoming pair
-/// approaches in every model there is, which is exactly why `head_on_near_miss.yaml` has
-/// never needed help measuring a TTC. `initial_conditions` in both cut-in models already
-/// skips its `Ahead` atom for the same reason and says so. Asserting the following
-/// relation anyway makes those specs UNSAT: the ego and an oncoming NPC sharing a lane
-/// must cross, and after crossing `px_npc > px_ego` is false, so the NPC would have to
-/// leave the lane it was just required to merge into. Verified —
-/// `test_lane_direction_consistency` and `test_narrow_rural_road` both went UNSAT before
-/// this guard.
-///
-/// The two actors travel in one direction, thus they are on one path, and `Approaching`
+/// The two actors are on one path, and `Approaching`
 /// compares `s` in the direction of travel. The ego is the follower on each path (D8 (c)).
 fn cut_in_conflict(ego_id: &str, npc_id: &str, ego_lane: usize, target_lane: usize) -> LTLFormula {
     if target_lane != ego_lane {
@@ -468,8 +457,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     Ok(LTLFormula::conjunction(constraints))
 }
 
-pub(crate) mod cut_in_left;
-pub(crate) mod cut_in_right;
+pub(crate) mod enter_lead;
 pub(crate) mod head_on;
 pub(crate) mod overtake_left;
 pub(crate) mod pedestrian_crossing;

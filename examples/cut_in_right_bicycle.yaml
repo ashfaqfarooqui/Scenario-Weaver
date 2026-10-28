@@ -24,7 +24,7 @@
 # Run:
 #   cargo run --release -- -i examples/cut_in_right_bicycle.yaml -o output/
 #
-scenario_type: cut_in_right
+scenario_type: enter_lead
 coordinate_system: bicycle
 
 time_step: 0.1

@@ -8,7 +8,7 @@
 //!   of `examples/cut_in_left.yaml`, and the result must parse.
 //! - ```` ```yaml fragment ````: a fragment, also when it has `scenario_type:`.
 //! - ```` ```yaml new-type ````: a full spec for a scenario type that the guide adds. It must
-//!   fail only with `unknown variant`, and it must parse with `scenario_type: cut_in_left`.
+//!   fail only with `unknown variant`, and it must parse with `scenario_type: enter_lead`.
 //! - ```` ```yaml skip ````: a part of a mapping that cannot parse alone or as a top-level
 //!   fragment, for example one actor field. The test does not read it.
 //!
@@ -28,7 +28,7 @@ use scenario_weaver::error::Result;
 const FRAGMENT_BASE: &str = "examples/cut_in_left.yaml";
 
 /// The scenario type that a `new-type` block gets for its second parse.
-const EXISTING_TYPE: &str = "cut_in_left";
+const EXISTING_TYPE: &str = "enter_lead";
 
 /// One ```` ```yaml ```` block of a Markdown file.
 struct YamlBlock {

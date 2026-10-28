@@ -905,10 +905,9 @@ impl std::fmt::Display for ActorRole {
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ScenarioType {
-    /// NPC cuts in from the left lane ahead of ego.
-    CutInLeft,
-    /// NPC cuts in from the right lane ahead of ego.
-    CutInRight,
+    /// An NPC enters the lane of the ego, ahead of the ego. The direction of its lane
+    /// changes gives the side. The two actors drive on one path.
+    EnterLead,
     /// NPC overtakes ego via the left lane (two sequential lane changes).
     OvertakeLeft,
     /// Pedestrian crosses the road while ego approaches.
@@ -923,8 +922,7 @@ pub enum ScenarioType {
 impl std::fmt::Display for ScenarioType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ScenarioType::CutInLeft => write!(f, "cut_in_left"),
-            ScenarioType::CutInRight => write!(f, "cut_in_right"),
+            ScenarioType::EnterLead => write!(f, "enter_lead"),
             ScenarioType::OvertakeLeft => write!(f, "overtake_left"),
             ScenarioType::PedestrianCrossing => write!(f, "pedestrian_crossing"),
             ScenarioType::HeadOn => write!(f, "head_on"),
@@ -937,8 +935,7 @@ impl ScenarioType {
     /// Get the scenario model for this scenario type
     pub(crate) fn get_model(self) -> Box<dyn crate::scenarios::ScenarioModel> {
         match self {
-            ScenarioType::CutInLeft => Box::new(crate::scenarios::cut_in_left::CutInLeftModel),
-            ScenarioType::CutInRight => Box::new(crate::scenarios::cut_in_right::CutInRightModel),
+            ScenarioType::EnterLead => Box::new(crate::scenarios::enter_lead::EnterLeadModel),
             ScenarioType::OvertakeLeft => {
                 Box::new(crate::scenarios::overtake_left::OvertakeLeftModel)
             }
@@ -2514,7 +2511,7 @@ impl ScenarioSpec {
                 }
                 // Right is +1 lane on `road_fwd`, Left is -1; on `road_bwd` that is
                 // mirrored in the road frame. Same rule as the encoders and
-                // `CutInLeftModel::cut_in_behavior`.
+                // `EnterLeadModel::generate_ltl`.
                 let delta = lane_frame.map_or(0, |frame| frame.lane_change_delta(lc.direction));
                 let target = current_lane + delta;
                 if target < 0 || target >= lane_count {
@@ -2538,13 +2535,11 @@ impl ScenarioSpec {
             // `min_distance` never evaluated for the pair: no metric is ever
             // computed, so the scenario is reported as satisfying constraints
             // that were never once tested. `current_lane` here is the same
-            // accumulated-delta target `cut_in_left.rs`/`cut_in_right.rs`'s
-            // `cut_in_behavior` computes to find the NPC's merge target, so
+            // accumulated-delta target that `EnterLeadModel::generate_ltl`
+            // computes to find the NPC's merge target, so
             // this reuses that arithmetic instead of duplicating it.
-            if matches!(
-                self.scenario_type,
-                ScenarioType::CutInLeft | ScenarioType::CutInRight
-            ) && matches!(actor.role, ActorRole::Npc | ActorRole::Pedestrian)
+            if self.scenario_type == ScenarioType::EnterLead
+                && matches!(actor.role, ActorRole::Npc | ActorRole::Pedestrian)
                 && !actor.lane_changes.is_empty()
             {
                 if let Ok(ego) = self.ego() {
@@ -3153,7 +3148,7 @@ actors:
                 "road.t_junction.corner must be finite and positive, got 0",
             ),
             (
-                "cut_in_left on a t_junction road",
+                "enter_lead on a t_junction road",
                 |s| {
                     s.road = Some(RoadSpec::TJunction(TJunctionSpec {
                         lane_width: 3.5,
@@ -3161,7 +3156,7 @@ actors:
                         arm_length: 50.0,
                     }))
                 },
-                "scenario type `cut_in_left` does not accept a `t_junction` road",
+                "scenario type `enter_lead` does not accept a `t_junction` road",
             ),
             (
                 "lane 1 on a junction actor",
@@ -3190,7 +3185,7 @@ actors:
                 "Actor npc: a `t_junction` road takes no `lane_changes`",
             ),
             (
-                "pet on cut_in_left",
+                "pet on enter_lead",
                 |s| {
                     s.pet = Some(PetSpec {
                         min: 1.0,
@@ -3799,7 +3794,7 @@ actors:
     #[test]
     fn test_scenario_spec_backward_compat() {
         let yaml = r#"
-    scenario_type: cut_in_left
+    scenario_type: enter_lead
     time_step: 0.5
     duration: 10.0
     actors:
@@ -3829,7 +3824,7 @@ actors:
     #[test]
     fn test_parse_road_with_directions() {
         let yaml = r#"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 road:

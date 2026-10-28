@@ -614,7 +614,7 @@ list of paths, each resolved relative to the importing file's own directory.
 imports:
   - ../roads/4_lane_bidirectional.yaml
 
-scenario_type: cut_in_left
+scenario_type: enter_lead
 # ... the rest of the scenario, with no inline `road` block
 ```
 

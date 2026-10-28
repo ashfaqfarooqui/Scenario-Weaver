@@ -114,14 +114,13 @@ pub(crate) fn cut_in_left_spec() -> ScenarioSpec {
     };
     ScenarioSpec {
         road: Some(road(vec![1, 1])),
-        ..spec(ScenarioType::CutInLeft, vec![ego, npc])
+        ..spec(ScenarioType::EnterLead, vec![ego, npc])
     }
 }
 
 /// Ego in lane 0; the npc starts in lane 1 and changes left. Two-lane road.
 pub(crate) fn cut_in_right_spec() -> ScenarioSpec {
     let mut spec = cut_in_left_spec();
-    spec.scenario_type = ScenarioType::CutInRight;
     spec.actors[0].lane = 0;
     spec.actors[1].lane = 1;
     spec.actors[1].lane_changes[0].direction = LaneChangeDirection::Left;
@@ -268,7 +267,7 @@ pub(crate) fn two_actor_same_lane_spec() -> ScenarioSpec {
     ScenarioSpec {
         duration: 5.0,
         road: Some(road(vec![1, 1])),
-        ..spec(ScenarioType::CutInLeft, vec![ego, npc])
+        ..spec(ScenarioType::EnterLead, vec![ego, npc])
     }
 }
 
@@ -290,6 +289,6 @@ pub(crate) fn single_ego_spec() -> ScenarioSpec {
     );
     ScenarioSpec {
         duration: 5.0,
-        ..spec(ScenarioType::CutInLeft, vec![ego])
+        ..spec(ScenarioType::EnterLead, vec![ego])
     }
 }

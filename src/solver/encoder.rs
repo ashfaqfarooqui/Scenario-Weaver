@@ -751,7 +751,7 @@ mod tests {
                 default_max_steering_angle: 0.5,
                 default_max_steering_rate: 0.5,
             }),
-            ..spec(ScenarioType::CutInLeft, vec![ego, npc])
+            ..spec(ScenarioType::EnterLead, vec![ego, npc])
         }
     }
 

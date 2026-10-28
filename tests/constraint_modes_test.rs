@@ -28,7 +28,7 @@ use scenario_weaver::dsl::types::{
 fn test_adversarial_all_from_file() {
     let scenario = common::generate_example("cut_in_left_adversarial_all.yaml");
 
-    assert_eq!(scenario.scenario_type, "cut_in_left");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert!(
         scenario.validation.min_distance.is_some_and(|d| d < 5.0),
         "violate_all should drive min_distance below the 5.0 m threshold, got {:?}",
@@ -105,7 +105,7 @@ fn test_optimizer_minimize_ttc_cut_in_right() {
 
     let scenario = common::generate_spec_or_fail(spec);
 
-    assert_eq!(scenario.scenario_type, "cut_in_right");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     let opt = scenario
         .optimization
         .as_ref()
@@ -231,7 +231,7 @@ fn test_a_lane_change_past_the_horizon_is_rejected_by_validation() {
 ///
 /// Every mode starts as `ignore`; each row then sets one field.
 const PINNED_CUT_IN: &str = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 6.0
 num_scenarios: 1
@@ -778,7 +778,7 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
 #[test]
 fn test_min_distance_is_lane_guarded() {
     let yaml = r#"
-    scenario_type: cut_in_left
+    scenario_type: enter_lead
     time_step: 0.5
     duration: 20.0
     num_scenarios: 1
