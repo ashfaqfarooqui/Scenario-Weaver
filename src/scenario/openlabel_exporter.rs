@@ -215,7 +215,7 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
     // Motion: map scenario type to ontology motion tag
     let motion_tag = match scenario.scenario_type.as_str() {
         "enter_lead" => "MotionCutIn",
-        t if t.contains("cut_out") => "MotionCutOut",
+        "exit_lead" => "MotionCutOut",
         "pass" => "MotionOvertake",
         t if t.contains("pedestrian") => "MotionWalk",
         _ => "MotionDrive",
@@ -634,6 +634,26 @@ mod tests {
         assert!(!types.contains(&"highway"));
         assert!(!types.contains(&"ego_vehicle"));
         assert!(!types.contains(&"npc_vehicle"));
+    }
+
+    #[test]
+    fn test_motion_tag_follows_scenario_type() {
+        for (scenario_type, expected) in [
+            ("enter_lead", "MotionCutIn"),
+            ("exit_lead", "MotionCutOut"),
+            ("pass", "MotionOvertake"),
+            ("longitudinal", "MotionDrive"),
+        ] {
+            let mut scenario = make_scenario(true);
+            scenario.scenario_type = scenario_type.to_string();
+            let result = export_to_openlabel(&scenario).unwrap();
+            let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
+            let tags = parsed["openlabel"]["tags"].as_object().unwrap();
+            assert!(
+                tags.contains_key(expected),
+                "{scenario_type} must carry {expected}"
+            );
+        }
     }
 
     #[test]
