@@ -82,7 +82,7 @@ impl ScenarioModel for EnterLeadModel {
 
         // A lane change alone is not a cut-in: the NPC could merge behind an ego that
         // overtook it. `cut_in_conflict` requires the merge in front of a closing ego.
-        let conflict = crate::scenarios::cut_in_conflict(ego_id, npc_id, ego.lane, target_lane);
+        let conflict = crate::scenarios::cut_in_conflict(ego_id, npc_id, ego.lane);
 
         Ok(init.and(merge.and(conflict)))
     }

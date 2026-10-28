@@ -143,10 +143,10 @@ pub trait ScenarioModel: Send + Sync {
 /// antecedent false — which no cut-in spec can reach today, since the templates give the
 /// ego no `lane_changes`, but which a future spec that did would silently re-open.
 ///
-/// **One case adds nothing, on purpose.** If the NPC does not end in the lane of the ego
-/// (`target_lane != ego_lane`), "cuts in front of the ego" has no meaning. A conflict
-/// under a lane that the ego is not in is UNSAT. `ScenarioSpec::validate` rejects such an
-/// `enter_lead` spec, because its `enforce`d `min_ttc` is never measured.
+/// **The NPC ends in the lane of the ego.** The function has no argument for the target lane
+/// of the NPC. `ScenarioSpec::validate` rejects an `enter_lead` spec whose NPC does not end
+/// in the lane of the ego, because its `enforce`d `min_ttc` is never measured. Thus the
+/// target lane is `ego_lane` for each spec that reaches this function.
 ///
 /// **A pair on opposite paths is not valid.** `EnterLeadModel::validate` requires the
 /// relation `Parallel` (D9 (b)). An oncoming NPC that merges into the lane of the ego must
@@ -154,14 +154,10 @@ pub trait ScenarioModel: Send + Sync {
 ///
 /// The two actors are on one path, and `Approaching`
 /// compares `s` in the direction of travel. The ego is the follower on each path (D8 (c)).
-fn cut_in_conflict(ego_id: &str, npc_id: &str, ego_lane: usize, target_lane: usize) -> LTLFormula {
-    if target_lane != ego_lane {
-        return LTLFormula::True;
-    }
-
+fn cut_in_conflict(ego_id: &str, npc_id: &str, ego_lane: usize) -> LTLFormula {
     let both_in_lane = LTLFormula::Atom(Proposition::InLane {
         actor: npc_id.to_string(),
-        lane: LaneRef::Index(target_lane),
+        lane: LaneRef::Index(ego_lane),
     })
     .and(LTLFormula::Atom(Proposition::InLane {
         actor: ego_id.to_string(),
