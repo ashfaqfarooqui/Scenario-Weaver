@@ -29,17 +29,51 @@ a path in the lane graph (`src/road/mod.rs`). A path has a reference line.
   stays on one path and its `d` stays continuous.
 - `s_dot`, `d_dot`, `s_ddot` and `d_ddot` are the rates of change of `s` and `d`.
 
-On the straight road, the reference line is the line `y = 0` in the `+x` direction. Thus
+On the straight road, there are two paths, one for each direction of travel (see
+[The two paths of the straight road](#the-two-paths-of-the-straight-road)). On `road_fwd`, the
+reference line is the line `y = 0` in the `+x` direction. Thus
 `s = x`, `d = y`, `s_dot = vx`, `d_dot = vy`, `s_ddot = ax` and `d_ddot = ay`. Lane `i` is the
 band `d ∈ [i·w, (i+1)·w]`, where `w` is `lane_width`, and its centre is at
-`d = i·w + w/2`. All the actors of the straight road are on one path, so they share one `s`
-frame. Constraint code reads the values through `get_s`, `get_d`, `get_s_dot`, `get_d_dot` and
-`get_lane_var`.
+`d = i·w + w/2`.
+
+The path of an actor gives its direction of travel. Thus `s_dot` is never negative, for each
+actor on each path. Constraint code reads the values through `get_s`, `get_d`, `get_s_dot`,
+`get_d_dot` and `get_lane_var`.
 
 Each `State` in the output has a `frenet` block. It holds the path frame of the actor: `path`, `s`,
 `d`, `s_dot`, `d_dot`, `s_ddot`, `d_ddot` and the world `heading`. The fields `position`,
-`velocity` and `acceleration` stay in world coordinates. The two agree on the straight road. See
+`velocity` and `acceleration` stay in world coordinates. The two agree on `road_fwd`. On `road_bwd`
+they differ in sign. See
 [output-formats.md](./output-formats.md).
+
+### The two paths of the straight road
+
+The straight road has the paths `road_fwd` and `road_bwd`. The key `path:` of an actor chooses
+one. Without the key, the direction of the start lane chooses it (`lane_directions` entry `+1` for
+`road_fwd`, `-1` for `road_bwd`).
+
+| Path | Reference line | Lane `i` | Map to the world |
+|------|----------------|----------|------------------|
+| `road_fwd` | `y = 0`, from `x = 0` in the `+x` direction | `d ∈ [i·w, (i+1)·w]` | `x = s`, `y = d` |
+| `road_bwd` | `y = 0`, from `x = L` in the `-x` direction | `d ∈ [-(i+1)·w, -i·w]` | `x = L − s`, `y = −d` |
+
+`L` is the length of the road. A pair of paths has a relation (`PairRelation`). A path with itself
+is `Parallel` with offset 0. The two paths with each other are `Opposing`. A pair atom is valid on
+`Opposing`, because the relation maps the frame of one path to the frame of the other:
+
+| Quantity | Map from the frame `a` to the frame `b` |
+|----------|-------------------------------------------|
+| `s` | `s_b = L − s_a` |
+| `s_dot` | `s_dot_b = −s_dot_a` |
+| `d` | `d_b = −d_a` |
+
+For this relation, the solver judges `Ahead(a, b)` in the frame of `road_fwd` for both orders of
+the pair. It means that the world `x` of `a` is greater than the world `x` of `b`. Thus
+`Ahead(a, b)` and `Ahead(b, a)` cannot both be true.
+
+The acceleration band `acceleration` bounds `s_ddot`, the acceleration along the direction of
+travel of the actor, in the frame of its path. It has the same meaning for each actor and for
+both coordinate systems. Braking is negative.
 
 ### The path frame on a T-junction
 
@@ -102,7 +136,7 @@ the bicycle model rejects it and the Cartesian model does not.
 
 Use **Cartesian** unless you have a specific reason not to. It is the default, it
 needs no extra parameters, and it solves faster. For common scenarios such as
-cut-ins, overtakes, following, and pedestrian crossings, a point mass with a
+cut-ins, passes, following, and pedestrian crossings, a point mass with a
 lateral-speed cap is an adequate model of where the vehicles are and how they
 interact.
 
@@ -178,7 +212,7 @@ Working bicycle-model scenarios ship with the tool:
 
 - `examples/bicycle_lane_change.yaml` is a highway cut-in driven by bicycle dynamics
 - `examples/cut_in_right_bicycle.yaml` is the mirror-image cut-in on a three-lane road
-- `examples/head_on_near_miss_bicycle.yaml` is a head-on near miss with steering realism
+- `examples/head_on_near_miss_bicycle.yaml` is a pass with oncoming traffic and steering realism
 
 ---
 
@@ -245,7 +279,9 @@ the road. It has no lane either, so its start is a kerb rather than a lane centr
 The pedestrian begins on the sidewalk it crosses *from* — the near kerb, on the
 side opposite the one it is heading for — and the crossing carries it across the
 road surface to settle on the far kerb; `behavior.direction` (`left_to_right` or
-`right_to_left`) chooses which pair of kerbs those are.
+`right_to_left`) chooses which pair of kerbs those are. In the frame of the path of the ego,
+`left_to_right` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego
+(`d > 0`).
 
 Because the road runs along the longitudinal axis, a crossing is lateral motion,
 and it is the lateral velocity that the authored `initial_speed:` governs: the pedestrian

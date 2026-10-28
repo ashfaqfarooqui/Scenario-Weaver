@@ -29,7 +29,7 @@ impl Needs {
 
     fn describe(self) -> &'static str {
         match self {
-            Needs::SharedFrame => "a shared frame (Parallel or Merge)",
+            Needs::SharedFrame => "a shared frame (Parallel, Merge or Opposing)",
             Needs::Parallel => "the relation Parallel",
         }
     }

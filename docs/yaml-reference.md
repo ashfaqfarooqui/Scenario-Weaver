@@ -47,7 +47,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 
 | Key | Type | Required | Default | Meaning |
 |---|---|---|---|---|
-| `scenario_type` | enum | yes | n/a | Which behavioral model to generate. One of `cut_in_left`, `cut_in_right`, `overtake_left`, `pedestrian_crossing`, `head_on`, `turn_across_path`. See [Scenario types](#scenario-types). |
+| `scenario_type` | enum | yes | n/a | Which behavioral model to generate. One of `enter_lead`, `exit_lead`, `pass`, `longitudinal`, `pedestrian_crossing`, `turn_across_path`. A removed name (`cut_in_left`, `cut_in_right`, `overtake_left`, `head_on`) gives a parse error that names the replacement. See [Scenario types](#scenario-types). |
 | `time_step` | float (s) | yes | n/a | Discretization interval. Must be at least `0.001`, and `duration / time_step` must not exceed 100000 steps. Smaller steps give smoother trajectories at the cost of solve time. |
 | `duration` | float (s) | yes | n/a | Total scenario length. Must be positive, at most `3600.0`, and at least `time_step`. |
 | `actors` | list of `ActorSpec` | yes | n/a | Every actor in the scenario. Exactly one must have `role: ego`, and at least one NPC or pedestrian must be present. |
@@ -59,6 +59,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 | `constraint_modes` | shorthand or mapping | no | `enforce_all` | How each safety constraint is treated. See [Constraint modes](#constraint-modes). |
 | `optimization_target` | enum | no | `none` | When set, the solver searches for an optimal scenario rather than any satisfying one. See [Optimization target](#optimization-target). |
 | `optimize` | mapping | no | none | Optimizer target for one pair of actors: `{ minimize: <measure>, actors: [<id>, <id>] }`. Do not set it together with `optimization_target`. See [Optimization target](#optimization-target). |
+| `behavior` | `ScenarioBehavior` | `pass`: yes | none | The roles of the actors: `passer` and `passed`. See [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass). Every other scenario type rejects it. |
 | `pet` | `PetSpec` | `turn_across_path`: yes | none | The post-encroachment time of the two actors whose paths cross. See [`pet`](#pet). Every other scenario type rejects it. |
 | `max_lateral_acceleration` | float (m/s²) | no | `2.0` | Comfort bound on lateral acceleration during lane changes. This is a genuine solver constraint. Must be positive. |
 | `max_velocity` | float (m/s) | no | none | Optional upper speed bound. Must be positive if set. Governed by `constraint_modes.max_velocity`. |
@@ -95,8 +96,8 @@ two constraints use the same meaning of "longitudinally close". You do not set
 The window is necessary because two actors can share a lane safely when they
 are far apart:
 
-- A cut-in ends with the npc in the ego's lane, where `|dy| = 0`.
-- An overtake and a head-on start the pair in one lane.
+- An `enter_lead` scenario ends with the npc in the ego's lane, where `|dy| = 0`.
+- A `pass` scenario starts the passer and the passed actor in one lane.
 - A crossing pedestrian walks through the lateral position of the ego.
 
 Without the window, the bound applies at every step, and each of these pairs
@@ -184,6 +185,10 @@ that disagrees with the motion on it.
 If you omit `lane_directions`, every lane is forward. A three-lane road
 without the key gets `[1, 1, 1]`.
 
+The straight road has two paths. A `+1` lane is on `road_fwd`, and a `-1` lane is on `road_bwd`.
+An actor takes the path of its start lane, or the path of its `path:` key. See
+[Path of an actor](#path-of-an-actor).
+
 ### `t_junction`
 
 A T-junction preset. The main road goes from south to north. The stem comes from the west.
@@ -218,9 +223,9 @@ The example [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml
 
 A `t_junction` spec rejects these keys:
 
-- On an actor: `lane`, `direction`, `position` and `lane_changes`. The scenario type gives the
+- On an actor: `lane`, `position` and `lane_changes`. The scenario type gives the
   path of each actor, and the path has one lane across it. Give `distance_to_zone` in place of
-  `lane`, `direction` and `position`.
+  `lane` and `position`. The key `path` is allowed only with the path that the scenario type gives.
 - At the top level: `min_ttc`, `min_distance`, `max_relative_velocity` and
   `min_lateral_distance`. The two paths cross and have no shared frame. A `t_junction` road
   takes no `min_ttc` and no `min_distance`. The scenario type `turn_across_path` rejects
@@ -264,19 +269,32 @@ satisfy the scenario's constraints.
 | `distance_to_zone` | ValueOrRange (m) | `t_junction` road: yes | n/a | The distance along the path of the actor from its start to the start of its conflict zone. A range gives the solver a spawn window. Must be positive and not longer than the path before the zone. A straight road takes no `distance_to_zone`. |
 | `initial_speed` | ValueOrRange (m/s) | yes | n/a | Speed at `t = 0`, as a magnitude. Must be non-negative. For a vehicle, it is a start state only: see [`speed_limits`](#speed_limits). For a pedestrian, it is the start range of the crossing speed. Its maximum is also the ceiling of that speed at every step. |
 | `speed_limits` | number or `[min, max]` (m/s) | no | none | Vehicles only. The along-track speed stays inside this range at every step. One number `v` means `[v, v]`. `initial_speed` must be inside it. Rejected on a pedestrian. See [`speed_limits`](#speed_limits). |
-| `acceleration` | ValueOrRange (m/s²) | yes | n/a | Longitudinal acceleration bound for this actor. This is the real per-actor acceleration constraint the solver enforces. |
-| `direction` | int | straight road: yes | n/a | `+1` forward or `-1` backward. Must equal `lane_directions[lane]`; see the rule below. A `t_junction` road takes no `direction`. |
+| `acceleration` | ValueOrRange (m/s²) | yes | n/a | Acceleration bound along the direction of travel of this actor, in the frame of its path. It holds for every actor and for both coordinate systems. This is the real per-actor acceleration constraint the solver enforces. |
+| `path` | string | no | from the lane | The path of the actor. On a straight road: `road_fwd` or `road_bwd`. See [Path of an actor](#path-of-an-actor). A `t_junction` road takes this key only when it names the path that the scenario type gives. |
 | `behavior` | map | no | `{}` | Scenario-specific behavior parameters. Only two keys are accepted; see [Behavior keys](#behavior-keys). |
 | `lane_changes` | list of `LaneChangeConfig` | no | `[]` | Zero or more lane changes, applied in order. Presence in the list means enabled, with no separate on/off flag. A `t_junction` road takes no `lane_changes`. |
 | `bicycle_params` | `BicycleParams` | no | none | Per-actor bicycle parameters, overriding `bicycle_config`. Only valid under `coordinate_system: bicycle`; rejected otherwise. See [`BicycleParams`](#bicycleparams). |
 | `dimensions` | `{length, width, height}` (m) | no | vehicle 4.5 × 1.8 × 1.4; pedestrian 0.6 × 0.6 × 1.8 | The size of the actor. Each value must be finite and above 0. The `.xosc` export writes it as the `BoundingBox`, and the JSON output shows it. The solver does not read it: `min_distance` stays a distance from centre to centre. |
 
-**Direction must agree with the lane.** An actor's `direction` is not chosen
-independently – it is determined by the lane it occupies. Validation rejects a
-spec whose `actor.direction` differs from `lane_directions[actor.lane]`. An NPC
-declaring `direction: -1` while sitting in a `+1` lane is an error, not a
-silent correction. Set `direction` to match the lane, or move the actor to a
-lane whose direction you want.
+### Path of an actor
+
+The direction of travel of an actor is the choice of a path. The straight road has two paths:
+
+- `road_fwd`: the road in the direction of `s`. A lane with `lane_directions` entry `+1` is on it.
+- `road_bwd`: the same road in the other direction. A lane with `lane_directions` entry `-1` is on it.
+
+`s_dot` is never negative on a path. An actor on `road_bwd` moves with positive `s_dot` along
+`road_bwd`. Its world `x` decreases.
+
+- If `path` is absent, the lane gives the path: `road_fwd` for `+1`, `road_bwd` for `-1`.
+- If `path` is present, it must agree with `lane_directions[lane]`. A vehicle with `path: road_bwd` in
+  a `+1` lane is an error. Move the actor to a lane in the direction of the path, or remove `path`.
+- A name other than a path of the road is an error. The message lists the known paths.
+- A pedestrian takes only `road_fwd`.
+- A scenario type can fix the path of an actor. A `path` key with another value is an error.
+
+The actor key `direction` does not exist now. A file that still sets it gives the parse error "the path of
+the actor gives the direction of travel; remove `direction`, or set `path:`".
 
 ### Behavior keys
 
@@ -290,10 +308,11 @@ error rather than a silent default.
 | Key | Values | Meaning |
 |---|---|---|
 | `walking_mode` | `walk`, `run`, `hesitate` | Pedestrian gait. `walk` caps speed at `rules.pedestrian_walk_speed` (2.0 m/s by default), `run` at `rules.pedestrian_run_speed` (5.0 m/s by default), `hesitate` introduces pauses during the crossing. |
-| `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. |
+| `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. `left_to_right` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego (`d > 0`) in the frame of the path of the ego. |
 
 Both keys are meaningful only for pedestrian actors. For vehicles, the behavioral
-pattern comes from `scenario_type` and `lane_changes`, not from `behavior`.
+pattern comes from `scenario_type` and `lane_changes`, not from the `behavior` map of the actor.
+The top-level `behavior` key is a different key: see [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass).
 The key `behavior.speed_retention` no longer exists. If a spec sets it, validation
 fails with a message that names the replacement: the actor key `speed_limits`.
 
@@ -309,11 +328,11 @@ at `[16, 20]` m/s, and a solved scenario takes it down to 5.4 m/s and up to
 32.9 m/s.
 
 `speed_limits: [min, max]` is an actor key, next to `initial_speed`. It bounds the
-speed of this actor at every step. With `direction` as `+1` or `-1`, the along-track
-speed must satisfy
+speed of this actor at every step. The speed is `s_dot`, the speed along the path of the
+actor. It is never negative, so the same range holds on `road_fwd` and on `road_bwd`:
 
 ```text
-min  <=  direction * v_long[t]  <=  max          for t = 0 .. horizon
+min  <=  s_dot[t]  <=  max          for t = 0 .. horizon
 ```
 
 One number `v` means `[v, v]`: the actor holds an exact speed. Validation
@@ -362,16 +381,16 @@ previous one.
 | `duration` | ValueOrRange (s) | yes | n/a | How long the change takes. Must be positive and at least `time_step`, otherwise it spans no simulated step and would be discarded. |
 
 **Left and right are actor-relative.** `right` moves one lane in the direction
-of the actor's own `direction`; `left` moves one lane against it. For a
-forward-travelling actor (`direction: 1`) this matches the road frame – `left`
+of the actor's own path; `left` moves one lane against it. For an actor on
+`road_fwd` this matches the road frame – `left`
 lowers the lane index and `right` raises it. For a backward-travelling actor
 the two are mirrored in the road frame. The solver discovers the actual
 trajectory of each change dynamically under smoothness constraints; you specify
 only the direction, the window, and the duration.
 
 A lane change must stay on the road. A change whose target lane index falls
-outside `0 .. num_lanes` is rejected. For `cut_in_left`/`cut_in_right`
-scenarios, an NPC's lane changes must also end in the ego's lane – otherwise
+outside `0 .. num_lanes` is rejected. For `enter_lead`,
+an NPC's lane changes must also end in the ego's lane – otherwise
 the two never share a lane, no conflict is asserted, and `min_ttc`/`min_distance`
 are never evaluated for the pair. Validation catches this and tells you which
 lane the actors end up in.
@@ -451,16 +470,62 @@ longitudinal divisor.
 ## Scenario types
 
 The `scenario_type` field selects one of six behavioral models. Each generates
-its own LTL and validation rules.
+its own LTL and validation rules. A scenario type is one interaction pattern: the LTL
+skeleton, the measure and the pair relation that it requires. The YAML gives the road, the path
+of each actor, the side and the ranges.
 
-| Value | Meaning |
+| Value | Meaning | Required pair relation |
+|---|---|---|
+| `enter_lead` | An NPC in another lane changes into the lane of the ego, ahead of the ego. The `direction` of its lane changes gives the side (from the left or from the right). | `Parallel` for the ego and the NPC. |
+| `exit_lead` | The lead vehicle in the lane of the ego changes to another lane. The `direction` of its lane changes gives the side. The ego does not change lane. | `Parallel` for the ego and the lead. |
+| `pass` | The passer starts behind the passed actor in the same lane, changes lane out and back (two `lane_changes`), and ends ahead of the passed actor. The other actors are traffic. | `Parallel` for the passer and the passed actor. |
+| `longitudinal` | The ego follows or approaches an object ahead in its lane. No actor changes lane. The speed ranges and the modes of `min_ttc` and `min_distance` give follow, approach or a static object. | `Parallel`, or `Opposing`. |
+| `pedestrian_crossing` | A pedestrian crosses the road while the ego approaches. | Not applicable. |
+| `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. The NPC passes the conflict zone first. The spec must have `pet`. | `Crossing`. |
+
+A pair relation is a property of two paths. `Parallel` is one path. `Opposing` is the two paths
+of one road in opposite directions (`road_fwd` and `road_bwd`). `Crossing` is two paths that
+cross, with no shared frame. A spec whose actors have another relation gives a validation error
+that names the relation.
+
+An old name gives a parse error that names the replacement:
+
+| Removed name | Use |
 |---|---|
-| `cut_in_left` | An NPC in a left lane changes into the ego's lane ahead of it. |
-| `cut_in_right` | An NPC in a right lane changes into the ego's lane ahead of it. |
-| `overtake_left` | The ego overtakes a slower vehicle via the left lane, using two sequential lane changes. |
-| `pedestrian_crossing` | A pedestrian crosses the road while the ego approaches. |
-| `head_on` | The ego overtakes a slow vehicle on a bidirectional road, entering the oncoming lane. |
-| `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. The NPC passes the conflict zone first. The spec must have `pet`. |
+| `cut_in_left`, `cut_in_right` | `enter_lead` |
+| `overtake_left`, `head_on` | `pass`, with `behavior.passer` and `behavior.passed` |
+
+### Roles of the scenario type `pass`
+
+The top-level key `behavior` names the two actors that the LTL of `pass` uses. Each value is an
+actor `id`. The scenario type `pass` requires both keys. Every other scenario type rejects them.
+
+```yaml skip
+behavior:
+  passer: npc
+  passed: ego
+```
+
+| Key | Meaning |
+|---|---|
+| `passer` | The actor that leaves the lane and returns ahead of the passed actor. It has two `lane_changes`, in opposite directions. |
+| `passed` | The actor that the passer passes. It starts in the lane of the passer. |
+
+The two keys must name two different actors. The LTL does not name any other actor. An oncoming
+vehicle in the passing lane is traffic of this kind.
+
+Only the safety bounds and the measures read traffic. `pass` uses the default safety set over all pairs. A breach of any pair satisfies the mode
+`violate`. It need not be a breach of the pair of the ego and the oncoming vehicle.
+
+### Notes on `enter_lead`, `exit_lead` and `longitudinal`
+
+- `enter_lead` and `exit_lead` need an `Approaching` conflict between the two actors. Without
+  it, an `enforce`d `min_ttc` would constrain nothing. Thus `exit_lead` rejects a lane change of
+  the ego.
+- `longitudinal` rejects every `lane_changes` entry.
+- An `enforce`d `min_ttc` gives `null` in the output when the speed ranges let the follower
+  never close on the object. This is correct for a follow scenario. The example
+  `examples/longitudinal_follow_lead.yaml` enforces `min_distance` only.
 
 To add a scenario type of your own, see
 [creating-scenario-types.md](creating-scenario-types.md).

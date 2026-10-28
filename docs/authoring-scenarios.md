@@ -41,8 +41,11 @@ time_step: 0.1
 duration: 10.0
 ```
 
-`scenario_type` selects the model – `cut_in_left` generates the LTL that
-defines what a left cut-in means and how it is validated. `time_step` and
+`scenario_type` selects the model. `enter_lead` generates the LTL that
+defines what a cut-in means. It also validates the spec. The type does not give the side (from the
+left or from the right). The `direction` of the lane changes of the NPC gives it.
+
+`time_step` and
 `duration` set the discretization: a ten-second scenario sampled every 0.1 s is
 100 steps. A finer step gives smoother trajectories and a more precise
 interaction, at the cost of solve time; a coarser step solves faster. Ten
@@ -83,8 +86,8 @@ actors:
 The ego starts in lane 1, a forward lane, travelling forward. Its starting
 position and speed are ranges rather than fixed values: the solver may spawn it
 anywhere in the first 55 m of road at any speed between 14 and 16 m/s. Its
-`direction` must match the direction of the lane it occupies; lane 1 is `+1`, so
-`direction: 1`. The `acceleration` range `[-8.0, 3.0]` is the real per-actor
+path comes from the lane it occupies: lane 1 is a `+1` lane, so the ego is on `road_fwd`.
+The optional key `path:` can state the path, and it must agree with the lane. The `acceleration` range `[-8.0, 3.0]` is the real per-actor
 acceleration bound – the solver keeps the ego's longitudinal acceleration inside
 that interval, allowing a firm brake down to -8 m/s² and a gentle acceleration
 up to 3 m/s².
@@ -107,8 +110,8 @@ up to 3 m/s².
 
 The NPC starts in lane 0, the left forward lane, moving a little faster than the
 ego. The cut-in itself is the `lane_changes` block. `direction: right` moves the
-NPC one lane in the direction of its own travel – for a forward actor, that
-lowers nothing and raises the lane index from 0 to 1, into the ego's lane. The
+NPC one lane in the direction of its own path – for an actor on `road_fwd`, that
+raises the lane index from 0 to 1, into the ego's lane. The
 `start_time` and `duration` are both ranges, so the solver chooses when the
 merge begins (somewhere between 1.4 and 3.5 s) and how long it takes (three to
 four seconds). The solver discovers the actual lateral trajectory under
@@ -217,14 +220,14 @@ a specification that fixes every value can only ever produce one scenario, no
 matter what `num_scenarios` says, because there is nothing left to sample.
 
 This spreads *where each scenario starts*, not *what each scenario does*.
-`cut_in_left`'s lane change still happens at the same simulated time in all
+The lane change of `cut_in_left.yaml` still happens at the same simulated time in all
 five scenarios, because the timing range in the spec is collapsed to its
 midpoint before the solver runs – so do not
 expect `-n` alone to vary manoeuvre structure. Sampling is seeded (`--seed`,
 default a fixed constant): the same seed reproduces the same batch, a
 different seed a different one, and there is no separate YAML field for it:
 the ranges you already declare are what gets sampled. A stratum can turn out
-to have no solution at all (`cut_in_left` requires the NPC ahead of the ego,
+to have no solution at all (`enter_lead` requires the NPC ahead of the ego,
 so the ego-high/NPC-low corner is empty); the solver relaxes it and logs a
 `tracing::warn!` rather than failing the run, so a batch can be less evenly spread than
 requested without being wrong.
@@ -294,7 +297,7 @@ Five things differ from the straight road:
 - **The road.** `t_junction` takes three values: `lane_width`, `corner` and `arm_length`. You do
   not draw lines or arcs.
 - **The start of an actor.** An actor has `distance_to_zone`, the distance along its path from
-  its start to its conflict zone. It has no `lane`, no `direction` and no `position`. The
+  its start to its conflict zone. It has no `lane` and no `position`. The
   scenario type gives the path of each actor. A range gives the solver a spawn window, as on a
   straight road.
 - **The safety margin.** The key `pet` replaces `min_ttc` and `min_distance`. The PET is the
@@ -318,12 +321,11 @@ error that gives the reason.
 
 A few mistakes come up often enough to name directly.
 
-**Direction that disagrees with the lane.** An actor's `direction` is not a free
-choice; it must equal the direction of the lane it starts in. Putting an actor
-in a forward lane with `direction: -1` is rejected. The mistake comes from
-treating direction as a property of the actor rather than of the lane. Set `direction`
-to match `lane_directions[lane]`, or move the actor to a lane that runs the way
-you want.
+**A path that disagrees with the lane.** The path of an actor gives its direction of travel. The path
+must agree with the lane that the actor starts in. The parser rejects `path: road_bwd` in a lane
+with `lane_directions` entry `+1`. Remove `path` to take the path of the lane, or move the actor
+to a lane that runs the way you want. The actor key `direction` does not exist now. A file that
+sets it gives a parse error.
 
 **Unknown fields from typos.** Every structure in the schema rejects keys it
 does not recognize. A misspelled `min_tcc` or a `walking_moad` in a behavior
@@ -341,7 +343,7 @@ is the real per-actor bound. The lateral counterpart, `max_lateral_acceleration`
 *is* a genuine solver constraint. It is
 covered in full in [yaml-reference.md](yaml-reference.md#acceleration-fields-report-only-versus-solver-enforced).
 
-**A cut-in that never meets.** For `cut_in_left` and `cut_in_right`, the NPC's
+**A cut-in that never meets.** For `enter_lead`, the NPC's
 lane changes must end in the ego's lane. If they end elsewhere, the vehicles
 never share a lane and the safety constraints are never evaluated for the pair –
 the scenario is reported as satisfying constraints it was never tested against.

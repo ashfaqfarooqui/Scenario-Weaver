@@ -469,8 +469,9 @@ impl ScenarioModel for PedestrianCrossingModel {
         // the liveness goal, a hard requirement that the last `SETTLE_TAIL_STEPS`
         // steps lie *past the kerb centre* on the far sidewalk:
         //
-        //   left_to_right  → far = right kerb: road_width + SIDEWALK/2 <= d <= road_width + SIDEWALK
-        //   right_to_left  → far =  left kerb:      -SIDEWALK <= d <= -SIDEWALK/2
+        // In the frame of the ego path, `d > 0` is the left of the ego:
+        //   left_to_right  → far = kerb on the ego left (d > 0):  road_width + SIDEWALK/2 <= d <= road_width + SIDEWALK
+        //   right_to_left  → far = kerb on the ego right (d < 0): -SIDEWALK <= d <= -SIDEWALK/2
         //
         // The kerb-centre margin (`SIDEWALK/2`) is symmetric with where the
         // pedestrian's *start* is seated on the near kerb, and folds in the

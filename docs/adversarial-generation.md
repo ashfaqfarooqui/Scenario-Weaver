@@ -108,16 +108,17 @@ cannot express a mixed mode.
 ## Per-scenario overrides
 
 `generate_default_safety` in `src/scenarios/mod.rs` builds pairwise safety constraints across
-every actor pair, and most scenario types use it unmodified. Two do not:
+every actor pair, and most scenario types use it unmodified. `pedestrian_crossing` is the one
+override.
 
-- **`head_on`** overrides `generate_safety`. The scenario has three actors (ego, a slow vehicle
-  the ego is overtaking, and an oncoming vehicle in the passing lane), and `enforce` still
-  applies to every pair, since safety is a property of the whole scene. `violate`, though, is
-  scoped to the ego-oncoming pair only. One breach satisfies `violate`, so the scenario does not
-  need a breach on every pair. The adversarial pair of a head-on scenario is ego and oncoming
-  (`src/scenarios/head_on.rs:203-209`), so the code requires the violation of that pair. The
-  other pairs fall back to `ignore` for that constraint.
-- **`pedestrian_crossing`** replaces the pairwise TTC/distance test with a rectangular safety
+A `pass` scenario can have a third actor, for example an oncoming vehicle in the passing lane.
+That actor is traffic: the LTL of `pass` does not name it, but the safety bounds and the
+measures read it. `pass` uses the default safety set over all pairs. `enforce` applies to every
+pair. One breach of any pair satisfies `violate`. Thus `violate` does not force a breach of the
+pair of the ego and the oncoming vehicle.
+
+- **`pedestrian_crossing`** overrides `generate_safety`. It replaces the pairwise
+  TTC/distance test with a rectangular safety
   box around the ego and the pedestrian (`RectangularDistanceGT`, longitudinal and lateral
   thresholds derived from `min_distance`), because "same lane" has no meaning for a pedestrian
   crossing perpendicular to the road. `min_ttc`'s mode still drives a guarded pedestrian-specific

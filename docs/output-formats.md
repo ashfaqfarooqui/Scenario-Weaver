@@ -50,7 +50,7 @@ solver produced, with nothing lost to a lossy export step.
 ```json
 {
   "scenario_id": "uuid-here",
-  "scenario_type": "cut_in_left",
+  "scenario_type": "enter_lead",
   "time_step": 0.5,
   "duration": 10.0,
   "road": { "num_lanes": 2, "lane_width": 3.5, "lane_directions": [1, 1] },
@@ -69,7 +69,7 @@ solver produced, with nothing lost to a lossy export step.
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 50.0,
             "d": 5.25,
             "s_dot": 15.0,
@@ -115,18 +115,24 @@ solver produced, with nothing lost to a lossy export step.
   the distance along the reference line of the path, and `d` is the lateral offset from it,
   positive to the left. `s_dot`, `d_dot`, `s_ddot` and `d_ddot` are the rates of change of `s`
   and `d`. `heading` is the world heading in radians, counter-clockwise from `+x`, in `(-π, π]`.
-  - On the straight road the path is `road`. Its reference line is the road edge `y = 0` in
+  - The straight road has two paths. An actor in a lane with `lane_directions` entry `+1` (or
+    with `path: road_fwd`) is on `road_fwd`. Its reference line is the road edge `y = 0` in
     the `+x` direction. Thus `s = x`, `d = y`, and the rates are equal to the `cartesian`
     values.
+  - An actor on `road_bwd` has `frenet` values in the frame of that path. Its reference line
+    starts at `x = L` and goes in the `-x` direction, where `L` is the length of the road. Thus
+    `s = L − x`, `d = −y`, `s_dot = −vx`, `d_dot = −vy`, and `s_dot` is never negative. The
+    `cartesian` values stay in the world frame.
   - The heading is the heading of the path tangent at `s` plus the heading of the actor relative
     to that tangent. The two rules below give the relative part. On the straight road the
     tangent heading is `0`, so the relative part is the whole heading. On a path with a curve,
     for example in a junction, the tangent heading is not `0`.
   - The cartesian model and a pedestrian get the relative heading from `atan2(d_dot, s_dot)`. If the
-    actor does not move, the heading is its travel direction: `0` for `direction: 1`, `π` for
-    `direction: -1`, `π/2` for a `left_to_right` pedestrian and `-π/2` for `right_to_left`.
-  - The bicycle model gets the relative heading from its heading θ: θ for `direction: 1`, and `π - θ`
-    for `direction: -1`.
+    actor does not move, the relative heading is `0` for a vehicle, `π/2` for a `left_to_right`
+    pedestrian and `-π/2` for `right_to_left`. The tangent of `road_bwd` has the heading `π`, so
+    a vehicle on `road_bwd` at rest has the world heading `π`.
+  - The bicycle model gets the relative heading from its heading θ. The world heading is the
+    heading of the path tangent plus θ, on both straight paths.
   - The extraction of a solved scenario always writes `frenet`. JSON from an older version does
     not have it. Such JSON still loads, with no path frame.
 - **`validation`**: `min_ttc` and `min_distance` are `Option<f64>`. If the metric was not

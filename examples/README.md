@@ -1,6 +1,6 @@
 # Examples
 
-This directory contains 24 YAML scenario specifications covering the full range of ScenarioWeaver features.
+This directory contains 35 YAML scenario specifications covering the full range of ScenarioWeaver features.
 
 ## Running an Example
 
@@ -12,31 +12,88 @@ Each run produces six output files: `.json`, `.xosc`, `.xodr`, `.svg`, `.gif`, `
 
 ---
 
+## Scenario types
+
+Each example has one `scenario_type`. The examples that map to a CRUISE base scenario name it in their header.
+
+| `scenario_type` | Examples |
+|-----------------|----------|
+| `enter_lead` | `cut_in_left.yaml` (CRUISE `enter_lead_l`), `cut_in_right.yaml` (`enter_lead_r`) and the other cut-in examples |
+| `exit_lead` | `exit_lead_left.yaml` (`exit_lead_l`), `exit_lead_right.yaml` (`exit_lead_r`) |
+| `pass` | `overtake_left.yaml` (`passing_l`), `overtake_with_opposite.yaml`, `head_on_collision.yaml`, `head_on_near_miss.yaml`, `head_on_near_miss_bicycle.yaml` (passing with oncoming traffic) |
+| `longitudinal` | `longitudinal_follow_lead.yaml` (`follow_lead`), `longitudinal_approach_lead.yaml` (`approach_lead`), `longitudinal_approach_static.yaml` (`approach_static`) |
+| `pedestrian_crossing` | `pedestrian_crossing.yaml` (`approach_lat_crossing_traffic_area_from_right`), `pedestrian_crossing_from_left.yaml` (`approach_lat_crossing_traffic_area_from_left`) |
+| `turn_across_path` | the five `turn_across_path*.yaml` files |
+
+The direction of travel of an actor is the choice of a path (`road_fwd` or `road_bwd`). The
+optional actor key `path:` states it. Without it, the direction of the start lane gives the path.
+
+---
+
 ## Core Scenarios
 
 ### cut_in_left.yaml
-NPC in the left lane cuts right into the ego's lane on a 3-lane bidirectional road.
+`scenario_type: enter_lead`, CRUISE `enter_lead_l`. NPC in the left lane cuts right into the ego's lane on a 3-lane bidirectional road.
 Canonical reference example. Generates 5 diverse scenarios.
 ```bash
 cargo run --release -- -i examples/cut_in_left.yaml -o output/
 ```
 
 ### cut_in_right.yaml
-Mirror of cut_in_left: NPC in the right lane cuts left into the ego's lane.
+`scenario_type: enter_lead`, CRUISE `enter_lead_r`. Mirror of cut_in_left: NPC in the right lane cuts left into the ego's lane.
 ```bash
 cargo run --release -- -i examples/cut_in_right.yaml -o output/
 ```
 
 ### overtake_left.yaml
-NPC overtakes ego using two sequential lane changes: move left into passing lane, accelerate past, then return right. Demonstrates multi-step lane change maneuvers.
+`scenario_type: pass`, CRUISE `passing_l`. The roles are `behavior: {passer: npc, passed: ego}`. NPC overtakes ego using two sequential lane changes: move left into passing lane, accelerate past, then return right. Demonstrates multi-step lane change maneuvers.
 ```bash
 cargo run --release -- -i examples/overtake_left.yaml -o output/
 ```
 
+### exit_lead_left.yaml
+`scenario_type: exit_lead`, CRUISE `exit_lead_l`. The ego closes on a slower lead vehicle in its lane. Then the lead vehicle changes to the left lane. The ego does not change lane.
+```bash
+cargo run --release -- -i examples/exit_lead_left.yaml -o output/
+```
+
+### exit_lead_right.yaml
+`scenario_type: exit_lead`, CRUISE `exit_lead_r`. Mirror of `exit_lead_left.yaml`: the lead vehicle changes to the right lane.
+```bash
+cargo run --release -- -i examples/exit_lead_right.yaml -o output/
+```
+
+### longitudinal_follow_lead.yaml
+`scenario_type: longitudinal`, CRUISE `follow_lead`. The ego follows a lead vehicle in one lane, and the two speed ranges are equal. The example enforces `min_distance` and not `min_ttc`. No actor changes lane.
+```bash
+cargo run --release -- -i examples/longitudinal_follow_lead.yaml -o output/
+```
+
+### longitudinal_approach_lead.yaml
+`scenario_type: longitudinal`, CRUISE `approach_lead`. The ego is faster than the lead vehicle and closes on it. The example enforces `min_ttc` and `min_distance`.
+```bash
+cargo run --release -- -i examples/longitudinal_approach_lead.yaml -o output/
+```
+
+### longitudinal_approach_static.yaml
+`scenario_type: longitudinal`, CRUISE `approach_static`. The object stands still in the lane of the ego. The example enforces `min_ttc` and `min_distance`.
+```bash
+cargo run --release -- -i examples/longitudinal_approach_static.yaml -o output/
+```
+
+An `enforce`d `min_ttc` gives `null` in the output when the speed ranges let the follower never close on the object. This is correct for a follow scenario. Thus `longitudinal_follow_lead.yaml` enforces `min_distance` only.
+
 ### pedestrian_crossing.yaml
+CRUISE `approach_lat_crossing_traffic_area_from_right`. `behavior.direction: left_to_right` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego (`d > 0`).
 Pedestrian crosses a two-lane road while the ego vehicle approaches. The pedestrian walks at 0.8-1.5 m/s.
 ```bash
 cargo run --release -- -i examples/pedestrian_crossing.yaml -o output/
+```
+
+### pedestrian_crossing_from_left.yaml
+CRUISE `approach_lat_crossing_traffic_area_from_left`. Same values as `pedestrian_crossing.yaml`. `behavior.direction: right_to_left` moves the pedestrian from the left of the ego (`d > 0`) to the right of the ego (`d < 0`).
+```bash
+cargo run --release -- -i examples/pedestrian_crossing_from_left.yaml -o output/
 ```
 
 ### pedestrian_running.yaml
@@ -122,7 +179,7 @@ cargo run --release -- -i examples/cut_in_left_adversarial_ttc.yaml -o output/
 ```
 
 ### head_on_collision.yaml
-On a 2-lane bidirectional road (`[1, -1]`), the ego overtakes a slow vehicle and enters the oncoming lane. An oncoming NPC creates the head-on risk. The scenario violates the safety constraints. The closing speed is about 27-30 m/s.
+`scenario_type: pass`, CRUISE: passing with oncoming traffic. On a 2-lane bidirectional road (`[1, -1]`), the ego overtakes a slow vehicle and enters the oncoming lane. An oncoming NPC creates the head-on risk. The scenario violates the safety constraints. The closing speed is about 27-30 m/s.
 ```bash
 cargo run --release -- -i examples/head_on_collision.yaml -o output/
 ```
@@ -156,19 +213,19 @@ cargo run --release -- -i examples/simple_bidirectional.yaml -o output/
 ```
 
 ### head_on_near_miss.yaml
-The ego overtakes a slow vehicle on a 2-lane bidirectional road and enters the oncoming lane. An oncoming NPC creates head-on risk, but the solver enforces the safety constraints. This is the safe counterpart to `head_on_collision.yaml`.
+`scenario_type: pass`, CRUISE: passing with oncoming traffic. The ego overtakes a slow vehicle on a 2-lane bidirectional road and enters the oncoming lane. An oncoming NPC is traffic: the LTL of `pass` does not name it. It creates head-on risk, but the solver enforces the safety constraints. This is the safe counterpart to `head_on_collision.yaml`.
 ```bash
 cargo run --release -- -i examples/head_on_near_miss.yaml -o output/
 ```
 
 ### head_on_near_miss_bicycle.yaml
-Bicycle-model twin of `head_on_near_miss.yaml`, with an oncoming actor (`direction: -1`). The solver enforces the safety constraints.
+Bicycle-model twin of `head_on_near_miss.yaml`, with an oncoming actor in a backward lane (path `road_bwd`). The solver enforces the safety constraints.
 ```bash
 cargo run --release -- -i examples/head_on_near_miss_bicycle.yaml -o output/
 ```
 
 ### overtake_with_opposite.yaml
-The ego overtakes a slow lead vehicle on a 3-lane road and enters the oncoming lane (`scenario_type: head_on`). An oncoming NPC creates head-on risk, and the solver enforces the safety constraints. It is a variant of `head_on_near_miss.yaml` with a wider road.
+The ego overtakes a slow lead vehicle on a 3-lane road and enters the oncoming lane (`scenario_type: pass`). An oncoming NPC creates head-on risk, and the solver enforces the safety constraints. It is a variant of `head_on_near_miss.yaml` with a wider road.
 ```bash
 cargo run --release -- -i examples/overtake_with_opposite.yaml -o output/
 ```

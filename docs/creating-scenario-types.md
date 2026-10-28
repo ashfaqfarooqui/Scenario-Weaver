@@ -49,11 +49,56 @@ six current types override it.
 
 Two more methods have defaults that fit a straight road:
 
-- `actor_paths(spec)` gives the path of each actor in the lane graph. The default puts each actor
-  on the one path of the straight road. A junction type gives each actor one of the paths of the
-  road, for example `left_turn`.
+- `actor_paths(spec)` gives the path of each actor in the lane graph. The default gives each
+  actor the path of its `path:` key. Without the key, the direction of the start lane gives the
+  path on the straight road: `road_fwd` or `road_bwd`. A junction type gives each actor one of the
+  paths of the road, for example `left_turn`.
 - `actor_zones(spec)` gives the conflict zone of each actor on its path. The default gives no
   zone. The parser uses the zone to place an actor at its `distance_to_zone`.
+
+## When is a new scenario type necessary?
+
+A scenario type is one interaction pattern. It has three parts:
+
+- the LTL skeleton: which events happen, in which order, between which roles;
+- the measure: PET, TTC or gap;
+- the pair relation that the type requires.
+
+ The YAML gives the rest: the road, the path of each actor, the side, the conflict zone,
+and the ranges and targets. Thus the YAML selects one point in the space of the pattern.
+
+Make a new type only if one of these cases is true:
+
+1. The LTL skeleton has another shape: other events, or another order of events. Example: a
+   cut-in (enter the lane, then stay ahead) and an aborted lane change (start to leave the lane,
+   then return) have different skeletons.
+2. The pattern needs a measure or an atom that the solver does not have. Example: reversing
+   (`s_dot < 0`) or standstill.
+3. The pattern needs another number of roles. Example: a lane change with a lead object and a
+   following object has three actors. An actor that the LTL does not name is traffic, not a role.
+   Only the safety bounds and the measures read it. The oncoming vehicle of `pass` is traffic.
+
+If none of the cases is true, the change is YAML. The direction of travel is one example: it is
+the `path:` key of an actor, not a type. Left and right are another: `enter_lead` covers both
+sides, because the `direction` of the lane changes of the NPC gives the side.
+
+`generate_ltl` may branch on spec data only to fill in an argument of the pattern. An argument is
+an actor, a path, a side, a lane or a bound. A branch that selects other events is a defect. Make it a
+`validate` error, or split the family.
+
+`enter_lead` (`src/scenarios/enter_lead.rs`) is the example. It replaced the types `cut_in_left`
+and `cut_in_right`. The two types had the same skeleton and differed in one argument, the side.
+The pattern has this shape:
+
+- The NPC starts ahead of the ego, in another lane.
+- The NPC stays in its lane until it is in the lane of the ego.
+- The ego closes on the NPC there.
+
+
+`validate` requires the relation `Parallel` for the two actors.
+
+When a family has a different pair relation, `validate` must check it. `enter_lead`, `exit_lead`
+and `pass` require `Parallel`. `longitudinal` accepts `Parallel` and `Opposing`.
 
 ## LTL propositions and combinators
 
@@ -73,7 +118,7 @@ Two more methods have defaults that fit a straight road:
 | `.until(other)` | `φ U ψ` |
 
 `LTLFormula::True` and `LTLFormula::False` are the trivial cases; a scenario type with no
-behavioral requirement beyond kinematics (`head_on` is one, see below) returns `Ok(LTLFormula::True)`.
+behavioral requirement beyond kinematics returns `Ok(LTLFormula::True)`.
 
 **Propositions** (`Proposition` enum), the atoms these combinators wrap:
 
@@ -95,7 +140,7 @@ behavioral requirement beyond kinematics (`head_on` is one, see below) returns `
 Two of these, `Approaching` and `PedestrianTTCGuard`, exist specifically to avoid a vacuity
 trap. `Ttcgt` is a guarded implication ("whenever this pair is converging, TTC exceeds the
 threshold"), so `G(Ttcgt(...))` is satisfied vacuously by a pair that never converges at all, and
-an `enforce`d `min_ttc` then constrains nothing. Both `cut_in_left`/`cut_in_right` and
+an `enforce`d `min_ttc` then constrains nothing. `enter_lead`, `exit_lead` and
 `pedestrian_crossing` instead assert `G(antecedent → Approaching/PedestrianTTCGuard)`, where the
 antecedent is something the scenario's own behavior already forces true somewhere. If you are
 writing a new scenario type where TTC matters, and the type has actors that might never actually
@@ -113,16 +158,18 @@ graph gives one `PairRelation` for each pair of paths (`src/road/mod.rs`):
 |----------|--------------|
 | `Parallel { offset }` | Yes: `s_b = s_a + offset`. |
 | `Merge { point_a, point_b }` | Yes, from the merge points on. |
+| `Opposing { length }` | Yes: `s_b = length − s_a`, `s_dot_b = −s_dot_a` and `d_b = −d_a`. The two paths of the straight road in opposite directions. |
 | `Crossing { zone_a, zone_b }` | No. The lane bands overlap in one zone on each path. |
 | `None` | No. The lane bands do not overlap. |
 
-On the straight road, each actor is on its one path, so each pair is `Parallel` with offset 0,
-and each pair atom is valid. On a `t_junction` road, the paths `left_turn` and `straight_sb` are
+On the straight road, two actors on one path are `Parallel` with offset 0. Two actors on the
+two paths (`road_fwd` and `road_bwd`) are `Opposing`. A pair atom is valid on both.
+On a `t_junction` road, the paths `left_turn` and `straight_sb` are
 `Crossing`, so a pair atom on the ego and the NPC stops generation. Use the zone atoms of
 [A junction scenario type](#a-junction-scenario-type-turn_across_path) for such a pair.
 
 These atoms are pair atoms: `Ahead`, `DistanceGT`, `Ttcgt`, `Approaching`,
-`RectangularDistanceGT` and `RelativeVelocityGT` need a shared frame (`Parallel` or `Merge`).
+`RectangularDistanceGT` and `RelativeVelocityGT` need a shared frame (`Parallel`, `Merge` or `Opposing`).
 `PedestrianTTCGT` and `PedestrianTTCGuard` need `Parallel`, because they also read `d` on the
 road cross-section. The atoms on one actor (`InLane`, `OnSidewalk`, `CrossingRoad`, `VelocityGT`
 and `VelocityLT`) need no relation.
@@ -133,7 +180,7 @@ stops with an `InvalidSpec` error. The message names the atom, the two actors, t
 the relation, for example:
 
 ```text
-`DistanceGT` on the actors `ego` and `npc` needs a shared frame (Parallel or Merge), but the
+`DistanceGT` on the actors `ego` and `npc` needs a shared frame (Parallel, Merge or Opposing), but the
 relation of their paths `left_turn` and `straight_sb` is Crossing
 ```
 
@@ -145,12 +192,12 @@ pair from `src/solver/measures.rs`. Do not write a second formula for it.
 
 ## Reusable helpers in `scenarios/mod.rs`
 
-- **`cut_in_conflict(ego_id, npc_id, ego_lane, target_lane, direction) -> LTLFormula`** builds
-  exactly the guarded-`Approaching` conflict above for a merging NPC and an ego it should be
-  closing on. It returns `LTLFormula::True` if the NPC's target lane isn't the ego's lane at all
-  (no conflict to assert), and switches `follower`/`leader` based on `direction` so it works for
-  actors traveling in either `+x` or `-x`. Both cut-in models call it; a new lane-change-based
-  scenario type is the likely next caller.
+- **`cut_in_conflict(ego_id, npc_id, ego_lane) -> LTLFormula`** builds the guarded-`Approaching`
+  conflict above: while the NPC and the ego are both in the lane `ego_lane`, the ego is
+  approaching the NPC (`G(both in lane → Approaching(ego, npc))`). The function has no argument
+  for the target lane of the NPC. `enter_lead` and `exit_lead` call it, and their `validate`
+  makes the conditions true for each spec. Both require the relation `Parallel`, because
+  `Approaching` needs a shared frame. A new lane-change family is the likely next caller.
 - **`push_constraint(constraints, mode, atoms, polarity)`** is the one place that turns a
   `ConstraintMode` (`Enforce`/`Violate`/`Ignore`) into LTL formulas. It is private to
   `scenarios/mod.rs`, and the scenario modules call it as `super::push_constraint`. `atoms` holds
@@ -181,40 +228,38 @@ pair from `src/solver/measures.rs`. Do not write a second formula for it.
   `ScenarioModel` calls. It calls `push_constraint` for `min_ttc` and `min_distance` over every
   actor pair. Then it calls `push_lateral_distance_bound` and `push_speed_bounds`. Override
   `generate_safety` only when the "every pair, same predicate" shape of the default does not fit.
-  `head_on` has a distinguished pair. `pedestrian_crossing` has a non-longitudinal safety region.
+  `pedestrian_crossing` has a non-longitudinal safety region.
 - **If you override `generate_safety`**, call `push_speed_bounds` and `push_lateral_distance_bound`
   yourself. If you do not, the fields `max_velocity`, `min_velocity`, `max_relative_velocity` and
-  `min_lateral_distance` do nothing in your scenario type. `head_on` and
-  `pedestrian_crossing` both call the two helpers. `head_on` does not call `push_constraint`:
-  its `add_pair_constraints` has its own `match` on the mode for `min_ttc` and `min_distance`. Do not write the
+  `min_lateral_distance` do nothing in your scenario type. `pedestrian_crossing` calls the two
+  helpers, and it calls `push_constraint` for its own constraints. Do not write the
   enforce/violate/ignore `match` again.
 
-## Reference walkthrough: `cut_in_left`
+## Reference walkthrough: `enter_lead`
 
-`src/scenarios/cut_in_left.rs` implements `CutInLeftModel`. Its shape is representative of the
+`src/scenarios/enter_lead.rs` implements `EnterLeadModel`. Its shape is representative of the
 lane-change scenario types:
 
 - **`validate`** requires exactly two actors and at least one `lane_changes` entry on the NPC:
-  cheap structural checks that catch a malformed spec before any Z3 encoding happens.
-- **`generate_ltl`** delegates to two private helpers and conjoins their results:
-  - **`initial_conditions`** asserts each actor's starting lane, and, only when both actors
-    travel the same direction, that the NPC starts ahead of the ego. On a bidirectional road
-    with actors in opposite-direction lanes, `Ahead` has no meaningful reading, so it's
-    conditionally omitted rather than asserted vacuously true or false.
-  - **`cut_in_behavior`** computes the NPC's target lane by summing its `lane_changes` deltas
-    (accounting for direction: `Right` means a lower lane index for a backward-traveling actor,
-    since "right" is relative to the actor, not the road frame), asserts that the NPC holds its
-    initial lane *until* it reaches the target lane, and, if the ego and NPC share a direction,
-    conjoins `cut_in_conflict` so the merge is required to happen in front of a closing ego,
-    not into empty road behind it.
-- **`generate_safety`** is not overridden: cut-in scenarios use `generate_default_safety`
-  unmodified.
+  cheap structural checks that catch a malformed spec before any Z3 encoding happens. Then it
+  reads the paths of the two actors (`actor_paths`) and requires the relation `Parallel` from
+  the lane graph (`LaneGraph::relation`). A pair on `road_fwd` and `road_bwd` has the relation
+  `Opposing`, and the error message names it.
+- **`generate_ltl`** conjoins three parts:
+  - **The start.** Each actor is in its start lane, and the NPC is `Ahead` of the ego.
+  - **The merge.** The NPC stays in its start lane `until` it is in its target lane.
+    `lane_after_changes` (`src/scenarios/mod.rs`) gives the target lane. It reads the delta of
+    each lane change from the path of the actor. "Right" is relative to the path of the
+    actor, not to the road frame.
+  - **The conflict.** `cut_in_conflict` requires that the merge happens in front of a closing
+    ego, not into empty road behind it.
+- **`generate_safety`** is not overridden: the family uses `generate_default_safety` unmodified.
 - **`add_z3_constraints`** is a no-op; lane-change kinematics themselves are handled by the
   encoder from the `lane_changes` config, not by this trait method.
 
-`cut_in_right.rs` and `overtake_left.rs` follow the same shape with different lane geometry;
-`overtake_left` composes two sequential lane changes (into the passing lane, then back) the way
-`head_on`'s ego does.
+`exit_lead.rs` is the reverse pattern: the NPC starts in the lane of the ego and leaves it. `pass.rs`
+composes two sequential lane changes (out of the lane, then back) for the passer, and it reads the
+two roles from `behavior.passer` and `behavior.passed`. `longitudinal.rs` has no lane change.
 
 ## A junction scenario type: `turn_across_path`
 
@@ -252,24 +297,26 @@ The example is [`examples/turn_across_path.yaml`](../examples/turn_across_path.y
 
 | Type | YAML value | One-line description |
 |------|------------|----------------------|
-| `CutInLeft` | `cut_in_left` | NPC starts in the lane to the ego's left, ahead, and cuts in front of the ego. |
-| `CutInRight` | `cut_in_right` | NPC starts in the lane to the ego's right, ahead, and cuts in front of the ego. |
-| `OvertakeLeft` | `overtake_left` | NPC starts behind the ego, passes via the left lane (two sequential lane changes), and ends up ahead. |
+| `EnterLead` | `enter_lead` | NPC starts in another lane, ahead of the ego, and changes into the lane of the ego. The `direction` of its lane changes gives the side. |
+| `ExitLead` | `exit_lead` | The lead vehicle in the lane of the ego changes to another lane. The ego does not change lane. |
+| `Pass` | `pass` | The passer (`behavior.passer`) starts behind the passed actor (`behavior.passed`), changes lane out and back, and ends ahead. The other actors are traffic. |
+| `Longitudinal` | `longitudinal` | The ego follows or approaches an object in its lane. No actor changes lane. |
 | `PedestrianCrossing` | `pedestrian_crossing` | A pedestrian crosses the road perpendicular to the ego's path while the ego approaches. |
-| `HeadOn` | `head_on` | The ego overtakes a slower vehicle on a bidirectional road, briefly entering the oncoming lane where a third actor approaches head-on. |
 | `TurnAcrossPath` | `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. A PET bound separates the two. |
 
 ## Step-by-step: adding a new scenario type
 
 The steps below add a `lane_change` type, an NPC that changes lanes on a timer with no cut-in
 conflict requirement, as a worked example. Substitute your own scenario's behavior.
+The example shows the steps only. A real new type must pass the rule in
+[When is a new scenario type necessary?](#when-is-a-new-scenario-type-necessary).
 
 ### 1. Create `src/scenarios/lane_change.rs`
 
 ```rust,ignore
 //! Lane change scenario: NPC changes lanes on a timer, independent of the ego.
 
-use crate::dsl::types::{LaneChangeDirection, ScenarioSpec};
+use crate::dsl::types::ScenarioSpec;
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, Proposition};
 use crate::scenarios::ScenarioModel;
@@ -306,15 +353,10 @@ impl ScenarioModel for LaneChangeModel {
             lane: npc.lane,
         }));
 
-        let total_delta: i64 = npc
-            .lane_changes
-            .iter()
-            .map(|lc| match lc.direction {
-                LaneChangeDirection::Left => -(npc.direction as i64),
-                LaneChangeDirection::Right => npc.direction as i64,
-            })
-            .sum();
-        let target_lane = (npc.lane as i64 + total_delta).max(0) as usize;
+        // The lane after all the lane changes. The delta of each lane change comes from the
+        // path of the actor.
+        let target_lane =
+            crate::scenarios::lane_after_changes(spec, npc, npc.lane_changes.len());
 
         let ends_in_target_lane = LTLFormula::Atom(Proposition::InLane {
             actor: npc.id.clone(),
@@ -340,7 +382,7 @@ In `src/scenarios/mod.rs`, add:
 pub(crate) mod lane_change;
 ```
 
-alongside the other five `pub(crate) mod` declarations at the bottom of the file.
+alongside the other `pub(crate) mod` declarations at the bottom of the file.
 
 ### 3. Add the `ScenarioType` variant
 
@@ -350,11 +392,12 @@ In `src/dsl/types.rs`, add a variant to the enum:
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ScenarioType {
-    CutInLeft,
-    CutInRight,
-    OvertakeLeft,
+    EnterLead,
+    ExitLead,
+    Pass,
+    Longitudinal,
     PedestrianCrossing,
-    HeadOn,
+    TurnAcrossPath,
     LaneChange, // new: YAML value `lane_change` via #[serde(rename_all = "snake_case")]
 }
 ```
@@ -424,7 +467,7 @@ tests` block at the bottom of `lane_change.rs`. Build the fixtures with the help
 
 Write one rejection table for `validate`, not one test for each failure mode. Each row has a
 name, a change to a valid spec, and the exact error message that `validate` must return. See
-`test_cut_in_right_validate_rejections` in `src/scenarios/cut_in_right.rs`. Add one test that
+`test_enter_lead_validate_rejections` in `src/scenarios/enter_lead.rs`. Add one test that
 checks the shape of the generated formula.
 
 That completes the addition: `cargo build` picks up the new variant, and

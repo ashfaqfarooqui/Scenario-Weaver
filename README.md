@@ -17,6 +17,8 @@ Automatically generate diverse, safety-critical driving test scenarios from high
 - **Multiple coordinate systems** — Cartesian (x, y) and kinematic Bicycle (x, y, θ, v)
 - **Multi-scenario diversity** — stratified sampling gives each scenario its own part of each range. A seed makes a batch reproducible
 - **Six output formats** — JSON, OpenSCENARIO, OpenDRIVE, SVG, GIF, OpenLabel
+- **Scenario families** — `enter_lead`, `exit_lead`, `pass`, `longitudinal` and `pedestrian_crossing` on a straight road. A family is one interaction pattern. The YAML gives the side, the paths and the ranges
+- **Direction of travel** — the straight road has two paths, `road_fwd` and `road_bwd`. The optional actor key `path:` chooses one. Without it, the direction of the start lane chooses
 - **T-junction** — the `t_junction` road and `turn_across_path`: an ego turns left across an NPC path, with a PET bound
 
 ## Requirements
@@ -135,7 +137,7 @@ The ego comes from the stem and turns left onto the north arm. The NPC drives fr
 
 - The key `pet: { min, max }` sets the post-encroachment time (PET) of the two actors, in whole time steps.
 - The solver caps the speed of a vehicle on the arc of the left turn.
-- Each actor gives `distance_to_zone`, the distance from its start to its conflict zone. This key replaces `lane`, `direction` and `position`.
+- Each actor gives `distance_to_zone`, the distance from its start to its conflict zone. This key replaces `lane` and `position`.
 
 ```bash
 cargo run --release -- -i examples/turn_across_path.yaml -o output/

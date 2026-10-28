@@ -198,7 +198,7 @@ flowchart TD
     Y["YAML spec"] --> RC["Road compiler<br/>(src/road/mod.rs, no Z3)"]
     Y --> P["Rules, thresholds, optimizer target"]
     RC --> LG["Lane graph<br/>(LaneGraph: lanes, paths, bands in d)"]
-    LG --> PR["Pair relations<br/>(PairRelation: Parallel, Merge, Crossing, None)"]
+    LG --> PR["Pair relations<br/>(PairRelation: Parallel, Merge, Opposing, Crossing, None)"]
     LG --> ENC["Encoder in (s, d)<br/>(src/solver/encoders/*)"]
     P --> ENC
     LTL["LTL formula"] --> CHK["Pair-atom check<br/>(src/ltl/pairs.rs)"]
@@ -228,8 +228,10 @@ reference line is `y = 0`, thus `s = x` and `d = y`, and lane `i` is the band
 The road of the YAML (`RoadSpec`) has two forms. The path of each actor comes from
 `ScenarioModel::actor_paths`.
 
-- The straight road has one path (`STRAIGHT_PATH`) with one band for each lane. Every actor is on
-  that path.
+- The straight road has two paths, `road_fwd` and `road_bwd` (`STRAIGHT_FWD` and `STRAIGHT_BWD`),
+  each with one band for each lane. The choice of a path gives the direction of travel of an actor.
+  The path is the `path:` key of the actor, or else the direction of its start lane. `s_dot` is never negative
+  on a path. The two paths have the relation `Opposing`.
 - The `t_junction` road is a network of lanes made of lines and arcs (`RoadNetwork::Lanes`,
   `RoadNetwork::t_junction` in `src/road/network.rs`). The lanes follow each other in `s`, and a
   path is a chain of lanes. The compiler makes three paths from the preset: `left_turn` (stem to
@@ -249,7 +251,8 @@ For each pair of paths, the lane graph gives one `PairRelation`:
 
 | Relation | Meaning |
 |----------|---------|
-| `Parallel { offset }` | One shared `s` frame: `s_b = s_a + offset`. On the straight road, every pair has this relation, with offset 0. |
+| `Parallel { offset }` | One shared `s` frame: `s_b = s_a + offset`. On the straight road, two actors on one path have this relation, with offset 0. |
+| `Opposing { length }` | The two paths of the straight road, in opposite directions: `s_b = length − s_a`, `s_dot_b = −s_dot_a` and `d_b = −d_a`. It is a shared frame. |
 | `Merge { point_a, point_b }` | A shared frame from the merge points on. |
 | `Crossing { zone_a, zone_b }` | No shared frame. The lane bands overlap in one zone on each path. |
 | `None` | The lane bands do not overlap. |
@@ -315,17 +318,21 @@ safety formula (most scenario types keep the default), and
 `add_z3_constraints` for the rare case that needs direct Z3 assertions beyond the LTL
 encoding.
 
-Six scenario types ship today. The `ScenarioType` enum in `src/dsl/types.rs` maps
+Six scenario types ship today. Each one is an interaction pattern: the LTL skeleton, the measure and the pair relation that it requires. The `ScenarioType` enum in `src/dsl/types.rs` maps
 each YAML `scenario_type` value to its model through `get_model`:
 
 | `scenario_type` | Model | Behavior |
 |-----------------|-------|----------|
-| `cut_in_left` | `CutInLeftModel` | NPC cuts in from the left lane ahead of ego |
-| `cut_in_right` | `CutInRightModel` | NPC cuts in from the right lane ahead of ego |
-| `overtake_left` | `OvertakeLeftModel` | NPC overtakes ego via the left lane |
+| `enter_lead` | `EnterLeadModel` | NPC changes into the lane of the ego, ahead of the ego. The side is the `direction` of its lane changes. Pair relation `Parallel` |
+| `exit_lead` | `ExitLeadModel` | the lead vehicle in the lane of the ego changes to another lane. Pair relation `Parallel` |
+| `pass` | `PassModel` | the passer (`behavior.passer`) passes the passed actor (`behavior.passed`) with two lane changes. Pair relation `Parallel`. The other actors are traffic |
+| `longitudinal` | `LongitudinalModel` | the ego follows or approaches an object in its lane, with no lane change. Pair relation `Parallel` or `Opposing` |
 | `pedestrian_crossing` | `PedestrianCrossingModel` | pedestrian crosses while ego approaches |
-| `head_on` | `HeadOnModel` | ego overtakes into the oncoming lane on a bidirectional road |
 | `turn_across_path` | `TurnAcrossPathModel` | on a `t_junction` road, ego turns left across the path of an NPC |
+
+A scenario type may branch on spec data only to fill in an argument of the pattern (actor, path,
+side, lane, bound). A branch that selects other events is a defect. The rules for a new type are in
+[creating scenario types](creating-scenario-types.md#when-is-a-new-scenario-type-necessary).
 
 Adding a new type means implementing the trait and registering the variant. The full
 walkthrough is in [creating scenario types](creating-scenario-types.md).
@@ -384,7 +391,7 @@ the same simulated time, because `collect_lane_change_data`
 before the solver ever sees it. Widening the initial-condition spread does not widen
 that: making the timing a solver variable is separate, still-pending work.
 
-A stratum cell can be genuinely infeasible – `cut_in_left` requires the NPC ahead of
+A stratum cell can be genuinely infeasible – `enter_lead` requires the NPC ahead of
 the ego, so the ego-high/NPC-low corner has no solution. On that outcome the solver
 relaxes one dimension's stratum at a time (narrowest declared range first) and finally
 drops stratification for that scenario, logging each step with `tracing::warn!`. A library user must install a
@@ -428,11 +435,11 @@ src/
     backend.rs               SolverBackend / OptimizerBackend traits
   scenarios/
     mod.rs                   ScenarioModel trait + default safety
-    cut_in_left.rs           per-type behavioral models
-    cut_in_right.rs
-    overtake_left.rs
+    enter_lead.rs            per-type behavioral models
+    exit_lead.rs
+    pass.rs
+    longitudinal.rs
     pedestrian_crossing.rs
-    head_on.rs
     turn_across_path.rs      junction model: zone atoms and the PET formulas
   scenario/
     model.rs                 Scenario, ActorTrajectory, State, ValidationInfo
