@@ -98,7 +98,8 @@ The pattern has this shape:
 `validate` requires the relation `Parallel` for the two actors.
 
 When a family has a different pair relation, `validate` must check it. `enter_lead`, `exit_lead`
-and `pass` require `Parallel`. `longitudinal` accepts `Parallel` and `Opposing`.
+and `pass` require `Parallel`. `longitudinal` requires `Parallel` too. It rejects `Opposing`, and the error names `pass` with
+`behavior.oncoming`.
 
 ## LTL propositions and combinators
 

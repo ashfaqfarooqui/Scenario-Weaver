@@ -1,0 +1,78 @@
+# ─── Scenario: Oncoming Car Overtakes into the Ego Lane ───
+#
+# The reverse of head_on_collision.yaml. In head_on_collision the ego passes a slow
+# vehicle and enters the oncoming lane. Here the oncoming car passes its own slow
+# lead and enters the lane of the ego.
+#
+# CRUISE link: an oncoming object that enters the ego lane. The closest CRUISE names
+# are `approach_oncoming` and `enter_oncoming_entering_ego_traffic_area`, from
+# `cruise.owl` in `ika-rwth-aachen/cruise_scenario_concept`.
+#
+# The lane directions are [1, -1]: lane 0 is forward (the ego), lane 1 is backward.
+# The overtaker drives backward in lane 1. For a backward driver, the first lane
+# change is `right` (lane 1 -> lane 0). A `left` change would leave the road.
+#
+# Actors:
+#   - ego: lane 0, 12-14 m/s forward, starting at 0 m
+#   - slow_npc: lane 1 (backward), 8-10 m/s, starting at 140-160 m
+#   - overtaker: lane 1 (backward), 15-17 m/s, starting at 175-195 m
+#         lane change right (lane 1 -> 0), then left (lane 0 -> 1)
+#
+# Safety: `violate` applies to the pair of the passer (overtaker) and the oncoming
+# actor (ego). The other pairs have no bound for a `violate` mode.
+#
+# Run:
+#   cargo run --release -- -i examples/pass_oncoming_overtakes.yaml -o output/
+#
+scenario_type: pass
+
+behavior:
+  passer: overtaker
+  passed: slow_npc
+  oncoming: ego
+
+time_step: 0.5
+duration: 10.0
+
+road:
+  num_lanes: 2
+  lane_width: 3.5
+  lane_directions: [1, -1]
+
+actors:
+  - id: ego
+    role: ego
+    lane: 0
+    position: 0.0
+    initial_speed: [12.0, 14.0]
+    acceleration: [-5.0, 2.0]
+
+  - id: slow_npc
+    role: npc
+    lane: 1
+    position: [140.0, 160.0]
+    initial_speed: [8.0, 10.0]
+    speed_limits: [8.0, 10.0]
+    acceleration: [-3.0, 1.0]
+
+  - id: overtaker
+    role: npc
+    lane: 1
+    position: [175.0, 195.0]
+    initial_speed: [15.0, 17.0]
+    acceleration: [-3.0, 3.0]
+    lane_changes:
+      - direction: right
+        start_time: [2.0, 3.0]
+        duration: [2.0, 3.0]
+      - direction: left
+        start_time: [6.0, 7.0]
+        duration: [2.0, 3.0]
+
+min_ttc: 2.0
+min_distance: 5.0
+num_scenarios: 1
+
+constraint_modes:
+  min_ttc: violate
+  min_distance: violate

@@ -6,9 +6,10 @@
 //! ranges and the modes of `min_ttc` and `min_distance`. The CRUISE base scenarios are
 //! `follow_lead`, `approach_lead`, `approach_static` and `approach_oncoming`.
 //!
-//! The two actors drive on one path (relation `Parallel`) or on the two paths of one road in
-//! opposite directions (relation `Opposing`). `validate` rejects each other relation, because
-//! "ahead" has no meaning for a pair that crosses or that has no shared frame.
+//! The two actors drive on one path (relation `Parallel`). `validate` rejects each other
+//! relation. A pair that crosses or that has no shared frame has no meaning for "ahead". An
+//! `Opposing` pair starts in two lanes, so no gap and no TTC are measured. For an oncoming
+//! object, `pass` with `behavior.oncoming` is the way.
 
 use crate::dsl::types::ScenarioSpec;
 use crate::error::{Result, ScenarioGenError};
@@ -46,12 +47,22 @@ impl ScenarioModel for LongitudinalModel {
         let paths = self.actor_paths(spec);
         let (ego_path, npc_path) = (&paths[&ego.id], &paths[&npc.id]);
         match graph.relation(ego_path, npc_path) {
-            Some(PairRelation::Parallel { .. } | PairRelation::Opposing { .. }) => {}
+            Some(PairRelation::Parallel { .. }) => {}
+            Some(PairRelation::Opposing { .. }) => {
+                return Err(ScenarioGenError::InvalidSpec(format!(
+                    "longitudinal needs the ego and the object `{}` on one path (relation \
+                     Parallel), but their paths `{ego_path}` and `{npc_path}` have the \
+                     relation Opposing. Two actors on opposite paths start in two lanes and \
+                     never share one. To build an oncoming scenario, use pass with \
+                     behavior.oncoming",
+                    npc.id
+                )));
+            }
             relation => {
                 return Err(ScenarioGenError::InvalidSpec(format!(
                     "longitudinal needs the ego and the object `{}` on one path (relation \
-                     Parallel) or on opposite paths (relation Opposing), but their paths \
-                     `{ego_path}` and `{npc_path}` have the relation {}",
+                     Parallel), but their paths `{ego_path}` and `{npc_path}` have the \
+                     relation {}",
                     npc.id,
                     relation.map_or("unknown", PairRelation::kind)
                 )));
@@ -179,9 +190,17 @@ mod tests {
             ),
             (
                 // Lane 0 of `[1, -1]` is forward, lane 1 is backward: an Opposing pair.
-                "npc in another lane",
+                "opposing paths",
                 &|s| {
                     s.road = Some(road(vec![1, -1]));
+                    s.actors[0].lane = 0;
+                },
+                &["relation Opposing", "use pass with behavior.oncoming"],
+            ),
+            (
+                "npc in another lane",
+                &|s| {
+                    s.road = Some(road(vec![1, 1]));
                     s.actors[0].lane = 0;
                 },
                 &["object `npc` to start in the lane of the ego `ego`: lane 1 is not lane 0"],

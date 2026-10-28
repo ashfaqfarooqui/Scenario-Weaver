@@ -326,7 +326,7 @@ each YAML `scenario_type` value to its model through `get_model`:
 | `enter_lead` | `EnterLeadModel` | NPC changes into the lane of the ego, ahead of the ego. The side is the `direction` of its lane changes. Pair relation `Parallel` |
 | `exit_lead` | `ExitLeadModel` | the lead vehicle in the lane of the ego changes to another lane. Pair relation `Parallel` |
 | `pass` | `PassModel` | the passer (`behavior.passer`) passes the passed actor (`behavior.passed`) with two lane changes. Pair relation `Parallel`. The other actors are traffic |
-| `longitudinal` | `LongitudinalModel` | the ego follows or approaches an object in its lane, with no lane change. Pair relation `Parallel` or `Opposing` |
+| `longitudinal` | `LongitudinalModel` | the ego follows or approaches an object in its lane, with no lane change. Pair relation `Parallel` |
 | `pedestrian_crossing` | `PedestrianCrossingModel` | pedestrian crosses while ego approaches |
 | `turn_across_path` | `TurnAcrossPathModel` | on a `t_junction` road, ego turns left across the path of an NPC |
 

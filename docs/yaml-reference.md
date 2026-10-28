@@ -479,7 +479,7 @@ of each actor, the side and the ranges.
 | `enter_lead` | An NPC in another lane changes into the lane of the ego, ahead of the ego. The `direction` of its lane changes gives the side (from the left or from the right). | `Parallel` for the ego and the NPC. |
 | `exit_lead` | The lead vehicle in the lane of the ego changes to another lane. The `direction` of its lane changes gives the side. The ego does not change lane. | `Parallel` for the ego and the lead. |
 | `pass` | The passer starts behind the passed actor in the same lane, changes lane out and back (two `lane_changes`), and ends ahead of the passed actor. The other actors are traffic. | `Parallel` for the passer and the passed actor. |
-| `longitudinal` | The ego follows or approaches an object ahead in its lane. No actor changes lane. The speed ranges and the modes of `min_ttc` and `min_distance` give follow, approach or a static object. | `Parallel`, or `Opposing`. |
+| `longitudinal` | The ego follows or approaches an object ahead in its lane. No actor changes lane. The speed ranges and the modes of `min_ttc` and `min_distance` give follow, approach or a static object. | `Parallel`. An `Opposing` pair gives an error that names `pass` with `behavior.oncoming`. |
 | `pedestrian_crossing` | A pedestrian crosses the road while the ego approaches. | Not applicable. |
 | `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. The NPC passes the conflict zone first. The spec must have `pet`. | `Crossing`. |
 

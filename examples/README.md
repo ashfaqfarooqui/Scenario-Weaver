@@ -1,6 +1,6 @@
 # Examples
 
-This directory contains 34 YAML scenario specifications covering the full range of ScenarioWeaver features.
+This directory contains 35 YAML scenario specifications covering the full range of ScenarioWeaver features.
 
 ## Running an Example
 
@@ -20,7 +20,7 @@ Each example has one `scenario_type`. The examples that map to a CRUISE base sce
 |-----------------|----------|
 | `enter_lead` | `cut_in_left.yaml` (CRUISE `enter_lead_l`), `cut_in_right.yaml` (`enter_lead_r`) and the other cut-in examples |
 | `exit_lead` | `exit_lead_left.yaml` (`exit_lead_l`), `exit_lead_right.yaml` (`exit_lead_r`) |
-| `pass` | `overtake_left.yaml` (`passing_l`), `overtake_with_opposite.yaml`, `head_on_collision.yaml`, `head_on_near_miss.yaml`, `head_on_near_miss_bicycle.yaml` (passing with oncoming traffic) |
+| `pass` | `overtake_left.yaml` (`passing_l`), `overtake_with_opposite.yaml`, `head_on_collision.yaml`, `head_on_near_miss.yaml`, `head_on_near_miss_bicycle.yaml` (passing with oncoming traffic), `pass_oncoming_overtakes.yaml` (the oncoming car passes and enters the ego lane) |
 | `longitudinal` | `longitudinal_follow_lead.yaml` (`follow_lead`), `longitudinal_approach_lead.yaml` (`approach_lead`), `longitudinal_approach_static.yaml` (`approach_static`) |
 | `pedestrian_crossing` | `pedestrian_crossing.yaml` (`approach_lat_crossing_traffic_area_from_right`), `pedestrian_crossing_from_left.yaml` (`approach_lat_crossing_traffic_area_from_left`) |
 | `turn_across_path` | the five `turn_across_path*.yaml` files |
@@ -222,6 +222,12 @@ cargo run --release -- -i examples/head_on_near_miss.yaml -o output/
 Bicycle-model twin of `head_on_near_miss.yaml`, with an oncoming actor in a backward lane (path `road_bwd`). The solver enforces the safety constraints.
 ```bash
 cargo run --release -- -i examples/head_on_near_miss_bicycle.yaml -o output/
+```
+
+### pass_oncoming_overtakes.yaml
+`scenario_type: pass`, the reverse of `head_on_collision.yaml`. The passer is an NPC on the backward lane. It passes its own slow lead and enters the lane of the ego. The ego is the `oncoming` actor, so `violate` applies to the pair of the overtaker and the ego. The first lane change is `right`, because a backward driver turns from lane 1 to lane 0 on its right. CRUISE: an oncoming object that enters the ego lane (`approach_oncoming`, `enter_oncoming_entering_ego_traffic_area`).
+```bash
+cargo run --release -- -i examples/pass_oncoming_overtakes.yaml -o output/
 ```
 
 ### overtake_with_opposite.yaml
