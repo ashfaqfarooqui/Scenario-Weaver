@@ -374,21 +374,19 @@ pub enum CoordinateSystem {
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LaneChangeDirection {
-    /// Move to the lane with a lower index (lower y-coordinate), for a
-    /// forward-travelling actor (`direction: 1`, the default). Lane position
+    /// Move to the lane with a lower index (lower y-coordinate), for an actor on the
+    /// path `road_fwd`. Lane position
     /// is `y = lane * lane_width + lane_width / 2`
     /// (`cartesian.rs::encode_lane_position_coupling_at_time`), so lane index
     /// and y-coordinate move together — index 0 is always the lower-y lane.
-    /// For a backward-travelling actor this flips, since the actor's own
+    /// For an actor on the path `road_bwd` this flips, since the actor's own
     /// "left" is the opposite road-frame direction (see
-    /// `cartesian.rs::encode_smooth_lane_transition`, which maps
-    /// `Left => -actor.direction`).
+    /// `LateralFrame::lane_change_delta`).
     Left,
-    /// Move to the lane with a higher index (higher y-coordinate), for a
-    /// forward-travelling actor. See [`Left`](LaneChangeDirection::Left) for
-    /// the y-coordinate formula and the backward-actor caveat
-    /// (`cartesian.rs::encode_smooth_lane_transition` maps
-    /// `Right => actor.direction`).
+    /// Move to the lane with a higher index (higher y-coordinate), for an
+    /// actor on the path `road_fwd`. See [`Left`](LaneChangeDirection::Left) for
+    /// the y-coordinate formula and the `road_bwd` caveat
+    /// (`LateralFrame::lane_change_delta`).
     Right,
 }
 
@@ -1295,9 +1293,9 @@ impl From<RoadSpec> for RoadSpecInput {
 /// choose concrete values that satisfy all constraints.
 ///
 /// The YAML gives the start of the actor in one of two forms. On a straight road, the actor
-/// has `lane`, `direction` and `position`. On a `t_junction` road, the scenario type gives
-/// the path of the actor, and the actor has `distance_to_zone` and none of the three other
-/// keys. The YAML reader accepts both forms, so that a wrong key or value in either form
+/// has `lane` and `position`, and the optional `path`. On a `t_junction` road, the scenario
+/// type gives the path of the actor, and the actor has `distance_to_zone` and neither `lane`
+/// nor `position`. The YAML reader accepts both forms, so that a wrong key or value in either form
 /// keeps its line and column.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(try_from = "ActorSpecInput", into = "ActorSpecInput")]
@@ -1316,8 +1314,9 @@ pub struct ActorSpec {
     /// conflict zone, as a value or `[min, max]`. It is `Some` for an actor on a `t_junction`
     /// road, and `None` on a straight road.
     pub distance_to_zone: Option<ValueOrRange>,
-    /// Speed at `t = 0` (m/s), as a magnitude. The YAML key is `initial_speed`. For a vehicle, `direction` gives the sign
-    /// of `vx`. For a pedestrian, this is the crossing speed, capped at the pedestrian
+    /// Speed at `t = 0` (m/s), as a magnitude. The YAML key is `initial_speed`. The sign of
+    /// the velocity comes from the path of the actor. For a pedestrian, this is the crossing
+    /// speed, capped at the pedestrian
     /// limit of its walking mode.
     pub initial_speed: ValueOrRange,
     /// Bounds of the acceleration (m/s²) at each step. For a vehicle, the bounds apply to
@@ -1325,7 +1324,7 @@ pub struct ActorSpec {
     /// to [`PEDESTRIAN_MAX_DECELERATION`] and [`PEDESTRIAN_MAX_ACCELERATION`].
     pub acceleration: ValueOrRange,
     /// Optional bounds of the speed (m/s) at every step, from `t = 0` to the horizon.
-    /// The speed is along the direction of travel, so it is a magnitude. The YAML value
+    /// The speed is along the path, so it is a magnitude. The YAML value
     /// is `[min, max]`, or one number `v` for `[v, v]`.
     ///
     /// Without this key, only `initial_speed` bounds the speed, and only at `t = 0`.
@@ -1334,9 +1333,11 @@ pub struct ActorSpec {
     /// This bound is always a hard constraint on one actor. It is not related to the
     /// spec-wide `max_velocity` and `min_velocity`.
     pub speed_limits: Option<ValueOrRange>,
-    /// Direction of travel: +1 for forward (+x), -1 for backward (-x). On a `t_junction`
-    /// road the value is +1: the path of the actor gives the direction.
-    pub direction: i32,
+    /// The path of the actor, from the YAML key `path`. `None` if the YAML gives no key. On a
+    /// straight road the start lane then gives the path: `road_fwd` for a lane with
+    /// `lane_directions` +1, and `road_bwd` for -1. On a `t_junction` road the scenario type
+    /// gives the path, and the key must name that path.
+    pub path: Option<crate::road::PathId>,
     /// Scenario-specific behavior parameters
     pub behavior: std::collections::HashMap<String, serde_json::Value>,
     /// Lane change configurations (multiple sequential lane changes supported)
@@ -1370,7 +1371,7 @@ struct ActorSpecInput {
     #[serde(default)]
     speed_limits: Option<ValueOrRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    direction: Option<i32>,
+    path: Option<crate::road::PathId>,
     #[serde(default)]
     behavior: std::collections::HashMap<String, serde_json::Value>,
     #[serde(default)]
@@ -1388,28 +1389,27 @@ impl TryFrom<ActorSpecInput> for ActorSpec {
         let id = &input.id;
         let keys = [
             ("lane", input.lane.is_some()),
-            ("direction", input.direction.is_some()),
             ("position", input.position.is_some()),
         ];
-        let (lane, direction, position) = if input.distance_to_zone.is_some() {
+        let (lane, position) = if input.distance_to_zone.is_some() {
             if let Some((key, _)) = keys.iter().find(|(_, set)| *set) {
                 return Err(junction_actor_key_error(id, key));
             }
-            (0, 1, ValueOrRange::Value(0.0))
+            (0, ValueOrRange::Value(0.0))
         } else {
             let missing: Vec<&str> = keys
                 .iter()
                 .filter(|(_, set)| !set)
                 .map(|(key, _)| *key)
                 .collect();
-            match (input.lane, input.direction, input.position) {
-                (Some(lane), Some(direction), Some(position)) => (lane, direction, position),
+            match (input.lane, input.position) {
+                (Some(lane), Some(position)) => (lane, position),
                 _ if missing.len() == keys.len() => {
                     return Err(format!(
                         "Actor {id}: a `t_junction` road needs `distance_to_zone`, the \
                          distance in metres from the start of the actor to its conflict zone \
-                         (a number or [min, max]); a straight road needs `lane`, `direction` \
-                         and `position`"
+                         (a number or [min, max]); a straight road needs `lane` and \
+                         `position`"
                     ));
                 }
                 _ => return Err(format!("Actor {id}: missing field `{}`", missing[0])),
@@ -1424,7 +1424,7 @@ impl TryFrom<ActorSpecInput> for ActorSpec {
             initial_speed: input.initial_speed,
             acceleration: input.acceleration,
             speed_limits: input.speed_limits,
-            direction,
+            path: input.path,
             behavior: input.behavior,
             lane_changes: input.lane_changes,
             bicycle_params: input.bicycle_params,
@@ -1445,7 +1445,7 @@ impl From<ActorSpec> for ActorSpecInput {
             initial_speed: actor.initial_speed,
             acceleration: actor.acceleration,
             speed_limits: actor.speed_limits,
-            direction: (!on_junction).then_some(actor.direction),
+            path: actor.path,
             behavior: actor.behavior,
             lane_changes: actor.lane_changes,
             bicycle_params: actor.bicycle_params,
@@ -2020,6 +2020,83 @@ impl ScenarioSpec {
         Some((measure, "optimization_target"))
     }
 
+    /// Check the `path:` key of each actor against the lane graph. The key must name a path
+    /// of the road. On a straight road, a vehicle must start in a lane whose direction is the
+    /// direction of the path, and a pedestrian must have `road_fwd`, the path that the
+    /// pedestrian atoms read.
+    fn check_actor_path_keys(
+        &self,
+        graph: &crate::road::LaneGraph,
+        road: &RoadSpec,
+    ) -> Result<(), String> {
+        for actor in &self.actors {
+            let Some(path) = &actor.path else {
+                continue;
+            };
+            if graph.path(path).is_none() {
+                let known: Vec<&str> = graph.paths().map(|p| p.id.as_str()).collect();
+                return Err(format!(
+                    "Actor {}: unknown path `{path}` on a `{}` road. The known paths are: {}",
+                    actor.id,
+                    road.form(),
+                    known.join(", ")
+                ));
+            }
+            let RoadSpec::Straight(straight) = road else {
+                continue;
+            };
+            if actor.role == ActorRole::Pedestrian {
+                if path != crate::road::STRAIGHT_FWD {
+                    return Err(format!(
+                        "Actor {}: a pedestrian crosses on the path `{}`, but `path` is `{path}`",
+                        actor.id,
+                        crate::road::STRAIGHT_FWD
+                    ));
+                }
+                continue;
+            }
+            // A lane outside the road gets its own error in the loop over the actors.
+            let Some(&lane_direction) = straight.lane_directions.get(actor.lane) else {
+                continue;
+            };
+            let lane_path = if lane_direction == 1 {
+                crate::road::STRAIGHT_FWD
+            } else {
+                crate::road::STRAIGHT_BWD
+            };
+            if path != lane_path {
+                return Err(format!(
+                    "Actor {}: the path `{path}` disagrees with lane {}, whose lane_directions \
+                     entry is {lane_direction} and whose path is `{lane_path}`. Remove `path`, \
+                     or move the actor to a lane in the direction of `{path}`",
+                    actor.id, actor.lane
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Check that the `path:` key of each actor equals the path that the scenario type gives.
+    /// A scenario type with fixed paths ignores the key (`turn_across_path` on a `t_junction`
+    /// road), and a key with another path is an error.
+    fn check_actor_paths_against_model(
+        &self,
+        paths: &std::collections::BTreeMap<String, crate::road::PathId>,
+    ) -> Result<(), String> {
+        for actor in &self.actors {
+            if let (Some(key), Some(fixed)) = (&actor.path, paths.get(&actor.id)) {
+                if key != fixed {
+                    return Err(format!(
+                        "Actor {}: `path` is `{key}`, but the scenario type `{}` puts this \
+                         actor on the path `{fixed}`. Remove `path`, or set it to `{fixed}`",
+                        actor.id, self.scenario_type
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Check the relation of the paths of each pair that the optimizer reads (D21). `pet`
     /// needs a pair whose paths cross. `gap`, `ttc` and `relative_speed` do not accept such
     /// a pair: it has no shared frame. A pair with an actor that has no path is skipped;
@@ -2153,6 +2230,7 @@ impl ScenarioSpec {
         if let Some(road) = &self.road {
             road.validate()?;
             let graph = crate::road::lane_graph(self).map_err(|e| format!("road: {e}"))?;
+            self.check_actor_path_keys(&graph, road)?;
             let paths = self.scenario_type.get_model().actor_paths(self);
             if let Some(path) = paths.values().find(|path| graph.path(path).is_none()) {
                 return Err(format!(
@@ -2162,6 +2240,7 @@ impl ScenarioSpec {
                 ));
             }
             self.check_optimization_relations(&graph, &paths)?;
+            self.check_actor_paths_against_model(&paths)?;
         }
         for (key, value) in [
             ("min_ttc", self.min_ttc),
@@ -2287,16 +2366,13 @@ impl ScenarioSpec {
                 }
             }
             // On a junction the scenario type gives the path of each actor. The path has one
-            // lane across it, thus the actor has no lane index, no direction and no lane
-            // change. The YAML reader rejects the keys `lane`, `direction` and `position` on an
-            // actor with `distance_to_zone`. Thus an actor without it has them. The fields are
+            // lane across it, thus the actor has no lane index and no lane change. The YAML
+            // reader rejects the keys `lane` and `position` on an actor with
+            // `distance_to_zone`. Thus an actor without it has them. The fields are
             // public, so the values that the reader gives are also checked.
             if matches!(self.road, Some(RoadSpec::TJunction(_))) {
                 if actor.distance_to_zone.is_none() || actor.lane != 0 {
                     return Err(junction_actor_key_error(&actor.id, "lane"));
-                }
-                if actor.direction != 1 {
-                    return Err(junction_actor_key_error(&actor.id, "direction"));
                 }
                 if !actor.lane_changes.is_empty() {
                     return Err(format!(
@@ -2308,7 +2384,7 @@ impl ScenarioSpec {
             } else if actor.distance_to_zone.is_some() {
                 return Err(format!(
                     "Actor {}: `distance_to_zone` applies to a `t_junction` road only. Give \
-                     `lane`, `direction` and `position`",
+                     `lane` and `position`",
                     actor.id
                 ));
             }
@@ -2318,43 +2394,6 @@ impl ScenarioSpec {
                     "Actor {} lane {} exceeds num_lanes {}",
                     actor.id, actor.lane, num_lanes
                 ));
-            }
-            // Validate direction
-            if actor.direction != 1 && actor.direction != -1 {
-                return Err(format!(
-                    "Actor {} direction must be +1 (forward) or -1 (backward), got {}",
-                    actor.id, actor.direction
-                ));
-            }
-            // `parser::parse_yaml` used to validate `actor.direction`
-            // here and then unconditionally *overwrite* it from
-            // `road.lane_directions[actor.lane]` a few lines later, discarding
-            // whatever the user wrote. An npc declaring `direction: -1` in a
-            // `[1, 1]` road was silently flipped to `+1` with no error — the
-            // validated field never actually took effect. Lane direction does
-            // genuinely determine an actor's direction of travel (that is why
-            // the overwrite existed), so the field is not removed from the
-            // DSL; instead it is required to already agree with its lane,
-            // which makes the overwrite in `parser::parse_yaml` a no-op
-            // consistency check rather than a silent correction. (`self.road`
-            // is `Some` here: the very first check in this function returns
-            // early otherwise. `actor.lane < num_lanes` and
-            // `road.lane_directions.len() == num_lanes` are both already
-            // guaranteed by the checks above and by `RoadSpec::validate`, so
-            // this index cannot panic.)
-            if let Some(road) = self.straight_road() {
-                let lane_dir = road.lane_directions[actor.lane];
-                if actor.direction != lane_dir {
-                    return Err(format!(
-                        "Actor {} declares direction {} but is in lane {}, whose \
-                         lane_directions entry is {lane_dir}. An actor's direction \
-                         is determined by its lane, not chosen independently \
-                         (previously this mismatch was silently overwritten to \
-                         match the lane) — set direction to {lane_dir}, or move \
-                         the actor to a lane whose direction is {}",
-                        actor.id, actor.direction, actor.lane, actor.direction
-                    ));
-                }
             }
             // `behavior` is an untyped `HashMap<String, Value>`
             // with no schema, so `walking_moad: run` (typo of `walking_mode`)
@@ -2402,6 +2441,7 @@ impl ScenarioSpec {
             // as if it had been performed.
             let horizon = self.num_time_steps();
             let mut current_lane = i64::try_from(actor.lane).unwrap_or(i64::MAX);
+            let lane_frame = crate::solver::encoder_utils::actor_lateral_frame(self, &actor.id);
             let lane_count = i64::try_from(num_lanes).unwrap_or(i64::MAX);
             for lc in &actor.lane_changes {
                 if lc.start_time.min() > lc.start_time.max() {
@@ -2472,14 +2512,10 @@ impl ScenarioSpec {
                         self.duration
                     ));
                 }
-                // Right is +1 lane in the actor's own travel direction, Left
-                // is -1; for a backward actor that is mirrored in the road
-                // frame. Same rule as `CartesianEncoder::encode_lane_change`
-                // and `CutInLeftModel::cut_in_behavior`.
-                let delta = match lc.direction {
-                    LaneChangeDirection::Right => actor.direction as i64,
-                    LaneChangeDirection::Left => -(actor.direction as i64),
-                };
+                // Right is +1 lane on `road_fwd`, Left is -1; on `road_bwd` that is
+                // mirrored in the road frame. Same rule as the encoders and
+                // `CutInLeftModel::cut_in_behavior`.
+                let delta = lane_frame.map_or(0, |frame| frame.lane_change_delta(lc.direction));
                 let target = current_lane + delta;
                 if target < 0 || target >= lane_count {
                     return Err(format!(
@@ -3013,8 +3049,64 @@ actors:
         }
     }
 
+    /// SWP-05: the actor key `direction` was removed: the path of the actor gives the
+    /// direction of travel. A file that still sets `direction` in an actor gets an error that
+    /// names `path`. The same key in another mapping is an ordinary unknown field and keeps
+    /// serde's error.
+    #[test]
+    fn test_actor_direction_is_rejected_with_the_replacement() {
+        let base = include_str!("../../examples/cut_in_left.yaml");
+        let in_actor = base.replacen(
+            "    initial_speed: [14.0, 16.0]\n",
+            "    initial_speed: [14.0, 16.0]\n    direction: 1\n",
+            1,
+        );
+        let in_road = base.replacen("  num_lanes: 3\n", "  num_lanes: 3\n  direction: 1\n", 1);
+        assert_ne!(in_actor, base, "the actor row must change the YAML");
+        assert_ne!(in_road, base, "the road row must change the YAML");
+        let rows = [
+            ("inside an actor", in_actor, true),
+            ("inside the road", in_road, false),
+        ];
+        for (case, yaml, wants_replacement) in rows {
+            let err = crate::dsl::parse_yaml(&yaml)
+                .expect_err("a direction key here must be rejected")
+                .to_string();
+            assert_eq!(
+                err.contains("remove `direction`, or set `path:`"),
+                wants_replacement,
+                "{case}: {err}"
+            );
+            assert!(
+                wants_replacement || err.contains("unknown field `direction`"),
+                "{case}: {err}"
+            );
+        }
+    }
+
+    /// SWP-05: a `path:` key that agrees with the start lane is accepted, on a forward and on
+    /// a backward lane. The rejection rows are in
+    /// `test_validate_rejects_each_broken_spec_with_its_own_message`.
+    #[test]
+    fn test_validate_accepts_a_path_that_agrees_with_the_start_lane() {
+        let mut spec = create_valid_spec();
+        spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
+            num_lanes: 2,
+            lane_width: 3.5,
+            lane_directions: vec![1, -1],
+            road_length: None,
+        }));
+        spec.actors[0].lane = 0;
+        spec.actors[0].path = Some("road_fwd".to_string());
+        spec.actors[1].lane = 1;
+        spec.actors[1].lane_changes.clear();
+        spec.actors[1].path = Some("road_bwd".to_string());
+        spec.validate()
+            .expect("a path in the direction of the start lane is valid");
+    }
+
     /// Make `s` a valid `turn_across_path` spec on a `t_junction` road: no `min_ttc` and no
-    /// `min_distance`, and for each actor lane 0, direction +1, no lane change and a
+    /// `min_distance`, and for each actor lane 0, no lane change and a
     /// `distance_to_zone`.
     fn on_junction(s: &mut ScenarioSpec) {
         s.scenario_type = ScenarioType::TurnAcrossPath;
@@ -3027,7 +3119,6 @@ actors:
         s.min_distance = None;
         for actor in &mut s.actors {
             actor.lane = 0;
-            actor.direction = 1;
             actor.distance_to_zone = Some(ValueOrRange::Value(10.0));
             actor.lane_changes.clear();
         }
@@ -3081,12 +3172,13 @@ actors:
                 "Actor ego: a `t_junction` road takes no `lane`",
             ),
             (
-                "direction -1 on a junction actor",
+                "another path than turn_across_path gives, on a junction actor",
                 |s| {
                     on_junction(s);
-                    s.actors[1].direction = -1;
+                    s.actors[1].path = Some("left_turn".to_string());
                 },
-                "Actor npc: a `t_junction` road takes no `direction`",
+                "Actor npc: `path` is `left_turn`, but the scenario type `turn_across_path` \
+                 puts this actor on the path `straight_sb`",
             ),
             (
                 "a lane change on a junction actor",
@@ -3318,14 +3410,16 @@ actors:
                 "lane 5 exceeds num_lanes 2",
             ),
             (
-                "direction not +1 or -1",
-                |s| s.actors[1].direction = 2,
-                "direction must be +1 (forward) or -1 (backward), got 2",
+                "path against the start lane",
+                |s| s.actors[1].path = Some("road_bwd".to_string()),
+                "Actor npc: the path `road_bwd` disagrees with lane 0, whose lane_directions \
+                 entry is 1 and whose path is `road_fwd`",
             ),
             (
-                "direction against the lane",
-                |s| s.actors[1].direction = -1,
-                "declares direction -1 but is in lane 0",
+                "unknown path id",
+                |s| s.actors[1].path = Some("road_sideways".to_string()),
+                "Actor npc: unknown path `road_sideways` on a `straight` road. The known \
+                 paths are: road_bwd, road_fwd",
             ),
             (
                 "unknown behavior key",
@@ -3714,14 +3808,12 @@ actors:
         lane: 0
         position: 50.0
         initial_speed: 15.0
-        direction: 1
         acceleration: [-8.0, 3.0]
       - id: npc
         role: npc
         lane: 1
         position: 60.0
         initial_speed: 13.0
-        direction: 1
         acceleration: [-8.0, 3.0]
     min_ttc: 3.0
     min_distance: 5.0
@@ -3750,14 +3842,12 @@ actors:
     lane: 0
     position: 50.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 2
     position: 150.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 min_ttc: 3.0
 min_distance: 5.0

@@ -55,7 +55,6 @@ actors:
     lane: 1                     # Forward lane
     position: 0.0               # Starting at x=0m
     initial_speed: 13.0                 # 13 m/s forward
-    direction: 1                # Forward (+x)
     acceleration: [-5.0, 3.0]
     lane_changes:
       # First: enter oncoming lane (overtake)
@@ -73,7 +72,6 @@ actors:
     position: [35.0, 55.0]     # Ahead of ego
     initial_speed: [7.0, 9.0]          # Slow vehicle motivating overtake
     speed_limits: [7.0, 9.0]
-    direction: 1                # Forward (+x)
     acceleration: [-2.0, 1.0]
 
   - id: oncoming_npc
@@ -82,7 +80,6 @@ actors:
     position: [210.0, 230.0]   # Far enough to allow safe overtake
     initial_speed: [11.0, 13.0]        # Oncoming speed
     speed_limits: [11.0, 13.0]
-    direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
 
 # Lateral envelope.

@@ -22,12 +22,10 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 0
-    direction: 1
     position: 70.0
     initial_speed: 15.0
     acceleration: [-8.0, 3.0]
@@ -135,12 +133,10 @@ actors:
     lane: 5
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 0
-    direction: 1
     position: 70.0
     initial_speed: 15.0
     acceleration: [-8.0, 3.0]

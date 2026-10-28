@@ -122,7 +122,7 @@ impl CutInRightModel {
         let Ok(ego) = spec.ego() else {
             return merge;
         };
-        if ego.direction != npc.direction {
+        if !crate::scenarios::same_path(spec, &ego.id, &npc.id) {
             return merge;
         }
 

@@ -39,7 +39,6 @@ actors:
     lane: 0
     position: 0.0
     initial_speed: [8.0, 10.0]
-    direction: 1
     acceleration: [-5.0, 3.0]
     lane_changes:
       - direction: right
@@ -53,14 +52,12 @@ actors:
     lane: 0
     position: [20.0, 30.0]
     initial_speed: [8.0, 10.0]
-    direction: 1
     acceleration: [-5.0, 3.0]
   - id: oncoming_npc
     role: npc
     lane: 1
     position: [150.0, 180.0]
     initial_speed: [10.0, 12.0]
-    direction: -1
     acceleration: [-2.0, 1.0]
 min_ttc: 0.5
 min_distance: 1.0
@@ -157,7 +154,7 @@ fn test_head_on_collision_generation() {
 /// and the oncoming vehicle slowed to 4.1 m/s against `[10.0, 12.0]` (SW-50).
 ///
 /// The test reads the limits from the spec, so a new value in an example does not
-/// leave the assertion on an old number. `oncoming_npc` has `direction: -1`, so the
+/// leave the assertion on an old number. `oncoming_npc` is in a backward lane (path `road_bwd`), so the
 /// along-track check below covers a backward actor. The bicycle example is included
 /// because `get_longitudinal_vel` is the signed along-track velocity in both
 /// coordinate systems.
@@ -171,10 +168,11 @@ fn test_head_on_speed_limits_hold_at_every_step() {
             let Some(limits) = &actor_spec.speed_limits else {
                 continue;
             };
-            checked.push((actor_spec.id.as_str(), actor_spec.direction));
+            let direction = spec.get_lane_direction(actor_spec.lane);
+            checked.push((actor_spec.id.as_str(), direction));
 
             let (floor, ceiling) = (limits.min(), limits.max());
-            let direction = f64::from(actor_spec.direction);
+            let direction = f64::from(direction);
             let actor = scenario
                 .get_actor(&actor_spec.id)
                 .unwrap_or_else(|| panic!("{example}: missing actor {}", actor_spec.id));

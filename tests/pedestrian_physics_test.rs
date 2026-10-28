@@ -383,14 +383,12 @@ actors:
     lane: 0
     position: 0.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-5.0, -1.9]
   - id: ped
     role: pedestrian
     lane: 0
     position: 110.0
     initial_speed: [0.8, 1.4]
-    direction: 1
     acceleration: [-0.8, 0.8]
     behavior:
       walking_mode: walk

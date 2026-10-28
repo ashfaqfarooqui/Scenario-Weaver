@@ -33,7 +33,7 @@ use crate::solver::encoder::actor_paths;
 /// is load-bearing.
 ///
 /// - `encode_velocity_constraints()`: a no-op for `CartesianEncoder` — the
-///   direction-sign half of velocity is asserted by
+///   `s_dot >= 0` bound of the path of each actor is asserted by
 ///   `encode_lane_velocity_constraints()` instead, and the `max_velocity`
 ///   ceiling (when the spec declares one) is enforced coordinate-system-
 ///   agnostically as a `VelocityLT` proposition

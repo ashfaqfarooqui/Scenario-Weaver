@@ -82,7 +82,7 @@ impl CutInLeftModel {
         // Only enforce the "NPC is ahead of ego" constraint when both actors travel in the
         // same direction. For bidirectional roads with actors in opposite-direction lanes,
         // the Ahead proposition is not meaningful (they're in separate traffic streams).
-        if ego.direction == npc.direction {
+        if crate::scenarios::same_path(spec, &ego.id, &npc.id) {
             Ok(base.and(LTLFormula::Atom(Proposition::Ahead {
                 actor1: npc_id.to_string(),
                 actor2: ego_id.to_string(),
@@ -130,7 +130,7 @@ impl CutInLeftModel {
         let Ok(ego) = spec.ego() else {
             return merge;
         };
-        if ego.direction != npc.direction {
+        if !crate::scenarios::same_path(spec, &ego.id, &npc.id) {
             return merge;
         }
 

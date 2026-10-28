@@ -38,7 +38,6 @@ actors:
     lane: 1
     position: [40.0, 60.0]
     initial_speed: [15.0, 20.0]
-    direction: 1
     acceleration: [-4.0, 2.0]
 
   - id: npc
@@ -47,7 +46,6 @@ actors:
     position: [30.0, 50.0]
     initial_speed: [15.0, 20.0]
     speed_limits: [15.0, 20.0]
-    direction: 1
     acceleration: [-4.0, 2.0]
     lane_changes:
       - direction: right

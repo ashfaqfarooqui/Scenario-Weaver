@@ -227,7 +227,7 @@ fn each_junction_spec_error_names_its_key() {
         (
             "direction on a junction actor",
             base.replacen("    role: npc\n", "    role: npc\n    direction: 1\n", 1),
-            "Actor npc: a `t_junction` road takes no `direction`",
+            "remove `direction`, or set `path:`",
         ),
         (
             "min_ttc on a junction",

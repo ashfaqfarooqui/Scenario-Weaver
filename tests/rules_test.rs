@@ -136,14 +136,12 @@ actors:
     lane: 0
     position: [0.0, 40.0]
     initial_speed: {ego_speed}
-    direction: 1
     acceleration: {ego_acceleration}
   - id: pedestrian
     role: pedestrian
     lane: 0
     position: [10.0, 60.0]
     initial_speed: {pedestrian_speed}
-    direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: {walking_mode}
@@ -177,7 +175,6 @@ actors:
     lane: 1
     position: [0.0, 10.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
@@ -185,7 +182,6 @@ actors:
     position: {npc_position}
     initial_speed: {npc_speed}
     speed_limits: {npc_speed}
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right
@@ -218,7 +214,6 @@ actors:
     lane: 1
     position: [40.0, 60.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
@@ -226,7 +221,6 @@ actors:
     position: [50.0, 80.0]
     initial_speed: [16.0, 20.0]
     speed_limits: [16.0, 20.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
@@ -253,14 +247,12 @@ actors:
     lane: 0
     position: 0.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-1.0, 1.0]
   - id: pedestrian
     role: pedestrian
     lane: 0
     position: [70.0, 90.0]
     initial_speed: [0.8, 1.5]
-    direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: walk

@@ -9,6 +9,32 @@ use crate::dsl::types::{ActorRole, ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 
+/// The path of `actor` on the straight road when the YAML gives no `path:` (D8 (c)). A vehicle
+/// that starts in a backward lane gets [`crate::road::STRAIGHT_BWD`], and each other actor
+/// gets [`crate::road::STRAIGHT_FWD`]. A pedestrian crosses the road and gets `road_fwd`,
+/// because the pedestrian atoms read `d` on the cross-section of `road_fwd`.
+pub(crate) fn start_lane_path(
+    graph: Option<&crate::road::LaneGraph>,
+    actor: &crate::dsl::types::ActorSpec,
+) -> crate::road::PathId {
+    let backward = actor.role != ActorRole::Pedestrian
+        && graph
+            .and_then(|g| g.lane(&actor.lane.to_string()))
+            .is_some_and(|lane| lane.direction == crate::road::Direction::Backward);
+    if backward {
+        crate::road::STRAIGHT_BWD
+    } else {
+        crate::road::STRAIGHT_FWD
+    }
+    .to_string()
+}
+
+/// True if the actors `a` and `b` of `spec` drive on the same path.
+pub(crate) fn same_path(spec: &ScenarioSpec, a: &str, b: &str) -> bool {
+    let paths = crate::solver::encoder::actor_paths(spec);
+    paths.get(a) == paths.get(b)
+}
+
 /// Trait for scenario-specific LTL generation and validation
 ///
 /// Each scenario type implements this trait to define its behavior.
@@ -34,29 +60,20 @@ pub trait ScenarioModel: Send + Sync {
     /// check, the default safety set and the encoder read this map. Validation rejects a
     /// road whose lane graph does not have each of these paths.
     ///
-    /// The default gives each actor the path of its direction of travel on the straight
-    /// road (D8 (c)): a vehicle that starts in a backward lane gets
-    /// [`crate::road::STRAIGHT_BWD`], and each other actor gets
-    /// [`crate::road::STRAIGHT_FWD`]. A pedestrian crosses the road and gets `road_fwd`,
-    /// because the pedestrian atoms read `d` on the cross-section of `road_fwd`. A lane change
-    /// does not change the path: an ego that overtakes in the oncoming lane stays on
-    /// `road_fwd`.
+    /// The default gives each actor the path of its `path:` key. Without the key, the path
+    /// of the direction of travel on the straight road (D8 (c)) applies, see
+    /// [`start_lane_path`]. A lane change does not change the path: an ego that overtakes in
+    /// the oncoming lane stays on `road_fwd`.
     fn actor_paths(&self, spec: &ScenarioSpec) -> BTreeMap<String, crate::road::PathId> {
         let graph = crate::road::lane_graph(spec).ok();
         spec.actors
             .iter()
             .map(|a| {
-                let backward = a.role != ActorRole::Pedestrian
-                    && graph
-                        .as_ref()
-                        .and_then(|g| g.lane(&a.lane.to_string()))
-                        .is_some_and(|lane| lane.direction == crate::road::Direction::Backward);
-                let path = if backward {
-                    crate::road::STRAIGHT_BWD
-                } else {
-                    crate::road::STRAIGHT_FWD
-                };
-                (a.id.clone(), path.to_string())
+                let path = a
+                    .path
+                    .clone()
+                    .unwrap_or_else(|| start_lane_path(graph.as_ref(), a));
+                (a.id.clone(), path)
             })
             .collect()
     }

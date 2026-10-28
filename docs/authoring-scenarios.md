@@ -77,7 +77,6 @@ actors:
     lane: 1
     position: [0.0, 55.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 ```
 
@@ -98,7 +97,6 @@ up to 3 m/s².
     lane: 0
     position: [20.0, 80.0]
     initial_speed: [16.0, 20.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 
     lane_changes:

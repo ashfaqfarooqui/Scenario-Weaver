@@ -34,7 +34,6 @@ actors:
     lane: 1
     position: [45.0, 55.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -42,7 +41,6 @@ actors:
     lane: 0
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right
@@ -74,7 +72,6 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -82,7 +79,6 @@ actors:
     lane: 2
     position: 150.0
     initial_speed: 16.0
-    direction: -1
     acceleration: [-2.0, 0.0]
     lane_changes:
       - direction: right
@@ -120,7 +116,6 @@ actors:
     lane: 0
     position: 50.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -128,7 +123,6 @@ actors:
     lane: 1
     position: 150.0
     initial_speed: 18.0
-    direction: -1
     acceleration: [-2.0, 0.0]
     lane_changes:
       - direction: right
@@ -166,7 +160,6 @@ actors:
     lane: 0
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -174,7 +167,6 @@ actors:
     lane: 1
     position: 120.0
     initial_speed: 14.0
-    direction: -1
     acceleration: [-2.0, 0.0]
     lane_changes:
       - direction: right
@@ -212,7 +204,6 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -220,7 +211,6 @@ actors:
     lane: 0
     position: [60.0, 80.0]
     initial_speed: [18.0, 22.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right

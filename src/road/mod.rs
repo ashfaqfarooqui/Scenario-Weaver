@@ -232,10 +232,6 @@ impl LaneGraph {
         self.paths.get(id)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "stage 2 of the junction work uses this")
-    )]
     pub fn paths(&self) -> impl Iterator<Item = &Path> {
         self.paths.values()
     }

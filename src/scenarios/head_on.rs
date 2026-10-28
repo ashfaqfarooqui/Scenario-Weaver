@@ -76,7 +76,7 @@ impl ScenarioModel for HeadOnModel {
         // Find the slow NPC (same lane, same direction as ego)
         let slow_npc = npcs
             .iter()
-            .find(|n| n.lane == ego.lane && n.direction == ego.direction);
+            .find(|n| n.lane == ego.lane && crate::scenarios::same_path(spec, &n.id, &ego.id));
 
         if slow_npc.is_none() {
             return Err(ScenarioGenError::InvalidSpec(
@@ -89,7 +89,7 @@ impl ScenarioModel for HeadOnModel {
         let passing_lane = ego.lane + 1;
         let oncoming_npc = npcs
             .iter()
-            .find(|n| n.lane == passing_lane && n.direction != ego.direction);
+            .find(|n| n.lane == passing_lane && !crate::scenarios::same_path(spec, &n.id, &ego.id));
 
         if oncoming_npc.is_none() {
             return Err(ScenarioGenError::InvalidSpec(format!(
@@ -131,7 +131,7 @@ impl ScenarioModel for HeadOnModel {
         // a slow NPC" invariant is enforced, not here.
         let Some(slow_npc) = npcs
             .iter()
-            .find(|n| n.lane == ego.lane && n.direction == ego.direction)
+            .find(|n| n.lane == ego.lane && crate::scenarios::same_path(spec, &n.id, &ego.id))
         else {
             return Ok(LTLFormula::True);
         };
@@ -187,10 +187,11 @@ impl ScenarioModel for HeadOnModel {
         let ego_id = &ego.id;
         let oncoming_id = &npcs
             .iter()
-            .find(|n| n.lane == passing_lane && n.direction != ego.direction)
+            .find(|n| n.lane == passing_lane && !crate::scenarios::same_path(spec, &n.id, &ego.id))
             .ok_or_else(|| {
                 ScenarioGenError::InvalidSpec(
-                    "Head-on scenario requires an oncoming actor (direction=-1)".to_string(),
+                    "Head-on scenario requires an oncoming actor (on another path than the ego)"
+                        .to_string(),
                 )
             })?
             .id;
@@ -393,12 +394,12 @@ mod tests {
             (
                 // Only the direction changes, so the lane check cannot fire.
                 "slow NPC drives the other way",
-                &|s| s.actors[1].direction = -1,
+                &|s| s.actors[1].path = Some("road_bwd".to_string()),
                 "one NPC must be in the same lane and direction as ego",
             ),
             (
                 "oncoming NPC drives the same way",
-                &|s| s.actors[2].direction = 1,
+                &|s| s.actors[2].path = Some("road_fwd".to_string()),
                 "(passing lane) with opposite direction",
             ),
             (
@@ -430,7 +431,7 @@ mod tests {
     #[test]
     fn test_head_on_generate_safety_requires_an_oncoming_actor() {
         let mut spec = head_on_spec();
-        spec.actors[2].direction = 1;
+        spec.actors[2].path = Some("road_fwd".to_string());
         match HeadOnModel.generate_safety(&spec) {
             Err(ScenarioGenError::InvalidSpec(msg)) => {
                 assert!(msg.contains("requires an oncoming actor"), "got {msg:?}")

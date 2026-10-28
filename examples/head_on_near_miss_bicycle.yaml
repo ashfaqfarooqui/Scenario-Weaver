@@ -2,13 +2,13 @@
 #
 # Bicycle-model twin of `head_on_near_miss.yaml`: ego overtakes a slow vehicle
 # on a 2-lane bidirectional road, entering the oncoming lane, with an oncoming
-# NPC (direction: -1) creating head-on risk. Safety constraints are enforced —
+# NPC (in a backward lane, path road_bwd) creating head-on risk. Safety constraints are enforced —
 # the solver must find timing where ego completes the overtake before getting
 # dangerously close to the oncoming vehicle.
 #
 # This is the SW-37 regression example: it is the first (and, at the time of
 # writing, only) example combining the bicycle kinematic model with a
-# `direction: -1` actor. Every other bicycle example
+# backward-lane actor. Every other bicycle example
 # (`bicycle_lane_change.yaml`, `cut_in_right_bicycle.yaml`) uses all-forward
 # lanes, which is why `BicycleEncoder::get_longitudinal_vel` returning an
 # unsigned, direction-locked speed instead of a signed velocity went
@@ -66,7 +66,6 @@ actors:
     lane: 0                     # Forward lane
     position: 0.0               # Starting at x=0m
     initial_speed: 12.0                 # 12 m/s forward
-    direction: 1                # Forward (+x)
     acceleration: [-8.0, 3.0]
     lane_changes:
       # First: enter oncoming lane (overtake). Timing window matches the
@@ -87,7 +86,6 @@ actors:
     initial_speed: [6.0, 8.0]          # Slow vehicle motivating overtake
     # The slow vehicle stays slow at every step. See head_on_near_miss.yaml.
     speed_limits: [6.0, 8.0]
-    direction: 1                # Forward (+x)
     acceleration: [-3.0, 1.0]
 
   - id: oncoming_npc
@@ -97,7 +95,6 @@ actors:
     initial_speed: [10.0, 12.0]        # Oncoming speed
     # The oncoming vehicle keeps its speed at every step. See head_on_near_miss.yaml.
     speed_limits: [10.0, 12.0]
-    direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
 
 # Safety constraints - ENFORCE to maintain safety for all pairs

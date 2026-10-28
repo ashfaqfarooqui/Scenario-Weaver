@@ -245,14 +245,12 @@ actors:
     lane: 1
     position: 0.0
     initial_speed: 20.0
-    direction: 1
     acceleration: 0.0
   - id: npc
     role: npc
     lane: 0
     position: 40.0
     initial_speed: 15.0
-    direction: 1
     acceleration: 0.0
     lane_changes:
       - direction: right
@@ -673,14 +671,12 @@ actors:
     lane: 0
     position: 0.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-1.0, 1.0]
   - id: pedestrian
     role: pedestrian
     lane: 0
     position: [70.0, 90.0]
     initial_speed: [0.8, 1.5]
-    direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: walk
@@ -793,7 +789,6 @@ fn test_min_distance_is_lane_guarded() {
         lane: 1
         position: [0.0, 5.0]
         initial_speed: [15.0, 16.0]
-        direction: 1
         acceleration: [-0.5, 0.5]
 
       - id: npc
@@ -801,7 +796,6 @@ fn test_min_distance_is_lane_guarded() {
         lane: 0
         position: [0.0, 5.0]
         initial_speed: [20.0, 22.0]
-        direction: 1
         acceleration: [-0.5, 0.5]
         lane_changes:
           - direction: right

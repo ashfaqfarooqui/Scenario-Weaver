@@ -752,7 +752,6 @@ mod tests {
             use crate::ltl::formula::Proposition;
 
             let mut spec = two_actor_same_lane_spec();
-            spec.actors[1].direction = -1;
             spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 2,
                 lane_width: 3.5,

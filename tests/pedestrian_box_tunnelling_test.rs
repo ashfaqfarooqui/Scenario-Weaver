@@ -35,14 +35,12 @@ actors:
     lane: 0
     position: 0.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-1.0, 1.0]
   - id: pedestrian
     role: pedestrian
     lane: 0
     position: [70.0, 90.0]
     initial_speed: [0.8, 1.5]
-    direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: walk

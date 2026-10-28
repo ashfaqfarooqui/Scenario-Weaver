@@ -682,9 +682,7 @@ mod tests {
         spec.road = Some(road(vec![1, -1]));
         spec.actors[0].lane = 0;
         spec.actors[0].initial_speed = ValueOrRange::Value(10.0);
-        spec.actors[0].direction = 1;
         spec.actors[1].initial_speed = ValueOrRange::Value(8.0);
-        spec.actors[1].direction = -1;
         spec.actors[1].position = ValueOrRange::Value(100.0);
         spec
     }
@@ -717,7 +715,7 @@ mod tests {
             })
         };
         let ego = ActorSpec {
-            direction: -1,
+            path: None,
             bicycle_params: params(),
             dimensions: None,
             ..actor(
@@ -729,7 +727,7 @@ mod tests {
             )
         };
         let npc = ActorSpec {
-            direction: -1,
+            path: None,
             lane_changes: vec![LaneChangeConfig {
                 direction: LaneChangeDirection::Right,
                 start_time: ValueOrRange::Value(2.5),

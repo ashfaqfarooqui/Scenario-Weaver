@@ -30,7 +30,7 @@ pub(crate) fn actor(
         initial_speed: speed,
         acceleration: ValueOrRange::Range([-8.0, 3.0]),
         speed_limits: None,
-        direction: 1,
+        path: None,
         behavior: HashMap::new(),
         lane_changes: vec![],
         bicycle_params: None,
@@ -190,7 +190,6 @@ pub(crate) fn head_on_spec() -> ScenarioSpec {
     };
     let oncoming_npc = ActorSpec {
         acceleration: ValueOrRange::Range([-2.0, 1.0]),
-        direction: -1,
         ..actor(
             "oncoming_npc",
             ActorRole::Npc,

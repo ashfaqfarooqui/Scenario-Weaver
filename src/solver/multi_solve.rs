@@ -749,7 +749,6 @@ mod tests {
         use crate::dsl::types::ValueOrRange;
         use crate::test_support::{actor, road, spec};
         let npc = crate::dsl::types::ActorSpec {
-            direction: -1,
             ..actor(
                 "npc",
                 ActorRole::Npc,

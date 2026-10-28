@@ -30,7 +30,6 @@ actors:
     lane: 1
     position: [0.0, 30.0]
     initial_speed: [8.0, 12.0]
-    direction: 1
     acceleration: [-5.0, 2.0]
 
   - id: ped
@@ -38,7 +37,6 @@ actors:
     lane: 0
     position: [15.0, 50.0]
     initial_speed: [0.8, 1.4]
-    direction: 1
     acceleration: [-0.8, 0.8]
     behavior:
       walking_mode: walk

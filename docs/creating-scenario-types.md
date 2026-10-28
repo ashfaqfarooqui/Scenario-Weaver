@@ -395,7 +395,6 @@ actors:
   - id: ego
     role: ego
     lane: 0
-    direction: 1
     position: 50.0
     initial_speed: 15.0
     acceleration: [-8.0, 3.0]
@@ -403,7 +402,6 @@ actors:
   - id: npc
     role: npc
     lane: 1
-    direction: 1
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
     acceleration: [-8.0, 3.0]

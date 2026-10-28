@@ -49,7 +49,6 @@ actors:
     lane: 0                     # Forward lane
     position: 0.0               # Starting at x=0m
     initial_speed: 12.0                 # 12 m/s forward
-    direction: 1                # Forward (+x)
     acceleration: [-5.0, 3.0]
     lane_changes:
       # First: enter oncoming lane (overtake)
@@ -69,7 +68,6 @@ actors:
     # The slow vehicle is the reason for the overtake, so it stays slow at every
     # step. Without this key it can drive faster than the ego.
     speed_limits: [6.0, 8.0]
-    direction: 1                # Forward (+x)
     acceleration: [-2.0, 1.0]
 
   - id: oncoming_npc
@@ -81,7 +79,6 @@ actors:
     # keeps its speed at every step. Without this key it can slow down and
     # move out of the way.
     speed_limits: [10.0, 12.0]
-    direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
 
 # Lateral envelope.

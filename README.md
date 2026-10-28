@@ -95,7 +95,6 @@ actors:
       lane: 1
       position: 50.0 # fixed value
       initial_speed: 15.0
-      direction: 1
       acceleration: [-8.0, 3.0]
 
     - id: npc
@@ -103,7 +102,6 @@ actors:
       lane: 0
       position: [60.0, 80.0] # range — Z3 chooses
       initial_speed: [16.0, 20.0]
-      direction: 1
       acceleration: [-8.0, 3.0]
       lane_changes:
           - direction: right

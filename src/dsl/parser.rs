@@ -134,18 +134,22 @@ const REMOVED_LANE_WIDTH: &str = "lane_width at the top level was removed; use r
 /// The message for a file that still sets the removed actor key `speed`.
 const REMOVED_ACTOR_SPEED: &str = "speed was renamed; use initial_speed";
 
-/// True if an actor of `document` sets the removed key `speed`.
-fn has_actor_speed(document: &serde_json::Map<String, serde_json::Value>) -> bool {
+/// The message for a file that still sets the removed actor key `direction`.
+const REMOVED_ACTOR_DIRECTION: &str = "the path of the actor gives the direction of travel; \
+     remove `direction`, or set `path:`";
+
+/// True if an actor of `document` sets `key`.
+fn has_actor_key(document: &serde_json::Map<String, serde_json::Value>, key: &str) -> bool {
     document
         .get("actors")
         .and_then(serde_json::Value::as_array)
-        .is_some_and(|actors| actors.iter().any(|actor| actor.get("speed").is_some()))
+        .is_some_and(|actors| actors.iter().any(|actor| actor.get(key).is_some()))
 }
 
 /// Wrap a YAML error. serde reports a removed key as an unknown field, and it gives
 /// the same error for a key of the same name in a nested mapping. This function gives
 /// the message that names the replacement only when the key is where the removed key
-/// was: `lane_width` at the top level of `yaml_content`, or `speed` in an actor.
+/// was: `lane_width` at the top level of `yaml_content`, or `speed` or `direction` in an actor.
 fn yaml_error(error: serde_saphyr::Error, yaml_content: &str) -> ScenarioGenError {
     let unknown_field = match error.without_snippet() {
         serde_saphyr::Error::SerdeUnknownField { field, .. } => Some(field.clone()),
@@ -156,7 +160,8 @@ fn yaml_error(error: serde_saphyr::Error, yaml_content: &str) -> ScenarioGenErro
         let document = value.as_object()?;
         match field.as_str() {
             "lane_width" => document.get("lane_width").map(|_| REMOVED_LANE_WIDTH),
-            "speed" => has_actor_speed(document).then_some(REMOVED_ACTOR_SPEED),
+            "speed" => has_actor_key(document, "speed").then_some(REMOVED_ACTOR_SPEED),
+            "direction" => has_actor_key(document, "direction").then_some(REMOVED_ACTOR_DIRECTION),
             _ => None,
         }
     });
@@ -188,16 +193,6 @@ fn finish_spec(mut spec: ScenarioSpec) -> Result<ScenarioSpec> {
         // Store calculated road_length back in RoadSpec for consistency
         road.road_length = Some(road_length);
     }
-
-    // This used to unconditionally overwrite each actor's
-    // `direction` from `road.lane_directions[actor.lane]` here, silently
-    // discarding whatever the user wrote — even though `spec.validate()`
-    // (above) had just validated that same field, misleading the user into
-    // thinking it mattered. `ScenarioSpec::validate` now rejects a spec whose
-    // `actor.direction` disagrees with its lane's `lane_directions` entry, so
-    // by the time execution reaches here every actor's `direction` already
-    // equals its lane's direction and this rewrite is provably a no-op —
-    // removed rather than kept as dead code.
 
     Ok(spec)
 }
@@ -253,9 +248,15 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
         ));
     }
 
-    if has_actor_speed(document) {
+    if has_actor_key(document, "speed") {
         return Err(ScenarioGenError::InvalidSpec(
             REMOVED_ACTOR_SPEED.to_string(),
+        ));
+    }
+
+    if has_actor_key(document, "direction") {
+        return Err(ScenarioGenError::InvalidSpec(
+            REMOVED_ACTOR_DIRECTION.to_string(),
         ));
     }
 
@@ -337,7 +338,6 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -345,7 +345,6 @@ actors:
     lane: 0
     position: 60.0
     initial_speed: 13.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 min_ttc: 3.0
 min_distance: 5.0
@@ -362,8 +361,6 @@ num_scenarios: 1
         assert_eq!(spec.time_step, 0.5);
         assert_eq!(spec.ego().unwrap().lane, 1);
         assert_eq!(spec.npcs()[0].position.min(), 60.0);
-        assert_eq!(spec.ego().unwrap().direction, 1);
-        assert_eq!(spec.npcs()[0].direction, 1);
     }
 
     #[test]
@@ -382,14 +379,12 @@ actors:
     lane: 0
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 1
     position: 65.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-2.0, 0.0]
 
 min_ttc: 3.0
@@ -401,8 +396,6 @@ num_scenarios: 1
         let npc = spec.npcs()[0];
         assert!(npc.position.is_fixed());
         assert_eq!(npc.position.min(), 65.0);
-        assert_eq!(npc.direction, 1);
-        assert_eq!(spec.ego().unwrap().direction, 1);
     }
 
     #[test]
@@ -421,14 +414,12 @@ actors:
     lane: 0
     position: [0.0, 55.0]
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 1
     position: [20.0, 80.0]
     initial_speed: 15.0
-    direction: 1
     acceleration: [-2.0, 0.0]
 
 min_ttc: 3.0
@@ -459,14 +450,12 @@ actors:
     lane: 0
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 1
     position: 60.0
     initial_speed: 13.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 min_ttc: 3.0
 min_distance: 5.0
@@ -557,6 +546,30 @@ num_scenarios: 1
         assert!(err.contains("use initial_speed"), "got: {err}");
     }
 
+    /// An actor `direction` key in a file with `imports:` gets the same error that
+    /// `parse_yaml` gives, because this path deserializes from the merged value.
+    /// `dsl::types::tests::test_actor_direction_is_rejected_with_the_replacement` owns the other
+    /// path.
+    #[test]
+    fn test_parse_yaml_file_rejects_actor_direction_with_imports() {
+        let scenario = format!(
+            "imports:\n  - road.yaml\n{}",
+            IMPORT_SCENARIO.replacen(
+                "    initial_speed: 15.0\n",
+                "    initial_speed: 15.0\n    direction: 1\n",
+                1
+            )
+        );
+        let road = "num_lanes: 2\nlane_width: 3.0\nlane_directions: [1, 1]\n";
+        let err = parse_in_dir(&[("scenario.yaml", &scenario), ("road.yaml", road)])
+            .expect_err("an actor direction key must be rejected")
+            .to_string();
+        assert!(
+            err.contains("remove `direction`, or set `path:`"),
+            "got: {err}"
+        );
+    }
+
     /// A scenario file whose top level is not a mapping cannot hold `imports:` or a road
     /// to merge into, and `parse_yaml_file` says so with `YamlStructure`.
     #[test]
@@ -579,7 +592,7 @@ num_scenarios: 1
         ] {
             let yaml = format!(
                 "scenario_type: cut_in_left\ntime_step: 0.5\nduration: 10.0\nnum_scenarios: 1\nroad:\n  num_lanes: 2\n  lane_width: 3.5\n  lane_directions: [1, 1]\n{kept}\
-actors:\n  - id: ego\n    role: ego\n    lane: 1\n    position: 50.0\n    initial_speed: 15.0\n    direction: 1\n    acceleration: [-8.0, 3.0]\n"
+actors:\n  - id: ego\n    role: ego\n    lane: 1\n    position: 50.0\n    initial_speed: 15.0\n    acceleration: [-8.0, 3.0]\n"
             );
             let err =
                 parse_yaml(&yaml).expect_err("a straight document without the key is invalid");
