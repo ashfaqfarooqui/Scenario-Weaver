@@ -29,6 +29,25 @@ pub(crate) fn start_lane_path(
     .to_string()
 }
 
+/// The lane of `actor` after its first `changes` lane changes. The delta of each lane change
+/// comes from the path of the actor, as in the kinematics encoder
+/// (`LateralFrame::lane_change_delta`).
+pub(crate) fn lane_after_changes(
+    spec: &ScenarioSpec,
+    actor: &crate::dsl::types::ActorSpec,
+    changes: usize,
+) -> usize {
+    let frame = crate::solver::encoder_utils::actor_lateral_frame(spec, &actor.id);
+    let delta: i64 = actor
+        .lane_changes
+        .iter()
+        .take(changes)
+        .map(|lc| frame.map_or(0, |frame| frame.lane_change_delta(lc.direction)))
+        .sum();
+    let lane = i64::try_from(actor.lane).unwrap_or(i64::MAX);
+    usize::try_from(lane + delta).unwrap_or(0)
+}
+
 /// Trait for scenario-specific LTL generation and validation
 ///
 /// Each scenario type implements this trait to define its behavior.
@@ -148,8 +167,13 @@ pub trait ScenarioModel: Send + Sync {
 /// in the lane of the ego, because its `enforce`d `min_ttc` is never measured. Thus the
 /// target lane is `ego_lane` for each spec that reaches this function.
 ///
-/// **A pair on opposite paths is not valid.** `EnterLeadModel::validate` requires the
-/// relation `Parallel` (D9 (b)). An oncoming NPC that merges into the lane of the ego must
+/// **`exit_lead` uses the same term.** There the NPC starts in the lane of the ego, ahead,
+/// and leaves it. `ExitLeadModel::validate` requires the start lanes to be one lane, thus the
+/// antecedent is true at step 0, and the ego closes on the NPC until the NPC is out of the
+/// lane. `ExitLeadModel::validate` also rejects a lane change of the ego.
+///
+/// **A pair on opposite paths is not valid.** `EnterLeadModel::validate` and
+/// `ExitLeadModel::validate` require the relation `Parallel` (D9 (b)). An oncoming NPC that merges into the lane of the ego must
 /// cross the ego, and after that it is not ahead. Thus this conflict is UNSAT for such a pair.
 ///
 /// The two actors are on one path, and `Approaching`
@@ -448,6 +472,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
 }
 
 pub(crate) mod enter_lead;
+pub(crate) mod exit_lead;
 pub(crate) mod longitudinal;
 pub(crate) mod pass;
 pub(crate) mod pedestrian_crossing;

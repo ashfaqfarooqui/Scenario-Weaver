@@ -908,6 +908,10 @@ pub enum ScenarioType {
     /// An NPC enters the lane of the ego, ahead of the ego. The direction of its lane
     /// changes gives the side. The two actors drive on one path.
     EnterLead,
+    /// The lead vehicle in the lane of the ego, ahead of the ego, leaves that lane. The
+    /// direction of its lane changes gives the side. The ego does not change lane. The two
+    /// actors drive on one path.
+    ExitLead,
     /// One actor (the passer) passes another actor (the passed) on one path. The passer leaves
     /// the lane, then comes back ahead of the passed actor. `behavior.passer` and
     /// `behavior.passed` name the two roles. The other actors are traffic.
@@ -927,6 +931,7 @@ impl std::fmt::Display for ScenarioType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ScenarioType::EnterLead => write!(f, "enter_lead"),
+            ScenarioType::ExitLead => write!(f, "exit_lead"),
             ScenarioType::Pass => write!(f, "pass"),
             ScenarioType::Longitudinal => write!(f, "longitudinal"),
             ScenarioType::PedestrianCrossing => write!(f, "pedestrian_crossing"),
@@ -940,6 +945,7 @@ impl ScenarioType {
     pub(crate) fn get_model(self) -> Box<dyn crate::scenarios::ScenarioModel> {
         match self {
             ScenarioType::EnterLead => Box::new(crate::scenarios::enter_lead::EnterLeadModel),
+            ScenarioType::ExitLead => Box::new(crate::scenarios::exit_lead::ExitLeadModel),
             ScenarioType::Pass => Box::new(crate::scenarios::pass::PassModel),
             ScenarioType::Longitudinal => {
                 Box::new(crate::scenarios::longitudinal::LongitudinalModel)

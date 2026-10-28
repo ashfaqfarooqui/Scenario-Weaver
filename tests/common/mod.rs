@@ -289,6 +289,8 @@ pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("cut_in_left_optimize_min_ttc.yaml", Expect::Solvable),
     ("cut_in_right.yaml", Expect::Solvable),
     ("cut_in_right_bicycle.yaml", Expect::Solvable),
+    ("exit_lead_left.yaml", Expect::Solvable),
+    ("exit_lead_right.yaml", Expect::Solvable),
     ("head_on_collision.yaml", Expect::Solvable),
     ("head_on_near_miss.yaml", Expect::Solvable),
     ("head_on_near_miss_bicycle.yaml", Expect::Solvable),
