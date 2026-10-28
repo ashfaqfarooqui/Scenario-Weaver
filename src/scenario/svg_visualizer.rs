@@ -21,6 +21,14 @@ const CANVAS_HEIGHT: f64 = 600.0;
 const MARGIN: f64 = 80.0;
 const ROAD_MARGIN_TOP: f64 = 120.0;
 
+/// The width of the legend box, in pixels.
+const LEGEND_WIDTH: f64 = 150.0;
+/// The space between the road area and the legend box, in pixels.
+const LEGEND_GAP: f64 = 20.0;
+/// The width of the road area. The legend stands to the right of it, so the legend never covers
+/// a drawn point.
+const ROAD_WIDTH: f64 = CANVAS_WIDTH - 2.0 * MARGIN - LEGEND_WIDTH - LEGEND_GAP;
+
 // Colors — the literal values live once in `visualization_common`; these are
 // typed aliases for this renderer's `&str` (SVG hex) representation.
 const COLOR_EGO: &str = visualization_common::COLOR_EGO.hex;
@@ -99,7 +107,7 @@ impl VisualizerConfig {
         let bounds = ViewportBounds::from_scenario(scenario);
 
         // Compute scales
-        let drawable_width = CANVAS_WIDTH - 2.0 * MARGIN;
+        let drawable_width = ROAD_WIDTH;
         let drawable_height = CANVAS_HEIGHT - ROAD_MARGIN_TOP - MARGIN;
         let projection =
             Projection::for_road(&scenario.road, &bounds, drawable_width, drawable_height);
@@ -302,7 +310,7 @@ impl<'a> SvgVisualizer<'a> {
         let road = Rectangle::new()
             .set("x", self.config.margin)
             .set("y", road_start_y)
-            .set("width", self.config.canvas_width - 2.0 * self.config.margin)
+            .set("width", ROAD_WIDTH)
             .set("height", road_height)
             .set("fill", COLOR_ROAD);
 
@@ -423,7 +431,7 @@ impl<'a> SvgVisualizer<'a> {
             let line = Line::new()
                 .set("x1", self.config.margin)
                 .set("y1", svg_y)
-                .set("x2", self.config.canvas_width - self.config.margin)
+                .set("x2", self.config.margin + ROAD_WIDTH)
                 .set("y2", svg_y)
                 .set("stroke", COLOR_LANE_MARKING)
                 .set("stroke-width", 2)
@@ -439,7 +447,7 @@ impl<'a> SvgVisualizer<'a> {
         let top_line = Line::new()
             .set("x1", self.config.margin)
             .set("y1", self.get_lane_center_y(top_edge))
-            .set("x2", self.config.canvas_width - self.config.margin)
+            .set("x2", self.config.margin + ROAD_WIDTH)
             .set("y2", self.get_lane_center_y(top_edge))
             .set("stroke", COLOR_LANE_MARKING)
             .set("stroke-width", 3);
@@ -448,7 +456,7 @@ impl<'a> SvgVisualizer<'a> {
         let bottom_line = Line::new()
             .set("x1", self.config.margin)
             .set("y1", self.get_lane_center_y(bottom_edge))
-            .set("x2", self.config.canvas_width - self.config.margin)
+            .set("x2", self.config.margin + ROAD_WIDTH)
             .set("y2", self.get_lane_center_y(bottom_edge))
             .set("stroke", COLOR_LANE_MARKING)
             .set("stroke-width", 3);
@@ -629,7 +637,7 @@ impl<'a> SvgVisualizer<'a> {
     fn add_legend(&self, document: Document) -> Document {
         let mut group = Group::new().set("id", "legend");
 
-        let legend_x = self.config.canvas_width - self.config.margin - 150.0;
+        let legend_x = self.config.margin + ROAD_WIDTH + LEGEND_GAP;
         // A scenario with a conflict zone has one more row.
         let has_zone = !conflict_zones(self.scenario).is_empty();
         let legend_height = if has_zone { 118.0 } else { 100.0 };
@@ -639,7 +647,7 @@ impl<'a> SvgVisualizer<'a> {
         let bg = Rectangle::new()
             .set("x", legend_x)
             .set("y", legend_y)
-            .set("width", 150)
+            .set("width", LEGEND_WIDTH)
             .set("height", legend_height)
             .set("fill", "white")
             .set("stroke", COLOR_TEXT)
@@ -649,7 +657,7 @@ impl<'a> SvgVisualizer<'a> {
 
         // Title
         let title = Text::new("Legend")
-            .set("x", legend_x + 75.0)
+            .set("x", legend_x + LEGEND_WIDTH / 2.0)
             .set("y", legend_y + 15.0)
             .set("text-anchor", "middle")
             .set("font-family", "Arial, sans-serif")

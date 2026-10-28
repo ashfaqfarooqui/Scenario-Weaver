@@ -468,3 +468,65 @@ fn junction_xosc_names_the_roads_of_each_path_in_order() {
         ]
     );
 }
+
+/// The legend must not hide a drawn point. For each example, the box of the trajectory points
+/// (the dots and the violation rings) does not overlap the legend rectangle. On
+/// `turn_across_path_pet_violate` the junction view fills the road area, and the legend once
+/// covered the end of the ego trajectory.
+#[test]
+fn svg_legend_does_not_cover_a_trajectory_point() {
+    for name in ["turn_across_path_pet_violate", "cut_in_left"] {
+        let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
+        let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
+        let svg = export_scenario_to_svg(&scenario).expect("SVG");
+
+        let legend = svg.split("id=\"legend\"").nth(1).expect("the legend group");
+        let rect = legend.split("/>").next().expect("the legend rectangle");
+        // Match ` x="` with the space: `rx="` also ends in `x="`.
+        let value = |name: &str| -> f64 {
+            rect.split(&format!(" {name}=\""))
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .and_then(|text| text.parse().ok())
+                .unwrap_or_else(|| panic!("{name} of the legend rectangle in {rect}"))
+        };
+        let (lx0, ly0) = (value("x"), value("y"));
+        let (lx1, ly1) = (lx0 + value("width"), ly0 + value("height"));
+
+        let trajectories = svg
+            .split("id=\"trajectories\"")
+            .nth(1)
+            .and_then(|rest| rest.split("</g>").next())
+            .expect("the trajectories group");
+        let mut checked = 0;
+        for circle in trajectories.split("<circle ").skip(1) {
+            let circle = format!("<circle {circle}");
+            let (cx, cy, r) = (
+                attribute(&circle, "<circle", "cx"),
+                attribute(&circle, "<circle", "cy"),
+                attribute(&circle, "<circle", "r"),
+            );
+            let overlaps = cx + r > lx0 && cx - r < lx1 && cy + r > ly0 && cy - r < ly1;
+            assert!(
+                !overlaps,
+                "{name}: the point ({cx}, {cy}) is under the legend x {lx0}..{lx1}, y {ly0}..{ly1}"
+            );
+            checked += 1;
+        }
+        assert!(checked > 0, "{name}: no trajectory point");
+
+        // The road area ends before the legend, and no lane line goes beyond the road area.
+        let (_, _, road_right, _) = road_surface(&svg);
+        assert!(
+            lx0 >= road_right,
+            "{name}: the legend starts at {lx0}, inside the road"
+        );
+        for line in svg.split("<line ").skip(1) {
+            let x2 = attribute(&format!("<line {line}"), "<line", "x2");
+            assert!(
+                x2 <= road_right,
+                "{name}: a line ends at {x2}, beyond {road_right}"
+            );
+        }
+    }
+}
