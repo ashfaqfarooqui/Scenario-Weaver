@@ -1,6 +1,6 @@
 # Examples
 
-This directory contains 35 YAML scenario specifications covering the full range of ScenarioWeaver features.
+This directory contains 34 YAML scenario specifications covering the full range of ScenarioWeaver features.
 
 ## Running an Example
 
