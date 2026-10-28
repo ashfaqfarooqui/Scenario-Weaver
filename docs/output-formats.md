@@ -8,6 +8,9 @@ finishes – none of them re-derives its own data, so the JSON, the `.xosc`, and
 disagree about what actually happened in a scenario. If you only need one format, generating all
 six still costs nothing extra: the solve dominates the runtime, not the export.
 
+A `t_junction` road gives all six formats. The OpenLABEL file has no tags. See
+[T-junction roads](#t-junction-roads).
+
 For how a scenario spec turns into that `Scenario` value in the first place, see
 [architecture.md](architecture.md); for the coordinate systems the trajectories are expressed in,
 see [coordinate-systems.md](coordinate-systems.md).
@@ -47,7 +50,7 @@ solver produced, with nothing lost to a lossy export step.
 ```json
 {
   "scenario_id": "uuid-here",
-  "scenario_type": "cut_in_left",
+  "scenario_type": "enter_lead",
   "time_step": 0.5,
   "duration": 10.0,
   "road": { "num_lanes": 2, "lane_width": 3.5, "lane_directions": [1, 1] },
@@ -55,6 +58,7 @@ solver produced, with nothing lost to a lossy export step.
     {
       "id": "ego",
       "role": "ego",
+      "dimensions": { "length": 4.5, "width": 1.8, "height": 1.4 },
       "states": [
         {
           "time": 0.0,
@@ -63,6 +67,16 @@ solver produced, with nothing lost to a lossy export step.
             "velocity": { "vx": 15.0, "vy": 0.0 },
             "acceleration": { "ax": 0.0, "ay": 0.0 },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 50.0,
+            "d": 5.25,
+            "s_dot": 15.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         }
       ]
@@ -82,15 +96,45 @@ solver produced, with nothing lost to a lossy export step.
 
 - **Top level**: `scenario_id` (a UUID), `scenario_type`, `time_step`, `duration`, the `road` spec,
   the per-actor `actors` list, a `validation` block, and, only when the run used `--optimize`, an
-  `optimization` block with the requested `target` and the `optimal_value` Z3 found.
-- **Per actor**: `id`, `role` (`ego`, `npc`, or `pedestrian`), and `states`, one entry per time
-  step from `0.0` to `duration`.
+  `optimization` block with the requested `target` and the `optimal_value` Z3 found. If the
+  spec has an `optimize:` key, the block also has `actors`: the two actor ids that the objective
+  reads. Without `optimize:`, the key is absent and the objective reads all pairs of actors.
+- **Per actor**: `id`, `role` (`ego`, `npc`, or `pedestrian`), `dimensions`, and `states`, one
+  entry per time step from `0.0` to `duration`.
+- **`dimensions`**: the size of the actor in metres: `length`, `width` and `height`. It is the
+  `dimensions` key of the actor in the spec. Without that key, a vehicle is 4.5 × 1.8 × 1.4 m
+  and a pedestrian is 0.6 × 0.6 × 1.8 m. The `.xosc` export writes it as the `BoundingBox` of the
+  entity. The solver does not read it. JSON without this key reads as the vehicle size.
 - **Per state**: `time`, plus a `cartesian` block with `position` (`x`, `y`), `velocity` (`vx`,
   `vy`), `acceleration` (`ax`, `ay`), and the current `lane` index. This is a flat 2D point-mass
   representation regardless of which coordinate system solved the scenario: a bicycle-model run's
-  heading θ and steering angle δ are load-bearing during solving but are not exported here. Their
-  effect shows up only through `x`, `y`, `vx`, and `vy`. See
+  steering angle δ is load-bearing during solving but is not exported here. Its effect shows up
+  only through `x`, `y`, `vx`, and `vy`. The heading θ is in `frenet.heading`. See
   [coordinate-systems.md](coordinate-systems.md) for why.
+- **`frenet`**: the state in the frame of the path of the actor. `path` is the path id. `s` is
+  the distance along the reference line of the path, and `d` is the lateral offset from it,
+  positive to the left. `s_dot`, `d_dot`, `s_ddot` and `d_ddot` are the rates of change of `s`
+  and `d`. `heading` is the world heading in radians, counter-clockwise from `+x`, in `(-π, π]`.
+  - The straight road has two paths. An actor in a lane with `lane_directions` entry `+1` (or
+    with `path: road_fwd`) is on `road_fwd`. Its reference line is the road edge `y = 0` in
+    the `+x` direction. Thus `s = x`, `d = y`, and the rates are equal to the `cartesian`
+    values.
+  - An actor on `road_bwd` has `frenet` values in the frame of that path. Its reference line
+    starts at `x = L` and goes in the `-x` direction, where `L` is the length of the road. Thus
+    `s = L − x`, `d = −y`, `s_dot = −vx`, `d_dot = −vy`, and `s_dot` is never negative. The
+    `cartesian` values stay in the world frame.
+  - The heading is the heading of the path tangent at `s` plus the heading of the actor relative
+    to that tangent. The two rules below give the relative part. On the straight road the
+    tangent heading is `0`, so the relative part is the whole heading. On a path with a curve,
+    for example in a junction, the tangent heading is not `0`.
+  - The cartesian model and a pedestrian get the relative heading from `atan2(d_dot, s_dot)`. If the
+    actor does not move, the relative heading is `0` for a vehicle, `π/2` for a `left_to_right`
+    pedestrian and `-π/2` for `right_to_left`. The tangent of `road_bwd` has the heading `π`, so
+    a vehicle on `road_bwd` at rest has the world heading `π`.
+  - The bicycle model gets the relative heading from its heading θ. The world heading is the
+    heading of the path tangent plus θ, on both straight paths.
+  - The extraction of a solved scenario always writes `frenet`. JSON from an older version does
+    not have it. Such JSON still loads, with no path frame.
 - **`validation`**: `min_ttc` and `min_distance` are `Option<f64>`. If the metric was not
   evaluated (no pair of actors was ever in a comparable configuration), the key is absent from the
   JSON. This is a different case from "very safe". Do not read a missing key as a safe result.
@@ -104,10 +148,25 @@ solver produced, with nothing lost to a lossy export step.
   the same violations as data, in the same order. Each entry has a `time` in seconds, the
   `actors` (a list of actor IDs), a `kind` and the `message`. The `message` is the text line of
   `safety_violations`. The `kind` is one of `distance`, `ttc`, `lateral_distance`,
-  `relative_velocity`, `velocity`, `pedestrian_distance_box`, `pedestrian_box_tunnelling` and
-  `pedestrian_ttc`.
+  `relative_velocity`, `velocity`, `pedestrian_distance_box`, `pedestrian_box_tunnelling`,
+  `pedestrian_ttc` and `pet`.
   - If there is no violation, the JSON does not have the `violations` key.
   - Use `violations` in a program. Do not parse the text of `safety_violations`.
+- **`validation.pet`**: the post-encroachment time (PET) of each pair of actors whose paths
+  cross, as on the `t_junction` road. Each path has one conflict zone. Each entry has these
+  keys:
+  - `actors`: the two actor IDs, in the order of the spec.
+  - `first`: the ID of the actor that is in its zone first.
+  - `steps`: the PET in whole steps of `time_step`. It is the first step of the second actor
+    in its zone, minus the first step of the first actor out of its zone. A negative value
+    means that the two actors are in their zones at the same step.
+  - `seconds`: `steps` times `time_step`.
+
+  If an actor is never in its zone, the entry has no `first`, `steps` and `seconds`. If the
+  two actors are first in their zones at the same step, the entry has no `first`. A PET below
+  `pet.min` of the YAML is a violation of the kind `pet`. On a junction the validator measures
+  no gap and no TTC for a pair whose paths cross, thus `min_ttc` and `min_distance` are absent.
+  On a straight road no paths cross, and the JSON does not have the `pet` key.
 
 Use this format for post-processing, analysis pipelines, or feeding trajectories into your own
 tools – it is the only format that carries every field the solver produced.
@@ -128,12 +187,10 @@ A runnable OpenSCENARIO 1.3 file (the revision is declared explicitly via
   `export_to_xosc_with_road_file`, which is what `main.rs` calls) so the two files load together
   in a simulator.
 
-Two limitations worth knowing about before you feed a `.xosc` into strict tooling: vehicle and
-pedestrian bounding boxes are fixed constants (4.5m × 1.8m × 1.4m for vehicles, 0.6m × 0.6m × 1.8m
-for pedestrians, matching `openscenario-rs`'s own presets) rather than per-actor dimensions – the
-DSL does not yet carry per-actor sizing. As a direct consequence, `min_distance` in the validation
-block is centre-to-centre, not bumper-to-bumper; a reported minimum distance of 5m does not mean 5m
-of physical clearance.
+Two limitations are worth knowing before you feed a `.xosc` into strict tooling. First, the
+bounding box of each entity is the `dimensions` of the actor (see the [JSON section](#json-json)).
+The solver does not read it. Second, `min_distance` in the validation block is centre-to-centre,
+not bumper-to-bumper. A reported minimum distance of 5m does not mean 5m of physical clearance.
 
 **Programmatic export:** the export snippets use `parse_yaml_file`, so `imports:` work. See [Parsing a spec](#parsing-a-spec-without-re-reading-yaml).
 
@@ -188,8 +245,9 @@ use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
+let rules = spec.rules.clone();
 let scenario = generate_single_scenario_from_spec(spec)?;
-let xodr_xml = export_scenario_to_xodr(&scenario)?;
+let xodr_xml = export_scenario_to_xodr(&scenario, &rules)?;
 std::fs::write("scenario.xodr", xodr_xml)?;
 # Ok(())
 # }
@@ -325,6 +383,43 @@ std::fs::write("scenario.ol.json", openlabel_json)?;
 # Ok(())
 # }
 ```
+
+---
+
+## T-junction roads
+
+A spec with the road `t_junction` (see [yaml-reference.md](yaml-reference.md#t_junction)) writes
+JSON, `.xosc`, `.xodr` and SVG. The example is
+[`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml).
+
+- **JSON.** The `frenet` block of each state gives the path (`left_turn` or `straight_sb`), `s`
+  and `d` on it. The `validation` block has the key `pet` (see
+  [`validation.pet`](#json-json)). It has no `min_ttc` and no `min_distance`. A junction state
+  has the lane index 0, because the path has one lane across it.
+- **`.xodr`.** The file has six roads and one `<junction>` with the id `100`. Three roads are
+  arms (`stem`, `south` and `north`, each 50 m long in the example) with `junction="-1"`. Three
+  connecting roads (`left_turn`, `nb_through` and `sb_through`) have `junction="100"`. The
+  `<junction>` has one `<connection>` for each connecting road. The roads use the same lines and
+  arcs as the solver (`JunctionLayout` in `src/scenario/lane_ids.rs`). A junction road has no
+  sidewalk.
+- **`.xosc`.** Each state of the `FollowTrajectoryAction` is a `LanePosition`. The tool takes the
+  lane of the path at the `s` of the state and maps it to a `roadId` and a `laneId` of the
+  `.xodr`. The `s` of the position is the distance on that road. The `offset` is the `d` of the
+  state from the centre of the lane. The heading is `frenet.heading`. Use the `.xosc` with the
+  `.xodr` of the same run.
+- **SVG.** The picture shows each lane of the junction as a closed outline, with one scale on
+  both axes. The picture shows the trajectories as on a straight road.
+- **GIF.** The animation draws each lane of the junction as the SVG does, with one scale on
+  both axes. The overlay shows the smallest PET of the scenario. It shows no TTC and no distance,
+  because the paths of a junction pair cross and the pair has no shared lane.
+- **OpenLABEL.** The file has `metadata`, `ontologies`, `objects` and `frames` as on a straight
+  road. It has no tags, because the tags (lane count, travel direction) describe a straight
+  road. The CLI writes all six files for a junction.
+
+To check the exports, run `python3 scripts/esmini_compare.py examples/turn_across_path.yaml`
+([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)). The script runs the tool, runs
+esmini 3.8.1 on the `.xosc`, and compares each pose of esmini with the solver trajectory. The
+script exits 1 if a distance is above 0.5 m or a heading is off by more than 0.05 rad.
 
 ---
 

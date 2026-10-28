@@ -4,7 +4,7 @@ expression: json
 ---
 {
   "scenario_id": "[uuid]",
-  "scenario_type": "cut_in_left",
+  "scenario_type": "enter_lead",
   "time_step": 0.1,
   "duration": 10.0,
   "road": {
@@ -21,6 +21,11 @@ expression: json
     {
       "id": "ego",
       "role": "ego",
+      "dimensions": {
+        "length": 4.5,
+        "width": 1.8,
+        "height": 1.4
+      },
       "states": [
         {
           "time": 0.0,
@@ -38,6 +43,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 0.0,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -56,6 +71,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 1.615,
+            "d": 5.25,
+            "s_dot": 16.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -74,6 +99,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 3.26,
+            "d": 5.25,
+            "s_dot": 16.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -92,6 +127,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 4.935,
+            "d": 5.25,
+            "s_dot": 16.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -110,6 +155,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 6.64,
+            "d": 5.25,
+            "s_dot": 17.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -128,6 +183,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 8.375,
+            "d": 5.25,
+            "s_dot": 17.5,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -146,6 +211,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 10.14,
+            "d": 5.25,
+            "s_dot": 17.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -164,6 +239,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 11.935,
+            "d": 5.25,
+            "s_dot": 18.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -182,6 +267,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 13.76,
+            "d": 5.25,
+            "s_dot": 18.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -200,6 +295,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 15.615,
+            "d": 5.25,
+            "s_dot": 18.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -218,6 +323,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 17.5,
+            "d": 5.25,
+            "s_dot": 19.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -236,6 +351,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 19.415,
+            "d": 5.25,
+            "s_dot": 19.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -254,6 +379,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 21.36,
+            "d": 5.25,
+            "s_dot": 19.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -272,6 +407,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 23.335,
+            "d": 5.25,
+            "s_dot": 19.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -290,6 +435,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 25.34,
+            "d": 5.25,
+            "s_dot": 20.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -308,6 +463,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 27.375,
+            "d": 5.25,
+            "s_dot": 20.5,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -326,6 +491,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 29.44,
+            "d": 5.25,
+            "s_dot": 20.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -344,6 +519,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 31.535,
+            "d": 5.25,
+            "s_dot": 21.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -362,6 +547,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 33.66,
+            "d": 5.25,
+            "s_dot": 21.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -380,6 +575,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 35.815,
+            "d": 5.25,
+            "s_dot": 21.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -398,6 +603,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 38.0,
+            "d": 5.25,
+            "s_dot": 22.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -416,6 +631,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 40.215,
+            "d": 5.25,
+            "s_dot": 22.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -434,6 +659,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 42.46,
+            "d": 5.25,
+            "s_dot": 22.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -452,6 +687,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 44.735,
+            "d": 5.25,
+            "s_dot": 22.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -470,6 +715,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 47.04,
+            "d": 5.25,
+            "s_dot": 23.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -488,6 +743,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 49.375,
+            "d": 5.25,
+            "s_dot": 23.5,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -506,6 +771,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 51.74,
+            "d": 5.25,
+            "s_dot": 23.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -524,6 +799,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 54.135,
+            "d": 5.25,
+            "s_dot": 24.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -542,6 +827,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 56.56,
+            "d": 5.25,
+            "s_dot": 24.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -560,6 +855,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 59.015,
+            "d": 5.25,
+            "s_dot": 24.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -578,6 +883,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 61.5,
+            "d": 5.25,
+            "s_dot": 25.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -596,6 +911,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 64.015,
+            "d": 5.25,
+            "s_dot": 25.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -614,6 +939,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 66.56,
+            "d": 5.25,
+            "s_dot": 25.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -632,6 +967,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 69.135,
+            "d": 5.25,
+            "s_dot": 25.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -650,6 +995,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 71.74,
+            "d": 5.25,
+            "s_dot": 26.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -668,6 +1023,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 74.375,
+            "d": 5.25,
+            "s_dot": 26.5,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -686,6 +1051,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 77.04,
+            "d": 5.25,
+            "s_dot": 26.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -704,6 +1079,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 79.735,
+            "d": 5.25,
+            "s_dot": 27.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -722,6 +1107,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 82.46,
+            "d": 5.25,
+            "s_dot": 27.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -740,6 +1135,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 85.215,
+            "d": 5.25,
+            "s_dot": 27.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -758,6 +1163,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 88.0,
+            "d": 5.25,
+            "s_dot": 28.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -776,6 +1191,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 90.815,
+            "d": 5.25,
+            "s_dot": 28.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -794,6 +1219,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 93.66,
+            "d": 5.25,
+            "s_dot": 28.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -812,6 +1247,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 96.535,
+            "d": 5.25,
+            "s_dot": 28.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -830,6 +1275,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 99.44,
+            "d": 5.25,
+            "s_dot": 29.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -848,6 +1303,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 102.375,
+            "d": 5.25,
+            "s_dot": 29.5,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -866,6 +1331,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 105.34,
+            "d": 5.25,
+            "s_dot": 29.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -884,6 +1359,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 108.335,
+            "d": 5.25,
+            "s_dot": 30.1,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -902,6 +1387,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 111.305,
+            "d": 5.25,
+            "s_dot": 29.3,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -920,6 +1415,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 114.195,
+            "d": 5.25,
+            "s_dot": 28.5,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -938,6 +1443,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 117.005,
+            "d": 5.25,
+            "s_dot": 27.7,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -956,6 +1471,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 119.735,
+            "d": 5.25,
+            "s_dot": 26.9,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -974,6 +1499,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 122.385,
+            "d": 5.25,
+            "s_dot": 26.1,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -992,6 +1527,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 124.955,
+            "d": 5.25,
+            "s_dot": 25.3,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1010,6 +1555,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 127.445,
+            "d": 5.25,
+            "s_dot": 24.5,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1028,6 +1583,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 129.855,
+            "d": 5.25,
+            "s_dot": 23.7,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1046,6 +1611,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 132.185,
+            "d": 5.25,
+            "s_dot": 22.9,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1064,6 +1639,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 134.435,
+            "d": 5.25,
+            "s_dot": 22.1,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1082,6 +1667,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 136.605,
+            "d": 5.25,
+            "s_dot": 21.3,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1100,6 +1695,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 138.695,
+            "d": 5.25,
+            "s_dot": 20.5,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1118,6 +1723,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 140.705,
+            "d": 5.25,
+            "s_dot": 19.7,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1136,6 +1751,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 142.635,
+            "d": 5.25,
+            "s_dot": 18.9,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1154,6 +1779,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 144.485,
+            "d": 5.25,
+            "s_dot": 18.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1172,6 +1807,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 146.31,
+            "d": 5.25,
+            "s_dot": 18.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1190,6 +1835,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 148.165,
+            "d": 5.25,
+            "s_dot": 18.7,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1208,6 +1863,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 149.995,
+            "d": 5.25,
+            "s_dot": 17.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1226,6 +1891,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 151.8,
+            "d": 5.25,
+            "s_dot": 18.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1244,6 +1919,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 153.635,
+            "d": 5.25,
+            "s_dot": 18.5,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1262,6 +1947,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 155.445,
+            "d": 5.25,
+            "s_dot": 17.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1280,6 +1975,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 157.23,
+            "d": 5.25,
+            "s_dot": 18.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1298,6 +2003,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 159.045,
+            "d": 5.25,
+            "s_dot": 18.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1316,6 +2031,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 160.89,
+            "d": 5.25,
+            "s_dot": 18.6,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1334,6 +2059,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 162.71,
+            "d": 5.25,
+            "s_dot": 17.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1352,6 +2087,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 164.505,
+            "d": 5.25,
+            "s_dot": 18.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1370,6 +2115,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 166.33,
+            "d": 5.25,
+            "s_dot": 18.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1388,6 +2143,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 168.185,
+            "d": 5.25,
+            "s_dot": 18.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1406,6 +2171,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 170.07,
+            "d": 5.25,
+            "s_dot": 19.0,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1424,6 +2199,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 171.93,
+            "d": 5.25,
+            "s_dot": 18.2,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1442,6 +2227,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 173.71,
+            "d": 5.25,
+            "s_dot": 17.4,
+            "d_dot": 0.0,
+            "s_ddot": 2.55,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1460,6 +2255,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 175.46275,
+            "d": 5.25,
+            "s_dot": 17.655,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1478,6 +2283,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 177.18825,
+            "d": 5.25,
+            "s_dot": 16.855,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1496,6 +2311,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 178.83375,
+            "d": 5.25,
+            "s_dot": 16.055,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1514,6 +2339,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 180.45425,
+            "d": 5.25,
+            "s_dot": 16.355,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1532,6 +2367,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 182.10475,
+            "d": 5.25,
+            "s_dot": 16.655,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1550,6 +2395,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 183.78525,
+            "d": 5.25,
+            "s_dot": 16.955,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1568,6 +2423,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 185.49575,
+            "d": 5.25,
+            "s_dot": 17.255,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1586,6 +2451,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 187.23625,
+            "d": 5.25,
+            "s_dot": 17.555,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1604,6 +2479,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 189.00675,
+            "d": 5.25,
+            "s_dot": 17.855,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1622,6 +2507,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 190.80725,
+            "d": 5.25,
+            "s_dot": 18.155,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1640,6 +2535,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 192.63775,
+            "d": 5.25,
+            "s_dot": 18.455,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1658,6 +2563,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 194.49825,
+            "d": 5.25,
+            "s_dot": 18.755,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1676,6 +2591,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 196.38875,
+            "d": 5.25,
+            "s_dot": 19.055,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1694,6 +2619,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 198.30925,
+            "d": 5.25,
+            "s_dot": 19.355,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1712,6 +2647,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 200.25975,
+            "d": 5.25,
+            "s_dot": 19.655,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1730,6 +2675,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 202.24025,
+            "d": 5.25,
+            "s_dot": 19.955,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1748,6 +2703,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 204.25075,
+            "d": 5.25,
+            "s_dot": 20.255,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1766,6 +2731,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 206.29125,
+            "d": 5.25,
+            "s_dot": 20.555,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1784,6 +2759,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 208.36175,
+            "d": 5.25,
+            "s_dot": 20.855,
+            "d_dot": 0.0,
+            "s_ddot": -3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1802,6 +2787,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 210.43225,
+            "d": 5.25,
+            "s_dot": 20.555,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1820,6 +2815,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 212.44775,
+            "d": 5.25,
+            "s_dot": 19.755,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1838,6 +2843,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 214.43825,
+            "d": 5.25,
+            "s_dot": 20.055,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         }
       ]
@@ -1845,6 +2860,11 @@ expression: json
     {
       "id": "npc",
       "role": "npc",
+      "dimensions": {
+        "length": 4.5,
+        "width": 1.8,
+        "height": 1.4
+      },
       "states": [
         {
           "time": 0.0,
@@ -1862,6 +2882,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 46.395,
+            "d": 1.75,
+            "s_dot": 17.8,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1880,6 +2910,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 48.135,
+            "d": 1.75,
+            "s_dot": 17.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1898,6 +2938,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 49.85,
+            "d": 1.75,
+            "s_dot": 17.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1916,6 +2966,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 51.595,
+            "d": 1.75,
+            "s_dot": 17.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1934,6 +2994,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 53.37,
+            "d": 1.75,
+            "s_dot": 17.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1952,6 +3022,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 55.175,
+            "d": 1.75,
+            "s_dot": 18.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1970,6 +3050,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 57.01,
+            "d": 1.75,
+            "s_dot": 18.5,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -1988,6 +3078,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 58.875,
+            "d": 1.75,
+            "s_dot": 18.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2006,6 +3106,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 60.77,
+            "d": 1.75,
+            "s_dot": 19.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2024,6 +3134,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 62.695,
+            "d": 1.75,
+            "s_dot": 19.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2042,6 +3162,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 64.65,
+            "d": 1.75,
+            "s_dot": 19.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2060,6 +3190,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 66.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2078,6 +3218,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 68.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2096,6 +3246,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 70.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2114,6 +3274,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 72.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2132,6 +3302,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 74.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2150,6 +3330,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 76.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2168,6 +3358,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 78.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2186,6 +3386,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 80.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2204,6 +3414,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 82.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2222,6 +3442,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 84.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2240,6 +3470,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 86.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2258,6 +3498,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 88.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2276,6 +3526,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 90.635,
+            "d": 1.75,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": -2.0,
+            "heading": 0.0
           }
         },
         {
@@ -2294,6 +3554,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 92.635,
+            "d": 1.74,
+            "s_dot": 20.0,
+            "d_dot": -0.2,
+            "s_ddot": 0.0,
+            "d_ddot": -2.0,
+            "heading": -0.00999966668666524
           }
         },
         {
@@ -2312,6 +3582,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 94.635,
+            "d": 1.71,
+            "s_dot": 20.0,
+            "d_dot": -0.4,
+            "s_ddot": 0.0,
+            "d_ddot": -2.0,
+            "heading": -0.019997333973150535
           }
         },
         {
@@ -2330,6 +3610,16 @@ expression: json
               "ay": -1.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 96.635,
+            "d": 1.66,
+            "s_dot": 20.0,
+            "d_dot": -0.6,
+            "s_ddot": 0.0,
+            "d_ddot": -1.0,
+            "heading": -0.0299910048568779
           }
         },
         {
@@ -2348,6 +3638,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 98.635,
+            "d": 1.595,
+            "s_dot": 20.0,
+            "d_dot": -0.7,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": -0.034985718828525754
           }
         },
         {
@@ -2366,6 +3666,16 @@ expression: json
               "ay": 1.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 100.635,
+            "d": 1.535,
+            "s_dot": 20.0,
+            "d_dot": -0.5,
+            "s_ddot": 0.0,
+            "d_ddot": 1.0,
+            "heading": -0.02499479361892016
           }
         },
         {
@@ -2384,6 +3694,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 102.635,
+            "d": 1.49,
+            "s_dot": 20.0,
+            "d_dot": -0.4,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": -0.019997333973150535
           }
         },
         {
@@ -2402,6 +3722,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 104.635,
+            "d": 1.46,
+            "s_dot": 20.0,
+            "d_dot": -0.2,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": -0.00999966668666524
           }
         },
         {
@@ -2420,6 +3750,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 106.635,
+            "d": 1.45,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.0
           }
         },
         {
@@ -2438,6 +3778,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 108.635,
+            "d": 1.46,
+            "s_dot": 20.0,
+            "d_dot": 0.2,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.00999966668666524
           }
         },
         {
@@ -2456,6 +3806,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 110.635,
+            "d": 1.49,
+            "s_dot": 20.0,
+            "d_dot": 0.4,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.019997333973150535
           }
         },
         {
@@ -2474,6 +3834,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 112.635,
+            "d": 1.54,
+            "s_dot": 20.0,
+            "d_dot": 0.6,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.0299910048568779
           }
         },
         {
@@ -2492,6 +3862,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 114.635,
+            "d": 1.61,
+            "s_dot": 20.0,
+            "d_dot": 0.8,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.039978687123290044
           }
         },
         {
@@ -2510,6 +3890,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 116.635,
+            "d": 1.7,
+            "s_dot": 20.0,
+            "d_dot": 1.0,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.04995839572194276
           }
         },
         {
@@ -2528,6 +3918,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 118.635,
+            "d": 1.81,
+            "s_dot": 20.0,
+            "d_dot": 1.2,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.05992815512120788
           }
         },
         {
@@ -2546,6 +3946,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 120.635,
+            "d": 1.94,
+            "s_dot": 20.0,
+            "d_dot": 1.4,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.0698860016346425
           }
         },
         {
@@ -2564,6 +3974,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 122.635,
+            "d": 2.09,
+            "s_dot": 20.0,
+            "d_dot": 1.6,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.07982998571223732
           }
         },
         {
@@ -2582,6 +4002,16 @@ expression: json
               "ay": 2.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 124.635,
+            "d": 2.26,
+            "s_dot": 20.0,
+            "d_dot": 1.8,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": 0.08975817418995052
           }
         },
         {
@@ -2600,6 +4030,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 126.635,
+            "d": 2.45,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2618,6 +4058,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 128.635,
+            "d": 2.65,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2636,6 +4086,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 130.635,
+            "d": 2.85,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2654,6 +4114,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 132.635,
+            "d": 3.05,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2672,6 +4142,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 134.635,
+            "d": 3.25,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2690,6 +4170,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 0
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 136.635,
+            "d": 3.45,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2708,6 +4198,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 138.635,
+            "d": 3.65,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2726,6 +4226,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 140.635,
+            "d": 3.85,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2744,6 +4254,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 142.635,
+            "d": 4.05,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2762,6 +4282,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 144.635,
+            "d": 4.25,
+            "s_dot": 20.0,
+            "d_dot": 2.0,
+            "s_ddot": 0.0,
+            "d_ddot": -2.0,
+            "heading": 0.09966865249116202
           }
         },
         {
@@ -2780,6 +4310,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 146.635,
+            "d": 4.44,
+            "s_dot": 20.0,
+            "d_dot": 1.8,
+            "s_ddot": 0.0,
+            "d_ddot": -2.0,
+            "heading": 0.08975817418995052
           }
         },
         {
@@ -2798,6 +4338,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 148.635,
+            "d": 4.61,
+            "s_dot": 20.0,
+            "d_dot": 1.6,
+            "s_ddot": -8.0,
+            "d_ddot": -2.0,
+            "heading": 0.07982998571223732
           }
         },
         {
@@ -2816,6 +4366,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 150.595,
+            "d": 4.76,
+            "s_dot": 19.2,
+            "d_dot": 1.4,
+            "s_ddot": -8.0,
+            "d_ddot": -2.0,
+            "heading": 0.07278784860392513
           }
         },
         {
@@ -2834,6 +4394,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 152.475,
+            "d": 4.89,
+            "s_dot": 18.4,
+            "d_dot": 1.2,
+            "s_ddot": -8.0,
+            "d_ddot": -2.0,
+            "heading": 0.06512516333438588
           }
         },
         {
@@ -2852,6 +4422,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 154.275,
+            "d": 5.0,
+            "s_dot": 17.6,
+            "d_dot": 1.0,
+            "s_ddot": -8.0,
+            "d_ddot": -2.0,
+            "heading": 0.05675715782209339
           }
         },
         {
@@ -2870,6 +4450,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 155.995,
+            "d": 5.09,
+            "s_dot": 16.8,
+            "d_dot": 0.8,
+            "s_ddot": -8.0,
+            "d_ddot": -2.0,
+            "heading": 0.047583103276983396
           }
         },
         {
@@ -2888,6 +4478,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 157.635,
+            "d": 5.16,
+            "s_dot": 16.0,
+            "d_dot": 0.6,
+            "s_ddot": 0.0,
+            "d_ddot": -2.0,
+            "heading": 0.037482436691661486
           }
         },
         {
@@ -2906,6 +4506,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 159.235,
+            "d": 5.21,
+            "s_dot": 16.0,
+            "d_dot": 0.4,
+            "s_ddot": 0.0,
+            "d_ddot": -2.0,
+            "heading": 0.02499479361892016
           }
         },
         {
@@ -2924,6 +4534,16 @@ expression: json
               "ay": -2.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 160.835,
+            "d": 5.24,
+            "s_dot": 16.0,
+            "d_dot": 0.2,
+            "s_ddot": 3.0,
+            "d_ddot": -2.0,
+            "heading": 0.012499349019361679
           }
         },
         {
@@ -2942,6 +4562,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 162.45,
+            "d": 5.25,
+            "s_dot": 16.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2960,6 +4590,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 164.095,
+            "d": 5.25,
+            "s_dot": 16.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2978,6 +4618,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 165.77,
+            "d": 5.25,
+            "s_dot": 16.9,
+            "d_dot": 0.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -2996,6 +4646,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 167.42,
+            "d": 5.25,
+            "s_dot": 16.1,
+            "d_dot": 0.0,
+            "s_ddot": -1.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3014,6 +4674,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 169.025,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3032,6 +4702,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 170.625,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3050,6 +4730,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 172.225,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3068,6 +4758,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 173.825,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3086,6 +4786,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 175.425,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3104,6 +4814,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 177.025,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3122,6 +4842,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 178.625,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3140,6 +4870,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 180.225,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3158,6 +4898,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 181.825,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3176,6 +4926,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 183.425,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3194,6 +4954,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 185.025,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3212,6 +4982,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 186.625,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3230,6 +5010,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 188.24,
+            "d": 5.25,
+            "s_dot": 16.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3248,6 +5038,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 189.885,
+            "d": 5.25,
+            "s_dot": 16.6,
+            "d_dot": 0.0,
+            "s_ddot": -6.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3266,6 +5066,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 191.515,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3284,6 +5094,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 193.115,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3302,6 +5122,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 194.715,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3320,6 +5150,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 196.315,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3338,6 +5178,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 197.915,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3356,6 +5206,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 199.515,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3374,6 +5234,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 201.115,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3392,6 +5262,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 202.715,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3410,6 +5290,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 204.315,
+            "d": 5.25,
+            "s_dot": 16.0,
+            "d_dot": 0.0,
+            "s_ddot": 1.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3428,6 +5318,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 205.92,
+            "d": 5.25,
+            "s_dot": 16.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3446,6 +5346,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 207.545,
+            "d": 5.25,
+            "s_dot": 16.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3464,6 +5374,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 209.2,
+            "d": 5.25,
+            "s_dot": 16.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3482,6 +5402,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 210.885,
+            "d": 5.25,
+            "s_dot": 17.0,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3500,6 +5430,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 212.6,
+            "d": 5.25,
+            "s_dot": 17.3,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3518,6 +5458,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 214.345,
+            "d": 5.25,
+            "s_dot": 17.6,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3536,6 +5486,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 216.12,
+            "d": 5.25,
+            "s_dot": 17.9,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3554,6 +5514,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 217.925,
+            "d": 5.25,
+            "s_dot": 18.2,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3572,6 +5542,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 219.76,
+            "d": 5.25,
+            "s_dot": 18.5,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3590,6 +5570,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 221.625,
+            "d": 5.25,
+            "s_dot": 18.8,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3608,6 +5598,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 223.52,
+            "d": 5.25,
+            "s_dot": 19.1,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3626,6 +5626,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 225.445,
+            "d": 5.25,
+            "s_dot": 19.4,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3644,6 +5654,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 227.4,
+            "d": 5.25,
+            "s_dot": 19.7,
+            "d_dot": 0.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         },
         {
@@ -3662,6 +5682,16 @@ expression: json
               "ay": 0.0
             },
             "lane": 1
+          },
+          "frenet": {
+            "path": "road_fwd",
+            "s": 229.385,
+            "d": 5.25,
+            "s_dot": 20.0,
+            "d_dot": 0.0,
+            "s_ddot": 0.0,
+            "d_ddot": 0.0,
+            "heading": 0.0
           }
         }
       ]

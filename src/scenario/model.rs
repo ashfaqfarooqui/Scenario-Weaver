@@ -3,7 +3,7 @@
 //! A [`Scenario`] contains actor trajectories (position, velocity, acceleration
 //! at each time step) plus validation metrics (TTC, distance, violations).
 
-use crate::dsl::types::{ActorRole, RoadSpec};
+use crate::dsl::types::{ActorDimensions, ActorRole, RoadSpec};
 use serde::{Deserialize, Serialize};
 
 /// Complete scenario with all actor trajectories
@@ -44,6 +44,12 @@ pub struct ActorTrajectory {
     /// Actor role
     pub role: ActorRole,
 
+    /// Size of the actor. The extraction copies it from the spec (the `dimensions` key, or the
+    /// default for the role). The OpenSCENARIO export writes it as the `BoundingBox`. JSON
+    /// without this key reads as the vehicle size.
+    #[serde(default)]
+    pub dimensions: ActorDimensions,
+
     /// Sequence of states over time
     pub states: Vec<State>,
 }
@@ -56,6 +62,61 @@ pub struct State {
 
     /// Cartesian coordinates
     pub cartesian: CartesianState,
+
+    /// The state in the path frame of the actor. The extraction of a solved scenario always
+    /// fills it. It is `None` for a state that [`State::new`] makes, and for JSON that does not
+    /// have the `frenet` key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frenet: Option<FrenetState>,
+}
+
+/// The state of an actor in the frame of its path.
+///
+/// `s` is the distance along the reference line of the path. `d` is the lateral offset from
+/// the reference line, positive to the left of the reference direction. The path points in
+/// the direction of travel of the actor, thus `s_dot >= 0` for a vehicle. The straight road
+/// of length `L` has two paths, with the road edge `y = 0` as the reference line:
+///
+/// - `"road_fwd"`, in the `+x` direction: `s = x`, `d = y`, `s_dot = vx`, `d_dot = vy`,
+///   `s_ddot = ax` and `d_ddot = ay`.
+/// - `"road_bwd"`, in the `-x` direction from `x = L`: `s = L - x`, `d = -y`, `s_dot = -vx`,
+///   `d_dot = -vy`, `s_ddot = -ax` and `d_ddot = -ay`. A vehicle that starts in a backward
+///   lane is on this path.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrenetState {
+    /// The id of the path of the actor
+    pub path: String,
+
+    /// Distance along the reference line of the path (meters)
+    pub s: f64,
+
+    /// Lateral offset from the reference line, positive to the left (meters)
+    pub d: f64,
+
+    /// Rate of change of `s` (m/s)
+    pub s_dot: f64,
+
+    /// Rate of change of `d` (m/s)
+    pub d_dot: f64,
+
+    /// Rate of change of `s_dot` (m/s²)
+    pub s_ddot: f64,
+
+    /// Rate of change of `d_dot` (m/s²)
+    pub d_ddot: f64,
+
+    /// Heading of the actor in the world frame (radians, counter-clockwise from `+x`, in
+    /// `(-π, π]`). It is the heading of the path tangent at `s` plus the heading of the actor
+    /// relative to that tangent:
+    ///
+    /// - Cartesian model: `atan2(d_dot, s_dot)`.
+    /// - Bicycle model: the model heading `θ`.
+    /// - Pedestrian: `atan2(d_dot, s_dot)`.
+    ///
+    /// If `s_dot` and `d_dot` are both zero, the cartesian model and the pedestrian use the
+    /// travel direction of the actor relative to the tangent: `0` for a vehicle, `π/2` for a
+    /// pedestrian that crosses `left_to_right` and `-π/2` for `right_to_left`.
+    pub heading: f64,
 }
 
 /// Cartesian coordinate state
@@ -116,6 +177,11 @@ pub struct OptimizationInfo {
 
     /// Optimal value found by Z3 Optimize (e.g., minimum distance in meters)
     pub optimal_value: Option<f64>,
+
+    /// The two actor ids that the objective reads. Present only when the spec has an
+    /// `optimize:` key. If it is absent, the objective reads all pairs of actors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actors: Option<[String; 2]>,
 }
 
 /// Render an optional validation metric for human-facing output.
@@ -167,6 +233,37 @@ pub struct ValidationInfo {
     /// List of acceleration constraint violations
     #[serde(default)]
     pub acceleration_violations: Vec<String>,
+
+    /// The post-encroachment time (PET) of each pair of actors whose paths cross, in the
+    /// order of the actors in the spec. Absent from the JSON when no pair has paths that
+    /// cross, thus on each straight road.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pet: Vec<PairPet>,
+}
+
+/// The post-encroachment time (PET) of one pair of actors whose paths cross.
+///
+/// Each path has one conflict zone, an `s` interval. An actor is in its zone at a step if
+/// `lo <= s <= hi`. The PET is a whole number of steps of `time_step` (D4 a): the first step
+/// of the second actor in its zone minus the first step of the first actor out of its zone.
+/// A negative value means that the two actors are in their zones at the same step.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PairPet {
+    /// The IDs of the two actors, in the order of the spec.
+    pub actors: [String; 2],
+
+    /// The ID of the actor that is in its zone first. Absent if an actor is never in its
+    /// zone, or if the two actors are first in their zones at the same step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<String>,
+
+    /// The PET in steps. Absent if an actor is never in its zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<i64>,
+
+    /// The PET in seconds: `steps * time_step`. Absent if an actor is never in its zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
 }
 
 /// One safety violation that the validator found.
@@ -212,6 +309,8 @@ pub enum ViolationKind {
     PedestrianBoxTunnelling,
     /// The TTC of an actor to a pedestrian is below `min_ttc`.
     PedestrianTtc,
+    /// The PET of a pair whose paths cross is below `pet.min`.
+    Pet,
 }
 
 impl Scenario {
@@ -234,6 +333,7 @@ impl Scenario {
                 max_acceleration: 0.0,
                 max_deceleration: 0.0,
                 acceleration_violations: Vec::new(),
+                pet: Vec::new(),
             },
         }
     }
@@ -247,6 +347,50 @@ impl Scenario {
     pub fn get_actor(&self, id: &str) -> Option<&ActorTrajectory> {
         self.actors.iter().find(|a| a.id == id)
     }
+}
+
+/// The world position, velocity and acceleration of the path state `frenet` on the road of
+/// `scenario`. `None` if the road has no path with the id `frenet.path`.
+///
+/// This is the map of the extraction (`path_to_world` in the crate): the reference point at
+/// `s` plus `d` along the normal, and the velocity and the acceleration with the curvature
+/// terms. On the straight road the map is the identity.
+// Not API (D7): `pub` and hidden only for `tests/common/invariants.rs` (`PathFrame`).
+#[doc(hidden)]
+#[must_use]
+pub fn path_state_to_world(
+    scenario: &Scenario,
+    frenet: &FrenetState,
+) -> Option<(Position, Velocity, Acceleration)> {
+    use crate::road::{compile, RoadNetwork};
+    let network = match &scenario.road {
+        RoadSpec::TJunction(junction) => {
+            RoadNetwork::t_junction(junction.lane_width, junction.corner, junction.arm_length)
+        }
+        // The map of `road_fwd` does not read the length: past its end the line continues. A
+        // road with no length thus gets any length for it. The reference line of `road_bwd`
+        // starts at `x = length`, thus a state on `road_bwd` needs the length. The extraction
+        // always writes it.
+        RoadSpec::Straight(road) => {
+            if road.road_length.is_none() && frenet.path == crate::road::STRAIGHT_BWD {
+                return None;
+            }
+            let mut road = road.clone();
+            road.road_length.get_or_insert(1.0);
+            RoadNetwork::Straight(road)
+        }
+    };
+    let graph = compile(&network).ok()?;
+    let path = graph.path(&frenet.path)?;
+    Some(crate::solver::coordinate_encoder::path_to_world(
+        path,
+        frenet.s,
+        frenet.d,
+        frenet.s_dot,
+        frenet.d_dot,
+        frenet.s_ddot,
+        frenet.d_ddot,
+    ))
 }
 
 impl ActorTrajectory {
@@ -273,6 +417,7 @@ impl ActorTrajectory {
         Self {
             id,
             role,
+            dimensions: ActorDimensions::default_for(role),
             states: Vec::new(),
         }
     }
@@ -310,6 +455,7 @@ impl State {
                 acceleration,
                 lane,
             },
+            frenet: None,
         }
     }
 
@@ -400,22 +546,23 @@ impl Acceleration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dsl::types::StraightRoadSpec;
 
     #[test]
     fn test_scenario_creation() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let scenario = Scenario::new("cut_in_left".to_string(), 0.5, 10.0, road);
 
         assert_eq!(scenario.scenario_type, "cut_in_left");
         assert_eq!(scenario.time_step, 0.5);
         assert_eq!(scenario.duration, 10.0);
-        assert_eq!(scenario.road.num_lanes, 2);
-        assert_eq!(scenario.road.lane_width, 3.5);
+        assert_eq!(scenario.road.expect_straight().num_lanes, 2);
+        assert_eq!(scenario.road.lane_width(), 3.5);
         assert!(!scenario.scenario_id.is_empty());
     }
 
@@ -454,12 +601,12 @@ mod tests {
 
     #[test]
     fn test_json_serialization() {
-        let road = RoadSpec {
+        let road = RoadSpec::Straight(StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 10.0, road);
 
         let mut ego_traj = ActorTrajectory::new("ego".to_string(), "ego".to_string());
@@ -481,7 +628,7 @@ mod tests {
         let deserialized: Scenario = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.scenario_type, "cut_in_left");
         assert_eq!(deserialized.actors.len(), 1);
-        assert_eq!(deserialized.road.num_lanes, 2);
-        assert_eq!(deserialized.road.lane_width, 3.5);
+        assert_eq!(deserialized.road.expect_straight().num_lanes, 2);
+        assert_eq!(deserialized.road.lane_width(), 3.5);
     }
 }

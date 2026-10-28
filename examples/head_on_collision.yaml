@@ -1,5 +1,8 @@
 # ─── Scenario: Head-On Collision (Overtake) ───
 #
+# CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
+# oncoming_npc is the oncoming actor).
+#
 # Adversarial head-on scenario: ego overtakes a slow vehicle on a 2-lane
 # bidirectional road by entering the oncoming lane. An oncoming NPC creates
 # the head-on collision risk. Safety constraints are violated.
@@ -29,7 +32,14 @@
 # Run:
 #   cargo run --release -- -i examples/head_on_collision.yaml -o output/
 #
-scenario_type: head_on
+scenario_type: pass
+
+# The roles of the pass. A `violate` mode applies to the pair of the passer and the
+# oncoming actor. An `enforce` mode applies to each pair.
+behavior:
+  passer: ego
+  passed: slow_npc
+  oncoming: oncoming_npc
 
 # Time configuration
 time_step: 0.5
@@ -48,7 +58,6 @@ actors:
     lane: 0                     # Forward lane
     position: 0.0               # Starting at x=0m
     initial_speed: 15.0                 # 15 m/s forward
-    direction: 1                # Forward (+x)
     acceleration: [-5.0, 3.0]
     lane_changes:
       # First: enter oncoming lane (overtake)
@@ -66,7 +75,6 @@ actors:
     position: [40.0, 60.0]     # Ahead of ego
     initial_speed: [8.0, 10.0]         # Slow vehicle motivating overtake
     speed_limits: [8.0, 10.0]
-    direction: 1                # Forward (+x)
     acceleration: [-3.0, 1.0]
 
   - id: oncoming_npc
@@ -75,7 +83,6 @@ actors:
     position: [150.0, 180.0]   # Approaching from ahead
     initial_speed: [12.0, 15.0]        # Oncoming speed
     speed_limits: [12.0, 15.0]
-    direction: -1               # Backward (-x) - oncoming traffic
     acceleration: [-2.0, 1.0]
 
 # Safety constraints - VIOLATE to force head-on danger

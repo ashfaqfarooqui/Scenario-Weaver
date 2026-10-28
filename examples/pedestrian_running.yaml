@@ -3,9 +3,15 @@
 # A pedestrian runs across a two-lane road while an ego vehicle approaches.
 # Tests the shared pedestrian encoder with "run" walking_mode.
 #
+# CRUISE base scenario: approach_lat_crossing_traffic_area_from_right
+# The runner starts on the ego right (d < 0) and ends on the ego left (d > 0).
+# The key `direction: left_to_right` keeps its name; on the path frame it is a
+# move from the ego right side to the ego left side.
+#
 # Actors:
 #   - ego: lane 0, 10-14 m/s forward
-#   - runner: running pedestrian (max ~3.54 m/s), position range 15-50m
+#   - runner: running pedestrian (speed cap rules.pedestrian_run_speed, 5.0 m/s by default),
+#     position range 15-50m, crossing from the ego right to the ego left
 #
 # Road: 2 lanes, 3.5m wide, all forward
 # Coordinate System: cartesian
@@ -30,7 +36,6 @@ actors:
     lane: 0
     position: [0.0, 30.0]
     initial_speed: [10.0, 14.0]
-    direction: 1
     acceleration: [-5.0, 2.0]
 
   - id: runner
@@ -38,7 +43,6 @@ actors:
     lane: 0
     position: [15.0, 50.0]
     initial_speed: [2.0, 3.0]
-    direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: run

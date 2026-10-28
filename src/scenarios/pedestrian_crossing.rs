@@ -6,25 +6,9 @@
 
 use crate::dsl::types::ScenarioSpec;
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, Proposition};
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::scenarios::ScenarioModel;
 use crate::solver::encoder_utils::real_from_f64;
-
-/// Divisors for the pedestrian safety box asserted by `generate_safety`
-/// (`threshold_x = min_distance / LONGITUDINAL`, `threshold_y = min_distance
-/// / LATERAL`) and reproduced by `compute_validation_metrics`
-/// (`solver/encoder.rs`, the `pedestrian_pair` branch) to measure exactly
-/// what got asserted. Keeping them as independent literals in the two files
-/// would be one edit from disagreeing, so they are hoisted here so there is
-/// exactly one copy of each number.
-///
-/// Deliberately divisors, not multiplied ratios: `x / 2.0` and `x * 0.5` are
-/// bit-identical in IEEE-754, but `x / 1.5` and `x * (1.0 / 1.5)` are not —
-/// `1.0 / 1.5` is not exactly representable. Keeping the division form
-/// preserves the exact arithmetic both files already do; a multiplication
-/// form would move the pedestrian snapshot in the last bit for no reason.
-pub(crate) const PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR: f64 = 2.0;
-pub(crate) const PEDESTRIAN_BOX_LATERAL_DIVISOR: f64 = 1.5;
 
 /// How many steps at the end of the horizon the pedestrian must be
 /// *settled* on the far kerb for (the final step plus a short tail before it).
@@ -99,6 +83,8 @@ impl ScenarioModel for PedestrianCrossingModel {
             .ok_or_else(|| ScenarioGenError::InvalidSpec("No pedestrian found".to_string()))?;
 
         let mut constraints = Vec::new();
+        let min_ttc = spec.straight_min_ttc()?;
+        let min_distance = spec.straight_min_distance()?;
 
         // Rectangular safety box (simplest linear constraint, very fast Z3 solving)
         // For perpendicular crossing: lateral distance is more critical than longitudinal
@@ -120,8 +106,8 @@ impl ScenarioModel for PedestrianCrossingModel {
             [LTLFormula::Atom(Proposition::RectangularDistanceGT {
                 actor1: ego.id.clone(),
                 actor2: pedestrian.id.clone(),
-                threshold_x: spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR, // Longitudinal: half the threshold
-                threshold_y: spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR, // Lateral: slightly more conservative
+                threshold_x: min_distance / spec.rules.pedestrian_box_divisors[0], // Longitudinal: half the threshold
+                threshold_y: min_distance / spec.rules.pedestrian_box_divisors[1], // Lateral: slightly more conservative
             })],
             super::AtomPolarity::Positive,
         );
@@ -164,7 +150,7 @@ impl ScenarioModel for PedestrianCrossingModel {
             [LTLFormula::Atom(Proposition::PedestrianTTCGT {
                 ego: ego.id.clone(),
                 pedestrian: pedestrian.id.clone(),
-                ttc: spec.min_ttc,
+                ttc: min_ttc,
             })],
             super::AtomPolarity::Positive,
         );
@@ -252,7 +238,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         // Ego stays in its lane
         let ego_in_lane = LTLFormula::Atom(Proposition::InLane {
             actor: ego_id.to_string(),
-            lane: ego.lane,
+            lane: LaneRef::Index(ego.lane),
         });
 
         // Get pedestrian
@@ -346,7 +332,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         //
         // `RectangularDistanceGT` asserts `|dx| >= threshold_x OR |dy| >=
         // threshold_y` at each discrete step, and `threshold_x` is
-        // `min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` — a half-box
+        // `min_distance / rules.pedestrian_box_divisors[0]` — a half-box
         // 1 m long for the usual `min_distance: 2.0`. An ego at 20 m/s covers
         // 10 m in a `time_step: 0.5`, so it can sit at `dx = -3.0` at one step
         // and `dx = +7.4` at the next, satisfy the box at every sampled step,
@@ -401,20 +387,16 @@ impl ScenarioModel for PedestrianCrossingModel {
         // branch), so the two agree on which crossings count.
         if spec.constraint_modes.min_distance() == crate::dsl::types::ConstraintMode::Enforce {
             let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
-            let threshold_y = spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR;
+            let threshold_y = spec.straight_min_distance()? / spec.rules.pedestrian_box_divisors[1];
             let ty = real_from_f64(threshold_y);
             let neg_ty = real_from_f64(-threshold_y);
             let zero = real_from_f64(0.0);
 
             for t in 0..horizon {
-                let dx_t = encoder.get_longitudinal_pos(&ego.id, t)
-                    - encoder.get_longitudinal_pos(pedestrian_id, t);
-                let dx_next = encoder.get_longitudinal_pos(&ego.id, t + 1)
-                    - encoder.get_longitudinal_pos(pedestrian_id, t + 1);
-                let dy_t =
-                    encoder.get_lateral_pos(&ego.id, t) - encoder.get_lateral_pos(pedestrian_id, t);
-                let dy_next = encoder.get_lateral_pos(&ego.id, t + 1)
-                    - encoder.get_lateral_pos(pedestrian_id, t + 1);
+                let dx_t = encoder.get_s(&ego.id, t) - encoder.get_s(pedestrian_id, t);
+                let dx_next = encoder.get_s(&ego.id, t + 1) - encoder.get_s(pedestrian_id, t + 1);
+                let dy_t = encoder.get_d(&ego.id, t) - encoder.get_d(pedestrian_id, t);
+                let dy_next = encoder.get_d(&ego.id, t + 1) - encoder.get_d(pedestrian_id, t + 1);
 
                 // The ego does not pass the pedestrian between t and t+1.
                 // `dx == 0` at a sampled step satisfies both halves, and is
@@ -455,14 +437,16 @@ impl ScenarioModel for PedestrianCrossingModel {
 
                 let mut slow_constraints = vec![];
                 for t in start_hesitate..end_hesitate {
-                    let vx_t = encoder.get_longitudinal_vel(pedestrian_id, t);
-                    let vy_t = encoder.get_lateral_vel(pedestrian_id, t);
-                    // |vx| < threshold AND |vy| < threshold
-                    let vx_lt = vx_t.lt(&threshold_real);
-                    let vx_gt = vx_t.gt(&neg_threshold_real);
-                    let vy_lt = vy_t.lt(&threshold_real);
-                    let vy_gt = vy_t.gt(&neg_threshold_real);
-                    slow_constraints.push(z3::ast::Bool::and(&[&vx_lt, &vx_gt, &vy_lt, &vy_gt]));
+                    let s_dot_t = encoder.get_s_dot(pedestrian_id, t);
+                    let d_dot_t = encoder.get_d_dot(pedestrian_id, t);
+                    // |s_dot| < threshold AND |d_dot| < threshold
+                    let s_dot_lt = s_dot_t.lt(&threshold_real);
+                    let s_dot_gt = s_dot_t.gt(&neg_threshold_real);
+                    let d_dot_lt = d_dot_t.lt(&threshold_real);
+                    let d_dot_gt = d_dot_t.gt(&neg_threshold_real);
+                    slow_constraints.push(z3::ast::Bool::and(&[
+                        &s_dot_lt, &s_dot_gt, &d_dot_lt, &d_dot_gt,
+                    ]));
                 }
 
                 // At least one of these must be true (OR them together)
@@ -477,21 +461,22 @@ impl ScenarioModel for PedestrianCrossingModel {
         // Settle on the far kerb and stay there.
         //
         // `generate_ltl` asks only `F(OnSidewalk(far))`, which pins the far
-        // kerb at one step and leaves `py` free at every other; combined with a
+        // kerb at one step and leaves `d` free at every other; combined with a
         // pedestrian that can now only move forward across the road,
         // the loosest witness reaches the far kerb for a single step at the very
-        // end — and `OnSidewalk` is satisfied by `py = road_width + ε`, a
+        // end — and `OnSidewalk` is satisfied by `d = road_width + ε`, a
         // millimetre onto the sidewalk. This adds, alongside (not instead of)
         // the liveness goal, a hard requirement that the last `SETTLE_TAIL_STEPS`
         // steps lie *past the kerb centre* on the far sidewalk:
         //
-        //   left_to_right  → far = right kerb: road_width + SIDEWALK/2 <= py <= road_width + SIDEWALK
-        //   right_to_left  → far =  left kerb:      -SIDEWALK <= py <= -SIDEWALK/2
+        // In the frame of the ego path, `d > 0` is the left of the ego:
+        //   left_to_right  → far = kerb on the ego left (d > 0):  road_width + SIDEWALK/2 <= d <= road_width + SIDEWALK
+        //   right_to_left  → far = kerb on the ego right (d < 0): -SIDEWALK <= d <= -SIDEWALK/2
         //
         // The kerb-centre margin (`SIDEWALK/2`) is symmetric with where the
         // pedestrian's *start* is seated on the near kerb, and folds in the
         // "arrives by a hair and hovers" case. All bounds are linear on the
-        // existing `py` variables, so this stays in QF_LRA.
+        // existing `d` variables, so this stays in QF_LRA.
         let direction = pedestrian
             .behavior
             .get("direction")
@@ -499,8 +484,10 @@ impl ScenarioModel for PedestrianCrossingModel {
             .unwrap_or("left_to_right");
         let crosses_left_to_right = direction != "right_to_left";
 
-        let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
-        let sidewalk = crate::solver::encoder::SIDEWALK_WIDTH;
+        let road_width = encoder
+            .road_graph()
+            .cross_section_width(crate::road::STRAIGHT_FWD);
+        let sidewalk = spec.rules.sidewalk_width;
         // Far-kerb band [lo, hi], past the kerb centre in the crossing direction.
         let (lo, hi) = if crosses_left_to_right {
             (road_width + sidewalk / 2.0, road_width + sidewalk)
@@ -512,9 +499,9 @@ impl ScenarioModel for PedestrianCrossingModel {
 
         let settle_from = horizon.saturating_sub(SETTLE_TAIL_STEPS.saturating_sub(1));
         for t in settle_from..=horizon {
-            let py = encoder.get_lateral_pos(pedestrian_id, t);
-            backend.assert(&py.ge(&lo_real));
-            backend.assert(&py.le(&hi_real));
+            let d = encoder.get_d(pedestrian_id, t);
+            backend.assert(&d.ge(&lo_real));
+            backend.assert(&d.le(&hi_real));
         }
 
         Ok(())
@@ -669,6 +656,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
         assert_eq!(
             spec.constraint_modes.mode_for(Constraint::MinDistance),
@@ -741,6 +730,8 @@ mod tests {
                 min_velocity: ConstraintMode::Ignore,
                 min_lateral_distance: ConstraintMode::Ignore,
                 max_relative_velocity: ConstraintMode::Ignore,
+                zone_order: ConstraintMode::Enforce,
+                pet: ConstraintMode::Enforce,
             };
             let formula_str = format!("{}", model.generate_safety(&spec).unwrap());
             assert!(
@@ -763,6 +754,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
         assert_eq!(
             spec.constraint_modes.mode_for(Constraint::MinTtc),

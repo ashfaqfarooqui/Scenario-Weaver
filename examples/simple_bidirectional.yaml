@@ -23,7 +23,7 @@
 # Run:
 #   cargo run --release -- -i examples/simple_bidirectional.yaml -o output/
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 # Time configuration
 time_step: 0.5
@@ -42,7 +42,6 @@ actors:
     lane: 1                    # Forward lane
     position: 50.0
     initial_speed: 15.0                # 15 m/s forward
-    direction: 1               # Forward (+x)
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -51,7 +50,6 @@ actors:
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
     speed_limits: [12.0, 14.0]
-    direction: 1               # Forward (+x)
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right

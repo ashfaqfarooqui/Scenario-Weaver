@@ -33,8 +33,8 @@ struct Cli {
     input: PathBuf,
 
     /// Output directory for generated scenarios
-    #[arg(short, long, value_name = "DIR")]
-    output: PathBuf,
+    #[arg(short, long, value_name = "DIR", required_unless_present = "pin_check")]
+    output: Option<PathBuf>,
 
     /// Number of scenarios to generate (overrides YAML file)
     #[arg(short, long)]
@@ -60,7 +60,22 @@ struct Cli {
     /// constant.
     #[arg(long, default_value_t = scenario_weaver::DEFAULT_DIVERSITY_SEED)]
     seed: u64,
+
+    /// Check that the encoder of the input spec accepts the trajectories of a scenario JSON
+    /// file. Prints `SAT` or `UNSAT` on stdout and exits with 0 for SAT, 3 for UNSAT and 1
+    /// for an error. Writes no files.
+    ///
+    /// The check pins the world position and velocity of each actor at each step (box
+    /// 1e-6). It includes the LTL, the safety set and the scenario constraints. It does not
+    /// include the diversity constraints of a multi-scenario run or the optimizer
+    /// objective: pin each `scenario_<n>.json` alone against the spec. `--adversarial`
+    /// applies. `-n`, `--optimize` and `--seed` do not.
+    #[arg(long, value_name = "SCENARIO_JSON", hide = true)]
+    pin_check: Option<PathBuf>,
 }
+
+/// The exit code of `--pin-check` for UNSAT. An error exits with 1.
+const PIN_CHECK_UNSAT_EXIT: i32 = 3;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -72,10 +87,15 @@ fn main() -> Result<()> {
         Level::INFO
     };
 
-    tracing_subscriber::fmt()
+    let logger = tracing_subscriber::fmt()
         .with_max_level(log_level)
-        .with_target(false)
-        .init();
+        .with_target(false);
+    // The verdict of `--pin-check` is the only line on stdout.
+    if cli.pin_check.is_some() {
+        logger.with_writer(std::io::stderr).init();
+    } else {
+        logger.init();
+    }
 
     tracing::info!("ScenarioWeaver");
     tracing::info!("Loading specification from: {:?}", cli.input);
@@ -93,6 +113,19 @@ fn main() -> Result<()> {
         spec.constraint_modes = ConstraintModes::Shorthand(ConstraintShorthand::ViolateAll);
     }
 
+    if let Some(json_path) = &cli.pin_check {
+        let json = std::fs::read_to_string(json_path)
+            .with_context(|| format!("Failed to read {}", json_path.display()))?;
+        let scenario: scenario_weaver::scenario::model::Scenario = serde_json::from_str(&json)
+            .with_context(|| format!("Failed to parse {}", json_path.display()))?;
+        let sat = scenario_weaver::pin_check(spec, &scenario)
+            .with_context(|| format!("Failed to pin {}", json_path.display()))?;
+        println!("{}", if sat { "SAT" } else { "UNSAT" });
+        std::process::exit(if sat { 0 } else { PIN_CHECK_UNSAT_EXIT });
+    }
+    // clap requires `-o` when `--pin-check` is absent.
+    let output = cli.output.context("--output is required")?;
+
     // Apply CLI override for optimization target
     if let Some(optimize) = &cli.optimize {
         use scenario_weaver::dsl::types::OptimizationTarget;
@@ -104,9 +137,13 @@ fn main() -> Result<()> {
         };
         tracing::info!("CLI override: Optimization target set to {:?}", target);
         spec.optimization_target = target;
+        // The CLI target is for all pairs, so it replaces a YAML `optimize:` key.
+        spec.optimize = None;
     }
 
     let num_scenarios = cli.num.unwrap_or(spec.num_scenarios);
+    // The XODR export reads `rules:`. `spec` moves into the generator below.
+    let rules = spec.rules.clone();
 
     tracing::info!("Generating {} scenario(s)...", num_scenarios);
 
@@ -114,11 +151,12 @@ fn main() -> Result<()> {
     let scenarios = if num_scenarios == 1 {
         vec![scenario_weaver::generate_single_scenario_from_spec(spec)?]
     } else {
-        let output_dir = cli.output.clone();
+        let output_dir = output.clone();
+        let callback_rules = rules.clone();
         let callback = |i: usize,
                         scenario: &scenario_weaver::scenario::model::Scenario|
          -> scenario_weaver::error::Result<()> {
-            write_scenario(scenario, &output_dir, i, num_scenarios)
+            write_scenario(scenario, &callback_rules, &output_dir, i, num_scenarios)
                 .map_err(|e| scenario_weaver::error::ScenarioGenError::OutputWrite(e.to_string()))
         };
         // Cloned rather than moved: `spec` is needed again below (the
@@ -148,13 +186,14 @@ fn main() -> Result<()> {
 
     // Write output for single scenario (multiple scenarios written via callback)
     if num_scenarios == 1 {
-        write_scenarios(&scenarios, &cli.output)?;
+        write_scenarios(&scenarios, &rules, &output)?;
     } else {
         // For multiple scenarios, print summary since files already written via callback
         tracing::info!(
-            "Wrote {} scenario(s) (JSON+XOSC+XODR+SVG+GIF+OL) to directory: {:?}",
+            "Wrote {} scenario(s) ({}) to directory: {:?}",
             scenarios.len(),
-            cli.output
+            WRITTEN_FORMATS,
+            output
         );
     }
 
@@ -174,6 +213,7 @@ fn main() -> Result<()> {
 /// Write a single scenario to a directory
 fn write_scenario(
     scenario: &scenario_weaver::scenario::model::Scenario,
+    rules: &scenario_weaver::dsl::types::RulesSpec,
     output_dir: &PathBuf,
     index: usize,
     total_scenarios: usize,
@@ -196,7 +236,7 @@ fn write_scenario(
     // Write XODR first so the filename is ready for the XOSC reference
     let xodr_filename = format!("{}.xodr", base);
     let xodr_path = output_dir.join(&xodr_filename);
-    let xodr_xml = scenario_weaver::export_scenario_to_xodr(scenario)?;
+    let xodr_xml = scenario_weaver::export_scenario_to_xodr(scenario, rules)?;
     std::fs::write(&xodr_path, xodr_xml)?;
     tracing::debug!("Wrote XODR to: {:?}", xodr_path);
 
@@ -224,18 +264,23 @@ fn write_scenario(
     Ok(())
 }
 
+/// The formats that `write_scenario` writes for each scenario.
+const WRITTEN_FORMATS: &str = "JSON+XOSC+XODR+SVG+GIF+OL";
+
 /// Write scenarios to a directory (handles both single and multiple scenarios)
 fn write_scenarios(
     scenarios: &[scenario_weaver::scenario::model::Scenario],
+    rules: &scenario_weaver::dsl::types::RulesSpec,
     output_dir: &PathBuf,
 ) -> Result<()> {
     for (i, scenario) in scenarios.iter().enumerate() {
-        write_scenario(scenario, output_dir, i, scenarios.len())?;
+        write_scenario(scenario, rules, output_dir, i, scenarios.len())?;
     }
 
     tracing::info!(
-        "Wrote {} scenario(s) (JSON+XOSC+XODR+SVG+GIF+OL) to directory: {:?}",
+        "Wrote {} scenario(s) ({}) to directory: {:?}",
         scenarios.len(),
+        WRITTEN_FORMATS,
         output_dir
     );
 
@@ -253,9 +298,19 @@ fn print_scenario_summary(scenario: &scenario_weaver::scenario::model::Scenario)
     );
 
     // Print actor initial conditions
+    let straight = scenario.road.as_straight().is_some();
     for actor in &scenario.actors {
-        if let Some(initial) = actor.states.first() {
-            println!(
+        let Some(initial) = actor.states.first() else {
+            continue;
+        };
+        match initial.frenet.as_ref().filter(|_| !straight) {
+            // A junction has no lane index and no straight-road position: name the path and
+            // the distance along it.
+            Some(frame) => println!(
+                "  {} [{}]: path={}, s={:.2}, speed={:.2}",
+                actor.id, actor.role, frame.path, frame.s, frame.s_dot
+            ),
+            None => println!(
                 "  {} [{}]: lane={}, pos=({:.2}, {:.2}), vel=({:.2}, {:.2})",
                 actor.id,
                 actor.role,
@@ -264,7 +319,7 @@ fn print_scenario_summary(scenario: &scenario_weaver::scenario::model::Scenario)
                 initial.position().y,
                 initial.velocity().vx,
                 initial.velocity().vy
-            );
+            ),
         }
     }
 
@@ -281,6 +336,17 @@ fn print_scenario_summary(scenario: &scenario_weaver::scenario::model::Scenario)
             "m"
         )
     );
+    for pair in &scenario.validation.pet {
+        let first = pair.first.as_deref().unwrap_or("none");
+        let pet = match (pair.steps, pair.seconds) {
+            (Some(steps), Some(seconds)) => format!("{steps} steps ({seconds:.2}s)"),
+            _ => "not evaluated".to_string(),
+        };
+        println!(
+            "  PET {} / {}: first={}, {}",
+            pair.actors[0], pair.actors[1], first, pet
+        );
+    }
     println!(
         "  All Constraints Satisfied: {}",
         scenario.validation.all_constraints_satisfied

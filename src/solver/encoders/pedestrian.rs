@@ -6,7 +6,7 @@
 //! Both `CartesianEncoder` and `BicycleEncoder` call these helpers, and the
 //! Cartesian encoder additionally uses [`encode_pedestrian_kinematics_step`]
 //! for its *vehicles*: the Cartesian model is a 2D point mass for every actor,
-//! and a vehicle's `vy` there is chained to its `ay` exactly like a
+//! and a vehicle's `d_dot` there is chained to its `ay` exactly like a
 //! pedestrian's, rather than left as a free lateral acceleration that bounds
 //! nothing and would put fiction in the exported `.xosc`. There is one
 //! integration step, used by everything the Cartesian encoder emits.
@@ -18,40 +18,38 @@
 use z3::ast::{Int, Real};
 use z3::Model;
 
-use crate::dsl::types::{
-    ActorSpec, PEDESTRIAN_MAX_ACCELERATION, PEDESTRIAN_MAX_DECELERATION, PEDESTRIAN_RUN_MAX_SPEED,
-    PEDESTRIAN_WALK_MAX_SPEED,
-};
+use crate::dsl::types::{ActorSpec, RulesSpec};
 use crate::error::Result;
+use crate::road::Path;
 use crate::scenario::model::{
-    Acceleration, ActorTrajectory, CartesianState, Position, State, Velocity,
+    Acceleration, ActorTrajectory, CartesianState, FrenetState, Position, State, Velocity,
 };
 use crate::solver::backend::Z3Backend;
-use crate::solver::encoder::SIDEWALK_WIDTH;
+use crate::solver::coordinate_encoder::{velocity_heading, world_heading};
 use crate::solver::encoder_utils::{extract_int, extract_real, real_from_f64};
 
 /// The pedestrian's speed cap, selected by `behavior.walking_mode`.
-fn pedestrian_max_speed(actor: &ActorSpec) -> f64 {
+fn pedestrian_max_speed(actor: &ActorSpec, rules: &RulesSpec) -> f64 {
     actor
         .behavior
         .get("walking_mode")
-        .map_or(PEDESTRIAN_WALK_MAX_SPEED, |mode| match mode.as_str() {
-            Some("run") => PEDESTRIAN_RUN_MAX_SPEED,
-            _ => PEDESTRIAN_WALK_MAX_SPEED,
+        .map_or(rules.pedestrian_walk_speed, |mode| match mode.as_str() {
+            Some("run") => rules.pedestrian_run_speed,
+            _ => rules.pedestrian_walk_speed,
         })
 }
 
 /// The actor's acceleration range, clamped to the pedestrian physics limits.
-fn pedestrian_accel_range(actor: &ActorSpec) -> (f64, f64) {
+fn pedestrian_accel_range(actor: &ActorSpec, rules: &RulesSpec) -> (f64, f64) {
     (
-        actor.acceleration.min().max(PEDESTRIAN_MAX_DECELERATION),
-        actor.acceleration.max().min(PEDESTRIAN_MAX_ACCELERATION),
+        actor.acceleration.min().max(-rules.pedestrian_acceleration),
+        actor.acceleration.max().min(rules.pedestrian_acceleration),
     )
 }
 
 /// Whether the pedestrian crosses the road in the `left_to_right` sense — from
-/// the left kerb (`py < 0`) towards the right kerb (`py > road_width`), i.e.
-/// increasing `py`. Read from `behavior.direction`, the crossing-direction
+/// the left kerb (`d < 0`) towards the right kerb (`d > road_width`), i.e.
+/// increasing `d`. Read from `behavior.direction`, the crossing-direction
 /// field the scenario model and the start-kerb placement both use; absent it,
 /// default to `left_to_right`. This is **not** `actor.direction`, which is the
 /// along-road heading and says nothing about the crossing.
@@ -61,9 +59,9 @@ fn pedestrian_crosses_left_to_right(actor: &ActorSpec) -> bool {
 
 /// The authored crossing speed, capped by the walking/running limit. This is
 /// the magnitude the authored `initial_speed:` puts on the lateral (crossing) axis
-/// `vy`; the sign is applied by the caller from the crossing direction.
-fn pedestrian_crossing_speed_band(actor: &ActorSpec) -> (f64, f64) {
-    let max_speed = pedestrian_max_speed(actor);
+/// `d_dot`; the sign is applied by the caller from the crossing direction.
+fn pedestrian_crossing_speed_band(actor: &ActorSpec, rules: &RulesSpec) -> (f64, f64) {
+    let max_speed = pedestrian_max_speed(actor, rules);
     (
         actor.initial_speed.min().min(max_speed),
         actor.initial_speed.max().min(max_speed),
@@ -72,26 +70,26 @@ fn pedestrian_crossing_speed_band(actor: &ActorSpec) -> (f64, f64) {
 
 /// Encode the initial state constraints for a pedestrian at t=0.
 ///
-/// - `px[0]`: range or fixed from `actor.position`
-/// - `py[0]`: the kerb the pedestrian crosses *from* — the left sidewalk
-///   (`py = -SIDEWALK_WIDTH / 2`) for a `left_to_right` crossing, the right
-///   sidewalk (`py = road_width + SIDEWALK_WIDTH / 2`) for `right_to_left`.
-///   A pedestrian has no lane, so its `py` is not a lane centre.
-/// - `vx[0]`: pinned to `0` — the along-road velocity of a *crossing*
+/// - `s[0]`: range or fixed from `actor.position`
+/// - `d[0]`: the kerb the pedestrian crosses *from* — the left sidewalk
+///   (`d = -SIDEWALK_WIDTH / 2`) for a `left_to_right` crossing, the right
+///   sidewalk (`d = road_width + SIDEWALK_WIDTH / 2`) for `right_to_left`.
+///   A pedestrian has no lane, so its `d` is not a lane centre.
+/// - `s_dot[0]`: pinned to `0` — the along-road velocity of a *crossing*
 ///   pedestrian is ≈0; the authored `initial_speed:` is the crossing speed, not an
 ///   along-road drift.
-/// - `vy[0]`: the authored `initial_speed:` range on the lateral (crossing) axis,
+/// - `d_dot[0]`: the authored `initial_speed:` range on the lateral (crossing) axis,
 ///   signed by the crossing direction (`behavior.direction`) and capped by the
 ///   walk/run limit. A pedestrian may begin the scenario already in motion
 ///   across the road at walking speed, so this is a range, not a standstill.
 /// - `ax[0]`: bounded by actor acceleration range, clamped to pedestrian limits
 /// - `ay[0]`: left UNCONSTRAINED
 ///
-/// The `initial_speed:` field belongs on `vy`, not `vx`, because a `pedestrian_crossing`
-/// is defined entirely by predicates on `py` (`CrossingRoad`, `OnSidewalk`):
-/// the crossing motion is lateral. Pinning it to `vx` (the old behaviour) let
+/// The `initial_speed:` field belongs on `d_dot`, not `s_dot`, because a `pedestrian_crossing`
+/// is defined entirely by predicates on `d` (`CrossingRoad`, `OnSidewalk`):
+/// the crossing motion is lateral. Pinning it to `s_dot` (the old behaviour) let
 /// the authored speed decay to a standstill while the crossing ran at the raw
-/// walk cap, and left `vx` free to sign-flip — a pedestrian walking backwards
+/// walk cap, and left `s_dot` free to sign-flip — a pedestrian walking backwards
 /// along the road.
 #[allow(clippy::too_many_arguments)]
 pub fn encode_pedestrian_initial_state<B: Z3Backend>(
@@ -104,8 +102,9 @@ pub fn encode_pedestrian_initial_state<B: Z3Backend>(
     _ay: &[Real],
     actor: &ActorSpec,
     road_width: f64,
+    rules: &RulesSpec,
 ) {
-    // px[0]: position range or fixed
+    // s[0]: position range or fixed
     let pos_min = actor.position.min();
     let pos_max = actor.position.max();
     if (pos_min - pos_max).abs() < 1e-6 {
@@ -115,30 +114,30 @@ pub fn encode_pedestrian_initial_state<B: Z3Backend>(
         backend.assert(&px[0].le(real_from_f64(pos_max)));
     }
 
-    // py[0]: the kerb the pedestrian steps off, NOT a lane centre — a
+    // d[0]: the kerb the pedestrian steps off, NOT a lane centre — a
     // pedestrian has no lane. It starts on the sidewalk opposite the side it
     // crosses towards, so the generated crossing traverses the whole road:
-    // a `left_to_right` crossing starts on the left sidewalk (py < 0), a
-    // `right_to_left` one on the right sidewalk (py > road_width). The sign
+    // a `left_to_right` crossing starts on the left sidewalk (d < 0), a
+    // `right_to_left` one on the right sidewalk (d > road_width). The sign
     // is read from `behavior.direction`, the same field the scenario model
     // uses to pick the target sidewalk; absent it, default to the left kerb.
     let crosses_left_to_right = pedestrian_crosses_left_to_right(actor);
     let py_initial = if crosses_left_to_right {
-        -SIDEWALK_WIDTH / 2.0
+        -rules.sidewalk_width / 2.0
     } else {
-        road_width + SIDEWALK_WIDTH / 2.0
+        road_width + rules.sidewalk_width / 2.0
     };
     backend.assert(&py[0].eq(real_from_f64(py_initial)));
 
-    // vx[0]: the along-road velocity of a crossing pedestrian is ≈0. Pinned to
-    // 0, not to `initial_speed:` — `initial_speed:` is the crossing speed and now lives on vy.
+    // s_dot[0]: the along-road velocity of a crossing pedestrian is ≈0. Pinned to
+    // 0, not to `initial_speed:` — `initial_speed:` is the crossing speed and now lives on d_dot.
     backend.assert(&vx[0].eq(real_from_f64(0.0)));
 
-    // vy[0]: the authored crossing speed on the lateral axis, signed by the
+    // d_dot[0]: the authored crossing speed on the lateral axis, signed by the
     // crossing direction. A signed value in the speed band is "already in
     // motion across the road at walking speed" — the affordance the old free
-    // vy[0] provided, now pinned to the authored speed rather than the raw cap.
-    let (speed_lo, speed_hi) = pedestrian_crossing_speed_band(actor);
+    // d_dot[0] provided, now pinned to the authored speed rather than the raw cap.
+    let (speed_lo, speed_hi) = pedestrian_crossing_speed_band(actor, rules);
     let (vy_min, vy_max) = if crosses_left_to_right {
         (speed_lo, speed_hi)
     } else {
@@ -152,7 +151,7 @@ pub fn encode_pedestrian_initial_state<B: Z3Backend>(
     }
 
     // ax[0]: bounded by actor acceleration range, clamped to pedestrian limits
-    let (accel_min, accel_max) = pedestrian_accel_range(actor);
+    let (accel_min, accel_max) = pedestrian_accel_range(actor, rules);
     if (accel_min - accel_max).abs() < 1e-6 {
         backend.assert(&ax[0].eq(real_from_f64(accel_min)));
     } else {
@@ -167,10 +166,10 @@ pub fn encode_pedestrian_initial_state<B: Z3Backend>(
 ///
 /// Asserts, on both axes, the exact constant-acceleration update written in
 /// trapezoidal form:
-/// - `px_t1 = px_t + (vx_t + vx_t1) * dt/2`  (≡ `px + vx*dt + ½*ax*dt²`)
-/// - `py_t1 = py_t + (vy_t + vy_t1) * dt/2`  (≡ `py + vy*dt + ½*ay*dt²`)
-/// - `vx_t1 = vx_t + ax_t * dt`
-/// - `vy_t1 = vy_t + ay_t * dt`
+/// - `s_t1 = s_t + (s_dot_t + s_dot_t1) * dt/2`  (≡ `s + s_dot*dt + ½*ax*dt²`)
+/// - `d_t1 = d_t + (d_dot_t + d_dot_t1) * dt/2`  (≡ `d + d_dot*dt + ½*ay*dt²`)
+/// - `s_dot_t1 = s_dot_t + ax_t * dt`
+/// - `d_dot_t1 = d_dot_t + ay_t * dt`
 ///
 /// The trapezoidal form is identical to the explicit one given the velocity
 /// updates asserted alongside it, and is the cheaper of the two for Z3 because
@@ -215,7 +214,7 @@ pub fn encode_pedestrian_kinematics_step<B: Z3Backend>(
 /// Encode per-step bounds for a pedestrian's velocity and acceleration.
 ///
 /// - Acceleration bounds: clamp actor range to `[-1.0, +1.0]` for both axes
-/// - Speed octagon: `|vx| <= v`, `|vy| <= v` and `|vx| + |vy| <= sqrt(2)*v`
+/// - Speed octagon: `|s_dot| <= v`, `|d_dot| <= v` and `|s_dot| + |d_dot| <= sqrt(2)*v`
 pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
     backend: &B,
     vx_t: &Real,
@@ -223,9 +222,10 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
     ax_t: &Real,
     ay_t: &Real,
     actor: &ActorSpec,
+    rules: &RulesSpec,
 ) {
     // Acceleration bounds: clamp to pedestrian limits [-1.0, +1.0]
-    let (accel_min, accel_max) = pedestrian_accel_range(actor);
+    let (accel_min, accel_max) = pedestrian_accel_range(actor, rules);
     let ax_min_real = real_from_f64(accel_min);
     let ax_max_real = real_from_f64(accel_max);
 
@@ -235,7 +235,7 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
     backend.assert(&ay_t.le(&ax_max_real));
 
     // Speed octagon:
-    //     |vx| <= v,  |vy| <= v,  |vx| + |vy| <= sqrt(2)*v
+    //     |s_dot| <= v,  |d_dot| <= v,  |s_dot| + |d_dot| <= sqrt(2)*v
     //
     // The last pair of half-planes is what makes this an octagon rather than
     // a box. A plain box contains the disk and would let a pedestrian walk at
@@ -245,13 +245,13 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
     // here, should reach the full 2.0 m/s rather than being capped at
     // 1.41 m/s.
     //
-    // `|vx| + |vy| <= c` is four linear constraints, one per sign
+    // `|s_dot| + |d_dot| <= c` is four linear constraints, one per sign
     // combination, asserted unconditionally: no Bool selector, no case split,
     // so this is propagation rather than search and the encoding stays in
-    // QF_LRA. The disk `vx^2 + vy^2 <= v^2` would be exact but nonlinear —
+    // QF_LRA. The disk `s_dot^2 + d_dot^2 <= v^2` would be exact but nonlinear —
     // QF_NRA with the Int lane variable in the same problem, where Z3 answers
     // `unknown` and `Optimize` has no support for the objective at all.
-    let max_speed = pedestrian_max_speed(actor);
+    let max_speed = pedestrian_max_speed(actor, rules);
     let max_speed_real = real_from_f64(max_speed);
     let neg_max_speed_real = real_from_f64(-max_speed);
 
@@ -271,26 +271,26 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
     // Crossing model on top of the physical octagon.
     //
     // The octagon above is the outer physical envelope. It is not enough on its
-    // own: it lets `vy` climb to the raw walk/run cap mid-cross (so the authored
+    // own: it lets `d_dot` climb to the raw walk/run cap mid-cross (so the authored
     // `initial_speed:` only seeds t=0 and the crossing runs at the cap), and it leaves
-    // `vx` free to sign-flip step to step (a pedestrian drifting, even walking
+    // `s_dot` free to sign-flip step to step (a pedestrian drifting, even walking
     // backwards, along the road). Both are wrong for a perpendicular crossing.
     //
     // So, at every step:
-    //   - `vx = 0`: a crossing pedestrian has no along-road motion.
-    //   - `vy` is signed by the crossing direction and bounded by the AUTHORED
+    //   - `s_dot = 0`: a crossing pedestrian has no along-road motion.
+    //   - `d_dot` is signed by the crossing direction and bounded by the AUTHORED
     //     speed, not merely the walk/run cap, so `initial_speed:` governs the crossing
     //     across the whole horizon rather than only at t=0.
     //
-    // The signed bound keeps a slack end at 0 (`vy >= 0` for left-to-right,
-    // `vy <= 0` for right-to-left) rather than pinning `|vy|` into the band:
+    // The signed bound keeps a slack end at 0 (`d_dot >= 0` for left-to-right,
+    // `d_dot <= 0` for right-to-left) rather than pinning `|d_dot|` into the band:
     // the pedestrian must still be able to decelerate to a stop as it settles
     // on the far kerb, which a hard lower bound would forbid. All four are
     // linear bounds on existing variables, so this stays in QF_LRA.
     let zero = Real::from_rational(0_i64, 1_i64);
     backend.assert(&vx_t.eq(&zero));
 
-    let (_, authored_max) = pedestrian_crossing_speed_band(actor);
+    let (_, authored_max) = pedestrian_crossing_speed_band(actor, rules);
     let authored_max_real = real_from_f64(authored_max);
     if pedestrian_crosses_left_to_right(actor) {
         backend.assert(&vy_t.ge(&zero));
@@ -304,12 +304,12 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
 /// Bound a pedestrian's lateral position to the drivable surface plus the
 /// sidewalk margin on either side, at a single step.
 ///
-/// `-SIDEWALK_WIDTH <= py <= road_width + SIDEWALK_WIDTH`. Constants only
+/// `-SIDEWALK_WIDTH <= d <= road_width + SIDEWALK_WIDTH`. Constants only
 /// (`road_width` is a per-spec constant the caller computes once from
 /// `lane_width * num_lanes`), so this stays in QF_LRA.
 ///
 /// This closes a gap `src/solver/encoder.rs` cannot close on its own:
-/// `OnSidewalk` only appears inside `eventually(...)`, so it pins `py` into
+/// `OnSidewalk` only appears inside `eventually(...)`, so it pins `d` into
 /// the `SIDEWALK_WIDTH` strip at one instant and leaves it unconstrained at
 /// every other. Reuses the same `SIDEWALK_WIDTH` the `.xodr` exporter's
 /// `sidewalk_widths` floors against, rather than a second copy of the
@@ -318,9 +318,10 @@ pub fn encode_pedestrian_lateral_containment<B: Z3Backend>(
     backend: &B,
     py_t: &Real,
     road_width: f64,
+    rules: &RulesSpec,
 ) {
-    let lower = real_from_f64(-SIDEWALK_WIDTH);
-    let upper = real_from_f64(road_width + SIDEWALK_WIDTH);
+    let lower = real_from_f64(-rules.sidewalk_width);
+    let upper = real_from_f64(road_width + rules.sidewalk_width);
     backend.assert(&py_t.ge(&lower));
     backend.assert(&py_t.le(&upper));
 }
@@ -329,10 +330,13 @@ pub fn encode_pedestrian_lateral_containment<B: Z3Backend>(
 ///
 /// Builds an `ActorTrajectory` with `role = "pedestrian"` by reading
 /// position, velocity, acceleration, and lane values at each timestep.
+/// The variables are the path variables of the pedestrian on `path`. On the
+/// straight road they are also the world values.
 #[allow(clippy::too_many_arguments)]
 pub fn extract_pedestrian_trajectory(
     model: &Model,
-    actor_id: &str,
+    actor: &ActorSpec,
+    path: &Path,
     px: &[Real],
     py: &[Real],
     vx: &[Real],
@@ -343,7 +347,13 @@ pub fn extract_pedestrian_trajectory(
     horizon: usize,
     dt: f64,
 ) -> Result<ActorTrajectory> {
-    let mut trajectory = ActorTrajectory::new(actor_id.to_string(), "pedestrian".to_string());
+    let mut trajectory = ActorTrajectory::new(actor.id.clone(), "pedestrian".to_string());
+    trajectory.dimensions = actor.resolved_dimensions();
+    let at_rest = if pedestrian_crosses_left_to_right(actor) {
+        std::f64::consts::FRAC_PI_2
+    } else {
+        -std::f64::consts::FRAC_PI_2
+    };
 
     for t in 0..=horizon {
         let time = t as f64 * dt;
@@ -356,6 +366,7 @@ pub fn extract_pedestrian_trajectory(
         let ay_val = extract_real(model, &ay[t])?;
         let lane_val = extract_int(model, &lanes[t])?;
 
+        let relative = velocity_heading(vx_val, vy_val, at_rest);
         let state = State {
             time,
             cartesian: CartesianState {
@@ -364,6 +375,16 @@ pub fn extract_pedestrian_trajectory(
                 acceleration: Acceleration::new(ax_val, ay_val),
                 lane: lane_val,
             },
+            frenet: Some(FrenetState {
+                path: path.id.clone(),
+                s: px_val,
+                d: py_val,
+                s_dot: vx_val,
+                d_dot: vy_val,
+                s_ddot: ax_val,
+                d_ddot: ay_val,
+                heading: world_heading(path, px_val, py_val, relative),
+            }),
         };
 
         trajectory.add_state(state);
@@ -381,20 +402,30 @@ mod tests {
     use std::collections::HashMap;
     use z3::{Config, SatResult};
 
+    /// Helper: the one path of the straight road of the `cut_in_left` test spec
+    fn straight_path() -> crate::road::Path {
+        crate::road::straight_graph(&crate::test_support::cut_in_left_spec())
+            .path(crate::road::STRAIGHT_FWD)
+            .unwrap()
+            .clone()
+    }
+
     /// Helper: create a basic walking pedestrian spec
     fn make_pedestrian(id: &str, lane: usize, position: ValueOrRange) -> ActorSpec {
         ActorSpec {
             id: id.to_string(),
+            distance_to_zone: None,
             role: ActorRole::Pedestrian,
             lane,
             position,
             initial_speed: ValueOrRange::Range([0.5, 1.0]),
             acceleration: ValueOrRange::Range([-0.5, 0.5]),
             speed_limits: None,
-            direction: 1,
+            path: None,
             behavior: HashMap::new(),
             lane_changes: vec![],
             bicycle_params: None,
+            dimensions: None,
         }
     }
 
@@ -407,16 +438,18 @@ mod tests {
         );
         ActorSpec {
             id: id.to_string(),
+            distance_to_zone: None,
             role: ActorRole::Pedestrian,
             lane,
             position,
             initial_speed: ValueOrRange::Range([2.0, 3.0]),
             acceleration: ValueOrRange::Range([-1.0, 1.0]),
             speed_limits: None,
-            direction: 1,
+            path: None,
             behavior,
             lane_changes: vec![],
             bicycle_params: None,
+            dimensions: None,
         }
     }
 
@@ -446,7 +479,16 @@ mod tests {
             let ay = vec![Real::new_const("ay_0")];
 
             encode_pedestrian_initial_state(
-                &backend, &px, &py, &vx, &vy, &ax, &ay, &actor, road_width,
+                &backend,
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                road_width,
+                &RulesSpec::default(),
             );
 
             assert_eq!(backend.check(), SatResult::Sat);
@@ -515,7 +557,16 @@ mod tests {
             let ay = vec![Real::new_const("ay_0")];
 
             encode_pedestrian_initial_state(
-                &backend, &px, &py, &vx, &vy, &ax, &ay, &actor, road_width,
+                &backend,
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                road_width,
+                &RulesSpec::default(),
             );
 
             assert_eq!(backend.check(), SatResult::Sat);
@@ -562,7 +613,16 @@ mod tests {
             let ay = vec![Real::new_const("ay_0")];
 
             encode_pedestrian_initial_state(
-                &backend, &px, &py, &vx, &vy, &ax, &ay, &actor, road_width,
+                &backend,
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                road_width,
+                &RulesSpec::default(),
             );
 
             assert_eq!(backend.check(), SatResult::Sat);
@@ -593,7 +653,16 @@ mod tests {
             let ay = vec![Real::new_const("ay_0")];
 
             encode_pedestrian_initial_state(
-                &backend, &px, &py, &vx, &vy, &ax, &ay, &actor, road_width,
+                &backend,
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                road_width,
+                &RulesSpec::default(),
             );
 
             // vy[0] is no longer free: it carries the authored crossing speed.
@@ -626,7 +695,16 @@ mod tests {
             let ay = vec![Real::new_const("ay_0")];
 
             encode_pedestrian_initial_state(
-                &backend, &px, &py, &vx, &vy, &ax, &ay, &actor, road_width,
+                &backend,
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                road_width,
+                &RulesSpec::default(),
             );
 
             // Assert ay must be 50.0 (way outside pedestrian limits) to prove it's unconstrained
@@ -657,13 +735,25 @@ mod tests {
             let ay = vec![Real::new_const("ay_0")];
 
             encode_pedestrian_initial_state(
-                &backend, &px, &py, &vx, &vy, &ax, &ay, &actor, road_width,
+                &backend,
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                road_width,
+                &RulesSpec::default(),
             );
 
             // The crossing speed lives on vy now. Forcing it past the running
             // cap must be UNSAT (the runner's authored [2.0, 3.0] sits under
             // the 5.0 run cap, so the effective ceiling is the authored 3.0).
-            let too_fast = Real::from_rational((PEDESTRIAN_RUN_MAX_SPEED * 10.0) as i64 + 1, 10);
+            let too_fast = Real::from_rational(
+                (RulesSpec::default().pedestrian_run_speed * 10.0) as i64 + 1,
+                10,
+            );
             backend.assert(&vy[0].gt(&too_fast));
 
             assert_eq!(
@@ -841,10 +931,21 @@ mod tests {
             let ax = Real::new_const("ax");
             let ay = Real::new_const("ay");
 
-            encode_pedestrian_bounds_step(&backend, &vx, &vy, &ax, &ay, &actor);
+            encode_pedestrian_bounds_step(
+                &backend,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                &RulesSpec::default(),
+            );
 
             // Try to force vx > max walking speed => UNSAT
-            let too_fast = Real::from_rational((PEDESTRIAN_WALK_MAX_SPEED * 10.0) as i64 + 1, 10);
+            let too_fast = Real::from_rational(
+                (RulesSpec::default().pedestrian_walk_speed * 10.0) as i64 + 1,
+                10,
+            );
             backend.assert(&vx.gt(&too_fast));
 
             assert_eq!(
@@ -867,10 +968,21 @@ mod tests {
             let ax = Real::new_const("ax");
             let ay = Real::new_const("ay");
 
-            encode_pedestrian_bounds_step(&backend, &vx, &vy, &ax, &ay, &actor);
+            encode_pedestrian_bounds_step(
+                &backend,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                &RulesSpec::default(),
+            );
 
             // Try to force vx < -max walking speed => UNSAT
-            let too_neg = Real::from_rational(((-PEDESTRIAN_WALK_MAX_SPEED) * 10.0) as i64 - 1, 10);
+            let too_neg = Real::from_rational(
+                ((-RulesSpec::default().pedestrian_walk_speed) * 10.0) as i64 - 1,
+                10,
+            );
             backend.assert(&vx.lt(&too_neg));
 
             assert_eq!(
@@ -893,7 +1005,15 @@ mod tests {
             let ax = Real::new_const("ax");
             let ay = Real::new_const("ay");
 
-            encode_pedestrian_bounds_step(&backend, &vx, &vy, &ax, &ay, &actor);
+            encode_pedestrian_bounds_step(
+                &backend,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                &RulesSpec::default(),
+            );
 
             // The actor spec has acceleration [-0.5, 0.5], which is within pedestrian limits [-1, 1]
             // So the effective limit is [-0.5, 0.5]
@@ -921,7 +1041,15 @@ mod tests {
             let ax = Real::new_const("ax");
             let ay = Real::new_const("ay");
 
-            encode_pedestrian_bounds_step(&backend, &vx, &vy, &ax, &ay, &actor);
+            encode_pedestrian_bounds_step(
+                &backend,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                &RulesSpec::default(),
+            );
 
             // The crossing speed is on vy. Force vy = 3.0 (above the walk limit,
             // and the runner's authored max) => should be SAT for a runner
@@ -950,10 +1078,21 @@ mod tests {
             let ax = Real::new_const("ax");
             let ay = Real::new_const("ay");
 
-            encode_pedestrian_bounds_step(&backend, &vx, &vy, &ax, &ay, &actor);
+            encode_pedestrian_bounds_step(
+                &backend,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                &RulesSpec::default(),
+            );
 
             // Force vy > walk max speed => UNSAT
-            let too_fast = Real::from_rational((PEDESTRIAN_WALK_MAX_SPEED * 10.0) as i64 + 1, 10);
+            let too_fast = Real::from_rational(
+                (RulesSpec::default().pedestrian_walk_speed * 10.0) as i64 + 1,
+                10,
+            );
             backend.assert(&vy.gt(&too_fast));
 
             assert_eq!(
@@ -1038,8 +1177,20 @@ mod tests {
             assert_eq!(backend.check(), SatResult::Sat);
             let model = backend.get_model().unwrap();
 
+            let actor = make_pedestrian("ped1", 1, ValueOrRange::Value(0.0));
             let trajectory = extract_pedestrian_trajectory(
-                &model, "ped1", &px, &py, &vx, &vy, &ax, &ay, &lanes, horizon, dt_val,
+                &model,
+                &actor,
+                &straight_path(),
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &lanes,
+                horizon,
+                dt_val,
             )
             .unwrap();
 
@@ -1114,7 +1265,16 @@ mod tests {
 
             // 1. Encode initial state
             encode_pedestrian_initial_state(
-                &backend, &px, &py, &vx, &vy, &ax, &ay, &actor, road_width,
+                &backend,
+                &px,
+                &py,
+                &vx,
+                &vy,
+                &ax,
+                &ay,
+                &actor,
+                road_width,
+                &RulesSpec::default(),
             );
 
             // 2. Encode kinematics and bounds for each step
@@ -1134,7 +1294,15 @@ mod tests {
                     &dt,
                     &half_dt,
                 );
-                encode_pedestrian_bounds_step(&backend, &vx[t], &vy[t], &ax[t], &ay[t], &actor);
+                encode_pedestrian_bounds_step(
+                    &backend,
+                    &vx[t],
+                    &vy[t],
+                    &ax[t],
+                    &ay[t],
+                    &actor,
+                    &RulesSpec::default(),
+                );
             }
             // Also bound the final velocity step
             encode_pedestrian_bounds_step(
@@ -1144,6 +1312,7 @@ mod tests {
                 &ax[horizon - 1],
                 &ay[horizon - 1],
                 &actor,
+                &RulesSpec::default(),
             );
 
             assert_eq!(
@@ -1156,7 +1325,8 @@ mod tests {
             // 3. Extract trajectory
             let trajectory = extract_pedestrian_trajectory(
                 &model,
-                "ped_cross",
+                &actor,
+                &straight_path(),
                 &px,
                 &py,
                 &vx,
@@ -1224,13 +1394,15 @@ mod tests {
             for t in 0..=horizon {
                 let s = &trajectory.states[t];
                 assert!(
-                    s.cartesian.velocity.vx.abs() <= PEDESTRIAN_WALK_MAX_SPEED + 0.05,
+                    s.cartesian.velocity.vx.abs()
+                        <= RulesSpec::default().pedestrian_walk_speed + 0.05,
                     "vx out of bounds at t={}: {}",
                     t,
                     s.cartesian.velocity.vx
                 );
                 assert!(
-                    s.cartesian.velocity.vy.abs() <= PEDESTRIAN_WALK_MAX_SPEED + 0.05,
+                    s.cartesian.velocity.vy.abs()
+                        <= RulesSpec::default().pedestrian_walk_speed + 0.05,
                     "vy out of bounds at t={}: {}",
                     t,
                     s.cartesian.velocity.vy

@@ -3,10 +3,50 @@
 //! Each scenario type (cut-in, overtake, pedestrian crossing) implements
 //! [`ScenarioModel`] to define its behavioral LTL formula and validation rules.
 
-use crate::dsl::types::{ConstraintMode, ScenarioSpec};
+use std::collections::BTreeMap;
+
+use crate::dsl::types::{ActorRole, ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, Proposition};
-use pedestrian_crossing::PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
+use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
+
+/// The path of `actor` on the straight road when the YAML gives no `path:` (D8 (c)). A vehicle
+/// that starts in a backward lane gets [`crate::road::STRAIGHT_BWD`], and each other actor
+/// gets [`crate::road::STRAIGHT_FWD`]. A pedestrian crosses the road and gets `road_fwd`,
+/// because the pedestrian atoms read `d` on the cross-section of `road_fwd`.
+pub(crate) fn start_lane_path(
+    graph: Option<&crate::road::LaneGraph>,
+    actor: &crate::dsl::types::ActorSpec,
+) -> crate::road::PathId {
+    let backward = actor.role != ActorRole::Pedestrian
+        && graph
+            .and_then(|g| g.lane(&actor.lane.to_string()))
+            .is_some_and(|lane| lane.direction == crate::road::Direction::Backward);
+    if backward {
+        crate::road::STRAIGHT_BWD
+    } else {
+        crate::road::STRAIGHT_FWD
+    }
+    .to_string()
+}
+
+/// The lane of `actor` after its first `changes` lane changes. The delta of each lane change
+/// comes from the path of the actor, as in the kinematics encoder
+/// (`LateralFrame::lane_change_delta`).
+pub(crate) fn lane_after_changes(
+    spec: &ScenarioSpec,
+    actor: &crate::dsl::types::ActorSpec,
+    changes: usize,
+) -> usize {
+    let frame = crate::solver::encoder_utils::actor_lateral_frame(spec, &actor.id);
+    let delta: i64 = actor
+        .lane_changes
+        .iter()
+        .take(changes)
+        .map(|lc| frame.map_or(0, |frame| frame.lane_change_delta(lc.direction)))
+        .sum();
+    let lane = i64::try_from(actor.lane).unwrap_or(i64::MAX);
+    usize::try_from(lane + delta).unwrap_or(0)
+}
 
 /// Trait for scenario-specific LTL generation and validation
 ///
@@ -28,6 +68,37 @@ pub trait ScenarioModel: Send + Sync {
     /// This should include initial conditions and scenario-specific behaviors,
     /// but NOT safety constraints (those are handled by generate_safety()).
     fn generate_ltl(&self, spec: &ScenarioSpec) -> Result<LTLFormula>;
+
+    /// The path of each actor in the lane graph of the road, by actor id (D6). The relation
+    /// check, the default safety set and the encoder read this map. Validation rejects a
+    /// road whose lane graph does not have each of these paths.
+    ///
+    /// The default gives each actor the path of its `path:` key. Without the key, the path
+    /// of the direction of travel on the straight road (D8 (c)) applies, see
+    /// [`start_lane_path`]. A lane change does not change the path: an ego that overtakes in
+    /// the oncoming lane stays on `road_fwd`.
+    fn actor_paths(&self, spec: &ScenarioSpec) -> BTreeMap<String, crate::road::PathId> {
+        let graph = crate::road::lane_graph(spec).ok();
+        spec.actors
+            .iter()
+            .map(|a| {
+                let path = a
+                    .path
+                    .clone()
+                    .unwrap_or_else(|| start_lane_path(graph.as_ref(), a));
+                (a.id.clone(), path)
+            })
+            .collect()
+    }
+
+    /// The conflict zone of each actor on its path, by actor id. The parser reads it to place
+    /// an actor at its `distance_to_zone` on a `t_junction` road. The default gives no zone.
+    ///
+    /// # Errors
+    /// `InvalidSpec` if the road does not compile.
+    fn actor_zones(&self, _spec: &ScenarioSpec) -> Result<BTreeMap<String, crate::road::Zone>> {
+        Ok(BTreeMap::new())
+    }
 
     /// Generate safety constraints (optional, has default)
     ///
@@ -63,10 +134,10 @@ pub trait ScenarioModel: Send + Sync {
 /// `cut_in_left` and `cut_in_right` example in the corpus was affected, and no other
 /// scenario type was.
 ///
-/// The trajectories say why. In `cut_in_left` the ego *overtook* the NPC in the adjacent
+/// The trajectories say why. In the old `cut_in_left` type (now `enter_lead`) the ego *overtook* the NPC in the adjacent
 /// lane and the NPC then merged in **behind** it, slower and finally stationary — a lane
 /// change into empty road, with no conflict anywhere in it. That is a defect in the
-/// scenario model, not in the TTC bound: `cut_in_left.rs`'s own module doc says the NPC
+/// scenario model, not in the TTC bound: the old `cut_in_left` module doc said the NPC
 /// "changes lanes to cut in front of the ego vehicle", and only the *initial*
 /// `Ahead(npc, ego)` ever said so.
 ///
@@ -74,8 +145,8 @@ pub trait ScenarioModel: Send + Sync {
 /// proposition under `F(⋁ over pairs)` — works but is unaffordable: `cut_in_left` went
 /// from 4 s to 12 s for one scenario, and >500 s for the five it declares. A disjunction
 /// over the horizon asks Z3 to *search* for the instant. Here the antecedent is one the
-/// template already forces — `cut_in_behavior`'s `Until` makes `InLane(npc, target_lane)`
-/// true at some step, and the ego, which has no lane changes, holds its lane — so
+/// template already forces — the `Until` of `EnterLeadModel::generate_ltl` makes
+/// `InLane(npc, target_lane)` true at some step, and the ego, which has no lane changes, holds its lane — so
 /// `G(antecedent → Approaching)` cannot be satisfied vacuously, and every conjunct is an
 /// implication Z3 *propagates* rather than a disjunct it chooses between. That is the
 /// same speed-bucket lesson (guards that partition, not selectors Z3 picks) applied to
@@ -91,60 +162,36 @@ pub trait ScenarioModel: Send + Sync {
 /// antecedent false — which no cut-in spec can reach today, since the templates give the
 /// ego no `lane_changes`, but which a future spec that did would silently re-open.
 ///
-/// **Two cases add nothing, and both are deliberate.**
+/// **The NPC ends in the lane of the ego.** The function has no argument for the target lane
+/// of the NPC. `ScenarioSpec::validate` rejects an `enter_lead` spec whose NPC does not end
+/// in the lane of the ego, because its `enforce`d `min_ttc` is never measured. Thus the
+/// target lane is `ego_lane` for each spec that reaches this function.
 ///
-/// *The NPC does not end up in the ego's lane* (`target_lane != ego_lane`): then "cuts in
-/// front of the ego" has no referent, and asserting a conflict under a lane the ego is not
-/// in would be unsatisfiable rather than merely inapplicable. Such a spec leaves an
-/// `enforce`d `min_ttc` vacuous — the two actors never share a lane, so no TTC is ever
-/// defined — and nothing here can change that; it is a mis-specified cut-in, and
-/// `tests/bidirectional_test.rs::test_backward_lane_velocity` is one.
+/// **`exit_lead` uses the same term.** There the NPC starts in the lane of the ego, ahead,
+/// and leaves it. `ExitLeadModel::validate` requires the start lanes to be one lane, thus the
+/// antecedent is true at step 0, and the ego closes on the NPC until the NPC is out of the
+/// lane. `ExitLeadModel::validate` also rejects a lane change of the ego.
 ///
-/// *The two actors travel in opposite directions*: then the ego is not following the NPC
-/// at all, it is meeting it, and the conflict is **structural** — an oncoming pair
-/// approaches in every model there is, which is exactly why `head_on_near_miss.yaml` has
-/// never needed help measuring a TTC. `initial_conditions` in both cut-in models already
-/// skips its `Ahead` atom for the same reason and says so. Asserting the following
-/// relation anyway makes those specs UNSAT: the ego and an oncoming NPC sharing a lane
-/// must cross, and after crossing `px_npc > px_ego` is false, so the NPC would have to
-/// leave the lane it was just required to merge into. Verified —
-/// `test_lane_direction_consistency` and `test_narrow_rural_road` both went UNSAT before
-/// this guard.
+/// **A pair on opposite paths is not valid.** `EnterLeadModel::validate` and
+/// `ExitLeadModel::validate` require the relation `Parallel` (D9 (b)). An oncoming NPC that merges into the lane of the ego must
+/// cross the ego, and after that it is not ahead. Thus this conflict is UNSAT for such a pair.
 ///
-/// `direction` is the shared travel direction of the pair, `+1` or `-1`. The comparisons
-/// are made in the raw `+x` frame, matching `compute_validation_metrics`, so for a pair
-/// travelling in `-x` the *physically* following ego is the one at the larger `x` and the
-/// roles swap.
-fn cut_in_conflict(
-    ego_id: &str,
-    npc_id: &str,
-    ego_lane: usize,
-    target_lane: usize,
-    direction: i32,
-) -> LTLFormula {
-    if target_lane != ego_lane {
-        return LTLFormula::True;
-    }
-
+/// The two actors are on one path, and `Approaching`
+/// compares `s` in the direction of travel. The ego is the follower on each path (D8 (c)).
+fn cut_in_conflict(ego_id: &str, npc_id: &str, ego_lane: usize) -> LTLFormula {
     let both_in_lane = LTLFormula::Atom(Proposition::InLane {
         actor: npc_id.to_string(),
-        lane: target_lane,
+        lane: LaneRef::Index(ego_lane),
     })
     .and(LTLFormula::Atom(Proposition::InLane {
         actor: ego_id.to_string(),
-        lane: ego_lane,
+        lane: LaneRef::Index(ego_lane),
     }));
-
-    let (follower, leader) = if direction >= 0 {
-        (ego_id, npc_id)
-    } else {
-        (npc_id, ego_id)
-    };
 
     both_in_lane
         .implies(LTLFormula::Atom(Proposition::Approaching {
-            follower: follower.to_string(),
-            leader: leader.to_string(),
+            follower: ego_id.to_string(),
+            leader: npc_id.to_string(),
         }))
         .always()
 }
@@ -271,8 +318,9 @@ pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
         .speed_limits
         .as_ref()
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
-    let reachable_in_ttc = spec.min_ttc * top_speed;
-    let box_threshold_x = spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
+    // A `t_junction` road takes neither key: no gap or TTC exists there, so the window is 0.
+    let reachable_in_ttc = spec.min_ttc.unwrap_or(0.0) * top_speed;
+    let box_threshold_x = spec.min_distance.unwrap_or(0.0) / spec.rules.pedestrian_box_divisors[0];
     Ok(reachable_in_ttc.max(box_threshold_x))
 }
 
@@ -365,9 +413,31 @@ pub(super) fn push_speed_bounds(spec: &ScenarioSpec, constraints: &mut Vec<LTLFo
 /// This function generates pairwise TTC and distance constraints based on
 /// the constraint modes (Enforce/Violate/Ignore) specified in the scenario.
 /// Also includes velocity and lateral distance constraints.
+///
+/// `Ttcgt` and `DistanceGT` go only on the pairs whose paths have a shared frame. On the
+/// straight road this is each pair.
+///
+/// # Errors
+/// `InvalidSpec` if the road does not compile.
 fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     let mut constraints = Vec::new();
-    let pairs = actor_pairs(spec);
+    let graph = crate::road::lane_graph(spec)?;
+    let paths = crate::solver::encoder::actor_paths(spec);
+    let pairs: Vec<_> = actor_pairs(spec)
+        .into_iter()
+        .filter(|(a1, a2)| {
+            graph
+                .relation(&paths[*a1], &paths[*a2])
+                .is_some_and(crate::road::PairRelation::has_shared_frame)
+        })
+        .collect();
+
+    // A spec with no pair that has a shared frame needs neither key.
+    let (min_ttc, min_distance) = if pairs.is_empty() {
+        (0.0, 0.0)
+    } else {
+        (spec.straight_min_ttc()?, spec.straight_min_distance()?)
+    };
 
     push_constraint(
         &mut constraints,
@@ -376,7 +446,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
             LTLFormula::Atom(Proposition::Ttcgt {
                 actor1: a1.to_string(),
                 actor2: a2.to_string(),
-                ttc: spec.min_ttc,
+                ttc: min_ttc,
             })
         }),
         AtomPolarity::Positive,
@@ -389,7 +459,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
             LTLFormula::Atom(Proposition::DistanceGT {
                 actor1: a1.to_string(),
                 actor2: a2.to_string(),
-                distance: spec.min_distance,
+                distance: min_distance,
             })
         }),
         AtomPolarity::Positive,
@@ -401,11 +471,12 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     Ok(LTLFormula::conjunction(constraints))
 }
 
-pub(crate) mod cut_in_left;
-pub(crate) mod cut_in_right;
-pub(crate) mod head_on;
-pub(crate) mod overtake_left;
+pub(crate) mod enter_lead;
+pub(crate) mod exit_lead;
+pub(crate) mod longitudinal;
+pub(crate) mod pass;
 pub(crate) mod pedestrian_crossing;
+pub(crate) mod turn_across_path;
 
 #[cfg(test)]
 mod tests {

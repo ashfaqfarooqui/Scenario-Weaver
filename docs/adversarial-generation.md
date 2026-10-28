@@ -16,8 +16,11 @@ a different solver, encoder, or search strategy.
 
 ## Constraint modes
 
-Each of the six controllable constraints (`min_ttc`, `min_distance`, `max_velocity`,
-`min_velocity`, `min_lateral_distance`, and `max_relative_velocity`) takes one of three modes:
+Each of the eight controllable constraints (`min_ttc`, `min_distance`, `max_velocity`,
+`min_velocity`, `min_lateral_distance`, `max_relative_velocity`, `zone_order`, and `pet`) takes
+one of three modes. The keys `zone_order` and `pet` belong to `turn_across_path` on a
+`t_junction` road (see [yaml-reference.md](yaml-reference.md#pet)). That road takes the keys
+`min_ttc` and `min_distance` in no mode.
 
 | Mode | LTL shape | Meaning |
 |------|-----------|---------|
@@ -69,7 +72,7 @@ message, and the bulk shorthand has no effect on the two fields.
 constraint_modes: violate_all   # or ignore_all (omit every constraint), or enforce_all (the default)
 ```
 
-**Per-constraint mapping** sets each of the six independently:
+**Per-constraint mapping** sets each of the eight independently:
 
 ```yaml
 constraint_modes:
@@ -105,16 +108,21 @@ cannot express a mixed mode.
 ## Per-scenario overrides
 
 `generate_default_safety` in `src/scenarios/mod.rs` builds pairwise safety constraints across
-every actor pair, and most scenario types use it unmodified. Two do not:
+every actor pair, and most scenario types use it unmodified. `pedestrian_crossing` and `pass`
+with an oncoming actor are the overrides.
 
-- **`head_on`** overrides `generate_safety`. The scenario has three actors (ego, a slow vehicle
-  the ego is overtaking, and an oncoming vehicle in the passing lane), and `enforce` still
-  applies to every pair, since safety is a property of the whole scene. `violate`, though, is
-  scoped to the ego-oncoming pair only. One breach satisfies `violate`, so the scenario does not
-  need a breach on every pair. The adversarial pair of a head-on scenario is ego and oncoming
-  (`src/scenarios/head_on.rs:203-209`), so the code requires the violation of that pair. The
-  other pairs fall back to `ignore` for that constraint.
-- **`pedestrian_crossing`** replaces the pairwise TTC/distance test with a rectangular safety
+A `pass` scenario can have a third actor, for example an oncoming vehicle in the passing lane.
+The LTL of `pass` does not name that actor, but the safety bounds and the measures read it.
+Without the role `behavior.oncoming`, `pass` uses the default safety set over all pairs.
+`enforce` applies to every pair. One breach of any pair satisfies `violate`.
+
+- **`pass` with `behavior.oncoming`** overrides the default set for `min_ttc` and
+  `min_distance`. `violate` applies to the pair of the passer and the oncoming actor only. Thus
+  the solver must find a breach of that pair, the head-on risk. `enforce` still applies to every
+  pair. The other fields are as in the default set. `examples/head_on_collision.yaml` sets the
+  role and violates both fields.
+- **`pedestrian_crossing`** overrides `generate_safety`. It replaces the pairwise
+  TTC/distance test with a rectangular safety
   box around the ego and the pedestrian (`RectangularDistanceGT`, longitudinal and lateral
   thresholds derived from `min_distance`), because "same lane" has no meaning for a pedestrian
   crossing perpendicular to the road. `min_ttc`'s mode still drives a guarded pedestrian-specific
@@ -143,7 +151,7 @@ declared mode per constraint, and be explicit in code (and in a comment) about w
 a TTC violation but the minimum distance is still respected throughout:
 
 ```yaml
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 
@@ -158,7 +166,6 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -166,7 +173,6 @@ actors:
     lane: 0
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right

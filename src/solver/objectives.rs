@@ -1,8 +1,10 @@
 //! Optimizer objective encoding.
 //!
 //! Encodes each [`OptimizationTarget`] as a QF_LRA objective over the Z3 `Optimize`
-//! backend: `MinimizeDistance`/`MaximizeSeverity` read the effective same-lane gap or
-//! closing speed directly, while `MinimizeTtc`/`MaximizeTtc` walk the `TTC_LEVELS`
+//! backend. Each objective reads the pairs of `ScenarioSpec::optimization_pairs`: the pair
+//! that the `optimize:` key names, or each pair of actors if the spec has no `optimize:`.
+//! `MinimizeDistance`/`MaximizeSeverity` read the effective same-lane gap or
+//! closing speed directly, while `MinimizeTtc`/`MaximizeTtc` walk the `rules.ttc_levels`
 //! ladder (see its doc comment for why TTC itself cannot be a linear objective). Every
 //! objective is scored over the same "same lane" predicate
 //! `compute_validation_metrics` (`src/scenario/metrics.rs`) uses when reporting
@@ -11,43 +13,44 @@
 use z3::ast::{Bool, Real};
 
 use crate::solver::backend::{OptimizationTarget, OptimizerBackend, Z3Backend};
-use crate::solver::encoder::{directed_conflict, DirectedConflict, GenericEncoder};
-use crate::solver::encoder_utils::{encode_same_lane_constraint, real_from_f64};
+use crate::solver::encoder::GenericEncoder;
+use crate::solver::encoder_utils::real_from_f64;
+use crate::solver::measures::{
+    directed_conflict, pet_steps, same_lane_gap, same_lane_relative_speed, DirectedConflict,
+    GAP_SENTINEL,
+};
 
-/// Candidate time-to-collision levels, in seconds, used by the `MinimizeTtc` and
-/// `MaximizeTtc` objectives.
-///
-/// TTC is `gap / closing_speed`. A *division* is non-linear, and the whole encoding is
-/// deliberately confined to QF_LRA, so no single linear term can rank scenarios by TTC:
-/// TTC is scale-invariant (`(d, v)` and `(λd, λv)` have the same TTC) and no linear
-/// function of `d` and `v` is. The previous encoding tried anyway — it minimised
-/// `d - dt·v` — and **inverted the ranking it claimed to produce**: with `dt = 0.5` it
-/// scored `(d = 2 m, v = 0)`, whose TTC is infinite, at 2.0 and `(d = 50 m, v = 20 m/s)`,
-/// whose TTC is 2.5 s, at 40.0, so *minimising* it preferred the infinite-TTC state.
-///
-/// The way out is that TTC only becomes non-linear when the threshold is a *variable*.
-/// For a **constant** `T`, both `ttc ≥ T` and `ttc ≤ T` are linear:
-///
-/// ```text
-/// ttc(d, v) ≥ T   ⟺   d ≥ T · v      (v > 0)
-/// ttc(d, v) ≤ T   ⟺   d ≤ T · v      (v > 0)
-/// ```
-///
-/// So the objective is expressed over a fixed ladder of constant levels: one Boolean per
-/// level saying "the whole trajectory clears this level" (for `MaximizeTtc`) or "some step
-/// falls below it" (for `MinimizeTtc`), and a linear pseudo-Boolean sum that reads the
-/// ladder off as a number of seconds. Every product is `constant × variable`, so the
-/// encoding stays in QF_LRA and `Optimize` keeps its decision procedure.
-///
-/// **What this costs:** the objective is a *grid-resolution* measurement of TTC, not an
-/// exact one, and the ladder is deliberately fine where TTC matters (0.25 s steps below
-/// 1 s) and coarse where it does not (10 s steps beyond 30 s). The objective value is
-/// therefore a **certified bound**, not an equality — see `encode_minimize_ttc_objective`
-/// and `encode_maximize_ttc_objective` for the exact direction of each bound.
-const TTC_LEVELS: [f64; 21] = [
-    0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0, 12.5, 15.0, 20.0,
-    25.0, 30.0, 40.0, 60.0,
-];
+// The TTC ladder: candidate time-to-collision levels, in seconds, used by the `MinimizeTtc` and
+// `MaximizeTtc` objectives. The spec sets them with `rules.ttc_levels`. The default
+// is `DEFAULT_TTC_LEVELS` in `src/dsl/types.rs`.
+//
+// TTC is `gap / closing_speed`. A *division* is non-linear, and the whole encoding is
+// deliberately confined to QF_LRA, so no single linear term can rank scenarios by TTC:
+// TTC is scale-invariant (`(d, v)` and `(λd, λv)` have the same TTC) and no linear
+// function of `d` and `v` is. The previous encoding tried anyway — it minimised
+// `d - dt·v` — and **inverted the ranking it claimed to produce**: with `dt = 0.5` it
+// scored `(d = 2 m, v = 0)`, whose TTC is infinite, at 2.0 and `(d = 50 m, v = 20 m/s)`,
+// whose TTC is 2.5 s, at 40.0, so *minimising* it preferred the infinite-TTC state.
+//
+// The way out is that TTC only becomes non-linear when the threshold is a *variable*.
+// For a **constant** `T`, both `ttc ≥ T` and `ttc ≤ T` are linear:
+//
+// ```text
+// ttc(d, v) ≥ T   ⟺   d ≥ T · v      (v > 0)
+// ttc(d, v) ≤ T   ⟺   d ≤ T · v      (v > 0)
+// ```
+//
+// So the objective is expressed over a fixed ladder of constant levels: one Boolean per
+// level saying "the whole trajectory clears this level" (for `MaximizeTtc`) or "some step
+// falls below it" (for `MinimizeTtc`), and a linear pseudo-Boolean sum that reads the
+// ladder off as a number of seconds. Every product is `constant × variable`, so the
+// encoding stays in QF_LRA and `Optimize` keeps its decision procedure.
+//
+// **What this costs:** the objective is a *grid-resolution* measurement of TTC, not an
+// exact one, and the ladder is deliberately fine where TTC matters (0.25 s steps below
+// 1 s) and coarse where it does not (10 s steps beyond 30 s). The objective value is
+// therefore a **certified bound**, not an equality — see `encode_minimize_ttc_objective`
+// and `encode_maximize_ttc_objective` for the exact direction of each bound.
 
 impl GenericEncoder<OptimizerBackend> {
     /// Encode optimization objective based on the target.
@@ -58,12 +61,16 @@ impl GenericEncoder<OptimizerBackend> {
     /// it reports `min_distance` and `min_ttc`, so the quantity optimised is the quantity
     /// reported.
     ///
+    /// Each objective reads only the pairs of `ScenarioSpec::optimization_pairs`.
+    ///
     /// - **`MinimizeDistance`**: minimise the smallest same-lane longitudinal gap.
     /// - **`MinimizeTtc`**: minimise the smallest same-lane time-to-collision, over the
-    ///   `TTC_LEVELS` ladder.
+    ///   `rules.ttc_levels` ladder.
     /// - **`MaximizeSeverity`**: maximise the highest same-lane closing speed.
     /// - **`MaximizeTtc`**: maximise the smallest same-lane time-to-collision, over the
-    ///   `TTC_LEVELS` ladder.
+    ///   `rules.ttc_levels` ladder.
+    /// - **`MinimizePet`**: minimise the post-encroachment time of a pair whose paths cross,
+    ///   in whole steps of `time_step`.
     pub fn encode_objective(&mut self) {
         let target = self.coord_encoder.backend().target();
         match target {
@@ -79,6 +86,9 @@ impl GenericEncoder<OptimizerBackend> {
             OptimizationTarget::MaximizeTtc => {
                 self.encode_maximize_ttc_objective();
             }
+            OptimizationTarget::MinimizePet => {
+                self.encode_minimize_pet_objective();
+            }
         }
     }
 
@@ -86,30 +96,28 @@ impl GenericEncoder<OptimizerBackend> {
     ///
     /// Combines lower-bound constraints (`obj <= effective_dist[t]` for all t) with
     /// a "choice" constraint (`obj = effective_dist[t]` for at least one t).
+    /// `effective_dist` is [`same_lane_gap`]: [`GAP_SENTINEL`] for a pair that is not in the
+    /// same lane.
     /// Together these force `obj` to equal the actual minimum distance across all
     /// time steps. Z3 then minimizes this value by choosing the scenario parameters
     /// that make the tightest approach as close as possible.
     fn encode_minimize_distance_objective(&mut self) {
         let obj = Real::new_const("dist_obj");
         let zero = Real::from_rational(0, 1);
-        let big_val = Real::from_rational(9999, 1);
+        let big_val = real_from_f64(GAP_SENTINEL);
         self.coord_encoder.backend_mut().assert(&obj.ge(&zero));
 
-        let actor_ids: Vec<String> = self.spec.actors.iter().map(|a| a.id.clone()).collect();
         let mut choices = Vec::new();
 
-        for i in 0..actor_ids.len() {
-            for j in (i + 1)..actor_ids.len() {
-                for t in 0..=self.horizon {
-                    let effective_dist =
-                        self.compute_effective_dist(&actor_ids[i], &actor_ids[j], t, &big_val);
-                    // Lower bound: obj <= effective_dist at every (pair, time)
-                    self.coord_encoder
-                        .backend_mut()
-                        .assert(&obj.le(&effective_dist));
-                    // Choice: obj can equal this particular effective_dist
-                    choices.push(obj.eq(&effective_dist));
-                }
+        for (a, b) in self.spec.optimization_pairs() {
+            for t in 0..=self.horizon {
+                let effective_dist = same_lane_gap(self, &a, &b, t, &big_val);
+                // Lower bound: obj <= effective_dist at every (pair, time)
+                self.coord_encoder
+                    .backend_mut()
+                    .assert(&obj.le(&effective_dist));
+                // Choice: obj can equal this particular effective_dist
+                choices.push(obj.eq(&effective_dist));
             }
         }
 
@@ -123,7 +131,7 @@ impl GenericEncoder<OptimizerBackend> {
 
     /// MinimizeTtc: find the scenario with the smallest time-to-collision.
     ///
-    /// One Boolean `b_k` per level of [`TTC_LEVELS`], meaning "some same-lane approaching
+    /// One Boolean `b_k` per level of `rules.ttc_levels`, meaning "some same-lane approaching
     /// pair, at some step, has `ttc ≤ T_k`":
     ///
     /// ```text
@@ -143,7 +151,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// pessimistic by less than one grid cell.
     fn encode_minimize_ttc_objective(&mut self) {
         let conflicts = self.collect_directed_conflicts();
-        let levels = &TTC_LEVELS;
+        let levels = self.spec.rules.ttc_levels.clone();
         let top = levels[levels.len() - 1];
 
         let obj = Real::new_const("ttc_obj");
@@ -196,7 +204,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// Severity correlates with relative impact speed, and this objective drives that up,
     /// which is what an adversarial scenario generator wants.
     ///
-    /// Uses a "choice" pattern: obj can equal any effective_closing_speed value, and Z3
+    /// Uses a "choice" pattern: obj can equal any [`same_lane_relative_speed`] value, and Z3
     /// maximizes it by choosing scenario parameters that produce the highest approach
     /// speed.
     fn encode_maximize_severity_objective(&mut self) {
@@ -204,17 +212,13 @@ impl GenericEncoder<OptimizerBackend> {
         let zero = Real::from_rational(0, 1);
         self.coord_encoder.backend_mut().assert(&obj.ge(&zero));
 
-        let actor_ids: Vec<String> = self.spec.actors.iter().map(|a| a.id.clone()).collect();
         let mut choices = Vec::new();
 
-        for i in 0..actor_ids.len() {
-            for j in (i + 1)..actor_ids.len() {
-                for t in 0..=self.horizon {
-                    let effective_speed =
-                        self.compute_effective_closing_speed(&actor_ids[i], &actor_ids[j], t);
-                    // Choice: obj can equal this particular effective closing speed
-                    choices.push(obj.eq(&effective_speed));
-                }
+        for (a, b) in self.spec.optimization_pairs() {
+            for t in 0..=self.horizon {
+                let effective_speed = same_lane_relative_speed(self, &a, &b, t);
+                // Choice: obj can equal this particular effective closing speed
+                choices.push(obj.eq(&effective_speed));
             }
         }
 
@@ -229,7 +233,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// MaximizeTtc: find the scenario with the largest time-to-collision.
     ///
     /// The mirror of [`Self::encode_minimize_ttc_objective`]. One Boolean `g_k` per level
-    /// of [`TTC_LEVELS`], meaning "*every* same-lane approaching pair, at *every* step,
+    /// of `rules.ttc_levels`, meaning "*every* same-lane approaching pair, at *every* step,
     /// has `ttc ≥ T_k`":
     ///
     /// ```text
@@ -253,7 +257,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// maximise comes out 12.37 s and 44.76 s, a factor of 3.6.
     fn encode_maximize_ttc_objective(&mut self) {
         let conflicts = self.collect_directed_conflicts();
-        let levels = &TTC_LEVELS;
+        let levels = self.spec.rules.ttc_levels.clone();
 
         let obj = Real::new_const("ttc_obj");
         let mut terms: Vec<Real> = Vec::new();
@@ -302,10 +306,40 @@ impl GenericEncoder<OptimizerBackend> {
         self.coord_encoder.backend_mut().set_objective_var(obj);
     }
 
+    /// MinimizePet: find the scenario with the smallest post-encroachment time (PET).
+    ///
+    /// The objective is [`pet_steps`] times `time_step`, in seconds (D4 a). Its guard is
+    /// asserted: each actor of the pair must be in its zone at one step or more, else the
+    /// pair has no PET. A pair whose paths do not cross has no PET, and the objective is
+    /// UNSAT; `ScenarioSpec::validate` rejects such a spec first.
+    fn encode_minimize_pet_objective(&mut self) {
+        let obj = Real::new_const("pet_obj");
+        let time_step = real_from_f64(self.spec.time_step);
+        let mut choices = Vec::new();
+        for (a, b) in self.spec.optimization_pairs() {
+            if let Some(pet) = pet_steps(self, &a, &b, self.horizon) {
+                choices.push(Bool::and(&[
+                    &pet.guard,
+                    &obj.eq(&(&pet.steps * &time_step)),
+                ]));
+            }
+        }
+        let refs: Vec<&Bool> = choices.iter().collect();
+        let some_pet = if refs.is_empty() {
+            Bool::from_bool(false)
+        } else {
+            Bool::or(&refs)
+        };
+        self.coord_encoder.backend_mut().assert(&some_pet);
+
+        self.coord_encoder.backend_mut().minimize(&obj);
+        self.coord_encoder.backend_mut().set_objective_var(obj);
+    }
+
     // === Helper methods for objective encoding ===
 
-    /// Every directed "A is behind B in the same lane and gaining" conflict in the
-    /// encoding, one per (unordered pair, step, direction).
+    /// Every directed "A is behind B in the same lane and gaining" conflict of the pairs
+    /// of `ScenarioSpec::optimization_pairs`, one per (unordered pair, step, direction).
     ///
     /// This is the encoder-side twin of the TTC block in `compute_validation_metrics`: the
     /// same "same lane" predicate ([`encode_same_lane_constraint`] — discrete lane match
@@ -315,74 +349,18 @@ impl GenericEncoder<OptimizerBackend> {
     /// measures, and the two would diverge most in the bicycle coordinate system, where a
     /// lane change spends many steps laterally overlapping without a discrete lane match.
     fn collect_directed_conflicts(&self) -> Vec<DirectedConflict> {
-        let actor_ids: Vec<String> = self.spec.actors.iter().map(|a| a.id.clone()).collect();
-
         let mut conflicts = Vec::new();
-        for i in 0..actor_ids.len() {
-            for j in (i + 1)..actor_ids.len() {
-                for t in 0..=self.horizon {
-                    for (follow, lead) in [
-                        (&actor_ids[i], &actor_ids[j]),
-                        (&actor_ids[j], &actor_ids[i]),
-                    ] {
-                        // The body of this loop lives in `directed_conflict`, so
-                        // the `Converging` proposition and these objectives assert
-                        // the same predicate by construction.
-                        conflicts.push(directed_conflict(self, &self.spec, follow, lead, t));
-                    }
+        for (a, b) in self.spec.optimization_pairs() {
+            for t in 0..=self.horizon {
+                for (follow, lead) in [(&a, &b), (&b, &a)] {
+                    // The body of this loop lives in `directed_conflict`, so
+                    // the `Converging` proposition and these objectives assert
+                    // the same predicate by construction.
+                    conflicts.push(directed_conflict(self, follow, lead, t));
                 }
             }
         }
         conflicts
-    }
-
-    /// Compute effective distance between two actors at time t.
-    ///
-    /// Returns `|px_i - px_j|` when the pair is in the same lane, `big_val` otherwise.
-    /// "Same lane" is [`encode_same_lane_constraint`] — the same predicate
-    /// `compute_validation_metrics` uses to decide which gaps enter the reported
-    /// `min_distance`. Using `lane_i == lane_j` alone here would score a narrower
-    /// set of states than the tool reports on.
-    fn compute_effective_dist(&self, aid_i: &str, aid_j: &str, t: usize, big_val: &Real) -> Real {
-        let px_i = self.get_longitudinal_pos(aid_i, t);
-        let px_j = self.get_longitudinal_pos(aid_j, t);
-
-        let same_lane = self.same_lane_at(aid_i, aid_j, t);
-        let abs_dist = px_i.gt(px_j).ite(&(px_i - px_j), &(px_j - px_i));
-        same_lane.ite(&abs_dist, big_val)
-    }
-
-    /// The validator's "same lane" predicate, as a Z3 term.
-    fn same_lane_at(&self, aid_i: &str, aid_j: &str, t: usize) -> Bool {
-        encode_same_lane_constraint(
-            self.get_lane_var(aid_i, t),
-            self.get_lane_var(aid_j, t),
-            self.get_lateral_pos(aid_i, t),
-            self.get_lateral_pos(aid_j, t),
-            self.spec.get_lane_width(),
-        )
-    }
-
-    /// Compute closing speed (absolute relative velocity) between two actors at time t.
-    /// Returns |vx_i - vx_j| — purely linear (LRA), no division involved.
-    fn compute_closing_speed(&self, aid_i: &str, aid_j: &str, t: usize) -> Real {
-        let vx_i = self.get_longitudinal_vel(aid_i, t);
-        let vx_j = self.get_longitudinal_vel(aid_j, t);
-        let v_rel = vx_i - vx_j;
-        let zero = Real::from_rational(0, 1);
-        v_rel.gt(&zero).ite(&v_rel, &(-&v_rel))
-    }
-
-    /// Compute effective closing speed: |vx_i - vx_j| when same lane, 0 otherwise.
-    ///
-    /// Used by the severity objective to maximize approach speed. Same-lane is the
-    /// validator's predicate (see [`Self::compute_effective_dist`]).
-    fn compute_effective_closing_speed(&self, aid_i: &str, aid_j: &str, t: usize) -> Real {
-        let closing_speed = self.compute_closing_speed(aid_i, aid_j, t);
-        let zero = Real::from_rational(0, 1);
-
-        self.same_lane_at(aid_i, aid_j, t)
-            .ite(&closing_speed, &zero)
     }
 
     /// Extract the optimal value from the Z3 model after solving.
@@ -401,8 +379,9 @@ impl GenericEncoder<OptimizerBackend> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::RoadSpec;
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::ltl::formula::LTLFormula;
+    use crate::solver::measures::relative_speed;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
     use crate::test_support::{
         cut_in_left_spec, single_ego_spec, two_actor_diff_lane_spec, two_actor_same_lane_spec,
@@ -495,7 +474,7 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_closing_speed() {
+    fn test_relative_speed() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
 
@@ -508,7 +487,7 @@ mod tests {
                 encoder_with_formula(two_actor_same_lane_spec(), backend, &LTLFormula::True);
 
             // ego speed=20, npc speed=15 → closing speed = |20-15| = 5
-            let closing_speed = encoder.compute_closing_speed("ego", "npc", 0);
+            let closing_speed = relative_speed(&encoder, "ego", "npc", 0);
 
             let expected = Real::from_rational(5, 1);
             encoder.assert_constraint(&closing_speed.eq(&expected));
@@ -567,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_effective_closing_speed_different_lanes() {
+    fn test_same_lane_relative_speed_is_zero_on_different_lanes() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
 
@@ -579,7 +558,7 @@ mod tests {
             let mut encoder =
                 encoder_with_formula(two_actor_diff_lane_spec(), backend, &LTLFormula::True);
 
-            let eff_speed = encoder.compute_effective_closing_speed("ego", "npc", 0);
+            let eff_speed = same_lane_relative_speed(&encoder, "ego", "npc", 0);
 
             // Different lanes → effective closing speed = 0
             let zero = Real::from_rational(0, 1);
@@ -613,27 +592,18 @@ mod tests {
             // The trait objects must hand back the encoder's own variables,
             // named per actor and per time step.
             assert_eq!(accessor.get_lane_var("ego", 0).to_string(), "ego_lane_0");
-            assert_eq!(
-                accessor.get_longitudinal_pos("ego", 0).to_string(),
-                "ego_px_0"
-            );
-            assert_eq!(
-                accessor.get_longitudinal_vel("ego", 0).to_string(),
-                "ego_vx_0"
-            );
-            assert_eq!(accessor.get_lateral_pos("ego", 0).to_string(), "ego_py_0");
-            assert_eq!(accessor.get_lateral_vel("ego", 0).to_string(), "ego_vy_0");
+            assert_eq!(accessor.get_s("ego", 0).to_string(), "ego_px_0");
+            assert_eq!(accessor.get_s_dot("ego", 0).to_string(), "ego_vx_0");
+            assert_eq!(accessor.get_d("ego", 0).to_string(), "ego_py_0");
+            assert_eq!(accessor.get_d_dot("ego", 0).to_string(), "ego_vy_0");
 
             assert_eq!(accessor.get_lane_var("npc", 0).to_string(), "npc_lane_0");
-            assert_eq!(
-                accessor.get_longitudinal_pos("npc", 0).to_string(),
-                "npc_px_0"
-            );
+            assert_eq!(accessor.get_s("npc", 0).to_string(), "npc_px_0");
 
             // Distinct time steps must be distinct variables.
             assert_ne!(
-                accessor.get_longitudinal_pos("ego", 0).to_string(),
-                accessor.get_longitudinal_pos("ego", 1).to_string()
+                accessor.get_s("ego", 0).to_string(),
+                accessor.get_s("ego", 1).to_string()
             );
         });
     }
@@ -647,12 +617,12 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let mut spec = two_actor_same_lane_spec();
             spec.actors[1].lane = 3;
-            spec.road = Some(RoadSpec {
+            spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 5,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1, 1, 1, 1],
                 road_length: None,
-            });
+            }));
 
             // The npc has no lane change, so the spec is not a valid cut-in: use the
             // full pipeline with no LTL goal.
@@ -667,8 +637,8 @@ mod tests {
                 .get_optimal_value()
                 .expect("the optimizer must report a distance");
             assert!(
-                (v - 9999.0).abs() < 1.0,
-                "Different-lanes distance should be sentinel 9999, got {}",
+                (v - GAP_SENTINEL).abs() < 1.0,
+                "Different-lanes distance should be the sentinel {GAP_SENTINEL}, got {}",
                 v
             );
         });
@@ -677,12 +647,12 @@ mod tests {
         z3::with_z3_config(&cfg2, || {
             let mut spec = two_actor_same_lane_spec();
             spec.actors[1].lane = 3;
-            spec.road = Some(RoadSpec {
+            spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 5,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1, 1, 1, 1],
                 road_length: None,
-            });
+            }));
 
             // The npc has no lane change, so the spec is not a valid cut-in: use the
             // full pipeline with no LTL goal.

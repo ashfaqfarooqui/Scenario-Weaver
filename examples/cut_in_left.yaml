@@ -1,6 +1,7 @@
 # ─── Scenario: Cut-in from Left ───
 #
 # An NPC in the left lane performs a right lane change into the ego's lane on a 3-lane road.
+# CRUISE base scenario: enter_lead_l (the NPC enters the ego lane from the left).
 #
 # Actors:
 #   - ego: lane 1, 14-16 m/s forward, position 0-55m
@@ -28,7 +29,7 @@
 # Run:
 #   cargo run --release -- -i examples/cut_in_left.yaml -o output/
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 # Time configuration
 time_step: 0.1
@@ -51,7 +52,6 @@ actors:
     lane: 1  # right lane
     position: [0.0, 55.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   # NPC vehicle (background actor)
@@ -61,7 +61,6 @@ actors:
     position: [20.0, 80.0]
     initial_speed: [16.0, 20.0]
     speed_limits: [16.0, 20.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 
     # Lane changes configuration (replaces behavior.cut_in_time)

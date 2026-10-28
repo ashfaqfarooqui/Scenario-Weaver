@@ -34,7 +34,7 @@ fn test_optimize_none_via_normal_path() {
         scenario.optimization.is_none(),
         "Normal path should not have optimization info"
     );
-    assert_eq!(scenario.scenario_type, "cut_in_left");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert!(!scenario.actors.is_empty());
 }
 
@@ -130,8 +130,8 @@ fn test_optimizer_minimal_horizon_is_rejected_by_validation() {
 /// from an extracted `Scenario`.
 ///
 /// Mirrored from the objective region of `src/solver/encoder.rs`:
-/// `compute_effective_dist`, `compute_effective_closing_speed`,
-/// `collect_directed_conflicts`, `TTC_LEVELS` and the `9999` sentinel returned
+/// `solver::measures::same_lane_gap`, `same_lane_relative_speed`,
+/// `collect_directed_conflicts`, `DEFAULT_TTC_LEVELS` and the `9999` sentinel returned
 /// for a pair that is not in the same lane. **If an objective's definition
 /// changes, this module must move with it** — it is the only check that the
 /// reported `optimal_value` matches the shipped trajectory.
@@ -175,7 +175,7 @@ mod objective {
             s2.lane(),
             s1.position().y,
             s2.position().y,
-            scenario.road.lane_width,
+            scenario.road.lane_width(),
         )
     }
 
@@ -276,6 +276,27 @@ mod objective {
         acc
     }
 
+    /// The smallest same-lane gap of the pair `a`, `b` (actor ids), or `BIG` when the
+    /// pair is never in the same lane: the objective of
+    /// `optimize: { minimize: gap, actors: [a, b] }`.
+    pub fn pair_min_gap(scenario: &Scenario, a: &str, b: &str) -> f64 {
+        let index = |id: &str| {
+            scenario
+                .actors
+                .iter()
+                .position(|actor| actor.id == id)
+                .unwrap_or_else(|| panic!("the scenario has no actor `{id}`"))
+        };
+        let (a, b) = (index(a), index(b));
+        let steps = scenario.actors[a]
+            .states
+            .len()
+            .min(scenario.actors[b].states.len());
+        (0..steps)
+            .map(|t| effective_dist(scenario, a, b, t))
+            .fold(f64::INFINITY, f64::min)
+    }
+
     /// The value `target` is trying to move, computed from a finished scenario.
     pub fn value(scenario: &Scenario, target: OptimizationTarget) -> f64 {
         match target {
@@ -290,7 +311,9 @@ mod objective {
                 effective_closing_speed,
                 f64::max,
             ),
-            OptimizationTarget::None => f64::NAN,
+            // Only `optimize:` selects PET, on a pair whose paths cross:
+            // `test_optimize_minimize_pet_reaches_the_pet_minimum` measures it.
+            OptimizationTarget::None | OptimizationTarget::MinimizePet => f64::NAN,
         }
     }
 
@@ -494,4 +517,156 @@ fn test_all_optimization_target_values_parse_from_yaml() {
         );
         println!("optimization_target: {cli_value} -> rejected (CLI spelling)");
     }
+}
+
+/// `optimize: { minimize: gap, actors: [a, b] }` minimizes the gap of the named pair only.
+///
+/// The spec has three actors. The objective must be the smallest same-lane gap of
+/// `ego` and `oncoming_npc`. The smallest gap over all pairs is the gap of `ego` and
+/// `slow_npc`, and it is smaller: if the objective reads all pairs, the reported value
+/// changes to that gap.
+#[test]
+fn test_optimize_minimize_gap_reads_only_the_named_pair() {
+    let yaml = format!(
+        "{}\noptimize:\n  minimize: gap\n  actors: [ego, oncoming_npc]\n",
+        common::load_example("overtake_with_opposite.yaml")
+    );
+    let scenario = common::generate_or_fail(&yaml);
+
+    let reported = scenario
+        .optimization
+        .as_ref()
+        .and_then(|o| o.optimal_value)
+        .expect("`optimize:` must report an optimal value");
+    assert_eq!(
+        scenario
+            .optimization
+            .as_ref()
+            .and_then(|o| o.actors.clone()),
+        Some(["ego".to_string(), "oncoming_npc".to_string()]),
+        "the `optimization` block must name the pair of `optimize:`"
+    );
+    let pair = objective::pair_min_gap(&scenario, "ego", "oncoming_npc");
+    let all_pairs = objective::value(&scenario, OptimizationTarget::MinimizeDistance);
+    println!("reported={reported:.6}, named pair={pair:.6}, all pairs={all_pairs:.6}");
+
+    assert!(
+        (reported - pair).abs() <= common::TOL,
+        "the objective {reported:.9} must be the smallest gap of ego and oncoming_npc, \
+         {pair:.9}"
+    );
+    assert!(
+        all_pairs < pair - 1.0,
+        "the spec must have a pair with a smaller gap ({all_pairs:.6}) than the named pair \
+         ({pair:.6}), else the test cannot tell the named pair from all pairs"
+    );
+}
+
+/// Every scenario of a multi-scenario batch with `optimize:` names the pair of `optimize:`.
+///
+/// The batch runs `solve_one_optimized` in `src/solver/multi_solve.rs`. The single-scenario
+/// test above reaches only the other construction site of `OptimizationInfo`, in `lib.rs`.
+#[test]
+fn test_multi_scenario_optimize_names_the_pair_in_every_scenario() {
+    let yaml = format!(
+        "{}\noptimize:\n  minimize: gap\n  actors: [ego, oncoming_npc]\n",
+        common::load_example("overtake_with_opposite.yaml")
+    );
+    let scenarios = common::generate_multiple_or_fail(&yaml, 2);
+
+    assert_eq!(scenarios.len(), 2, "the batch must return two scenarios");
+    for (i, scenario) in scenarios.iter().enumerate() {
+        let info = scenario
+            .optimization
+            .as_ref()
+            .unwrap_or_else(|| panic!("scenario {i} of an `optimize:` batch has no optimization"));
+        assert_eq!(
+            info.actors,
+            Some(["ego".to_string(), "oncoming_npc".to_string()]),
+            "scenario {i}: the `optimization` block must name the pair of `optimize:`"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SWJ-27 — minimize the PET of a pair whose paths cross
+// ---------------------------------------------------------------------------
+
+/// The T-junction of the PET spec: lane width, corner radius, arm length (m).
+const LANE_WIDTH: f64 = 3.5;
+const CORNER: f64 = 2.0;
+const ARM: f64 = 50.0;
+
+/// The PET in steps of a `turn_across_path` scenario, from `s` on the path frame of each
+/// actor: the first step of the ego in its zone minus the first step after the last step of
+/// the NPC in its zone. The zones are the closed form of `common::invariants::junction_zone`.
+fn trajectory_pet_steps(scenario: &Scenario) -> i64 {
+    use common::invariants::{junction_zone, steps_in_zone, LEFT_TURN, STRAIGHT_SB};
+    let junction = scenario_weaver::dsl::types::TJunctionSpec {
+        lane_width: LANE_WIDTH,
+        corner: CORNER,
+        arm_length: ARM,
+    };
+    let steps_in = |id: &str, path: &str, other: &str| -> Vec<i64> {
+        let actor = scenario.get_actor(id).expect("the actor");
+        let zone = junction_zone(&junction, path, other).expect("a zone of the T-junction");
+        steps_in_zone(actor, zone)
+    };
+    let ego_first = steps_in("ego", LEFT_TURN, STRAIGHT_SB)[0];
+    let npc_last = *steps_in("npc", STRAIGHT_SB, LEFT_TURN)
+        .last()
+        .expect("the NPC is in its zone");
+    ego_first - (npc_last + 1)
+}
+
+/// `optimize: { minimize: pet, actors: [ego, npc] }` gives the PET minimum of the YAML,
+/// rounded up to whole steps (D4 a): `pet.min` 1.1 s in steps of 0.25 s is 5 steps, 1.25 s.
+/// The reported optimal value and the PET of the trajectory are both that minimum.
+#[test]
+fn test_optimize_minimize_pet_reaches_the_pet_minimum() {
+    const TIME_STEP: f64 = 0.25;
+    const MIN_STEPS: i64 = 5;
+    let yaml = format!(
+        r#"
+scenario_type: turn_across_path
+time_step: {TIME_STEP}
+duration: 7.0
+num_scenarios: 1
+road:
+  t_junction: {{ lane_width: {LANE_WIDTH}, corner: {CORNER}, arm_length: {ARM} }}
+pet: {{ min: 1.1 }}
+optimize: {{ minimize: pet, actors: [ego, npc] }}
+actors:
+  - id: ego
+    role: ego
+    distance_to_zone: [8.0, 15.0]
+    initial_speed: [3.0, 5.0]
+    acceleration: [-3.0, 2.0]
+  - id: npc
+    role: npc
+    distance_to_zone: [5.0, 15.0]
+    initial_speed: [6.0, 9.0]
+    acceleration: [-3.0, 2.0]
+"#
+    );
+    let scenario = common::generate_or_fail(&yaml);
+    let info = scenario
+        .optimization
+        .as_ref()
+        .expect("`optimize:` must record optimization info");
+    assert_eq!(info.target, "MinimizePet");
+    let reported = info
+        .optimal_value
+        .expect("MinimizePet must report an optimal value");
+    let pet = trajectory_pet_steps(&scenario);
+    println!("reported={reported:.6} s, trajectory PET={pet} steps");
+
+    assert_eq!(
+        pet, MIN_STEPS,
+        "the PET of the trajectory must be the minimum of {MIN_STEPS} steps"
+    );
+    assert!(
+        (reported - MIN_STEPS as f64 * TIME_STEP).abs() <= common::TOL,
+        "optimization.optimal_value {reported:.9} must be {MIN_STEPS} steps of {TIME_STEP} s"
+    );
 }

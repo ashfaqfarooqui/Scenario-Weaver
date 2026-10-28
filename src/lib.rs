@@ -6,13 +6,15 @@
 pub mod dsl;
 pub mod error;
 mod ltl;
+mod road;
 pub mod scenario;
 mod scenarios;
 mod solver;
 
 pub use solver::DEFAULT_DIVERSITY_SEED;
 
-// Only the tests in `tests/` use these two items (D7). They are not part of the API.
+// Only the tests in `tests/` use these three items (D7). They are not part of the API.
+pub use scenario::model::path_state_to_world;
 pub use solver::encoder::SIDEWALK_WIDTH;
 pub use solver::encoder_utils::same_lane_f64;
 
@@ -83,12 +85,36 @@ pub fn generate_single_scenario_from_spec(spec: dsl::types::ScenarioSpec) -> Res
     // canonical validation point and runs unconditionally on all code paths.
     let ltl_formula = ltl::generator::LTLGenerator::generate(&spec)?;
 
-    match spec.optimization_target {
+    match spec.resolved_optimization_target() {
         OptimizationTarget::None => generate_with_solver(spec, &ltl_formula, &*scenario_model),
         target => {
             tracing::info!("Optimization target: {:?}", target);
             generate_with_optimizer(spec, &ltl_formula, target, &*scenario_model)
         }
+    }
+}
+
+/// Check that the encoder of `spec` accepts the trajectories of `scenario`: `Ok(true)` for
+/// SAT, `Ok(false)` for UNSAT.
+///
+/// Not API. The hidden flag `--pin-check` of the binary uses it for the cross-check of two
+/// encoders (D11 of the paths campaign). The check pins the world position and velocity of
+/// each actor at each step, with a box of 1e-6. It adds the LTL, the safety set and the
+/// constraints of the scenario type. It does not add the diversity constraints of a
+/// multi-solve or an optimizer objective.
+///
+/// # Errors
+/// - [`ScenarioGenError::InvalidSpec`] if the spec is not valid, or if a trajectory does
+///   not have one state for each step of the spec.
+/// - [`ScenarioGenError::ActorNotFound`] if `scenario` has no trajectory for an actor of
+///   the spec.
+/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide.
+#[doc(hidden)]
+pub fn pin_check(spec: dsl::types::ScenarioSpec, scenario: &Scenario) -> Result<bool> {
+    match solver::pin::pin_check(spec, scenario)? {
+        SatResult::Sat => Ok(true),
+        SatResult::Unsat => Ok(false),
+        SatResult::Unknown => Err(ScenarioGenError::SolverUnknown),
     }
 }
 
@@ -141,6 +167,7 @@ pub(crate) fn dsl_target_to_backend_target(
         Dsl::MinimizeDistance => Ok(Backend::MinimizeDistance),
         Dsl::MaximizeSeverity => Ok(Backend::MaximizeSeverity),
         Dsl::MaximizeTtc => Ok(Backend::MaximizeTtc),
+        Dsl::MinimizePet => Ok(Backend::MinimizePet),
         Dsl::None => Err(ScenarioGenError::InvalidSpec(
             "OptimizationTarget::None passed to optimizer path".to_string(),
         )),
@@ -157,6 +184,10 @@ fn generate_with_optimizer(
     use solver::backend::OptimizerBackend;
 
     let backend_target = dsl_target_to_backend_target(target)?;
+    let optimize_actors = spec
+        .optimize
+        .as_ref()
+        .map(|o| [o.actors[0].clone(), o.actors[1].clone()]);
 
     let cfg = z3::Config::new();
     z3::with_z3_config(&cfg, || {
@@ -179,6 +210,7 @@ fn generate_with_optimizer(
         scenario.optimization = Some(scenario::model::OptimizationInfo {
             target: format!("{:?}", target),
             optimal_value: opt_val,
+            actors: optimize_actors,
         });
 
         Ok(scenario)
@@ -378,13 +410,22 @@ pub fn export_scenario_to_gif_with_resolution(
 
 /// Export a scenario to OpenDRIVE XML format
 ///
-/// Generates an OpenDRIVE 1.7 road network file (.xodr) describing the
-/// single straight road from the scenario's `RoadSpec`.
+/// Generates an OpenDRIVE 1.7 road network file (.xodr) from the scenario's
+/// `RoadSpec`. A straight road gives one road (road `"0"`). A `t_junction`
+/// road gives three arm roads, three connecting roads (roads `"1"` to `"6"`)
+/// and one junction (junction `"100"`).
+///
+/// Pass the `rules:` block of the spec that made the scenario (`spec.rules`).
+/// `rules.sidewalk_width` sets the floor of the sidewalk width. When the road has
+/// no `road_length`, `rules.road_length_per_second` sets the fallback length.
 ///
 /// # Errors
 /// Returns an error if XML serialization fails.
-pub fn export_scenario_to_xodr(scenario: &Scenario) -> Result<String> {
-    scenario::export_to_xodr(scenario)
+pub fn export_scenario_to_xodr(
+    scenario: &Scenario,
+    rules: &dsl::types::RulesSpec,
+) -> Result<String> {
+    scenario::export_to_xodr(scenario, rules)
 }
 
 /// Export a scenario to OpenLabel 1.0.0 JSON format

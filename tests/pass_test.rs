@@ -1,4 +1,4 @@
-//! Integration tests for the head_on scenario type.
+//! Integration tests for the `pass` scenario type, on the examples with oncoming traffic.
 
 mod common;
 
@@ -9,7 +9,7 @@ fn near_miss() -> Scenario {
     common::generate_example("head_on_near_miss.yaml")
 }
 
-/// SW-47: `HeadOnModel::generate_ltl` used to be `Ok(LTLFormula::True)` — no
+/// SW-47: the `generate_ltl` of the old `head_on` type was `Ok(LTLFormula::True)` — no
 /// behavioral goal at all — so nothing required the ego to actually finish
 /// the overtake it is set up to attempt. It could dip into the oncoming lane
 /// and back without ever passing the slow vehicle, and Z3 was free to return
@@ -21,12 +21,15 @@ fn near_miss() -> Scenario {
 /// only a short distance ahead, so a model in which the ego merely performs
 /// its two lane changes without ever getting ahead of `slow_npc` is entirely
 /// consistent with the (pre-fix) constraints. Before SW-47, Z3 returned
-/// exactly that model. After SW-47, `generate_ltl` requires the ego to end up
-/// back in its own lane *and* ahead of `slow_npc`, which forbids it.
+/// exactly that model. The `pass` formula requires the passer (the ego) to end up
+/// back in its own lane *and* ahead of the passed actor `slow_npc`, which forbids it.
 #[test]
-fn test_head_on_ego_forced_to_complete_overtake() {
+fn test_pass_ego_forced_to_complete_overtake() {
     let yaml = r#"
-scenario_type: head_on
+scenario_type: pass
+behavior:
+  passer: ego
+  passed: slow_npc
 time_step: 0.5
 duration: 10.0
 road:
@@ -39,7 +42,6 @@ actors:
     lane: 0
     position: 0.0
     initial_speed: [8.0, 10.0]
-    direction: 1
     acceleration: [-5.0, 3.0]
     lane_changes:
       - direction: right
@@ -53,14 +55,12 @@ actors:
     lane: 0
     position: [20.0, 30.0]
     initial_speed: [8.0, 10.0]
-    direction: 1
     acceleration: [-5.0, 3.0]
   - id: oncoming_npc
     role: npc
     lane: 1
     position: [150.0, 180.0]
     initial_speed: [10.0, 12.0]
-    direction: -1
     acceleration: [-2.0, 1.0]
 min_ttc: 0.5
 min_distance: 1.0
@@ -99,10 +99,10 @@ constraint_modes:
 /// and `oncoming_npc` drives the other way. No other test asserts
 /// `all_constraints_satisfied` on this example.
 #[test]
-fn test_head_on_near_miss_generation() {
+fn test_pass_near_miss_generation() {
     let scenario = near_miss();
 
-    assert_eq!(scenario.scenario_type, "head_on");
+    assert_eq!(scenario.scenario_type, "pass");
     assert_eq!(scenario.actors.len(), 3);
 
     // Ego exists
@@ -138,10 +138,10 @@ fn test_head_on_near_miss_generation() {
 /// `head_on_collision.yaml` is the adversarial counterpart: it must be solvable
 /// and its solution must actually breach the safety constraints.
 #[test]
-fn test_head_on_collision_generation() {
+fn test_pass_collision_generation() {
     let scenario = common::generate_example("head_on_collision.yaml");
 
-    assert_eq!(scenario.scenario_type, "head_on");
+    assert_eq!(scenario.scenario_type, "pass");
     assert_eq!(scenario.actors.len(), 3);
     assert!(
         !scenario.validation.all_constraints_satisfied,
@@ -157,12 +157,12 @@ fn test_head_on_collision_generation() {
 /// and the oncoming vehicle slowed to 4.1 m/s against `[10.0, 12.0]` (SW-50).
 ///
 /// The test reads the limits from the spec, so a new value in an example does not
-/// leave the assertion on an old number. `oncoming_npc` has `direction: -1`, so the
+/// leave the assertion on an old number. `oncoming_npc` is in a backward lane (path `road_bwd`), so the
 /// along-track check below covers a backward actor. The bicycle example is included
 /// because `get_longitudinal_vel` is the signed along-track velocity in both
 /// coordinate systems.
 #[test]
-fn test_head_on_speed_limits_hold_at_every_step() {
+fn test_pass_speed_limits_hold_at_every_step() {
     for example in ["head_on_near_miss.yaml", "head_on_near_miss_bicycle.yaml"] {
         let (scenario, spec) = common::generate_example_with_spec(example);
 
@@ -171,10 +171,11 @@ fn test_head_on_speed_limits_hold_at_every_step() {
             let Some(limits) = &actor_spec.speed_limits else {
                 continue;
             };
-            checked.push((actor_spec.id.as_str(), actor_spec.direction));
+            let direction = spec.get_lane_direction(actor_spec.lane);
+            checked.push((actor_spec.id.as_str(), direction));
 
             let (floor, ceiling) = (limits.min(), limits.max());
-            let direction = f64::from(actor_spec.direction);
+            let direction = f64::from(direction);
             let actor = scenario
                 .get_actor(&actor_spec.id)
                 .unwrap_or_else(|| panic!("{example}: missing actor {}", actor_spec.id));
@@ -203,11 +204,11 @@ fn test_head_on_speed_limits_hold_at_every_step() {
     }
 }
 
-/// `speed_limits` is opt-in for each actor, and the ego of a head-on example does not
+/// `speed_limits` is opt-in for each actor, and the ego of a `head_on_*` example does not
 /// set it. The ego is the vehicle under test and must be free to brake hard. This
 /// test reads the example spec only: it guards the declaration, not the solver.
 #[test]
-fn test_head_on_near_miss_spec_does_not_give_the_ego_speed_limits() {
+fn test_pass_near_miss_spec_does_not_give_the_ego_speed_limits() {
     let spec = common::parse_example("head_on_near_miss.yaml");
 
     let ego = spec

@@ -19,7 +19,7 @@ use scenario_weaver::error::ScenarioGenError;
 #[test]
 fn test_cut_in_right_scenario() {
     let yaml = r"
-scenario_type: cut_in_right
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 
@@ -34,7 +34,6 @@ actors:
     lane: 0
     position: [45.0, 55.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -42,7 +41,6 @@ actors:
     lane: 1
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
@@ -56,7 +54,7 @@ num_scenarios: 1
 
     let scenario = common::generate_or_fail(yaml);
 
-    assert_eq!(scenario.scenario_type, "cut_in_right");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert!(scenario.actors.len() >= 2, "Need at least ego + npc");
 
     let npc = scenario.get_actor("npc").expect("npc actor");
@@ -75,7 +73,7 @@ num_scenarios: 1
 fn test_overtake_left_scenario() {
     let scenario = common::generate_example("overtake_left.yaml");
 
-    assert_eq!(scenario.scenario_type, "overtake_left");
+    assert_eq!(scenario.scenario_type, "pass");
     assert!(scenario.actors.len() >= 2);
 
     let npc = scenario.get_actor("npc").expect("npc actor");
@@ -129,7 +127,7 @@ fn test_parse_invalid_yaml() {
 #[test]
 fn test_parse_missing_actors() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 road:
@@ -149,7 +147,7 @@ num_scenarios: 1
 #[test]
 fn test_parse_range_values() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 
@@ -164,14 +162,12 @@ actors:
     lane: 1
     position: [20.0, 80.0]
     initial_speed: [10.0, 20.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 0
     position: [40.0, 100.0]
     initial_speed: [12.0, 22.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right
@@ -203,7 +199,7 @@ num_scenarios: 1
 #[test]
 fn test_parse_fixed_values() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 
@@ -218,14 +214,12 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 0
     position: 80.0
     initial_speed: 18.0
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right
@@ -262,7 +256,7 @@ num_scenarios: 1
 fn test_conflicting_constraints_have_no_model() {
     // Ego and NPC very close, but require huge min_distance — should be UNSAT
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 5.0
 
@@ -277,14 +271,12 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-1.0, 1.0]
   - id: npc
     role: npc
     lane: 0
     position: 52.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-1.0, 1.0]
     lane_changes:
       - direction: right
@@ -309,7 +301,7 @@ num_scenarios: 1
 #[test]
 fn test_zero_duration_scenario() {
     let yaml = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 0.0
 
@@ -324,14 +316,12 @@ actors:
     lane: 1
     position: 50.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
   - id: npc
     role: npc
     lane: 0
     position: 70.0
     initial_speed: 15.0
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right
@@ -362,7 +352,7 @@ num_scenarios: 1
 #[test]
 fn test_multi_scenario_cut_in_right() {
     let yaml = r"
-scenario_type: cut_in_right
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 
@@ -377,7 +367,6 @@ actors:
     lane: 0
     position: [45.0, 55.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -385,7 +374,6 @@ actors:
     lane: 1
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
@@ -402,7 +390,7 @@ num_scenarios: 2
     assert_eq!(scenarios.len(), 2, "num_scenarios: 2 must give 2 scenarios");
 
     for (i, s) in scenarios.iter().enumerate() {
-        assert_eq!(s.scenario_type, "cut_in_right");
+        assert_eq!(s.scenario_type, "enter_lead");
         assert!(s.actors.len() >= 2);
         println!(
             "  Scenario {i}: npc_px={:.2}",

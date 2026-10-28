@@ -23,7 +23,7 @@
 # Run:
 #   cargo run --release -- -i examples/bicycle_lane_change.yaml -o output/
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 coordinate_system: bicycle
 time_step: 0.1
 duration: 10.0
@@ -46,7 +46,6 @@ actors:
     position: 50.0
     initial_speed: 15.0
     acceleration: [-8.0, 3.0]
-    direction: 1
 
   - id: npc
     role: npc
@@ -55,7 +54,6 @@ actors:
     initial_speed: [16.0, 20.0]
     speed_limits: [16.0, 20.0]
     acceleration: [-8.0, 3.0]
-    direction: 1
     # Optional: Override default bicycle parameters for this actor
     # bicycle_params:
     #   wheelbase: 2.9              # Larger vehicle (e.g., SUV)

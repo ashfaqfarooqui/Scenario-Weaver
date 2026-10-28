@@ -68,6 +68,7 @@ fn test_road_files_are_valid_yaml() {
 
         let road: scenario_weaver::dsl::types::RoadSpec = serde_saphyr::from_str(&content)
             .unwrap_or_else(|_| panic!("should parse {}", filename));
+        let road = road.as_straight().expect("a straight road");
 
         assert_eq!(
             road.num_lanes, *expected_lanes,
@@ -110,7 +111,7 @@ fn test_bad_import_is_rejected() {
         (
             "file has no road",
             "  - ../roads/no_road.yaml",
-            "Import '../roads/no_road.yaml' has no `road:` key and no `num_lanes`",
+            "Import '../roads/no_road.yaml' has no `road:` key, no `num_lanes` and no `t_junction`",
         ),
     ];
 
@@ -133,12 +134,36 @@ fn test_imported_road_matches_file_content() {
     let road_content = std::fs::read_to_string(&road_file).unwrap();
     let road_direct: scenario_weaver::dsl::types::RoadSpec =
         serde_saphyr::from_str(&road_content).unwrap();
+    let road_direct = road_direct.as_straight().expect("a straight road");
 
     let fixture = ImportFixture::new("  - ../roads/4_lane_bidirectional.yaml");
     let spec = parse_yaml_file(&fixture.yaml).expect("should parse");
     let road_imported = spec.road.expect("should have road");
+    let road_imported = road_imported.as_straight().expect("a straight road");
 
     assert_eq!(road_imported.num_lanes, road_direct.num_lanes);
     assert_eq!(road_imported.lane_width, road_direct.lane_width);
     assert_eq!(road_imported.lane_directions, road_direct.lane_directions);
+}
+
+/// A flat road file with a `t_junction` key is read as the junction road, as a flat straight
+/// file is read as the straight road. `with_import.yaml` is a `cut_in_left` scenario, which
+/// has no path on a junction. Its validation error names the `t_junction` form, so the error
+/// shows that the import read the junction road. The import error for a file with no road is
+/// a different message.
+#[test]
+fn test_flat_t_junction_file_imports_as_junction_road() {
+    let fixture = ImportFixture::new("  - ../roads/junction.yaml");
+    fixture.write_road_file(
+        "junction.yaml",
+        "t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }\n",
+    );
+
+    let err = parse_yaml_file(&fixture.yaml)
+        .expect_err("enter_lead has no path on a junction, so validation must fail");
+    assert!(
+        matches!(&err, ScenarioGenError::InvalidSpec(msg)
+            if msg.contains("scenario type `enter_lead` does not accept a `t_junction` road")),
+        "expected the validation error for a t_junction road, got: {err:?}"
+    );
 }

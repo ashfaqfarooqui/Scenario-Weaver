@@ -19,7 +19,8 @@ use crate::solver::backend::{
     OptimizationTarget as BackendOptimizationTarget, OptimizerBackend, Z3Backend,
 };
 use crate::solver::diversity::{DimensionKind, DiversityPlan, StratumBound};
-use crate::solver::encoder_utils::real_from_f64;
+use crate::solver::encoder::EncoderAccessor;
+use crate::solver::encoder_utils::{position_on_path, real_from_f64};
 use crate::solver::{GenericEncoder, Z3Encoder};
 use z3::ast::{Bool, Real};
 use z3::{Config, SatResult};
@@ -234,7 +235,7 @@ where
         seed
     );
 
-    match spec.optimization_target {
+    match spec.resolved_optimization_target() {
         DslOptimizationTarget::None => drive_generation(
             num_scenarios,
             callback,
@@ -313,24 +314,34 @@ fn solve_with_ladder(
 /// Assert one scenario's stratum cell: a closed interval on each stratified `t = 0`
 /// variable.
 ///
-/// Reuses the encoder's existing coordinate-agnostic accessors rather than reaching into
-/// a backend: `get_position_x`/`get_velocity_x` map to longitudinal position/velocity in
-/// both the Cartesian and the bicycle encoder.
+/// Reuses the path accessors `get_s` and `get_s_dot` of the encoder rather than reaching into
+/// a backend. They give the same variables in the Cartesian and the bicycle encoder.
+///
+/// A position cell is in the units of the YAML `position`, thus it goes to the path of the
+/// actor first, as the start position does ([`position_on_path`]). On `road_bwd` the cell
+/// `[lo, hi]` of `x` is the cell `[L - hi, L - lo]` of `s`.
 fn assert_strata<B: Z3Backend + 'static>(encoder: &mut GenericEncoder<B>, strata: &[StratumBound]) {
     for stratum in strata {
         // Cloned out of the encoder first: the accessors borrow it immutably and
         // `assert_constraint` needs it mutably.
-        let var = match stratum.kind {
-            DimensionKind::LongitudinalPosition => {
-                encoder.get_position_x(&stratum.actor_id, 0).clone()
-            }
-            DimensionKind::LongitudinalVelocity => {
-                encoder.get_velocity_x(&stratum.actor_id, 0).clone()
-            }
+        let (var, (lo, hi)) = match stratum.kind {
+            DimensionKind::LongitudinalPosition => (
+                encoder.get_s(&stratum.actor_id, 0).clone(),
+                position_on_path(
+                    encoder.road_graph(),
+                    encoder.actor_path(&stratum.actor_id),
+                    stratum.lo,
+                    stratum.hi,
+                ),
+            ),
+            DimensionKind::LongitudinalVelocity => (
+                encoder.get_s_dot(&stratum.actor_id, 0).clone(),
+                (stratum.lo, stratum.hi),
+            ),
         };
 
-        let lo = real_from_f64(stratum.lo);
-        let hi = real_from_f64(stratum.hi);
+        let lo = real_from_f64(lo);
+        let hi = real_from_f64(hi);
         let cell = Bool::and(&[&var.ge(&lo), &var.le(&hi)]);
         encoder.assert_constraint(&cell);
     }
@@ -431,6 +442,10 @@ fn solve_one_optimized(
                 scenario.optimization = Some(OptimizationInfo {
                     target: format!("{:?}", dsl_target),
                     optimal_value: opt_val,
+                    actors: spec
+                        .optimize
+                        .as_ref()
+                        .map(|o| [o.actors[0].clone(), o.actors[1].clone()]),
                 });
 
                 Ok(SolveOutcome::Sat(Box::new(scenario)))
@@ -454,7 +469,7 @@ fn solve_one_optimized(
 /// no two scenarios are near-duplicates even on the ladder rungs where a stratum was
 /// dropped.
 ///
-/// Uses position_x and velocity_x for all coordinate systems (Cartesian and Bicycle both use x-axis).
+/// Uses `s` and `s_dot` for all coordinate systems (Cartesian and bicycle).
 ///
 /// The blocking clause is: !(actor1_equal AND actor2_equal AND ...)
 /// Which is equivalent to: (actor1_differs OR actor2_differs OR ...)
@@ -477,11 +492,15 @@ fn create_blocking_clause<B: Z3Backend + 'static>(
 
         // Block based on position_x and velocity_x (works for both Cartesian and Bicycle)
         let blocking_clause = {
-            let prev_px0 = actor_initial.position().x;
-            let prev_vx0 = actor_initial.velocity().vx;
+            // The encoder variables are `s` and `s_dot`. On the straight road they equal
+            // the world `x` and `vx`. On a junction path they do not.
+            let (prev_px0, prev_vx0) = actor_initial.frenet.as_ref().map_or(
+                (actor_initial.position().x, actor_initial.velocity().vx),
+                |f| (f.s, f.s_dot),
+            );
 
-            let actor_px0 = encoder.get_position_x(&actor.id, 0);
-            let actor_vx0 = encoder.get_velocity_x(&actor.id, 0);
+            let actor_px0 = encoder.get_s(&actor.id, 0);
+            let actor_vx0 = encoder.get_s_dot(&actor.id, 0);
 
             let prev_px0_z3 = real_from_f64(prev_px0);
             let prev_vx0_z3 = real_from_f64(prev_vx0);
@@ -502,8 +521,10 @@ fn create_blocking_clause<B: Z3Backend + 'static>(
 
             // For pedestrians, also block lateral (y-axis) initial conditions
             if actor.role == ActorRole::Pedestrian {
-                let prev_py0 = actor_initial.position().y;
-                let prev_vy0 = actor_initial.velocity().vy;
+                let (prev_py0, prev_vy0) = actor_initial.frenet.as_ref().map_or(
+                    (actor_initial.position().y, actor_initial.velocity().vy),
+                    |f| (f.d, f.d_dot),
+                );
 
                 let actor_py0 = encoder.get_position_y(&actor.id, 0);
                 let actor_vy0 = encoder.get_velocity_y(&actor.id, 0);
@@ -549,8 +570,9 @@ fn create_blocking_clause<B: Z3Backend + 'static>(
 
 #[cfg(test)]
 mod tests {
+    use super::test_support::standard_encoder;
     use super::*;
-    use crate::dsl::types::RoadSpec;
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::ltl::generator::LTLGenerator;
     use crate::test_support::cut_in_left_spec;
 
@@ -599,12 +621,12 @@ mod tests {
             scenario_type: "cut_in_left".to_string(),
             time_step: 0.5,
             duration: 1.0,
-            road: RoadSpec {
+            road: RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: 1,
                 lane_width: 3.5,
                 lane_directions: vec![1],
                 road_length: None,
-            },
+            }),
             actors: vec![],
             validation: crate::scenario::model::ValidationInfo {
                 min_ttc: None,
@@ -615,6 +637,7 @@ mod tests {
                 max_acceleration: 0.0,
                 max_deceleration: 0.0,
                 acceleration_violations: vec![],
+                pet: vec![],
             },
             optimization: None,
         }
@@ -717,6 +740,65 @@ mod tests {
         }
     }
 
+    /// The strata of an actor on `road_bwd` are cells of its YAML `position` (the world `x`)
+    /// and of its speed. `assert_strata` maps a position cell `[lo, hi]` to `[L - hi, L - lo]`
+    /// of `s` on `road_bwd`, as the start position is mapped. Thus each scenario starts the
+    /// oncoming actor inside the world cell and the speed cell that the plan gives it.
+    #[test]
+    fn strata_of_a_backward_actor_are_cells_of_its_world_position_and_speed() {
+        use crate::dsl::types::ValueOrRange;
+        use crate::test_support::{actor, road, spec};
+        let npc = crate::dsl::types::ActorSpec {
+            ..actor(
+                "npc",
+                ActorRole::Npc,
+                1,
+                ValueOrRange::Range([150.0, 180.0]),
+                ValueOrRange::Range([10.0, 14.0]),
+            )
+        };
+        let ego = actor(
+            "ego",
+            ActorRole::Ego,
+            0,
+            ValueOrRange::Value(0.0),
+            ValueOrRange::Value(12.0),
+        );
+        let spec = ScenarioSpec {
+            road: Some(road(vec![1, -1])),
+            num_scenarios: 3,
+            ..spec(crate::dsl::types::ScenarioType::Pass, vec![ego, npc])
+        };
+        let seed = crate::solver::diversity::DEFAULT_DIVERSITY_SEED;
+        let plan = DiversityPlan::new(&spec, 3, seed);
+        let scenarios = generate_scenarios(
+            &spec,
+            &LTLFormula::True,
+            3,
+            seed,
+            None::<fn(usize, &Scenario) -> Result<()>>,
+        )
+        .unwrap();
+        assert_eq!(scenarios.len(), 3);
+
+        for (i, scenario) in scenarios.iter().enumerate() {
+            let start = &scenario.get_actor("npc").unwrap().states[0];
+            for stratum in plan.strata_for(i, 0) {
+                let value = match stratum.kind {
+                    DimensionKind::LongitudinalPosition => start.position().x,
+                    DimensionKind::LongitudinalVelocity => -start.velocity().vx,
+                };
+                assert!(
+                    stratum.lo - 1e-6 <= value && value <= stratum.hi + 1e-6,
+                    "scenario {i}: npc {:?} = {value} is outside its cell [{}, {}]",
+                    stratum.kind,
+                    stratum.lo,
+                    stratum.hi
+                );
+            }
+        }
+    }
+
     #[test]
     fn test_blocking_clause() {
         let spec = create_test_spec();
@@ -794,5 +876,49 @@ mod tests {
 
         let different = (px1 - px2).abs() > 0.01 || (vx1 - vx2).abs() > 0.01;
         assert!(different, "Scenarios should be different");
+    }
+
+    /// The blocking clause compares the previous start with `s` and `s_dot`, the variables of
+    /// the encoder. On a junction path the world `x` is not `s`. A clause on `x` blocks
+    /// nothing. Thus a solve that pins every start to the previous start must be unsatisfiable.
+    #[test]
+    fn blocking_clause_blocks_the_previous_junction_start() {
+        let yaml = "scenario_type: turn_across_path\ntime_step: 0.25\nduration: 7.0\n\
+                    num_scenarios: 2\nroad:\n  t_junction: { lane_width: 3.5, corner: 2.0, \
+                    arm_length: 50.0 }\npet: { min: 1.0 }\nactors:\n  \
+                    - { id: ego, role: ego, distance_to_zone: [8.0, 15.0], \
+                    initial_speed: [3.0, 5.0], acceleration: [-3.0, 2.0] }\n  \
+                    - { id: npc, role: npc, distance_to_zone: [5.0, 15.0], \
+                    initial_speed: [6.0, 9.0], acceleration: [-3.0, 2.0] }\n";
+        let spec = crate::dsl::parser::parse_yaml(yaml).expect("a valid junction spec");
+        let first = z3::with_z3_config(&Config::new(), || {
+            let encoder = standard_encoder(spec.clone());
+            assert_eq!(encoder.check(), SatResult::Sat);
+            let model = encoder.get_model().expect("a model");
+            encoder.extract_scenario(&model).expect("a scenario")
+        });
+        z3::with_z3_config(&Config::new(), || {
+            let mut encoder = standard_encoder(spec.clone());
+            for actor in &spec.actors {
+                let frenet = first.get_actor(&actor.id).expect("an actor").states[0]
+                    .frenet
+                    .clone()
+                    .expect("a path frame");
+                let s = encoder.get_s(&actor.id, 0).eq(real_from_f64(frenet.s));
+                let s_dot = encoder
+                    .get_s_dot(&actor.id, 0)
+                    .eq(real_from_f64(frenet.s_dot));
+                encoder.assert_constraint(&s);
+                encoder.assert_constraint(&s_dot);
+            }
+            assert_eq!(
+                encoder.check(),
+                SatResult::Sat,
+                "the previous start must be possible before the blocking clause"
+            );
+            let blocking = create_blocking_clause(&encoder, &first).expect("a clause");
+            encoder.assert_constraint(&blocking);
+            assert_eq!(encoder.check(), SatResult::Unsat);
+        });
     }
 }

@@ -1,25 +1,35 @@
 //! OpenDRIVE (.xodr) road network export
 //!
 //! Converts the internal `RoadSpec` into an OpenDRIVE 1.7 road network file.
-//! The output describes a single straight road with lanes matching the
-//! scenario specification.  Simulators like CARLA can load this alongside
-//! the companion .xosc file.
+//! For a straight road, the output describes a single straight road with lanes
+//! matching the scenario specification. For a `t_junction` road, the output has
+//! three arm roads, one connecting road for each path through the junction, and
+//! one `<junction>` (see [`JunctionLayout`]). Simulators like CARLA can load this
+//! alongside the companion .xosc file.
 
+use crate::dsl::types::{RoadSpec, RulesSpec, DEFAULT_ROAD_LENGTH_PER_SECOND};
 use crate::error::{Result, ScenarioGenError};
-use crate::scenario::lane_ids::lane_index_to_xodr_id;
+use crate::scenario::lane_ids::{
+    lane_index_to_xodr_id, JunctionLayout, JunctionRoad, RoadEnd, RoadLink, XODR_JUNCTION_ID,
+};
 use crate::scenario::model::Scenario;
-use crate::solver::encoder::SIDEWALK_WIDTH;
 use opendrive::{
     core::{additional_data::AdditionalData, header::Header, OpenDrive},
+    junction::{
+        connection::Connection, contact_point::ContactPoint,
+        lane_link::LaneLink as JunctionLaneLink, Junction,
+    },
     lane::{
         center::Center,
         center_lane::CenterLane,
         lane_choice::LaneChoice,
+        lane_link::LaneLink,
         lane_section::LaneSection,
         lane_type::LaneType,
         lanes::Lanes,
         left::Left,
         left_lane::LeftLane,
+        predecessor_successor::PredecessorSuccessor as LaneEnd,
         right::Right,
         right_lane::RightLane,
         road_mark::{color::Color, type_simplified::TypeSimplified, RoadMark},
@@ -27,7 +37,12 @@ use opendrive::{
         Lane,
     },
     road::{
-        geometry::{geometry_type::GeometryType, line::Line, plan_view::PlanView, Geometry},
+        element_type::ElementType,
+        geometry::{
+            arc::Arc, geometry_type::GeometryType, line::Line, plan_view::PlanView, Geometry,
+        },
+        link::Link,
+        predecessor_successor::PredecessorSuccessor,
         road_type::RoadType,
         road_type_e::RoadTypeE,
         speed::{MaxSpeed, Speed},
@@ -35,42 +50,45 @@ use opendrive::{
         Road,
     },
 };
-use uom::si::{angle::radian, f64::Angle, f64::Length, length::meter};
+use uom::si::{
+    angle::radian, curvature::radian_per_meter, f64::Angle, f64::Curvature, f64::Length,
+    length::meter,
+};
 use vec1::{vec1, Size0Error, Vec1};
 
 /// Export a scenario to OpenDRIVE XML format
 ///
-/// Generates a single straight road whose lane count, width, and directions
-/// match the scenario's `RoadSpec`.  The road's longitudinal extent covers at
-/// least `RoadSpec::road_length` (when set) and always covers every actor's
-/// observed `x` position, including negative `x` from backward-direction
-/// actors (M12).
+/// For a straight road, generates a single straight road whose lane count,
+/// width, and directions match the scenario's `RoadSpec`.  The road's
+/// longitudinal extent covers at least `RoadSpec::road_length` (when set) and
+/// always covers every actor's observed `x` position, including negative `x`
+/// from backward-direction actors (M12).
+///
+/// For a `t_junction` road, generates the roads of [`JunctionLayout`] and one
+/// `<junction>` (see [`export_junction`]).
+///
+/// `rules` is the `rules:` block of the spec that made the scenario. The sidewalk
+/// width and the fallback road length read it.
 ///
 /// # Errors
-/// Returns an error if XML serialization fails.
-pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
-    let (start_x, road_length) = compute_road_geometry(scenario);
-
-    let header = Header {
-        rev_major: 1,
-        rev_minor: 7,
-        name: Some(scenario.scenario_type.clone()),
-        version: Some("1.0".to_string()),
-        date: Some(chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string()),
-        vendor: Some("ScenarioWeaver".to_string()),
-        ..Default::default()
+/// Returns an error if XML serialization fails, or if the junction road does not
+/// compile.
+pub fn export_to_xodr(scenario: &Scenario, rules: &RulesSpec) -> Result<String> {
+    let road = match &scenario.road {
+        RoadSpec::Straight(road) => road,
+        RoadSpec::TJunction(junction) => {
+            return export_junction(scenario, &JunctionLayout::t_junction(junction)?);
+        }
     };
+    let (start_x, road_length) = road_geometry(scenario, rules.road_length_per_second);
+
+    let header = header(scenario);
 
     // Place the reference line at y = n_forward * lane_width so that forward
     // (right) lanes project downward into y > 0 space, matching the scenario's
     // lane coordinate formula: py = lane * lane_width + lane_width/2.
-    let n_forward = scenario
-        .road
-        .lane_directions
-        .iter()
-        .filter(|&&d| d == 1)
-        .count();
-    let reference_y = n_forward as f64 * scenario.road.lane_width;
+    let n_forward = road.lane_directions.iter().filter(|&&d| d == 1).count();
+    let reference_y = n_forward as f64 * road.lane_width;
 
     let geometry = Geometry {
         s: Length::new::<meter>(0.0),
@@ -87,13 +105,20 @@ pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
         additional_data: AdditionalData::default(),
     };
 
-    let lane_section = build_lane_section(scenario)?;
+    let lane_section = build_lane_section(scenario, rules.sidewalk_width)?;
 
     let lanes = Lanes {
         lane_offset: vec![],
         lane_section: vec1![lane_section],
         additional_data: AdditionalData::default(),
     };
+
+    let max_speed = scenario
+        .actors
+        .iter()
+        .flat_map(|a| a.states.iter())
+        .map(|s| s.cartesian.velocity.vx.abs())
+        .fold(0.0_f64, f64::max);
 
     let road = Road {
         id: "0".to_string(),
@@ -102,7 +127,7 @@ pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
         name: Some(scenario.scenario_type.clone()),
         rule: None,
         link: None,
-        r#type: vec![road_type(scenario)],
+        r#type: vec![road_type(max_speed)],
         plan_view,
         elevation_profile: None,
         lateral_profile: None,
@@ -118,8 +143,228 @@ pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
     opendrive.header = header;
     opendrive.road.push(road);
 
+    to_xml(&opendrive)
+}
+
+/// The `<header>` of the XODR of `scenario`.
+fn header(scenario: &Scenario) -> Header {
+    Header {
+        rev_major: 1,
+        rev_minor: 7,
+        name: Some(scenario.scenario_type.clone()),
+        version: Some("1.0".to_string()),
+        date: Some(chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string()),
+        vendor: Some("ScenarioWeaver".to_string()),
+        ..Default::default()
+    }
+}
+
+fn to_xml(opendrive: &OpenDrive) -> Result<String> {
     opendrive.to_xml_string().map_err(|e| {
         ScenarioGenError::ExtractionFailed(format!("OpenDRIVE serialization failed: {e}"))
+    })
+}
+
+/// The XODR of a junction road: each road of `layout`, and one `<junction>`
+/// with one `<connection>` for each connecting road.
+///
+/// - An arm has `junction="-1"` and a `<predecessor>` or `<successor>` of
+///   `elementType="junction"` at each end that touches the junction. Its lanes
+///   have no `<link>`: ASAM OpenDRIVE says to omit the lane link of a lane that
+///   ends in a junction.
+/// - A connecting road has `junction` set to [`XODR_JUNCTION_ID`], and a
+///   `<predecessor>` and a `<successor>` of `elementType="road"` with a
+///   `contactPoint`. Its lane -1 links to the lanes before and after it.
+/// - Each `<connection>` has `contactPoint="start"`: each connecting road
+///   starts at its incoming road. Its `<laneLink>` goes from the lane of the
+///   incoming road to lane -1.
+///
+/// The speed limit of each road comes from the fastest speed of any actor, as
+/// on the straight road. A junction road has no sidewalk.
+fn export_junction(scenario: &Scenario, layout: &JunctionLayout) -> Result<String> {
+    let max_speed = scenario
+        .actors
+        .iter()
+        .flat_map(|a| a.states.iter())
+        .map(|s| s.cartesian.velocity.vx.hypot(s.cartesian.velocity.vy))
+        .fold(0.0_f64, f64::max);
+
+    let mut opendrive = OpenDrive {
+        header: header(scenario),
+        ..Default::default()
+    };
+    for road in &layout.roads {
+        opendrive.road.push(junction_road(road, max_speed)?);
+    }
+
+    let connections: Vec<Connection> = layout
+        .roads
+        .iter()
+        .filter(|road| road.in_junction)
+        .filter_map(|road| match &road.predecessor {
+            Some(RoadLink::Road {
+                road_id, lane_id, ..
+            }) => Some((road, road_id, *lane_id)),
+            _ => None,
+        })
+        .enumerate()
+        .map(|(i, (road, incoming, from))| Connection {
+            predecessor: None,
+            successor: None,
+            lane_link: vec![JunctionLaneLink { from, to: -1 }],
+            connecting_road: Some(road.id.to_string()),
+            contact_point: Some(ContactPoint::Start),
+            id: i.to_string(),
+            incoming_road: Some(incoming.to_string()),
+            linked_road: None,
+            r#type: None,
+        })
+        .collect();
+    opendrive.junction.push(Junction {
+        connection: Vec1::try_from_vec(connections).map_err(|_: Size0Error| {
+            ScenarioGenError::ExtractionFailed("the junction has no connection".to_string())
+        })?,
+        priority: vec![],
+        controller: vec![],
+        surface: None,
+        id: XODR_JUNCTION_ID.to_string(),
+        main_road: None,
+        name: Some(scenario.road.form().to_string()),
+        orientation: None,
+        s_end: None,
+        s_start: None,
+        r#type: None,
+        additional_data: AdditionalData::default(),
+    });
+
+    to_xml(&opendrive)
+}
+
+/// One `<road>` of a junction XODR. See [`export_junction`].
+fn junction_road(road: &JunctionRoad, max_speed: f64) -> Result<Road> {
+    let mut s = 0.0;
+    let geometry: Vec<Geometry> = road
+        .reference
+        .iter()
+        .map(|seg| {
+            let geometry = Geometry {
+                s: Length::new::<meter>(s),
+                x: Length::new::<meter>(seg.start.x),
+                y: Length::new::<meter>(seg.start.y),
+                hdg: Angle::new::<radian>(seg.start.heading),
+                length: Length::new::<meter>(seg.length),
+                r#type: if seg.curvature == 0.0 {
+                    GeometryType::Line(Line {})
+                } else {
+                    GeometryType::Arc(Arc {
+                        curvature: Curvature::new::<radian_per_meter>(seg.curvature),
+                    })
+                },
+                additional_data: AdditionalData::default(),
+            };
+            s += seg.length;
+            geometry
+        })
+        .collect();
+    let geometry = Vec1::try_from_vec(geometry).map_err(|_: Size0Error| {
+        ScenarioGenError::ExtractionFailed(format!("road {} has no geometry", road.id))
+    })?;
+
+    let link_end = |link: &Option<RoadLink>| {
+        link.as_ref().map(|link| match link {
+            RoadLink::Junction => PredecessorSuccessor {
+                contact_point: None,
+                element_dir: None,
+                element_id: XODR_JUNCTION_ID.to_string(),
+                element_s: None,
+                element_type: Some(ElementType::Junction),
+            },
+            RoadLink::Road {
+                road_id, contact, ..
+            } => PredecessorSuccessor {
+                contact_point: Some(match contact {
+                    RoadEnd::Start => ContactPoint::Start,
+                    RoadEnd::End => ContactPoint::End,
+                }),
+                element_dir: None,
+                element_id: road_id.to_string(),
+                element_s: None,
+                element_type: Some(ElementType::Road),
+            },
+        })
+    };
+    let link = Link {
+        predecessor: link_end(&road.predecessor),
+        successor: link_end(&road.successor),
+        additional_data: AdditionalData::default(),
+    };
+
+    let lane_end = |link: &Option<RoadLink>| match link {
+        Some(RoadLink::Road { lane_id, .. }) => vec![LaneEnd { id: *lane_id }],
+        _ => vec![],
+    };
+    let mut right_lane = driving_lane(road.lane_width);
+    if road.in_junction {
+        right_lane.link = Some(LaneLink {
+            predecessor: lane_end(&road.predecessor),
+            successor: lane_end(&road.successor),
+            additional_data: AdditionalData::default(),
+        });
+    }
+    let left = road.has_left_lane.then(|| Left {
+        lane: vec1![LeftLane {
+            id: 1,
+            base: driving_lane(road.lane_width),
+        }],
+        additional_data: AdditionalData::default(),
+    });
+    let mut centre = center_lane();
+    if !road.has_left_lane {
+        centre.lane.first_mut().base.road_mark.clear();
+    }
+    let lane_section = LaneSection {
+        s: 0.0,
+        single_side: None,
+        left,
+        center: centre,
+        right: Some(Right {
+            lane: vec1![RightLane {
+                id: -1,
+                base: right_lane,
+            }],
+            additional_data: AdditionalData::default(),
+        }),
+        additional_data: AdditionalData::default(),
+    };
+
+    Ok(Road {
+        id: road.id.to_string(),
+        junction: if road.in_junction {
+            XODR_JUNCTION_ID.to_string()
+        } else {
+            "-1".to_string()
+        },
+        length: Length::new::<meter>(road.length()),
+        name: Some(road.name.to_string()),
+        rule: None,
+        link: (link.predecessor.is_some() || link.successor.is_some()).then_some(link),
+        r#type: vec![road_type(max_speed)],
+        plan_view: PlanView {
+            geometry,
+            additional_data: AdditionalData::default(),
+        },
+        elevation_profile: None,
+        lateral_profile: None,
+        lanes: Lanes {
+            lane_offset: vec![],
+            lane_section: vec1![lane_section],
+            additional_data: AdditionalData::default(),
+        },
+        objects: None,
+        signals: None,
+        surface: None,
+        railroad: None,
+        additional_data: AdditionalData::default(),
     })
 }
 
@@ -143,11 +388,22 @@ pub fn export_to_xodr(scenario: &Scenario) -> Result<String> {
 /// `pub(crate)` so `xosc_exporter::lane_position` can compute the same
 /// `s = world_x - start_x` the `.xodr`'s own `s=0` uses, instead of assuming
 /// `start_x == 0`.
+///
+/// This form uses the default `rules.road_length_per_second`. The start `x` does not
+/// depend on it, and `xosc_exporter` reads only the start `x`.
 pub(crate) fn compute_road_geometry(scenario: &Scenario) -> (f64, f64) {
+    road_geometry(scenario, DEFAULT_ROAD_LENGTH_PER_SECOND)
+}
+
+/// [`compute_road_geometry`] with the road length per second of the scenario's rules.
+/// The spec length is `road_length`, or `duration * road_length_per_second` when
+/// `road_length` is `None`.
+fn road_geometry(scenario: &Scenario, road_length_per_second: f64) -> (f64, f64) {
     let spec_length = scenario
         .road
+        .expect_straight()
         .road_length
-        .unwrap_or(scenario.duration * 30.0);
+        .unwrap_or(scenario.duration * road_length_per_second);
 
     let mut bounds: Option<(f64, f64)> = None;
     for actor in &scenario.actors {
@@ -180,19 +436,20 @@ pub(crate) fn compute_road_geometry(scenario: &Scenario) -> (f64, f64) {
 
 /// Determine the (right, left) sidewalk widths needed to cover every actor's
 /// observed lateral excursion off the drivable surface, floored at
-/// `SIDEWALK_WIDTH`.
+/// `sidewalk_width` (`rules.sidewalk_width`).
 ///
 /// The right sidewalk covers `py < 0`; the left covers
 /// `py > num_lanes * lane_width`. `OnSidewalk`'s bound in
 /// `src/solver/encoder.rs` only pins the single instant an `eventually`
 /// proposition is satisfied — nothing stops the pedestrian from drifting
 /// further before or after that instant — so the exporter cannot assume the
-/// excursion stays within `SIDEWALK_WIDTH` and must measure it directly, the
+/// excursion stays within the sidewalk width and must measure it directly, the
 /// same way `compute_road_geometry` measures the longitudinal extent (M12).
-fn sidewalk_widths(scenario: &Scenario) -> (f64, f64) {
+fn sidewalk_widths(scenario: &Scenario, sidewalk_width: f64) -> (f64, f64) {
     const MARGIN: f64 = 0.5;
 
-    let road_width = scenario.road.num_lanes as f64 * scenario.road.lane_width;
+    let road = scenario.road.expect_straight();
+    let road_width = road.num_lanes as f64 * road.lane_width;
     let mut max_right_excess = 0.0_f64; // py < 0, magnitude of overshoot
     let mut max_left_excess = 0.0_f64; // py > road_width, magnitude of overshoot
 
@@ -208,24 +465,18 @@ fn sidewalk_widths(scenario: &Scenario) -> (f64, f64) {
     }
 
     (
-        (max_right_excess + MARGIN).max(SIDEWALK_WIDTH),
-        (max_left_excess + MARGIN).max(SIDEWALK_WIDTH),
+        (max_right_excess + MARGIN).max(sidewalk_width),
+        (max_left_excess + MARGIN).max(sidewalk_width),
     )
 }
 
 /// Build the `<type>` element carrying the road's speed limit.
 ///
-/// The limit is derived from the fastest longitudinal speed any actor
-/// actually reaches, rounded up to the next 5 m/s (minimum 30 m/s), so the
+/// `max_speed` is the fastest speed any actor actually reaches: the
+/// longitudinal speed on the straight road, the speed on a junction. The limit
+/// is that speed rounded up to the next 5 m/s (minimum 30 m/s), so the
 /// exported limit is never lower than what the trajectories require.
-fn road_type(scenario: &Scenario) -> RoadType {
-    let max_speed = scenario
-        .actors
-        .iter()
-        .flat_map(|a| a.states.iter())
-        .map(|s| s.cartesian.velocity.vx.abs())
-        .fold(0.0_f64, f64::max);
-
+fn road_type(max_speed: f64) -> RoadType {
     let limit = ((max_speed / 5.0).ceil() * 5.0).max(30.0);
 
     RoadType {
@@ -288,36 +539,18 @@ fn center_road_mark() -> RoadMark {
 /// both sides — the region `OnSidewalk` bounds its half-plane to in
 /// `src/solver/encoder.rs` — so a pedestrian standing there is on something
 /// the `.xodr` actually describes. Its width is
-/// `max(SIDEWALK_WIDTH, observed excursion + margin)` (see
-/// [`sidewalk_widths`]): `SIDEWALK_WIDTH` bounds where `OnSidewalk` can
+/// `max(rules.sidewalk_width, observed excursion + margin)` (see
+/// [`sidewalk_widths`]): `rules.sidewalk_width` bounds where `OnSidewalk` can
 /// become true, but that is a pointwise ("eventually") proposition, not an
 /// "always" one, so nothing stops a pedestrian from drifting further after
 /// satisfying it — the exporter widens the drawn sidewalk to cover whatever
 /// the trajectory actually does, the same trajectory-driven pattern used for
 /// road length.
-fn build_lane_section(scenario: &Scenario) -> Result<LaneSection> {
-    let road = &scenario.road;
-    let (right_sidewalk_width, left_sidewalk_width) = sidewalk_widths(scenario);
+fn build_lane_section(scenario: &Scenario, sidewalk_width: f64) -> Result<LaneSection> {
+    let road = scenario.road.expect_straight();
+    let (right_sidewalk_width, left_sidewalk_width) = sidewalk_widths(scenario, sidewalk_width);
 
-    let center = Center {
-        lane: vec1![CenterLane {
-            id: 0,
-            base: Lane {
-                link: None,
-                choice: vec![],
-                road_mark: vec![center_road_mark()],
-                material: vec![],
-                speed: vec![],
-                access: vec![],
-                height: vec![],
-                rule: vec![],
-                level: Some(false),
-                r#type: LaneType::None,
-                additional_data: AdditionalData::default(),
-            },
-        }],
-        additional_data: AdditionalData::default(),
-    };
+    let center = center_lane();
 
     let mut right_lanes: Vec<RightLane> = Vec::new(); // forward (+1) → negative IDs
     let mut left_lanes: Vec<LeftLane> = Vec::new(); // backward (−1) → positive IDs
@@ -384,6 +617,29 @@ fn build_lane_section(scenario: &Scenario) -> Result<LaneSection> {
     })
 }
 
+/// The centre lane (id 0) with a solid yellow mark.
+fn center_lane() -> Center {
+    Center {
+        lane: vec1![CenterLane {
+            id: 0,
+            base: Lane {
+                link: None,
+                choice: vec![],
+                road_mark: vec![center_road_mark()],
+                material: vec![],
+                speed: vec![],
+                access: vec![],
+                height: vec![],
+                rule: vec![],
+                level: Some(false),
+                r#type: LaneType::None,
+                additional_data: AdditionalData::default(),
+            },
+        }],
+        additional_data: AdditionalData::default(),
+    }
+}
+
 /// Build a driving lane with constant width (polynomial a=width, b=c=d=0).
 fn driving_lane(lane_width: f64) -> Lane {
     Lane {
@@ -433,8 +689,9 @@ fn sidewalk_lane(width: f64) -> Lane {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::RoadSpec;
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::scenario::model::Scenario;
+    use crate::solver::encoder::SIDEWALK_WIDTH;
     use uom::si::length::meter;
 
     fn make_scenario(directions: Vec<i32>, road_length: Option<f64>) -> Scenario {
@@ -442,19 +699,19 @@ mod tests {
             "test".to_string(),
             0.1,
             10.0,
-            RoadSpec {
+            RoadSpec::Straight(StraightRoadSpec {
                 num_lanes: directions.len(),
                 lane_width: 3.5,
                 lane_directions: directions,
                 road_length,
-            },
+            }),
         )
     }
 
     /// Parses the exported XML back with `opendrive` and returns
     /// `(road length, right driving lane ids, left driving lane ids)`.
     fn parse_driving_lanes(scenario: &Scenario) -> (f64, Vec<i64>, Vec<i64>) {
-        let xml = export_to_xodr(scenario).expect("export succeeded");
+        let xml = export_to_xodr(scenario, &RulesSpec::default()).expect("export succeeded");
         let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
         let road = &doc.road[0];
         let section = road.lanes.lane_section.first();
@@ -539,7 +796,7 @@ mod tests {
         );
 
         // The exported geometry's x must match start_x exactly (s=0 there).
-        let xml = export_to_xodr(&scenario).expect("export succeeded");
+        let xml = export_to_xodr(&scenario, &RulesSpec::default()).expect("export succeeded");
         let doc =
             opendrive::core::OpenDrive::from_xml_str(&xml).expect("xodr round-trips through parse");
         let geom_x = doc.road[0].plan_view.geometry[0]
@@ -575,7 +832,7 @@ mod tests {
         ));
         scenario.add_actor(ped);
 
-        let (right_width, left_width) = sidewalk_widths(&scenario);
+        let (right_width, left_width) = sidewalk_widths(&scenario, SIDEWALK_WIDTH);
         // Excess beyond road_width=7.0 is 20.0-7.0=13.0; must be covered plus margin.
         assert!(
             left_width >= 13.0,
@@ -583,5 +840,42 @@ mod tests {
         );
         // Right side never visited: stays at the SIDEWALK_WIDTH floor.
         assert!((right_width - SIDEWALK_WIDTH).abs() < 1e-9);
+    }
+
+    /// `rules.sidewalk_width` sets the exported sidewalk width, and
+    /// `rules.road_length_per_second` sets the fallback road length.
+    #[test]
+    fn test_rules_set_sidewalk_width_and_fallback_length() {
+        let scenario = make_scenario(vec![1, 1], None); // duration 10 s, no actors
+        let rules = RulesSpec {
+            sidewalk_width: 3.0,
+            road_length_per_second: 20.0,
+            ..RulesSpec::default()
+        };
+        let xml = export_to_xodr(&scenario, &rules).expect("export succeeded");
+        let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
+        let road = &doc.road[0];
+        let section = road.lanes.lane_section.first();
+        let right = section
+            .right
+            .iter()
+            .flat_map(|r| r.lane.iter())
+            .map(|l| &l.base);
+        let left = section
+            .left
+            .iter()
+            .flat_map(|l| l.lane.iter())
+            .map(|l| &l.base);
+        let widths: Vec<f64> = right
+            .chain(left)
+            .filter(|l| matches!(l.r#type, LaneType::Sidewalk))
+            .flat_map(|l| l.choice.iter())
+            .filter_map(|c| match c {
+                LaneChoice::Width(w) => Some(w.a),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(widths, vec![3.0, 3.0]);
+        assert!((road.length.get::<meter>() - 200.0).abs() < 1e-9);
     }
 }

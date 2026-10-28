@@ -3,7 +3,7 @@
 //! This module provides common helper functions used by both CartesianEncoder
 //! and BicycleEncoder to reduce code duplication.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use z3::ast::{Bool, Int, Real};
 use z3::Model;
 
@@ -11,6 +11,142 @@ use crate::dsl::types::{
     lane_change_start_past_horizon, ActorRole, LaneChangeDirection, ScenarioSpec,
 };
 use crate::error::{Result, ScenarioGenError};
+use crate::road::{Interval, LaneGraph, PairRelation, Path, STRAIGHT_FWD};
+use crate::solver::backend::Z3Backend;
+
+/// How the lanes of a path lie across it, in `d`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum LateralFrame {
+    /// The lanes are side by side (the straight road). `step` is the change of `d` from one
+    /// lane index to the next: `w` on a path with its lanes to the left of the reference
+    /// line (`road_fwd`, lane `i` is `[i·w, (i+1)·w]`), and `-w` on a path with its lanes to
+    /// the right (`road_bwd`, lane `i` is `[-(i+1)·w, -i·w]`). The centre of lane `i` is
+    /// `d = i·step + step/2`. The lane variable can change.
+    SideBySide {
+        lane_width: f64,
+        lanes: usize,
+        step: f64,
+    },
+    /// The lanes follow each other in `s`, in one band of `d` (a junction path). `d` stays
+    /// in the band and the lane variable keeps one value. The encoder does not encode a lane
+    /// change on such a path (DESIGN.md, *Scope -> Out*).
+    OneBand { band: Interval },
+}
+
+/// How the lanes of `path` lie across it. `graph` is the lane graph that holds `path`.
+pub(crate) fn lateral_frame(graph: &LaneGraph, path: &Path) -> LateralFrame {
+    // A compiled path has at least one lane.
+    let first = &path.lanes[0];
+    if path.lanes.iter().all(|pl| pl.s == first.s) {
+        let lane_width = graph.band_width(&path.id, 0);
+        // The first band of a path with its lanes to the right ends at `d = 0`.
+        let step = if first.d.hi <= 0.0 {
+            -lane_width
+        } else {
+            lane_width
+        };
+        LateralFrame::SideBySide {
+            lane_width,
+            lanes: path.lanes.len(),
+            step,
+        }
+    } else {
+        LateralFrame::OneBand {
+            band: path.lanes.iter().fold(first.d, |band, pl| band.hull(pl.d)),
+        }
+    }
+}
+
+impl LateralFrame {
+    /// The change of the lane index for one lane change in `direction`. A `Right` lane change
+    /// moves the actor to the lane at the larger `d` on its path, and a `Left` lane change to
+    /// the lane at the smaller `d`. Thus `Right` is the next lane index on `road_fwd` and the
+    /// lane index before on `road_bwd`. A path with one band has no lane change, and the
+    /// change is 0.
+    pub(crate) fn lane_change_delta(self, direction: LaneChangeDirection) -> i64 {
+        let LateralFrame::SideBySide { step, .. } = self else {
+            return 0;
+        };
+        let toward_larger_d = match direction {
+            LaneChangeDirection::Right => 1,
+            LaneChangeDirection::Left => -1,
+        };
+        if step > 0.0 {
+            toward_larger_d
+        } else {
+            -toward_larger_d
+        }
+    }
+
+    /// The interval of `d` that the lanes of the path cover: `[0, n·w]` on `road_fwd` and
+    /// `[-n·w, 0]` on `road_bwd`, for `n` lanes side by side. On a path with one band, the band.
+    pub(crate) fn cross_section(self) -> Interval {
+        match self {
+            LateralFrame::SideBySide {
+                lane_width,
+                lanes,
+                step,
+            } => {
+                let width = lanes as f64 * lane_width;
+                if step > 0.0 {
+                    Interval::new(0.0, width)
+                } else {
+                    Interval::new(-width, 0.0)
+                }
+            }
+            LateralFrame::OneBand { band } => band,
+        }
+    }
+}
+
+/// The [`LateralFrame`] of the path of the actor `actor_id` of `spec`. `None` if the road of
+/// `spec` does not compile or the actor has no path. Validation rejects such a spec.
+pub(crate) fn actor_lateral_frame(spec: &ScenarioSpec, actor_id: &str) -> Option<LateralFrame> {
+    let graph = crate::road::lane_graph(spec).ok()?;
+    let paths = crate::solver::encoder::actor_paths(spec);
+    let path = graph.path(paths.get(actor_id)?)?;
+    Some(lateral_frame(&graph, path))
+}
+
+/// The `s` interval on `path` of the YAML start position `[lo, hi]` of an actor.
+///
+/// On the straight road the YAML gives the position as the world `x`, which is `s` on
+/// `road_fwd`. A path that is `Opposing { length }` to `road_fwd` (`road_bwd`) has
+/// `s = length - x`, thus the interval is `[length - hi, length - lo]`. On each other path the
+/// position is `s` already (on a junction path the parser gives it from `distance_to_zone`).
+pub(crate) fn position_on_path(graph: &LaneGraph, path: &str, lo: f64, hi: f64) -> (f64, f64) {
+    match graph.relation(STRAIGHT_FWD, path) {
+        Some(PairRelation::Opposing { length }) => (length - hi, length - lo),
+        _ => (lo, hi),
+    }
+}
+
+/// Assert the bounds of the lane variable of one actor over `lanes[..=horizon]`. With lanes
+/// side by side, the variable is in `0..=lanes-1`. In one band, it keeps the value of step 0.
+pub(crate) fn assert_lane_bounds<B: Z3Backend>(
+    backend: &B,
+    frame: LateralFrame,
+    lanes: &[Int],
+    horizon: usize,
+) {
+    match frame {
+        LateralFrame::SideBySide {
+            lanes: num_lanes, ..
+        } => {
+            let zero_lane = Int::from_i64(0);
+            let max_lane = Int::from_i64((num_lanes - 1) as i64);
+            for lane_var in &lanes[..=horizon] {
+                backend.assert(&lane_var.ge(&zero_lane));
+                backend.assert(&lane_var.le(&max_lane));
+            }
+        }
+        LateralFrame::OneBand { .. } => {
+            for lane_var in &lanes[1..=horizon] {
+                backend.assert(&lane_var.eq(&lanes[0]));
+            }
+        }
+    }
+}
 
 /// Resolved lane change timing for an actor, expressed as discrete time-step indices.
 #[derive(Debug, Clone)]
@@ -282,7 +418,6 @@ pub struct VehicleInitialState {
     pub accel_min: f64,
     pub accel_max: f64,
     pub role: ActorRole,
-    pub direction: i32,
 }
 
 /// Collect [`VehicleInitialState`] for every non-pedestrian actor in `spec`.
@@ -290,22 +425,41 @@ pub struct VehicleInitialState {
 /// Pedestrians are excluded because both encoders route them through the
 /// separate `encode_pedestrian_initial_state` path instead of
 /// `encode_actor_initial_state`.
-#[must_use]
-pub fn collect_vehicle_initial_state(spec: &ScenarioSpec) -> Vec<VehicleInitialState> {
+///
+/// `pos_min` and `pos_max` are `s` on the path of the actor in `paths`
+/// ([`position_on_path`]). The speeds are magnitudes: each vehicle has `s_dot >= 0` on its
+/// path (D8 (c)).
+pub(crate) fn collect_vehicle_initial_state(
+    spec: &ScenarioSpec,
+    graph: &LaneGraph,
+    paths: &BTreeMap<String, Path>,
+) -> Vec<VehicleInitialState> {
     spec.actors
         .iter()
         .filter(|actor| actor.role != ActorRole::Pedestrian)
-        .map(|actor| VehicleInitialState {
-            actor_id: actor.id.clone(),
-            lane: actor.lane,
-            pos_min: actor.position.min(),
-            pos_max: actor.position.max(),
-            speed_min: actor.initial_speed.min(),
-            speed_max: actor.initial_speed.max(),
-            accel_min: actor.acceleration.min(),
-            accel_max: actor.acceleration.max(),
-            role: actor.role,
-            direction: actor.direction,
+        .map(|actor| {
+            let (pos_min, pos_max) =
+                paths
+                    .get(&actor.id)
+                    .map_or((actor.position.min(), actor.position.max()), |path| {
+                        position_on_path(
+                            graph,
+                            &path.id,
+                            actor.position.min(),
+                            actor.position.max(),
+                        )
+                    });
+            VehicleInitialState {
+                actor_id: actor.id.clone(),
+                lane: actor.lane,
+                pos_min,
+                pos_max,
+                speed_min: actor.initial_speed.min(),
+                speed_max: actor.initial_speed.max(),
+                accel_min: actor.acceleration.min(),
+                accel_max: actor.acceleration.max(),
+                role: actor.role,
+            }
         })
         .collect()
 }
@@ -467,6 +621,49 @@ pub fn encode_same_lane_constraint(
 
     // Consider "same lane" if either discrete lanes match OR y-positions are close
     Bool::or(&[&same_lane_discrete, &y_proximity])
+}
+
+/// The curve speed cap of one actor: for each curved segment `[lo, hi]` of curvature `κ` in
+/// `profile` and each step pair `(t, t + 1)`, the rule
+/// `[s[t], s[t+1]] ∩ [lo, hi] ≠ ∅ → s_dot[t] ≤ c ∧ s_dot[t+1] ≤ c`, with
+/// `c = sqrt(a_lat_max / |κ|)`.
+///
+/// At the speed `c` on the reference line of the segment, the lateral acceleration is
+/// `κ·c² = a_lat_max` (DESIGN.md, part 3). The rule reads the step pair and not one step: an
+/// actor can enter the segment, or cross all of it, between two steps. In one step the speed
+/// changes linearly, thus the two speeds of the pair bound the speed on the segment. The
+/// interval test does not need `s` to increase. `c` is a constant for each segment, thus each
+/// rule is linear (QF_LRA). With one step only, the pair is `(0, 0)`. A line (`κ = 0`) gives
+/// no rule, so a straight road gives an empty list. `profile` is
+/// [`Path::curvature_profile`](crate::road::Path::curvature_profile) of the path of the
+/// actor, and `a_lat_max` is `rules.curve_lateral_acceleration`. The caller asserts each rule.
+///
+/// The rule bounds `s_dot` from above only. This is a bound in the correct direction for each
+/// vehicle, because each vehicle has `s_dot >= 0` on its path (D8 (c)): an actor that travels
+/// against the reference line of a road has a path of its own (`road_bwd`).
+pub(crate) fn encode_curve_speed_cap(
+    s: &[Real],
+    s_dot: &[Real],
+    profile: &[(Interval, f64)],
+    a_lat_max: f64,
+) -> Vec<Bool> {
+    let last = s.len().min(s_dot.len()).saturating_sub(1);
+    let pairs: Vec<(usize, usize)> = (0..last.max(1)).map(|t| (t, (t + 1).min(last))).collect();
+    let mut rules = Vec::new();
+    for (interval, curvature) in profile.iter().filter(|(_, k)| *k != 0.0) {
+        let lo = real_from_f64(interval.lo);
+        let hi = real_from_f64(interval.hi);
+        let cap = real_from_f64((a_lat_max / curvature.abs()).sqrt());
+        for &(t, u) in &pairs {
+            let touches_segment = Bool::and(&[
+                &Bool::or(&[&s[t].le(&hi), &s[u].le(&hi)]),
+                &Bool::or(&[&s[t].ge(&lo), &s[u].ge(&lo)]),
+            ]);
+            let below_cap = Bool::and(&[&s_dot[t].le(&cap), &s_dot[u].le(&cap)]);
+            rules.push(touches_segment.implies(below_cap));
+        }
+    }
+    rules
 }
 
 #[cfg(test)]
@@ -757,8 +954,8 @@ mod tests {
         ScenarioSpec {
             time_step: 0.1,
             duration: 5.0,
-            min_ttc: 2.0,
-            ..crate::test_support::spec(ScenarioType::CutInLeft, actors)
+            min_ttc: Some(2.0),
+            ..crate::test_support::spec(ScenarioType::EnterLead, actors)
         }
     }
 
@@ -1171,5 +1368,98 @@ mod tests {
             result["npc1"].is_empty(),
             "Lane change starting at step 12 should be filtered when horizon=10"
         );
+    }
+
+    // -----------------------------------------------------------------
+    // encode_curve_speed_cap
+    // -----------------------------------------------------------------
+
+    /// The cap on the `left_turn` path of the T-junction (`w = 3.5`, `corner = 2`, arms of
+    /// 50 m): the arc has the radius `R = 7.25` m, thus with 3 m/s² the cap is
+    /// `sqrt(3 · 7.25) ≈ 4.66` m/s. Each row fixes `s` and `s_dot` at the steps 0 and 1; a
+    /// `None` is free. A row is unsat if and only if the `s` interval of the two steps
+    /// touches the arc and one of the two speeds is above the cap. On the lines no cap
+    /// applies. The two last rows have no step on the arc: the actor enters the arc, or
+    /// crosses all of it, between the two steps (SWJ-36).
+    #[test]
+    fn test_curve_speed_cap_bounds_the_speed_on_the_arc_only() {
+        use crate::road::{compile, RoadNetwork};
+
+        let graph = compile(&RoadNetwork::t_junction(3.5, 2.0, 50.0)).expect("compiles");
+        let profile = graph
+            .path("left_turn")
+            .expect("left-turn path")
+            .curvature_profile();
+        let (arm, r, a_lat): (f64, f64, f64) = (50.0, 7.25, 3.0);
+        let cap = (a_lat * r).sqrt();
+        let arc_end = arm + r * std::f64::consts::FRAC_PI_2;
+        // (what, s at the steps 0 and 1, s_dot at the steps 0 and 1, expected)
+        let rows = [
+            (
+                "above the cap on the arc",
+                [None, Some(arm + 5.0)],
+                [None, Some(cap + 0.1)],
+                SatResult::Unsat,
+            ),
+            (
+                "below the cap on the arc",
+                [None, Some(arm + 5.0)],
+                [None, Some(cap - 0.1)],
+                SatResult::Sat,
+            ),
+            (
+                "above the cap at the arc end",
+                [None, Some(arc_end)],
+                [None, Some(cap + 0.1)],
+                SatResult::Unsat,
+            ),
+            (
+                "above the cap on the stem line",
+                [None, Some(arm - 5.0)],
+                [None, Some(cap + 10.0)],
+                SatResult::Sat,
+            ),
+            (
+                "above the cap on the north line",
+                [None, Some(arm + 20.0)],
+                [None, Some(cap + 10.0)],
+                SatResult::Sat,
+            ),
+            (
+                "above the cap on the stem line, then below the cap on the arc",
+                [Some(arm - 1.0), Some(arm + 1.0)],
+                [Some(cap + 1.0), Some(cap - 0.1)],
+                SatResult::Unsat,
+            ),
+            (
+                "above the cap over all of the arc in one step",
+                [Some(arm - 1.0), Some(arc_end + 1.0)],
+                [Some(cap + 10.0), Some(cap + 10.0)],
+                SatResult::Unsat,
+            ),
+        ];
+        for (what, s_values, s_dot_values, expected) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let solver = Solver::new();
+                let s = [Real::new_const("s_0"), Real::new_const("s_1")];
+                let s_dot = [Real::new_const("s_dot_0"), Real::new_const("s_dot_1")];
+                for (vars, values) in [(&s, s_values), (&s_dot, s_dot_values)] {
+                    for (var, value) in vars.iter().zip(values) {
+                        if let Some(value) = value {
+                            solver.assert(&var.eq(&real_from_f64(value)));
+                        }
+                    }
+                }
+                for rule in encode_curve_speed_cap(&s, &s_dot, &profile, a_lat) {
+                    solver.assert(&rule);
+                }
+                assert_eq!(
+                    solver.check(),
+                    expected,
+                    "{what}: s = {s_values:?}, s_dot = {s_dot_values:?}"
+                );
+            });
+        }
     }
 }

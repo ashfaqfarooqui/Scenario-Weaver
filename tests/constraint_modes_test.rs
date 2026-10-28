@@ -28,7 +28,7 @@ use scenario_weaver::dsl::types::{
 fn test_adversarial_all_from_file() {
     let scenario = common::generate_example("cut_in_left_adversarial_all.yaml");
 
-    assert_eq!(scenario.scenario_type, "cut_in_left");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     assert!(
         scenario.validation.min_distance.is_some_and(|d| d < 5.0),
         "violate_all should drive min_distance below the 5.0 m threshold, got {:?}",
@@ -105,7 +105,7 @@ fn test_optimizer_minimize_ttc_cut_in_right() {
 
     let scenario = common::generate_spec_or_fail(spec);
 
-    assert_eq!(scenario.scenario_type, "cut_in_right");
+    assert_eq!(scenario.scenario_type, "enter_lead");
     let opt = scenario
         .optimization
         .as_ref()
@@ -142,7 +142,7 @@ fn test_optimizer_minimize_distance_overtake() {
 
     let scenario = common::generate_spec_or_fail(spec);
 
-    assert_eq!(scenario.scenario_type, "overtake_left");
+    assert_eq!(scenario.scenario_type, "pass");
     let opt = scenario
         .optimization
         .as_ref()
@@ -231,7 +231,7 @@ fn test_a_lane_change_past_the_horizon_is_rejected_by_validation() {
 ///
 /// Every mode starts as `ignore`; each row then sets one field.
 const PINNED_CUT_IN: &str = r"
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 6.0
 num_scenarios: 1
@@ -245,14 +245,12 @@ actors:
     lane: 1
     position: 0.0
     initial_speed: 20.0
-    direction: 1
     acceleration: 0.0
   - id: npc
     role: npc
     lane: 0
     position: 40.0
     initial_speed: 15.0
-    direction: 1
     acceleration: 0.0
     lane_changes:
       - direction: right
@@ -280,6 +278,8 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
         min_velocity,
         min_lateral_distance,
         max_relative_velocity,
+        zone_order,
+        pet,
     } = modes
     else {
         unreachable!("with_every_mode_ignored gives a Detailed mapping")
@@ -291,6 +291,8 @@ fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode
         Constraint::MinVelocity => min_velocity,
         Constraint::MinLateralDistance => min_lateral_distance,
         Constraint::MaxRelativeVelocity => max_relative_velocity,
+        Constraint::ZoneOrder => zone_order,
+        Constraint::Pet => pet,
     } = mode;
 }
 
@@ -301,7 +303,7 @@ fn pinned_spec() -> ScenarioSpec {
     )
 }
 
-/// `spec` with a `Detailed` mapping that ignores all six fields, so that a
+/// `spec` with a `Detailed` mapping that ignores all eight fields, so that a
 /// row sets the mode of one field only.
 fn with_every_mode_ignored(mut spec: ScenarioSpec) -> ScenarioSpec {
     spec.constraint_modes = ConstraintModes::Detailed {
@@ -311,6 +313,8 @@ fn with_every_mode_ignored(mut spec: ScenarioSpec) -> ScenarioSpec {
         min_velocity: ConstraintMode::Ignore,
         min_lateral_distance: ConstraintMode::Ignore,
         max_relative_velocity: ConstraintMode::Ignore,
+        zone_order: ConstraintMode::Ignore,
+        pet: ConstraintMode::Ignore,
     };
     spec
 }
@@ -387,12 +391,12 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
             ModeRow {
                 field: Constraint::MinTtc,
                 why_unsat: "the pair shares a lane at t = 6 s with a TTC of 10 m / 5 m/s = 2 s",
-                set_bound: |s| s.min_ttc = 3.0,
+                set_bound: |s| s.min_ttc = Some(3.0),
             },
             ModeRow {
                 field: Constraint::MinDistance,
                 why_unsat: "the pair shares a lane at t = 6 s with a 10 m gap",
-                set_bound: |s| s.min_distance = 12.0,
+                set_bound: |s| s.min_distance = Some(12.0),
             },
             ModeRow {
                 field: Constraint::MaxVelocity,
@@ -456,7 +460,7 @@ fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
             Constraint::MinLateralDistance,
             ConstraintMode::Enforce,
             |s| {
-                s.min_ttc = 0.5;
+                s.min_ttc = Some(0.5);
                 s.min_lateral_distance = Some(2.0);
             },
         ),
@@ -500,7 +504,7 @@ fn test_violate_of_min_lateral_distance_is_a_near_miss_inside_the_window() {
         Constraint::MinLateralDistance,
         ConstraintMode::Violate,
     );
-    spec.min_ttc = 1.0;
+    spec.min_ttc = Some(1.0);
     for (actor, px) in spec.actors.iter_mut().zip([30.0, 60.0]) {
         actor.position = ValueOrRange::Value(px);
     }
@@ -571,17 +575,18 @@ fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
     );
 }
 
-/// T3 for the fields that `head_on` used to skip.
+/// T3 for the fields that the old `head_on` type skipped, on the `pass` example with oncoming traffic.
 ///
-/// `head_on.rs` overrides `generate_safety` and lowered only `min_ttc` and
+/// The old `head_on` type overrode `generate_safety` and lowered only `min_ttc` and
 /// `min_distance`. So `enforce` on the other four fields added nothing: the
-/// solver returned a model that broke the bound (SWT-26).
+/// solver returned a model that broke the bound (SWT-26). `pass` (SWP-08) uses the
+/// default safety set.
 ///
 /// The lateral row sets `min_ttc` to 100 s. Its mode stays `ignore`, so the
 /// value only widens the window `W` of the lateral bound (SWT-45) past the
 /// whole scenario.
 #[test]
-fn test_head_on_lowers_the_speed_and_lateral_bounds() {
+fn test_pass_with_oncoming_lowers_the_speed_and_lateral_bounds() {
     assert_each_mode_does_what_it_promises(
         || with_every_mode_ignored(common::parse_example("head_on_collision.yaml")),
         &[
@@ -600,7 +605,7 @@ fn test_head_on_lowers_the_speed_and_lateral_bounds() {
                 why_unsat: "the ego and slow_npc start in lane 0, |dy| = 0, and the window \
                             W = 100 s · 15 m/s = 1500 m covers the whole scenario",
                 set_bound: |s| {
-                    s.min_ttc = 100.0;
+                    s.min_ttc = Some(100.0);
                     s.min_lateral_distance = Some(1.0);
                 },
             },
@@ -667,14 +672,12 @@ actors:
     lane: 0
     position: 0.0
     initial_speed: 20.0
-    direction: 1
     acceleration: [-1.0, 1.0]
   - id: pedestrian
     role: pedestrian
     lane: 0
     position: [70.0, 90.0]
     initial_speed: [0.8, 1.5]
-    direction: 1
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: walk
@@ -704,6 +707,8 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Ignore,
+            pet: ConstraintMode::Ignore,
         };
         set_mode(&mut spec.constraint_modes, field, ConstraintMode::Violate);
         spec
@@ -774,7 +779,7 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
 #[test]
 fn test_min_distance_is_lane_guarded() {
     let yaml = r#"
-    scenario_type: cut_in_left
+    scenario_type: enter_lead
     time_step: 0.5
     duration: 20.0
     num_scenarios: 1
@@ -785,7 +790,6 @@ fn test_min_distance_is_lane_guarded() {
         lane: 1
         position: [0.0, 5.0]
         initial_speed: [15.0, 16.0]
-        direction: 1
         acceleration: [-0.5, 0.5]
 
       - id: npc
@@ -793,7 +797,6 @@ fn test_min_distance_is_lane_guarded() {
         lane: 0
         position: [0.0, 5.0]
         initial_speed: [20.0, 22.0]
-        direction: 1
         acceleration: [-0.5, 0.5]
         lane_changes:
           - direction: right
@@ -821,11 +824,12 @@ fn test_min_distance_is_lane_guarded() {
     let ego = scenario.get_actor("ego").expect("ego");
     let npc = scenario.get_actor("npc").expect("npc");
     let gap_at_start = (ego.states[0].position().x - npc.states[0].position().x).abs();
+    let min_distance = spec.min_distance.expect("a straight spec has min_distance");
     assert!(
-        gap_at_start < spec.min_distance,
+        gap_at_start < min_distance,
         "the fixture is meant to start the pair inside min_distance ({} m) in \
          different lanes; measured {gap_at_start:.4} m",
-        spec.min_distance
+        min_distance
     );
     assert_ne!(
         ego.states[0].lane(),
@@ -840,8 +844,8 @@ fn test_min_distance_is_lane_guarded() {
         .min_distance
         .expect("min_distance must be measured: the pair does share a lane after the merge");
     assert!(
-        measured >= spec.min_distance,
+        measured >= min_distance,
         "same-lane min_distance should be >= {:.1}, got {measured:.4}",
-        spec.min_distance
+        min_distance
     );
 }

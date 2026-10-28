@@ -39,7 +39,14 @@ impl LTLGenerator {
         // scenario type overrides it.
         let safety = model.generate_safety(spec)?;
 
-        Ok(behavior.and(safety))
+        let formula = behavior.and(safety);
+        crate::ltl::pairs::check_pair_relations(
+            &formula,
+            &crate::road::lane_graph(spec)?,
+            &crate::solver::encoder::actor_paths(spec),
+        )
+        .map_err(ScenarioGenError::InvalidSpec)?;
+        Ok(formula)
     }
 }
 
@@ -49,7 +56,7 @@ mod tests {
     use crate::dsl::types::{ConstraintMode, ConstraintModes};
     use crate::ltl::formula::LTLFormula;
     use crate::test_support::{
-        cut_in_left_spec, cut_in_right_spec, head_on_spec, overtake_left_spec,
+        cut_in_left_spec, cut_in_right_spec, pass_spec, pass_with_oncoming_spec,
         pedestrian_crossing_spec,
     };
 
@@ -87,8 +94,8 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_overtake_left() {
-        let spec = overtake_left_spec();
+    fn test_generate_pass() {
+        let spec = pass_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
 
         assert!(matches!(formula, LTLFormula::And(_, _)));
@@ -97,12 +104,12 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_head_on() {
-        let spec = head_on_spec();
+    fn test_generate_pass_with_oncoming() {
+        let spec = pass_with_oncoming_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
 
         let formula_str = format!("{}", formula);
-        // HeadOn returns True for behavioral LTL but adds safety constraints
+        // The safety constraints of all pairs, the oncoming traffic too
         assert!(formula_str.contains("G("));
     }
 
@@ -118,7 +125,7 @@ mod tests {
     #[test]
     fn test_generate_validation_failure() {
         let mut spec = cut_in_left_spec();
-        // Remove lane changes from NPC — CutInLeft requires at least one
+        // Remove lane changes from NPC — EnterLead requires at least one
         spec.actors[1].lane_changes = vec![];
 
         let result = LTLGenerator::generate(&spec);
@@ -137,6 +144,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
 
         let formula = LTLGenerator::generate(&spec).unwrap();
@@ -156,6 +165,8 @@ mod tests {
             min_velocity: ConstraintMode::Ignore,
             min_lateral_distance: ConstraintMode::Ignore,
             max_relative_velocity: ConstraintMode::Ignore,
+            zone_order: ConstraintMode::Enforce,
+            pet: ConstraintMode::Enforce,
         };
 
         let formula = LTLGenerator::generate(&spec).unwrap();

@@ -162,6 +162,9 @@ same solved `Scenario`, so they never disagree with one another. The full descri
 format (exact contents, JSON shape, and known limitations) lives in
 [output-formats.md](output-formats.md).
 
+If the road is not a straight road (for example a `t_junction`), a run writes all six files.
+The OpenLABEL file of a junction has no tags.
+
 ---
 
 ## Writing a Scenario Spec

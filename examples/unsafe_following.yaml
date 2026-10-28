@@ -25,7 +25,7 @@
 # Run:
 #   cargo run --release -- -i examples/unsafe_following.yaml -o output/
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 time_step: 0.5
 duration: 10.0
 num_scenarios: 1
@@ -36,7 +36,6 @@ actors:
     lane: 1
     position: [30.0, 50.0]
     initial_speed: [10.0, 15.0]  # Slower lead vehicle
-    direction: 1
     acceleration: [-3.0, 1.0]
 
   - id: npc
@@ -45,7 +44,6 @@ actors:
     position: [45.0, 65.0]  # Starting ahead
     initial_speed: [18.0, 25.0]  # Much faster - unsafe following when cuts in
     speed_limits: [18.0, 25.0]
-    direction: 1
     acceleration: [-4.0, 2.0]
     lane_changes:
       - direction: right

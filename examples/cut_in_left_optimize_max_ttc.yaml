@@ -20,7 +20,7 @@
 # Run:
 #   cargo run --release -- -i examples/cut_in_left_optimize_max_ttc.yaml -o output/ --optimize max-ttc
 #
-scenario_type: cut_in_left
+scenario_type: enter_lead
 
 time_step: 0.5
 duration: 10.0
@@ -38,7 +38,6 @@ actors:
     lane: 1
     position: [0.0, 55.0]
     initial_speed: [14.0, 16.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
 
   - id: npc
@@ -47,7 +46,6 @@ actors:
     position: [20.0, 80.0]
     initial_speed: [16.0, 20.0]
     speed_limits: [16.0, 20.0]
-    direction: 1
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right

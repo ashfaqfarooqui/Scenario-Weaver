@@ -67,7 +67,7 @@
 
 mod common;
 
-use scenario_weaver::dsl::types::{ScenarioSpec, ValueOrRange};
+use scenario_weaver::dsl::types::{RoadSpec, ScenarioSpec, ValueOrRange};
 
 use common::check_scenario_invariants;
 
@@ -126,7 +126,7 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
 
     match axis {
         Axis::LaneWidth(lane_width) => {
-            if let Some(road) = spec.road.as_mut() {
+            if let Some(RoadSpec::Straight(road)) = spec.road.as_mut() {
                 road.lane_width = lane_width;
             }
         }
@@ -156,8 +156,8 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
                 .expect("cut_in_left.yaml has an 'npc' actor");
             npc.position = ValueOrRange::Range([gap, gap + 60.0]);
         }
-        Axis::MinTtc(min_ttc) => spec.min_ttc = min_ttc,
-        Axis::MinDistance(min_distance) => spec.min_distance = min_distance,
+        Axis::MinTtc(min_ttc) => spec.min_ttc = Some(min_ttc),
+        Axis::MinDistance(min_distance) => spec.min_distance = Some(min_distance),
     }
 
     spec

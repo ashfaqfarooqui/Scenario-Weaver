@@ -7,14 +7,17 @@
 //! of the solver that produced it — see `GenericEncoder::compute_validation_metrics`
 //! for the full audit of which `Proposition` each check corresponds to.
 
-use crate::scenario::model::{Violation, ViolationKind};
+use crate::road::{Interval, PairRelation};
+use crate::scenario::model::{PairPet, Violation, ViolationKind};
 use crate::scenarios::lateral_relevance_window;
-use crate::scenarios::pedestrian_crossing::{
-    PEDESTRIAN_BOX_LATERAL_DIVISOR, PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR,
-};
 use crate::solver::backend::Z3Backend;
-use crate::solver::encoder::{GenericEncoder, METRIC_TOL, TTC_CLOSING_SPEED_EPSILON};
+use crate::solver::encoder::{
+    EncoderAccessor, GenericEncoder, METRIC_TOL, TTC_CLOSING_SPEED_EPSILON,
+};
 use crate::solver::encoder_utils::same_lane_f64;
+use crate::solver::measures::{
+    gap_f64, on_one_frame_f64, pet_steps_f64, relative_speed_f64, speed_f64, ttc_f64,
+};
 
 impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// Extract scenario from Z3 model
@@ -28,7 +31,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         use crate::dsl::types::ActorRole;
 
         // Get RoadSpec from ScenarioSpec (required, should always exist after validation)
-        let road = self
+        let mut road = self
             .spec
             .road
             .as_ref()
@@ -38,6 +41,19 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 )
             })?
             .clone();
+        // The scenario gives the length that the paths have (the `length` of the `Opposing`
+        // relation). The world map of `road_bwd` reads it (`path_state_to_world`). A parsed
+        // spec has the length already.
+        if let RoadSpec::Straight(straight) = &mut road {
+            if straight.road_length.is_none() {
+                let relation = self
+                    .road_graph()
+                    .relation(crate::road::STRAIGHT_FWD, crate::road::STRAIGHT_BWD);
+                if let Some(PairRelation::Opposing { length }) = relation {
+                    straight.road_length = Some(*length);
+                }
+            }
+        }
 
         let mut scenario = crate::scenario::model::Scenario::new(
             self.spec.scenario_type.to_string(),
@@ -93,16 +109,16 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// | Proposition | Encoded (production caller) | Measured here | Verdict |
     /// |---|---|---|---|
     /// | `InLane` | every scenario type (lane bookkeeping) | — | not a spec field, no metric to check |
-    /// | `Ahead` | `cut_in_left.rs:86`, `cut_in_right.rs:81`, `overtake_left.rs:139,171` | — | structural ordering, not a spec field |
+    /// | `Ahead` | `enter_lead.rs`, `exit_lead.rs`, `longitudinal.rs`, `pass.rs` | — | structural ordering, not a spec field |
     /// | `Approaching` | `scenarios/mod.rs:144` (`cut_in_conflict`) | — | structural antecedent for `Ttcgt`'s reachability; its effect shows up in the TTC measurement below |
     /// | `OnSidewalk` / `CrossingRoad` | `pedestrian_crossing.rs:191,186` | — | LTL goals, not spec thresholds |
     /// | `PedestrianTTCGuard` | `pedestrian_crossing.rs::generate_safety`, `Enforce` only | — | structural antecedent for `PedestrianTTCGT`'s reachability, the pedestrian twin of `Approaching`; it is *the same formula* as that proposition's own guard (one lowering, `encode_pedestrian_ttc_guard`), so its effect shows up in the pedestrian TTC check below rather than in a metric of its own |
-    /// | **`DistanceGT`** | `scenarios/mod.rs:217`, `head_on.rs:248,258` | `min_distance` block below, `same_lane`-gated `\|dx\|`, non-strict boundary | **agrees** — same guard predicate ([`encode_same_lane_constraint`]/[`same_lane_f64`]), same boundary |
-    /// | **`Ttcgt`** | `scenarios/mod.rs:206`, `head_on.rs:223,233` | `min_ttc` block below, `same_lane` + closing-speed gated, same `TTC_CLOSING_SPEED_EPSILON` | **agrees** |
+    /// | **`DistanceGT`** | `scenarios/mod.rs:217` | `min_distance` block below, `same_lane`-gated `\|dx\|`, non-strict boundary | **agrees** — same guard predicate ([`encode_same_lane_constraint`]/[`same_lane_f64`]), same boundary |
+    /// | **`Ttcgt`** | `scenarios/mod.rs:206` | `min_ttc` block below, `same_lane` + closing-speed gated, same `TTC_CLOSING_SPEED_EPSILON` | **agrees** |
     /// | **`RectangularDistanceGT`** (`min_lateral_distance`) | `scenarios/mod.rs::push_lateral_distance_bound`, every pair of every scenario type, all three modes | `min_lateral_distance` block, **guarded**: `\|dy\| >= d` is required only where `\|dx\| < W`, `W = ` [`lateral_relevance_window`] | **agrees** — same window function, same non-strict boundary. Any pair that is ever in one lane (a cut-in, an overtake, a crossing pedestrian) breaks the unguarded reading, so the guard is the property, not a relaxation of it (SW-51, SWT-45) |
-    /// | **`VelocityLT`** (`max_velocity`) | `scenarios/mod.rs:262`, all actors, unguarded | per-actor `\|vx\|` check | measured (a test-only re-derivation also exists in `tests/common/invariants.rs`) |
-    /// | **`VelocityGT`** (`min_velocity`) | `scenarios/mod.rs:274`, all actors, unguarded | per-actor `\|vx\|` check | measured. No corpus example sets it; covered by a constructed test below |
-    /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs:245`, all pairs, unguarded, negated polarity | per-pair `\|vx1-vx2\|` check | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field |
+    /// | **`VelocityLT`** (`max_velocity`) | `scenarios/mod.rs:262`, all actors, unguarded | per-actor `\|s_dot\|` check | measured (a test-only re-derivation also exists in `tests/common/invariants.rs`) |
+    /// | **`VelocityGT`** (`min_velocity`) | `scenarios/mod.rs:274`, all actors, unguarded | per-actor `\|s_dot\|` check | measured. No corpus example sets it; covered by a constructed test below |
+    /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all pairs, no lane guard, negated polarity; `false` on a pair with no shared frame | per-pair `\|s_dot1-s_dot2\|` check, on a pair with a shared frame only | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field. A `Crossing` pair gets no check: the encoder does not bound it, and `turn_across_path` rejects the key |
     /// | **`RectangularDistanceGT`** (pedestrian `min_distance`) | `pedestrian_crossing.rs:75`, `Enforce` only | box check for pairs containing a pedestrian, rather than the generic `same_lane`-gated `\|dx\|` — a pedestrian's lane is pinned to 0 (`pedestrian_crossing.rs:232`) and so is the ego's, making `same_lane` structurally true | **measured differently from the generic pair check** — see doc note on the pedestrian branch below |
     /// | **`PedestrianTTCGT`** (pedestrian `min_ttc`) | `pedestrian_crossing.rs:128`, `Enforce` only | guarded ego-behind/on-road TTC check, mirroring the encoder's own guard | **measured differently**, same root cause as the row above |
     ///
@@ -113,16 +129,27 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// ordering, reintroduce the proposition alongside its row here and a
     /// check above, not before.
     ///
+    /// ## Pairs with no shared frame
+    ///
+    /// The pair checks above read a gap in `x` and a lane from `y`. They apply only to a pair
+    /// whose paths have a shared frame (`PairRelation::has_shared_frame`), which is each pair
+    /// on the straight road. A pair whose paths cross (`Crossing`, the T-junction) has no gap
+    /// and no TTC. It gets an entry in `validation.pet` instead, with the PET of
+    /// [`pet_steps_f64`] in whole steps (D4 a), and a `Pet` violation if the PET is below
+    /// `pet.min`. This is the `f64` form of the formula that `turn_across_path` asserts for
+    /// `constraint_modes.pet`. A pair whose paths do not meet gets no pair check.
+    ///
     /// ## The pedestrian branch, in detail
     ///
     /// `pedestrian_crossing.rs` only lowers `RectangularDistanceGT` /
     /// `PedestrianTTCGT` when `min_distance`/`min_ttc` are `Enforce` (there is
     /// no `Violate` lowering at all for either — flagged below, since fixing
     /// it means editing a fenced file). The box's thresholds
-    /// (`min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR`, `min_distance /
-    /// PEDESTRIAN_BOX_LATERAL_DIVISOR`) live as
-    /// `pedestrian_crossing::PEDESTRIAN_BOX_{LONGITUDINAL,LATERAL}_DIVISOR`,
-    /// imported here, so there is exactly one copy of each number. Kept as
+    /// (`min_distance / rules.pedestrian_box_divisors[0]`, `min_distance /
+    /// rules.pedestrian_box_divisors[1]`) live in `spec.rules`; the defaults are
+    /// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` and
+    /// `DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR` in `src/dsl/types.rs`, so
+    /// there is exactly one copy of each number. Kept as
     /// divisors rather than multiplied ratios: `x / 1.5` and `x * (1.0/1.5)`
     /// are not bit-identical in IEEE-754. This measurement is what makes a
     /// mismatch between the two files visible at all — a pedestrian pair
@@ -152,6 +179,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         let mut min_ttc: Option<f64> = None;
         let mut min_distance: Option<f64> = None;
         let mut violations = Vec::new();
+        let mut pets = Vec::new();
 
         // The validator's "same lane" test must be the *same*
         // predicate the encoder asserts, or the tool enforces one thing and
@@ -195,6 +223,24 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     crate::error::ScenarioGenError::ActorNotFound(format!("Actor {} missing", id2))
                 })?;
 
+                // The measures below read the straight road: a gap in `x` and a lane from
+                // `y`. They need a shared frame. A pair whose paths cross has a PET instead,
+                // and a pair whose paths do not meet has no pair measure.
+                let relation = self
+                    .road_graph()
+                    .relation(self.actor_path(id1), self.actor_path(id2));
+                if !relation.is_some_and(PairRelation::has_shared_frame) {
+                    if let Some(PairRelation::Crossing { zone_a, zone_b }) = relation {
+                        let (pet, violation) = self.pair_pet([traj1, traj2], [zone_a.s, zone_b.s]);
+                        violations.extend(violation);
+                        pets.push(pet);
+                    }
+                    continue;
+                }
+                // A pair with a shared frame is on a straight road, which gives both limits.
+                let ttc_limit = self.spec.straight_min_ttc()?;
+                let distance_limit = self.spec.straight_min_distance()?;
+
                 // `RectangularDistanceGT`/`PedestrianTTCGT` are the only
                 // propositions any scenario type lowers for a pair involving a
                 // pedestrian (see the audit above); the generic same-lane
@@ -208,8 +254,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     let state1 = &traj1.states[t];
                     let state2 = &traj2.states[t];
 
-                    // Compute longitudinal distance
-                    let distance = (state1.position().x - state2.position().x).abs();
+                    // The longitudinal gap, with no lane test: the lateral check below reads it.
+                    let distance = gap_f64(state1.position().x, state2.position().x);
 
                     // `min_distance`/`min_ttc` are accumulated the same way
                     // for every pair, pedestrians included — this is what
@@ -259,9 +305,9 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         // direction used everywhere else in this function —
                         // a measurement within METRIC_TOL of clearing a side
                         // counts as clearing it.
-                        let threshold_x =
-                            self.spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
-                        let threshold_y = self.spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR;
+                        let [divisor_x, divisor_y] = self.spec.rules.pedestrian_box_divisors;
+                        let threshold_x = distance_limit / divisor_x;
+                        let threshold_y = distance_limit / divisor_y;
                         let dx = (other_state.position().x - ped_state.position().x).abs();
                         let dy = (other_state.position().y - ped_state.position().y).abs();
                         let box_safe =
@@ -363,7 +409,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         let ego_vx = other_state.velocity().vx;
                         if ped_on_road && ego_behind && ego_vx > TTC_CLOSING_SPEED_EPSILON {
                             let ttc = dx / ego_vx;
-                            if ttc < self.spec.min_ttc - METRIC_TOL {
+                            if ttc < ttc_limit - METRIC_TOL {
                                 let time = t as f64 * self.spec.time_step;
                                 violations.push(Violation {
                                     time,
@@ -372,7 +418,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                     message: format!(
                                         "Pedestrian TTC violation at t={:.1}s: {}-{}: \
                                          {:.2}s < {:.2}s",
-                                        time, other_id, ped_id, ttc, self.spec.min_ttc
+                                        time, other_id, ped_id, ttc, ttc_limit
                                     ),
                                 });
                             }
@@ -381,7 +427,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         // Check minimum distance violation. `step.distance` is
                         // `Some` only if the pair is in the same lane.
                         if let Some(d) = step.distance {
-                            if d < self.spec.min_distance - METRIC_TOL {
+                            if d < distance_limit - METRIC_TOL {
                                 let time = t as f64 * self.spec.time_step;
                                 violations.push(Violation {
                                     time,
@@ -389,7 +435,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                     kind: ViolationKind::Distance,
                                     message: format!(
                                         "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
-                                        time, id1, id2, d, self.spec.min_distance
+                                        time, id1, id2, d, distance_limit
                                     ),
                                 });
                             }
@@ -398,7 +444,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         // TTC violation. `step.ttc` is `Some` only if the pair
                         // is in the same lane and the rear actor is closing.
                         if let Some(ttc) = step.ttc {
-                            if ttc < self.spec.min_ttc - METRIC_TOL {
+                            if ttc < ttc_limit - METRIC_TOL {
                                 let time = t as f64 * self.spec.time_step;
                                 violations.push(Violation {
                                     time,
@@ -406,7 +452,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                                     kind: ViolationKind::Ttc,
                                     message: format!(
                                         "TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
-                                        time, id1, id2, ttc, self.spec.min_ttc
+                                        time, id1, id2, ttc, ttc_limit
                                     ),
                                 });
                             }
@@ -451,12 +497,20 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     // `RelativeVelocityGT` (`max_relative_velocity`).
                     // `scenarios/mod.rs` lowers this for every pair,
                     // unguarded by lane, with `Negated` polarity: the safe
-                    // condition is `|vx1 - vx2| <= max_relative_velocity`
+                    // condition is `|s_dot1 - s_dot2| <= max_relative_velocity`
                     // (non-strict — the negation of the encoder's strict
                     // `.gt`). See `unsafe_following.yaml`, an adversarial
                     // corpus example built to violate exactly this field.
-                    if let Some(max_rel_vel) = self.spec.max_relative_velocity {
-                        let rel_vel = (state1.velocity().vx - state2.velocity().vx).abs();
+                    // The speeds are `s_dot` on one frame (`on_one_frame_f64`), as in
+                    // `measures::relative_speed_above`. On `road_fwd` `s_dot = vx`. A pair
+                    // with no shared frame does not get to this check: the atom is `false`
+                    // there.
+                    if let (Some(max_rel_vel), Some(relation)) =
+                        (self.spec.max_relative_velocity, relation)
+                    {
+                        let ((_, s_dot1, _), (_, s_dot2, _)) =
+                            on_one_frame_f64(relation, path_values(state1), path_values(state2));
+                        let rel_vel = relative_speed_f64(s_dot1, s_dot2);
                         if rel_vel > max_rel_vel + METRIC_TOL {
                             let time = t as f64 * self.spec.time_step;
                             violations.push(Violation {
@@ -487,51 +541,87 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         // That test-side check only ever saw the raw trajectories; this is
         // the first time either bound is measured into the shipped
         // `scenario.validation` output.
+        //
+        // The speed is `|s_dot|`, the speed along the path, as in
+        // `measures::speed_at_least`. On the straight road `s_dot = vx`. The
+        // message names `|vx|` there, thus the straight output does not change.
+        let speed_name = if matches!(self.spec.road, Some(RoadSpec::TJunction(_))) {
+            "|s_dot|"
+        } else {
+            "|vx|"
+        };
         for actor in &self.spec.actors {
             let Some(traj) = scenario.get_actor(&actor.id) else {
                 continue;
             };
             for state in &traj.states {
-                let vx_abs = state.velocity().vx.abs();
+                let speed = speed_f64(path_position_and_speed(state).1);
                 let t = state.time;
 
                 if let Some(max_vel) = self.spec.max_velocity {
-                    if vx_abs > max_vel + METRIC_TOL {
+                    if speed > max_vel + METRIC_TOL {
                         violations.push(Violation {
                             time: t,
                             actors: vec![actor.id.clone()],
                             kind: ViolationKind::Velocity,
                             message: format!(
-                                "Velocity violation at t={:.1}s: {}: |vx|={:.2}m/s > {:.2}m/s",
-                                t, actor.id, vx_abs, max_vel
+                                "Velocity violation at t={:.1}s: {}: {}={:.2}m/s > {:.2}m/s",
+                                t, actor.id, speed_name, speed, max_vel
                             ),
                         });
                     }
                 }
                 if let Some(min_vel) = self.spec.min_velocity {
-                    if vx_abs < min_vel - METRIC_TOL {
+                    if speed < min_vel - METRIC_TOL {
                         violations.push(Violation {
                             time: t,
                             actors: vec![actor.id.clone()],
                             kind: ViolationKind::Velocity,
                             message: format!(
-                                "Velocity violation at t={:.1}s: {}: |vx|={:.2}m/s < {:.2}m/s",
-                                t, actor.id, vx_abs, min_vel
+                                "Velocity violation at t={:.1}s: {}: {}={:.2}m/s < {:.2}m/s",
+                                t, actor.id, speed_name, speed, min_vel
                             ),
                         });
+                    }
+                }
+
+                // `speed_limits` (`GenericEncoder::encode_speed_limits`,
+                // `src/solver/encoder.rs:392`): the encoder asserts `min <= s_dot <= max`
+                // at every step with non-strict bounds, for an actor that is not a
+                // pedestrian. A `Value` has `min() == max()`. The boundary is the same
+                // `METRIC_TOL` as above.
+                if actor.role != ActorRole::Pedestrian {
+                    if let Some(limits) = &actor.speed_limits {
+                        let (floor, ceiling) = (limits.min(), limits.max());
+                        if speed > ceiling + METRIC_TOL || speed < floor - METRIC_TOL {
+                            violations.push(Violation {
+                                time: t,
+                                actors: vec![actor.id.clone()],
+                                kind: ViolationKind::Velocity,
+                                message: format!(
+                                    "Velocity violation at t={:.1}s: {}: {}={:.2}m/s outside \
+                                     speed_limits [{:.2}, {:.2}]m/s",
+                                    t, actor.id, speed_name, speed, floor, ceiling
+                                ),
+                            });
+                        }
                     }
                 }
             }
         }
 
-        // Compute acceleration metrics
+        // Compute acceleration metrics. The acceleration is `s_ddot`, the
+        // acceleration along the path. On the straight road `s_ddot = ax`.
         let mut max_accel = 0.0;
         let mut max_decel = 0.0;
         let mut accel_violations = Vec::new();
 
         for actor_traj in &scenario.actors {
             for state in &actor_traj.states {
-                let ax = state.acceleration().ax;
+                let ax = state
+                    .frenet
+                    .as_ref()
+                    .map_or(state.acceleration().ax, |frenet| frenet.s_ddot);
 
                 // Track maximum values
                 if ax > max_accel {
@@ -576,8 +666,75 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         scenario.validation.safety_violations =
             violations.iter().map(ToString::to_string).collect();
         scenario.validation.violations = violations;
+        scenario.validation.pet = pets;
 
         Ok(())
+    }
+
+    /// The PET of a pair whose paths cross, from `s` of the path frame of each actor, and the
+    /// violation of `pet.min`, if there is one.
+    ///
+    /// `zones` are the zones of the two paths, from the `Crossing` relation. The PET is
+    /// [`pet_steps_f64`]. The actor that is in its zone first is the one with the lower first
+    /// step in its zone. The PET violates `pet.min` if the spec has a `pet` key and the PET
+    /// is below `pet.min` in whole steps (D4 a). The time of the violation is the first step
+    /// of the second actor in its zone. A pair with an actor that is never in its zone has no
+    /// PET and no violation.
+    fn pair_pet(
+        &self,
+        trajectories: [&crate::scenario::model::ActorTrajectory; 2],
+        zones: [Interval; 2],
+    ) -> (PairPet, Option<Violation>) {
+        // `s` at each step. The extraction always gives a path frame. A state with no path
+        // frame has no `s` (NaN), and NaN is in no zone.
+        let s = |traj: &crate::scenario::model::ActorTrajectory| -> Vec<f64> {
+            traj.states
+                .iter()
+                .map(|state| state.frenet.as_ref().map_or(f64::NAN, |f| f.s))
+                .collect()
+        };
+        let [traj_a, traj_b] = trajectories;
+        let [zone_a, zone_b] = zones;
+        let (s_a, s_b) = (s(traj_a), s(traj_b));
+        let steps = pet_steps_f64(&s_a, zone_a, &s_b, zone_b);
+        let first_in =
+            |s: &[f64], zone: Interval| s.iter().position(|&s| zone.lo <= s && s <= zone.hi);
+        let entries = first_in(&s_a, zone_a).zip(first_in(&s_b, zone_b));
+        let first = entries.and_then(|(a, b)| match a.cmp(&b) {
+            std::cmp::Ordering::Less => Some(traj_a.id.clone()),
+            std::cmp::Ordering::Greater => Some(traj_b.id.clone()),
+            std::cmp::Ordering::Equal => None,
+        });
+        let dt = self.spec.time_step;
+        let pet = PairPet {
+            actors: [traj_a.id.clone(), traj_b.id.clone()],
+            first,
+            steps,
+            seconds: steps.map(|steps| steps as f64 * dt),
+        };
+
+        let min_steps = self.spec.pet.map(|pet| pet.min_steps(dt));
+        // A negative PET is below each minimum.
+        let below = |steps: i64, min: usize| usize::try_from(steps).map_or(true, |s| s < min);
+        let violation = match (steps, min_steps, entries) {
+            (Some(steps), Some(min_steps), Some((a, b))) if below(steps, min_steps) => {
+                let time = a.max(b) as f64 * dt;
+                let (id_a, id_b) = (&traj_a.id, &traj_b.id);
+                Some(Violation {
+                    time,
+                    actors: vec![id_a.clone(), id_b.clone()],
+                    kind: ViolationKind::Pet,
+                    message: format!(
+                        "PET violation at t={time:.1}s: {id_a}-{id_b}: {steps} steps \
+                         ({:.2}s) < {min_steps} steps ({:.2}s)",
+                        steps as f64 * dt,
+                        min_steps as f64 * dt
+                    ),
+                })
+            }
+            _ => None,
+        };
+        (pet, violation)
     }
 }
 
@@ -596,8 +753,13 @@ pub(crate) struct PairStepMetrics {
 ///
 /// The validator (`compute_validation_metrics`) and the GIF overlay both use this
 /// function. "Same lane" is [`same_lane_f64`]: a lane match or a lateral overlap.
-/// The closing speed is the speed of the rear actor minus the speed of the front
-/// actor. If the two actors are at the same `x`, the pair has no TTC.
+/// The distance is [`gap_f64`] and the TTC is [`ttc_f64`], the `f64` forms of the
+/// measures of `src/solver/measures.rs`. If the two actors are at the same `x`, the pair
+/// has no TTC.
+///
+/// The function reads the world values `x`, `y` and `vx`. On the straight road these are the
+/// values on `road_fwd` for an actor on each of its two paths. Thus an `Opposing` pair is
+/// already on one frame here, and the map of `measures::on_one_frame_f64` does not apply.
 pub(crate) fn pair_step_metrics(
     state1: &crate::scenario::model::State,
     state2: &crate::scenario::model::State,
@@ -618,17 +780,8 @@ pub(crate) fn pair_step_metrics(
 
     let x1 = state1.position().x;
     let x2 = state2.position().x;
-    let distance = (x1 - x2).abs();
-    let closing_speed = if x1 > x2 {
-        Some(state2.velocity().vx - state1.velocity().vx)
-    } else if x2 > x1 {
-        Some(state1.velocity().vx - state2.velocity().vx)
-    } else {
-        None
-    };
-    let ttc = closing_speed
-        .filter(|&speed| speed > TTC_CLOSING_SPEED_EPSILON)
-        .map(|speed| distance / speed);
+    let distance = gap_f64(x1, x2);
+    let ttc = ttc_f64(x1, state1.velocity().vx, x2, state2.velocity().vx);
 
     PairStepMetrics {
         distance: Some(distance),
@@ -652,7 +805,7 @@ pub(crate) fn pair_step_metrics(
 // sampling strategy in `solver::multi_solve`; nothing here may assume,
 // or be tuned to expect, any particular value.
 
-use crate::dsl::types::{ScenarioSpec, ValueOrRange};
+use crate::dsl::types::{RoadSpec, ScenarioSpec, ValueOrRange};
 
 /// Cross-scenario diversity, computed over a batch of scenarios generated from the
 /// same [`ScenarioSpec`] (so every scenario has the same actors, in the same order,
@@ -707,7 +860,10 @@ impl std::fmt::Display for DiversityReport {
 /// actor: the count of distinct lane sequences is wanted as a single
 /// batch-level number, and a composite is the natural reading of "distinct" applied
 /// to a whole scenario.
-fn lane_signature(scenario: &crate::scenario::model::Scenario) -> Vec<Vec<usize>> {
+///
+/// Each entry is the lane and the id of the path of the state. A junction actor has the same
+/// lane at every state, thus its path tells its route.
+fn lane_signature(scenario: &crate::scenario::model::Scenario) -> Vec<Vec<(usize, Option<&str>)>> {
     scenario
         .actors
         .iter()
@@ -715,15 +871,39 @@ fn lane_signature(scenario: &crate::scenario::model::Scenario) -> Vec<Vec<usize>
             actor
                 .states
                 .iter()
-                .map(crate::scenario::model::State::lane)
+                .map(|state| {
+                    (
+                        state.lane(),
+                        state.frenet.as_ref().map(|frenet| frenet.path.as_str()),
+                    )
+                })
                 .collect()
         })
         .collect()
 }
 
+/// `(s, s_dot, d)` of `state` on its path: the `frenet` values. A state with no path frame
+/// has the world `(x, vx, y)`, which are the values on `road_fwd`.
+fn path_values(state: &crate::scenario::model::State) -> crate::solver::measures::PathValues {
+    state.frenet.as_ref().map_or_else(
+        || (state.position().x, state.velocity().vx, state.position().y),
+        |frenet| (frenet.s, frenet.s_dot, frenet.d),
+    )
+}
+
+/// The position along the path and the speed along the path of `state`: `s` and `s_dot` of
+/// its path frame. A state with no path frame has the world `x` and `vx`, which are `s` and
+/// `s_dot` on the straight road.
+fn path_position_and_speed(state: &crate::scenario::model::State) -> (f64, f64) {
+    state.frenet.as_ref().map_or_else(
+        || (state.position().x, state.velocity().vx),
+        |frenet| (frenet.s, frenet.s_dot),
+    )
+}
+
 /// This scenario's normalized continuous feature vector: for every actor whose
 /// `position` or `speed` is a declared [`ValueOrRange::Range`] in `spec`, the actor's
-/// x-position and `|vx|` at t=0 and at four points sampled across the trajectory
+/// position `s` and speed `|s_dot|` along its path at t=0 and at four points sampled across the trajectory
 /// (`H/4, H/2, 3H/4, H`, with `H` the last state index — the same four indices for
 /// every scenario in the batch, since they share `spec` and therefore a horizon).
 ///
@@ -755,7 +935,7 @@ fn continuous_features(
             let range = hi - lo;
             if range > 0.0 {
                 for idx in sample_indices {
-                    features.push(traj.states[idx].position().x / range);
+                    features.push(path_position_and_speed(&traj.states[idx]).0 / range);
                 }
             }
         }
@@ -764,7 +944,7 @@ fn continuous_features(
             let range = hi - lo;
             if range > 0.0 {
                 for idx in sample_indices {
-                    features.push(traj.states[idx].velocity().vx.abs() / range);
+                    features.push(path_position_and_speed(&traj.states[idx]).1.abs() / range);
                 }
             }
         }
@@ -910,23 +1090,24 @@ mod tests {
             // closing_speed` non-strictly and Z3 answers on the boundary, and
             // recovering a TTC by dividing two rounded `f64`s lands a ULP low
             // — 2.999999999999991 against a threshold of 3.
+            let (spec_ttc, spec_distance) = (spec.min_ttc.unwrap(), spec.min_distance.unwrap());
             assert!(
                 scenario
                     .validation
                     .min_ttc
-                    .is_none_or(|ttc| ttc >= spec.min_ttc - 1e-6),
+                    .is_none_or(|ttc| ttc >= spec_ttc - 1e-6),
                 "Min TTC {:?} should be >= {}",
                 scenario.validation.min_ttc,
-                spec.min_ttc
+                spec_ttc
             );
             assert!(
                 scenario
                     .validation
                     .min_distance
-                    .is_none_or(|d| d >= spec.min_distance),
+                    .is_none_or(|d| d >= spec_distance),
                 "Min distance {:?} should be >= {}",
                 scenario.validation.min_distance,
-                spec.min_distance
+                spec_distance
             );
         });
     }
@@ -979,6 +1160,8 @@ mod tests {
                 min_velocity: ConstraintMode::Violate,
                 min_lateral_distance: ConstraintMode::Enforce,
                 max_relative_velocity: ConstraintMode::Enforce,
+                zone_order: ConstraintMode::Enforce,
+                pet: ConstraintMode::Enforce,
             };
 
             let encoder = standard_encoder(spec.clone());
@@ -1006,6 +1189,73 @@ mod tests {
                 "expected a min_velocity-shaped violation in {:?}",
                 scenario.validation.safety_violations
             );
+        });
+    }
+
+    /// The encoder holds the speed of an actor with `speed_limits` inside `[min, max]`
+    /// at every step (`GenericEncoder::encode_speed_limits`, non-strict). The validator
+    /// must report a speed outside the range as a `Velocity` violation that names the
+    /// actor, and must not report the boundary or an actor with no `speed_limits`.
+    #[test]
+    fn test_validation_metrics_reports_speed_outside_actor_speed_limits() {
+        use crate::dsl::types::ValueOrRange;
+        use crate::scenario::model::{
+            Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
+        };
+
+        let cfg = Config::new();
+        z3::with_z3_config(&cfg, || {
+            let mut spec = cut_in_left_spec();
+            spec.actors[0].speed_limits = Some(ValueOrRange::Range([10.0, 12.0]));
+            let encoder = Z3Encoder::new(spec.clone());
+            let steps = (spec.duration / spec.time_step).round() as usize;
+
+            // (ego speed, is it reported?). The npc has no `speed_limits` and drives at 30 m/s.
+            let rows = [
+                (9.5, true),   // below the floor
+                (10.0, false), // on the floor
+                (12.0, false), // on the ceiling
+                (14.0, true),  // above the ceiling
+            ];
+            for (ego_speed, reported) in rows {
+                let mut scenario = Scenario::new(
+                    "cut_in_left".to_string(),
+                    spec.time_step,
+                    spec.duration,
+                    spec.road.clone().unwrap(),
+                );
+                for (id, x, speed) in [("ego", 0.0, ego_speed), ("npc", 100.0, 30.0)] {
+                    let mut traj = ActorTrajectory::new(id.to_string(), id.to_string());
+                    for t in 0..=steps {
+                        let time = t as f64 * spec.time_step;
+                        traj.add_state(State::new(
+                            time,
+                            Position::new(x + speed * time, 0.0),
+                            Velocity::new(speed, 0.0),
+                            Acceleration::new(0.0, 0.0),
+                            0,
+                        ));
+                    }
+                    scenario.add_actor(traj);
+                }
+
+                encoder.compute_validation_metrics(&mut scenario).unwrap();
+                let found: Vec<_> = scenario
+                    .validation
+                    .safety_violations
+                    .iter()
+                    .filter(|v| v.contains("speed_limits"))
+                    .collect();
+                assert_eq!(
+                    !found.is_empty(),
+                    reported,
+                    "ego speed {ego_speed} in speed_limits [10, 12]: {found:?}"
+                );
+                assert!(
+                    found.iter().all(|v| v.contains("ego")),
+                    "only the ego has speed_limits: {found:?}"
+                );
+            }
         });
     }
 
@@ -1175,10 +1425,11 @@ mod tests {
     /// `f64` literals in `pedestrian_crossing.rs::generate_safety` (what gets
     /// asserted) and here in `compute_validation_metrics` (what gets
     /// measured) — that shape is one edit away from disagreeing silently.
-    /// Instead both import
-    /// `pedestrian_crossing::PEDESTRIAN_BOX_{LONGITUDINAL,LATERAL}_DIVISOR`.
+    /// Instead both read `rules.pedestrian_box_divisors` (defaults
+    /// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` and
+    /// `DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR`).
     /// This test pins that coupling down: it computes the
-    /// box thresholds from the shared constants exactly as
+    /// box thresholds from the shared divisors exactly as
     /// `compute_validation_metrics` does, and cross-checks them, bit for
     /// bit, against the `threshold_x`/`threshold_y` the encoder actually
     /// asserts (extracted from the `RectangularDistanceGT` atom
@@ -1189,20 +1440,19 @@ mod tests {
     #[test]
     fn test_pedestrian_box_thresholds_share_one_definition() {
         use crate::ltl::formula::{LTLFormula, Proposition};
-        use crate::scenarios::pedestrian_crossing::{
-            PEDESTRIAN_BOX_LATERAL_DIVISOR, PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR,
-        };
         use crate::scenarios::ScenarioModel;
 
         let mut spec = cut_in_left_spec();
         spec.scenario_type = ScenarioType::PedestrianCrossing;
-        spec.min_distance = 2.6;
+        spec.min_distance = Some(2.6);
         spec.actors[1].role = ActorRole::Pedestrian;
+        spec.rules.pedestrian_box_divisors = [2.5, 1.25];
 
-        // What `compute_validation_metrics` measures against, computed via
-        // the shared constants.
-        let measured_threshold_x = spec.min_distance / PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR;
-        let measured_threshold_y = spec.min_distance / PEDESTRIAN_BOX_LATERAL_DIVISOR;
+        // What `compute_validation_metrics` measures against, computed from
+        // the divisors of the spec.
+        let [divisor_x, divisor_y] = spec.rules.pedestrian_box_divisors;
+        let measured_threshold_x = spec.min_distance.unwrap() / divisor_x;
+        let measured_threshold_y = spec.min_distance.unwrap() / divisor_y;
 
         // What `generate_safety` actually asserts.
         let model = crate::scenarios::pedestrian_crossing::PedestrianCrossingModel;

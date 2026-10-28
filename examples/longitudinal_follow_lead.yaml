@@ -1,0 +1,57 @@
+# ─── Scenario: Follow a Lead Vehicle ───
+#
+# CRUISE base scenario: follow_lead (the ego follows a lead vehicle in its lane).
+#
+# The ego drives behind a lead vehicle in one lane. No actor changes lane. The
+# two speed ranges are equal, thus the ego can follow at a constant gap. The gap
+# is the measure: min_distance is enforced. The ego does not have to close on
+# the lead, thus min_ttc is not enforced.
+#
+# Actors:
+#   - ego: lane 1, 18-22 m/s forward, position 0 m
+#   - lead: lane 1, 18-22 m/s forward, position 30-40 m (ahead of the ego)
+#         speed_limits [18, 22]: it stays in that range at every step
+#
+# Road: 2 lanes, 3.5 m wide, both forward
+# Duration: 10.0 s at 0.5 s time steps
+#
+# Safety Constraints:
+#   - min distance: 15.0 m (enforced)
+#   - min TTC: 3.0 s (ignored)
+#
+# Run:
+#   cargo run --release -- -i examples/longitudinal_follow_lead.yaml -o output/
+#
+scenario_type: longitudinal
+
+time_step: 0.5
+duration: 10.0
+
+road:
+  num_lanes: 2
+  lane_width: 3.5
+  lane_directions: [1, 1]
+
+actors:
+  - id: ego
+    role: ego
+    lane: 1
+    position: 0.0
+    initial_speed: [18.0, 22.0]
+    acceleration: [-3.0, 2.0]
+
+  - id: lead
+    role: npc
+    lane: 1
+    position: [30.0, 40.0]
+    initial_speed: [18.0, 22.0]
+    speed_limits: [18.0, 22.0]
+    acceleration: [-2.0, 1.0]
+
+min_ttc: 3.0
+min_distance: 15.0
+num_scenarios: 1
+
+constraint_modes:
+  min_ttc: ignore
+  min_distance: enforce

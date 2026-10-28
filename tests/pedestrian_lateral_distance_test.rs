@@ -62,6 +62,8 @@ fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintMo
         min_velocity: ConstraintMode::Ignore,
         min_lateral_distance,
         max_relative_velocity: ConstraintMode::Ignore,
+        zone_order: ConstraintMode::Ignore,
+        pet: ConstraintMode::Ignore,
     }
 }
 
@@ -76,7 +78,8 @@ fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintMo
 /// guard's *position* fails rather than silently passing.
 fn relevance_window(spec: &ScenarioSpec) -> f64 {
     let ego = spec.ego().expect("ego actor");
-    (spec.min_ttc * ego.initial_speed.max()).max(spec.min_distance / 2.0)
+    (spec.min_ttc.expect("a straight spec has min_ttc") * ego.initial_speed.max())
+        .max(spec.min_distance.expect("a straight spec has min_distance") / 2.0)
 }
 
 /// `(|dx|, |dy|)` between the pedestrian and the ego at every step.
@@ -251,7 +254,7 @@ fn violating_min_lateral_distance_enters_the_guarded_region() {
 fn an_unmeetable_min_lateral_distance_is_still_unsatisfiable() {
     let mut spec = common::parse_example("pedestrian_wide_road.yaml");
     spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Enforce);
-    spec.min_ttc = 100.0;
+    spec.min_ttc = Some(100.0);
     // The road is 3 lanes * 3.5 m plus sidewalks; with the window covering the
     // whole scenario, a crossing cannot keep 20 m of lateral separation.
     spec.min_lateral_distance = Some(20.0);
@@ -273,7 +276,7 @@ fn an_unmeetable_min_lateral_distance_is_still_unsatisfiable() {
 fn a_scenario_wide_window_reproduces_the_unguarded_impossibility() {
     let mut spec = common::parse_example("pedestrian_wide_road.yaml");
     spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Enforce);
-    spec.min_ttc = 100.0;
+    spec.min_ttc = Some(100.0);
     spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
 
     common::assert_infeasible(

@@ -3,7 +3,9 @@
 //! Converts internal Scenario data structures to animated GIF showing
 //! vehicle trajectories evolving over time with real-time metrics overlay.
 
-use super::visualization_common::{self, ActorVisualRole, Projection, ViewportBounds};
+use super::visualization_common::{
+    self, conflict_zones, smallest_pet, ActorVisualRole, Projection, ViewportBounds, ZONE_OPACITY,
+};
 use crate::error::{Result, ScenarioGenError};
 use crate::scenario::model::{ActorTrajectory, Scenario, Velocity};
 use ab_glyph::{FontArc, PxScale};
@@ -11,9 +13,10 @@ use gif::{Encoder, Frame, Repeat};
 use image::{Rgb, RgbImage};
 use imageproc::drawing::{
     draw_filled_circle_mut, draw_filled_rect_mut, draw_hollow_circle_mut, draw_line_segment_mut,
-    draw_text_mut,
+    draw_polygon_mut, draw_text_mut,
 };
 use imageproc::pixelops::interpolate;
+use imageproc::point::Point;
 use imageproc::rect::Rect;
 
 // Canvas dimensions - configurable via Resolution preset
@@ -66,6 +69,9 @@ impl Resolution {
 const _TARGET_FPS: u16 = 10; // For reference: 10 FPS
 const FRAME_DELAY_CENTISECONDS: u16 = 10; // 100ms per frame = 10 FPS
 const MAX_TRAIL_LENGTH: usize = 30; // Limit trail to last 30 positions for performance
+const LABEL_FONT_SIZE: f32 = 14.0; // The size of the actor id next to a vehicle
+/// The top left corner of an actor id, from the centre of the vehicle, in pixels.
+const LABEL_OFFSET: (i32, i32) = (9, -21);
 
 // Colors — the literal values live once in `visualization_common`; these are
 // typed aliases for this renderer's `image::Rgb<u8>` representation.
@@ -77,12 +83,12 @@ const COLOR_EGO_TRAIL: Rgb<u8> = Rgb(visualization_common::COLOR_EGO_PATH.rgb);
 const COLOR_NPC_TRAIL: Rgb<u8> = Rgb(visualization_common::COLOR_NPC_PATH.rgb);
 const COLOR_PEDESTRIAN_TRAIL: Rgb<u8> = Rgb(visualization_common::COLOR_PEDESTRIAN_PATH.rgb);
 const COLOR_ROAD: Rgb<u8> = Rgb(visualization_common::COLOR_ROAD.rgb);
+const COLOR_CONFLICT_ZONE: Rgb<u8> = Rgb(visualization_common::COLOR_CONFLICT_ZONE.rgb);
 const COLOR_LANE_MARKING: Rgb<u8> = Rgb(visualization_common::COLOR_LANE_MARKING.rgb);
 const COLOR_BACKGROUND: Rgb<u8> = Rgb(visualization_common::COLOR_BACKGROUND.rgb);
 const COLOR_TEXT: Rgb<u8> = Rgb(visualization_common::COLOR_TEXT.rgb);
 
 // Vehicle dimensions (in pixels) — shared with the SVG visualizer.
-const VEHICLE_LENGTH: u32 = visualization_common::VEHICLE_LENGTH;
 const VEHICLE_WIDTH: u32 = visualization_common::VEHICLE_WIDTH;
 
 /// Export a scenario to animated GIF format
@@ -154,7 +160,8 @@ impl AnimatorConfig {
         // Compute scales
         let drawable_width = f64::from(canvas_width - 2 * margin);
         let drawable_height = f64::from(canvas_height - road_area_top - margin);
-        let projection = Projection::new(&bounds, drawable_width, drawable_height);
+        let projection =
+            Projection::for_road(&scenario.road, &bounds, drawable_width, drawable_height);
 
         // Number of frames = number of states
         let num_frames = if !scenario.actors.is_empty() {
@@ -260,9 +267,71 @@ impl<'a> GifAnimator<'a> {
         );
 
         self.draw_road_surface(&mut image);
+        self.draw_conflict_zones(&mut image);
         self.draw_lane_markings(&mut image);
+        if self.scenario.road.as_straight().is_none() {
+            self.clip_to_road_area(&mut image);
+            self.draw_north_arrow(&mut image);
+        }
 
         image
+    }
+
+    /// Paint the canvas outside the road area with the background colour. The outline of a
+    /// junction road goes beyond the cropped view, and this clips it.
+    fn clip_to_road_area(&self, image: &mut RgbImage) {
+        let (left, top) = (self.config.margin, self.config.road_area_top);
+        let right = self.config.canvas_width - self.config.margin;
+        let bottom = self.config.canvas_height - self.config.margin;
+        for (x, y, pixel) in image.enumerate_pixels_mut() {
+            if x < left || x >= right || y < top || y >= bottom {
+                *pixel = COLOR_BACKGROUND;
+            }
+        }
+    }
+
+    /// Draw a north arrow in the top left corner of the road area, if the view is turned. The
+    /// arrow points to the right, as north does in a turned view.
+    fn draw_north_arrow(&self, image: &mut RgbImage) {
+        if !self.config.projection.turned {
+            return;
+        }
+        let x = (self.config.margin + 15) as f32;
+        let y = (self.config.road_area_top + 20) as f32;
+        let length = 26.0;
+        draw_line_segment_mut(image, (x, y), (x + length, y), COLOR_LANE_MARKING);
+        draw_line_segment_mut(
+            image,
+            (x, y + 1.0),
+            (x + length, y + 1.0),
+            COLOR_LANE_MARKING,
+        );
+        let head = [
+            Point::new((x + length + 8.0) as i32, y as i32),
+            Point::new((x + length - 2.0) as i32, y as i32 - 5),
+            Point::new((x + length - 2.0) as i32, y as i32 + 5),
+        ];
+        draw_polygon_mut(image, &head, COLOR_LANE_MARKING);
+        self.draw_label(image, "N", (x + length + 14.0) as i32, y as i32 - 8);
+    }
+
+    /// Draw `text` with its top left corner at `(x, y)`: light text with a dark outline, so that
+    /// it is readable on the road and on the background.
+    fn draw_label(&self, image: &mut RgbImage, text: &str, x: i32, y: i32) {
+        let scale = PxScale::from(LABEL_FONT_SIZE);
+        for (dx, dy) in [
+            (-1, -1),
+            (-1, 1),
+            (1, -1),
+            (1, 1),
+            (-1, 0),
+            (1, 0),
+            (0, -1),
+            (0, 1),
+        ] {
+            draw_text_mut(image, COLOR_TEXT, x + dx, y + dy, scale, &self.font, text);
+        }
+        draw_text_mut(image, COLOR_BACKGROUND, x, y, scale, &self.font, text);
     }
 
     /// Transform scenario coordinates to image pixel coordinates
@@ -304,11 +373,51 @@ impl<'a> GifAnimator<'a> {
         draw_filled_rect_mut(image, road_rect, COLOR_ROAD);
     }
 
+    /// Fill the conflict zones of a junction on the road surface, before the lane markings. The
+    /// zone has the colour of the SVG zone at the same opacity, blended with the road colour.
+    fn draw_conflict_zones(&self, image: &mut RgbImage) {
+        let fill = interpolate(COLOR_CONFLICT_ZONE, COLOR_ROAD, ZONE_OPACITY);
+        for zone in conflict_zones(self.scenario) {
+            let mut points: Vec<Point<i32>> = Vec::new();
+            for &(x, y) in &zone.points {
+                let (px, py) = self.transform_coords(x, y);
+                let point = Point::new(px, py);
+                if points.last() != Some(&point) {
+                    points.push(point);
+                }
+            }
+            if points.len() > 1 && points.first() == points.last() {
+                points.pop();
+            }
+            draw_polygon_mut(image, &points, fill);
+        }
+    }
+
     /// Add lane markings
     fn draw_lane_markings(&self, image: &mut RgbImage) {
+        // A junction draws the outline of each lane, as the SVG does.
+        if let Some(outlines) = visualization_common::junction_lane_outlines(&self.scenario.road) {
+            for outline in outlines {
+                let points: Vec<(f32, f32)> = outline
+                    .points
+                    .iter()
+                    .map(|&(x, y)| {
+                        let (px, py) = self.transform_coords(x, y);
+                        (px as f32, py as f32)
+                    })
+                    .collect();
+                for (i, &start) in points.iter().enumerate() {
+                    let end = points[(i + 1) % points.len()];
+                    draw_line_segment_mut(image, start, end, COLOR_LANE_MARKING);
+                }
+            }
+            return;
+        }
+
         // Use static road geometry from road spec
-        let num_lanes = self.scenario.road.num_lanes;
-        let lane_width = self.scenario.road.lane_width;
+        let road = self.scenario.road.expect_straight();
+        let num_lanes = road.num_lanes;
+        let lane_width = road.lane_width;
         let road_width = num_lanes as f64 * lane_width;
 
         // Draw lane dividers between lanes (dashed lines)
@@ -435,16 +544,19 @@ impl<'a> GifAnimator<'a> {
                 draw_filled_circle_mut(image, (px, py), VEHICLE_WIDTH as i32 / 2, color);
             } else {
                 // Draw vehicle rectangle
-                let rect = Rect::at(
-                    px - VEHICLE_LENGTH as i32 / 2,
-                    py - VEHICLE_WIDTH as i32 / 2,
-                )
-                .of_size(VEHICLE_LENGTH, VEHICLE_WIDTH);
-                draw_filled_rect_mut(image, rect, color);
+                let corners = visualization_common::vehicle_corners(
+                    &self.config.projection,
+                    (f64::from(px), f64::from(py)),
+                    visualization_common::vehicle_heading(state),
+                );
+                let points = corners.map(|(x, y)| Point::new(x.round() as i32, y.round() as i32));
+                draw_polygon_mut(image, &points, color);
 
                 // Draw heading arrow
                 self.draw_heading_arrow(image, px, py, state.velocity(), color);
             }
+
+            self.draw_label(image, &actor.id, px + LABEL_OFFSET.0, py + LABEL_OFFSET.1);
         }
     }
 
@@ -463,16 +575,18 @@ impl<'a> GifAnimator<'a> {
             return; // Don't draw arrow if nearly stationary
         }
 
-        // Normalize velocity
-        let vx_norm = velocity.vx / speed;
-        let vy_norm = velocity.vy / speed;
+        // Normalize velocity, and turn it into a direction of the canvas
+        let (dx, dy) = self
+            .config
+            .projection
+            .direction(velocity.vx / speed, velocity.vy / speed);
 
         // Arrow length
         let arrow_len = 8.0;
 
         // Arrow tip position
-        let tip_x = px as f32 + (vx_norm * arrow_len) as f32;
-        let tip_y = py as f32 - (vy_norm * arrow_len) as f32; // Flip Y
+        let tip_x = px as f32 + (dx * arrow_len) as f32;
+        let tip_y = py as f32 + (dy * arrow_len) as f32;
 
         // Draw arrow line
         draw_line_segment_mut(image, (px as f32, py as f32), (tip_x, tip_y), COLOR_TEXT);
@@ -488,14 +602,29 @@ impl<'a> GifAnimator<'a> {
     }
 
     /// The actors to circle at `frame_idx`: one entry for each actor of each
-    /// violation at that frame. An actor matches a violation only if its ID is
-    /// equal to one of the actor IDs of the violation.
+    /// violation that the frame shows. A frame shows the violations with a step
+    /// after the previous drawn frame, up to and including its own step. The
+    /// first frame shows the violations at its own step. The last drawn frame
+    /// also shows the violations with a step after it, up to the last step of the
+    /// scenario. An actor matches a violation only if its ID is equal to one of
+    /// the actor IDs of the violation.
     fn violation_actors_at(&self, frame_idx: usize) -> Vec<&ActorTrajectory> {
-        let current_time = frame_idx as f64 * self.scenario.time_step;
+        let time_step = self.scenario.time_step;
+        let first_step = frame_idx
+            .checked_sub(self.config.frame_skip)
+            .map(|prev| prev + 1);
+        let first_step = first_step.unwrap_or(frame_idx);
+        let is_last_drawn = frame_idx + self.config.frame_skip >= self.config.num_frames;
+        let last_step = if is_last_drawn {
+            self.config.num_frames - 1
+        } else {
+            frame_idx
+        };
         let mut marked = Vec::new();
 
         for violation in &self.scenario.validation.violations {
-            if (violation.time - current_time).abs() < self.scenario.time_step * 0.5 {
+            let step = (violation.time / time_step).round();
+            if step >= first_step as f64 && step <= last_step as f64 {
                 for actor in &self.scenario.actors {
                     if violation.actors.contains(&actor.id) && frame_idx < actor.states.len() {
                         marked.push(actor);
@@ -509,7 +638,7 @@ impl<'a> GifAnimator<'a> {
     /// Draw metrics overlay
     fn draw_metrics_overlay(&self, image: &mut RgbImage, frame_idx: usize) {
         let current_time = frame_idx as f64 * self.scenario.time_step;
-        let (current_ttc, current_distance) = self.compute_frame_metrics(frame_idx);
+        let is_junction = self.scenario.road.as_straight().is_none();
 
         let scale = PxScale::from(24.0);
 
@@ -520,19 +649,32 @@ impl<'a> GifAnimator<'a> {
         );
         draw_text_mut(image, COLOR_TEXT, 20, 20, scale, &self.font, &time_text);
 
-        // Current TTC
-        let ttc_text = format!(
-            "TTC: {}",
-            crate::scenario::model::format_optional_metric(current_ttc, "s")
-        );
-        draw_text_mut(image, COLOR_TEXT, 20, 50, scale, &self.font, &ttc_text);
+        if is_junction {
+            // The pair has crossing paths and no shared frame, so there is no TTC and no
+            // distance along a lane. Show the smallest PET of the scenario.
+            let pet = smallest_pet(&self.scenario.validation);
+            let pet_text = format!(
+                "PET: {}",
+                crate::scenario::model::format_optional_metric(pet, "s")
+            );
+            draw_text_mut(image, COLOR_TEXT, 20, 50, scale, &self.font, &pet_text);
+        } else {
+            let (current_ttc, current_distance) = self.compute_frame_metrics(frame_idx);
 
-        // Current distance
-        let dist_text = format!(
-            "Distance: {}",
-            crate::scenario::model::format_optional_metric(current_distance, "m")
-        );
-        draw_text_mut(image, COLOR_TEXT, 20, 80, scale, &self.font, &dist_text);
+            // Current TTC
+            let ttc_text = format!(
+                "TTC: {}",
+                crate::scenario::model::format_optional_metric(current_ttc, "s")
+            );
+            draw_text_mut(image, COLOR_TEXT, 20, 50, scale, &self.font, &ttc_text);
+
+            // Current distance
+            let dist_text = format!(
+                "Distance: {}",
+                crate::scenario::model::format_optional_metric(current_distance, "m")
+            );
+            draw_text_mut(image, COLOR_TEXT, 20, 80, scale, &self.font, &dist_text);
+        }
 
         // Overall status (right side)
         let status_text = if self.scenario.validation.all_constraints_satisfied {
@@ -580,7 +722,7 @@ impl<'a> GifAnimator<'a> {
                 let step = crate::scenario::metrics::pair_step_metrics(
                     state1,
                     state2,
-                    self.scenario.road.lane_width,
+                    self.scenario.road.lane_width(),
                 );
                 if let Some(d) = step.distance {
                     min_distance = Some(min_distance.map_or(d, |m: f64| m.min(d)));
@@ -644,21 +786,23 @@ mod tests {
             scenario_type: "cut_in_left".to_string(),
             time_step: 1.0,
             duration: 1.0,
-            road: crate::dsl::types::RoadSpec {
+            road: crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
                 num_lanes: 2,
                 lane_width: 3.5,
                 lane_directions: vec![1, 1],
                 road_length: None,
-            },
+            }),
             actors: vec![
                 ActorTrajectory {
                     id: "ego".to_string(),
                     role: ActorRole::Ego,
+                    dimensions: Default::default(),
                     states: ego_states,
                 },
                 ActorTrajectory {
                     id: "npc".to_string(),
                     role: ActorRole::Npc,
+                    dimensions: Default::default(),
                     states: npc_states,
                 },
             ],
@@ -671,6 +815,7 @@ mod tests {
                 max_acceleration: 2.0,
                 max_deceleration: -3.0,
                 acceleration_violations: vec![],
+                pet: vec![],
             },
             optimization: None,
         }
@@ -760,6 +905,53 @@ mod tests {
             .collect();
         assert_eq!(marked, ["ego", "npc-1"]);
         assert!(animator.violation_actors_at(1).is_empty());
+    }
+
+    /// A scenario longer than 5 s draws every second step (here the steps 0, 2
+    /// and 4 of 6). A violation at a step that the GIF skips shows on the next
+    /// drawn frame, and only there. A violation at the odd last step has no next
+    /// frame, so the last drawn frame shows it.
+    #[test]
+    fn test_violation_at_a_skipped_step_shows_on_the_next_drawn_frame() {
+        let both = ["ego", "npc"];
+        // (violation time, frame index, actors circled)
+        let rows: [(f64, usize, &[&str]); 5] = [
+            (3.0, 2, &[]),
+            (3.0, 4, &both),
+            (5.0, 2, &[]),
+            (5.0, 4, &both),
+            (4.0, 4, &both),
+        ];
+        for (time, frame_idx, expected) in rows {
+            let mut scenario = create_test_scenario();
+            scenario.duration = 6.0;
+            for actor in &mut scenario.actors {
+                let first = actor.states[0].clone();
+                actor.states = (0..6)
+                    .map(|step| State {
+                        time: step as f64,
+                        ..first.clone()
+                    })
+                    .collect();
+            }
+            let violation = Violation {
+                time,
+                actors: vec!["ego".to_string(), "npc".to_string()],
+                kind: ViolationKind::Distance,
+                message: format!("Distance violation at t={time:.1}s: ego-npc: 2.00m < 5.00m"),
+            };
+            scenario.validation.safety_violations = vec![violation.to_string()];
+            scenario.validation.violations = vec![violation];
+
+            let animator = GifAnimator::new(&scenario, Resolution::Medium).unwrap();
+            assert_eq!(animator.config.frame_skip, 2);
+            let marked: Vec<&str> = animator
+                .violation_actors_at(frame_idx)
+                .iter()
+                .map(|a| a.id.as_str())
+                .collect();
+            assert_eq!(marked, expected, "violation at t={time}, frame {frame_idx}");
+        }
     }
 
     /// Decodes the GIF with the `gif` crate (docs.rs/gif/0.14, `DecodeOptions::read_info`).

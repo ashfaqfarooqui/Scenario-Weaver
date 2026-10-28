@@ -1,6 +1,7 @@
 # ─── Scenario: Overtake Left ───
 #
 # NPC vehicle overtakes ego from behind using two sequential lane changes on a three-lane road.
+# CRUISE base scenario: passing_l (the NPC passes the ego on the left).
 #
 # Actors:
 #   - ego: lane 1 (middle), 14-16 m/s forward, fixed position at 50m
@@ -24,7 +25,12 @@
 # Run:
 #   cargo run --release -- -i examples/overtake_left.yaml -o output/
 #
-scenario_type: overtake_left
+scenario_type: pass
+
+# The two roles of the pass. The other actors are traffic.
+behavior:
+  passer: npc
+  passed: ego
 
 # Time configuration
 time_step: 0.5      # 0.5 second discretization
@@ -44,7 +50,6 @@ actors:
     lane: 1            # Middle lane
     position: 50.0     # Fixed starting position
     initial_speed: [14.0, 16.0]  # 14-16 m/s (~50-58 km/h)
-    direction: 1
     acceleration: [-2.0, 1.0]  # Mild acceleration range
 
   # NPC vehicle - starts behind, overtakes using two lane changes
@@ -54,7 +59,6 @@ actors:
     position: [25.0, 35.0]  # 15-25m behind ego
     initial_speed: [18.0, 22.0]     # Faster than ego (to catch up)
     speed_limits: [18.0, 22.0]
-    direction: 1
     acceleration: [-3.0, 4.0]  # Can accelerate to pass
 
     # Two sequential lane changes for overtake maneuver

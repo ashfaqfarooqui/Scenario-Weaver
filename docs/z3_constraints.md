@@ -90,7 +90,7 @@ Step 6  encoder.encode_lane_velocity_constraints()
         -> integer lane bounds and single-lane-jump constraint
 
 Step 7  encoder.encode_lateral_velocity_bounds()
-        -> absolute |vy| cap, both encoders
+        -> absolute |d_dot| cap, both encoders
 
 Step 8  encoder.encode_ltl(formula)
         -> expand G / F / U operators over [0, horizon]
@@ -111,8 +111,8 @@ trait requires both encoders to implement them, but they do different
 amounts of work per implementor, and it is worth being explicit about that
 rather than assuming symmetry:
 
-- **`encode_velocity_constraints()`** is a no-op for `CartesianEncoder`: the
-  direction sign is asserted by `encode_lane_velocity_constraints()` instead,
+- **`encode_velocity_constraints()`** is a no-op for `CartesianEncoder`.
+  `encode_lane_velocity_constraints()` asserts the bound `s_dot ≥ 0` instead,
   and a declared `max_velocity` is enforced coordinate-system-agnostically as
   a `VelocityLT` LTL proposition. For `BicycleEncoder` this method asserts
   that same `max_velocity` ceiling directly on the speed variable, the
@@ -131,6 +131,14 @@ from *inside* `encode_kinematics()`, in that order, because each stage
 depends on state the previous one pins down (phase classification first,
 then the coupling that reads it).
 
+The encoder works in the path frame `(s, d)` of the lane graph (`src/road/mod.rs`).
+`s` is the distance along the reference line of the path of the actor. `d` is the offset
+from that reference line. Constraint code reads these values through `get_s`, `get_d`,
+`get_s_dot`, `get_d_dot` and `get_lane_var` (`EncoderAccessor`, `src/solver/encoder.rs`). On the
+straight road, the reference line is `y = 0`. Thus `s = x` and `d = y`, and lane `i` is the
+band `d ∈ [i·lw, (i+1)·lw]`. A pair atom reads the `s` of two actors on one frame. See
+[`architecture.md`](architecture.md#the-lane-graph-and-the-pair-relations).
+
 ---
 
 ## 3. Cartesian Encoder
@@ -142,18 +150,32 @@ Source: `src/solver/encoders/cartesian.rs`
 Per actor, per time step `t ∈ [0, horizon]`:
 
 ```
-px[a][t]   : Real   longitudinal position (m)
-py[a][t]   : Real   lateral position (m)
-vx[a][t]   : Real   longitudinal velocity (m/s), signed
-vy[a][t]   : Real   lateral velocity (m/s)
-ax[a][t]   : Real   longitudinal acceleration (m/s^2)
-ay[a][t]   : Real   lateral acceleration (m/s^2)
+s[a][t]   : Real   longitudinal position (m)
+d[a][t]   : Real   lateral position (m)
+s_dot[a][t]   : Real   velocity along the path (m/s), never negative for a vehicle
+d_dot[a][t]   : Real   lateral velocity (m/s)
+s_ddot[a][t]   : Real   longitudinal acceleration (m/s^2)
+d_ddot[a][t]   : Real   lateral acceleration (m/s^2)
 lane[a][t] : Int    discrete lane index
 ```
 
 Seven variables per actor per time step (six Real, one Int) – unchanged in
 shape from the original design, though every one of the six Real variables
 now participates in an equation (see §3.3): none of them is free-floating.
+
+The names above are the path names of the values. The Z3 symbols keep their old names, because
+a symbol name is part of the solver input. The Cartesian encoder names a symbol
+`<actor>_<suffix>_<t>` and the bicycle encoder names it `<actor>__<suffix>_<t>`. The suffix
+maps as follows:
+
+| Path name | Z3 suffix |
+|-----------|-----------|
+| `s` | `px` |
+| `d` | `py` |
+| `s_dot` | `vx` |
+| `d_dot` | `vy` |
+| `s_ddot` | `ax` |
+| `d_ddot` | `ay` |
 
 ### 3.2 Initial Conditions (`encode_initial_conditions()`)
 
@@ -165,20 +187,20 @@ from the same method:
 | Variable | Vehicle | Pedestrian |
 |----------|---------|------------|
 | `lane[0]` | `lane[0] = lane_spec` (LIA) | `lane[0] = lane_spec` (LIA) |
-| `px[0]` | fixed or ranged from `actor.position` (LRA) | same, from `actor.position` (LRA) |
-| `vx[0]` | signed by `direction`, from `actor.initial_speed` (LRA) | `= 0` (a crossing pedestrian has no along-road velocity) |
-| `vy[0]` | `= 0` (not changing lanes at t=0) | the `actor.initial_speed` range, signed by `behavior.direction` and capped by the walk/run speed (LRA) |
-| `ax[0]` | fixed or ranged from `actor.acceleration` (LRA) | ranged from `actor.acceleration`, clamped to `[-1.0, 1.0]` m/s² |
-| `ay[0]` | `= 0` | no initial-state constraint. The per-step bound `[-1.0, 1.0]` m/s² still applies at `t=0` |
-| `py[0]` | via `encode_lane_position_coupling_at_time(0)`: `py[0] = to_real(lane[0])·lw + lw/2` (mixed LIA+LRA) | `-SIDEWALK_WIDTH/2` for a `left_to_right` crossing, `road_width + SIDEWALK_WIDTH/2` for `right_to_left`, a constant (LRA) |
+| `s[0]` | fixed or ranged from `actor.position` (LRA) | same, from `actor.position` (LRA) |
+| `s_dot[0]` | from `actor.initial_speed`, a magnitude along the path (LRA) | `= 0` (a crossing pedestrian has no along-road velocity) |
+| `d_dot[0]` | `= 0` (not changing lanes at t=0) | the `actor.initial_speed` range, signed by `behavior.direction` and capped by the walk/run speed (LRA) |
+| `s_ddot[0]` | fixed or ranged from `actor.acceleration` (LRA) | ranged from `actor.acceleration`, clamped to `±rules.pedestrian_acceleration` (1.0 m/s² by default) |
+| `d_ddot[0]` | `= 0` | no initial-state constraint. The per-step bound still applies at `t=0`. The bound is the `actor.acceleration` range, clamped to `±rules.pedestrian_acceleration` (1.0 m/s² by default, `src/dsl/types.rs:42`). Source: `pedestrian_accel_range` (`src/solver/encoders/pedestrian.rs:43`), used for `d_ddot` at `:234-235` |
+| `d[0]` | via `encode_lane_position_coupling_at_time(0)`: `d[0] = to_real(lane[0])·lw + lw/2` (mixed LIA+LRA) | `-rules.sidewalk_width/2` for a `left_to_right` crossing, `road_width + rules.sidewalk_width/2` for `right_to_left`, a constant (LRA) |
 
-For a pedestrian, `initial_speed` is the crossing speed. It goes on `vy`,
+For a pedestrian, `initial_speed` is the crossing speed. It goes on `d_dot`,
 the lateral (crossing) axis, because a crossing is defined by predicates on
-`py`. The sign comes from `behavior.direction` (default `left_to_right`).
-`vx[0]` is pinned to 0, so the authored speed does not become an
+`d`. The sign comes from `behavior.direction` (default `left_to_right`).
+`s_dot[0]` is pinned to 0, so the authored speed does not become an
 along-road drift.
 
-The pedestrian path leaves `ay[0]` without an initial-state constraint on
+The pedestrian path leaves `d_ddot[0]` without an initial-state constraint on
 purpose. The per-step acceleration bound of §3.3 still limits it.
 
 ### 3.3 Kinematics (`encode_kinematics()`)
@@ -191,35 +213,35 @@ point mass, and both use the *same* integration step, asserted once per axis
 per time step:
 
 ```
-vx[t+1] = vx[t] + ax[t]*dt                          LRA
-vy[t+1] = vy[t] + ay[t]*dt                           LRA
-px[t+1] = px[t] + (vx[t] + vx[t+1]) * dt/2           LRA  (trapezoidal)
-py[t+1] = py[t] + (vy[t] + vy[t+1]) * dt/2           LRA  (trapezoidal)
+s_dot[t+1] = s_dot[t] + s_ddot[t]*dt                          LRA
+d_dot[t+1] = d_dot[t] + d_ddot[t]*dt                           LRA
+s[t+1] = s[t] + (s_dot[t] + s_dot[t+1]) * dt/2           LRA  (trapezoidal)
+d[t+1] = d[t] + (d_dot[t] + d_dot[t+1]) * dt/2           LRA  (trapezoidal)
 ```
 
 The trapezoidal form is algebraically identical to the exact
-constant-acceleration update `px + v*dt + 0.5*a*dt²` given the velocity
+constant-acceleration update `s + v*dt + 0.5*a*dt²` given the velocity
 update asserted alongside it, and it is the cheaper of the two for Z3
 because it couples position only to the velocity chain rather than to both
 velocity and acceleration directly. It also closes a null space the older
-forward-Euler position update left open: with `py` unconstrained between
-updates, a stationary vehicle could satisfy `py[t+1] = py[t]` by picking any
-`vy[t+1] = -vy[t]`, which let Z3 sawtooth a parked vehicle's lateral velocity
-between its bounds at zero cost. Chaining `vy` to a *bounded* `ay` removes
+forward-Euler position update left open: with `d` unconstrained between
+updates, a stationary vehicle could satisfy `d[t+1] = d[t]` by picking any
+`d_dot[t+1] = -d_dot[t]`, which let Z3 sawtooth a parked vehicle's lateral velocity
+between its bounds at zero cost. Chaining `d_dot` to a *bounded* `d_ddot` removes
 that freedom.
 
-`ax`/`ay` bounds are asserted alongside the integration step, in the same
+`s_ddot`/`d_ddot` bounds are asserted alongside the integration step, in the same
 loop, for every time step up to and including the horizon (not
 `horizon - 1`) – the trapezoidal update reads `v[t+1]`, so `a[horizon]`
 reaches into the encoding through the velocity chain and must not be left
 free:
 
 ```
-ax_min ≤ ax[t] ≤ ax_max     LRA   (vehicles: actor.acceleration range)
-ay_min ≤ ay[t] ≤ ay_max     LRA   (max_lateral_acceleration, both signs)
+s_ddot_min ≤ s_ddot[t] ≤ s_ddot_max     LRA   (vehicles: actor.acceleration range)
+d_ddot_min ≤ d_ddot[t] ≤ d_ddot_max     LRA   (max_lateral_acceleration, both signs)
 ```
 
-There is no forced `ax[t+1] = ax[t]` constant-acceleration chain in either
+There is no forced `s_ddot[t+1] = s_ddot[t]` constant-acceleration chain in either
 encoder any more. It used to exist to prevent Z3 from oscillating
 acceleration freely across the horizon; combined with a speed ceiling
 computed from the wrong quantity, it instead made positive acceleration
@@ -229,19 +251,19 @@ from the YAML spec is now the whole of the longitudinal envelope.
 Pedestrians additionally get, at every step:
 
 ```
-|vx| ≤ v_max_ped,  |vy| ≤ v_max_ped,  |vx|+|vy| ≤ sqrt(2)*v_max_ped      LRA (octagon)
--SIDEWALK_WIDTH ≤ py ≤ road_width + SIDEWALK_WIDTH                       LRA
+|s_dot| ≤ v_max_ped,  |d_dot| ≤ v_max_ped,  |s_dot|+|d_dot| ≤ sqrt(2)*v_max_ped      LRA (octagon)
+-rules.sidewalk_width ≤ d ≤ road_width + rules.sidewalk_width              LRA
 ```
 
 The speed octagon (four linear half-planes cutting the corners off the
-`|vx| ≤ v, |vy| ≤ v` box) approximates the physically-correct speed disk
-`vx² + vy² ≤ v²` without the product of two symbolic variables the disk
+`|s_dot| ≤ v, |d_dot| ≤ v` box) approximates the physically-correct speed disk
+`s_dot² + d_dot² ≤ v²` without the product of two symbolic variables the disk
 would require. A plain box would let a pedestrian move at `sqrt(2)*v` on the
 diagonal; the octagon instead admits that at most on the exact 45° line and
 keeps every other heading, including straight-across-the-road, within `v`.
-`v_max_ped` is `PEDESTRIAN_WALK_MAX_SPEED` (2.0 m/s) or
-`PEDESTRIAN_RUN_MAX_SPEED` (5.0 m/s), selected from the `walking_mode`
-behavior field. The lateral containment bound uses `SIDEWALK_WIDTH = 2.0` m
+`v_max_ped` is `rules.pedestrian_walk_speed` (2.0 m/s by default) or
+`rules.pedestrian_run_speed` (5.0 m/s by default), selected from the `walking_mode`
+behavior field. The lateral containment bound uses `rules.sidewalk_width` (2.0 m by default)
 and is asserted unconditionally at every step, not only where an
 `OnSidewalk` proposition happens to pin one instant – otherwise a pedestrian
 is free to drift arbitrarily far past the sidewalk strip everywhere the LTL
@@ -251,9 +273,9 @@ On top of the octagon, a crossing model holds at every step
 (`encode_pedestrian_bounds_step()`):
 
 ```
-vx[t] = 0                                                                  LRA
-0 ≤ vy[t] ≤ initial_speed.max   (left_to_right)                            LRA
--initial_speed.max ≤ vy[t] ≤ 0  (right_to_left)                            LRA
+s_dot[t] = 0                                                                  LRA
+0 ≤ d_dot[t] ≤ initial_speed.max   (left_to_right)                            LRA
+-initial_speed.max ≤ d_dot[t] ≤ 0  (right_to_left)                            LRA
 ```
 
 `initial_speed.max` is capped by `v_max_ped`. For a pedestrian, the maximum
@@ -263,15 +285,15 @@ Lane-position coupling for non-pedestrian actors is handled separately, in
 two forms:
 
 ```
-Stable step:      py[t] = to_real(lane[t])·lw + lw/2      Mixed LIA+LRA, equality
-Transition step:  |py[t] - (lane[t]·lw + lw/2)| ≤ lw/2     Mixed LIA+LRA, bracket
+Stable step:      d[t] = to_real(lane[t])·lw + lw/2      Mixed LIA+LRA, equality
+Transition step:  |d[t] - (lane[t]·lw + lw/2)| ≤ lw/2     Mixed LIA+LRA, bracket
 ```
 
-During a lane change `py` is between two lane centers and cannot equal
+During a lane change `d` is between two lane centers and cannot equal
 either exactly, so the equality form cannot be asserted there – but `lane`
-must still name whichever lane's strip physically contains `py`. The bracket
+must still name whichever lane's strip physically contains `d`. The bracket
 form says exactly that, and unlike a schedule that pins `lane` to the source
-value for the whole window and flips it only at the last step, it lets `py`
+value for the whole window and flips it only at the last step, it lets `d`
 and `lane` disagree for at most the width of one lane, never a whole
 manoeuvre's worth of it.
 
@@ -283,28 +305,27 @@ During the lane change window `[start_step, end_step]`:
 
 | Assertion | Formula | Type |
 |-----------|---------|------|
-| Source position (soft) | `py[start] ∈ [src_center - 0.5, src_center + 0.5]` m | LRA |
-| Target position (soft) | `py[end] ∈ [tgt_center - 0.5, tgt_center + 0.5]` m | LRA |
-| Lane bracket, every step in the window | `\|py[t] - lane[t]·lw - lw/2\| ≤ lw/2` | Mixed LIA+LRA |
-| Velocity ratio | `\|vy[t]\| ≤ k · \|vx[t]\|`, `k = 0.15` | LRA |
+| Source position (soft) | `d[start] ∈ [src_center - 0.5, src_center + 0.5]` m | LRA |
+| Target position (soft) | `d[end] ∈ [tgt_center - 0.5, tgt_center + 0.5]` m | LRA |
+| Lane bracket, every step in the window | `\|d[t] - lane[t]·lw - lw/2\| ≤ lw/2` | Mixed LIA+LRA |
+| Velocity ratio | `\|d_dot[t]\| ≤ k · \|s_dot[t]\|`, `k = rules.lateral_velocity_ratio` (0.15 by default) | LRA |
 
-The velocity ratio is bounded from `start_step - 1`, not `start_step`: `py`
+The velocity ratio is bounded from `start_step - 1`, not `start_step`: `d`
 is pinned to the source lane center for every `t < start_step`, so
-`py[start_step] = py[start_step - 1] + vy[start_step - 1]*dt` makes
-`vy[start_step - 1]` the first lateral velocity actually free to move – bounding the ratio only from `start_step` onward left that one step covered
-by nothing tighter than the flat `|vy| ≤ 2.0` cap (§3.8), and Z3 has been
+`d[start_step] = d[start_step - 1] + d_dot[start_step - 1]*dt` makes
+`d_dot[start_step - 1]` the first lateral velocity actually free to move – bounding the ratio only from `start_step` onward left that one step covered
+by nothing tighter than the flat `|d_dot| ≤ 2.0` cap (§3.8), and Z3 has been
 observed to use exactly that slack. `k = 0.15` corresponds to a heading of
-`atan(0.15) ≈ 8.5°`; for a backward-direction actor the sign of `vx` is
-flipped before comparison so the ratio still reads as a positive magnitude
-bound.
+`atan(0.15) ≈ 8.5°`. `s_dot` is never negative on a path, so the ratio reads as a
+magnitude bound for every actor, also for an actor on `road_bwd`.
 
 ### 3.5–3.6 Velocity and Acceleration Constraint Methods
 
 Both are no-ops for `CartesianEncoder` – see §2 for why, and where the
 equivalent enforcement actually lives (`encode_lane_velocity_constraints()`
-for direction, inline in `encode_kinematics()` for the acceleration band).
+for `s_dot ≥ 0`, inline in `encode_kinematics()` for the acceleration band).
 
-### 3.7 Lane and Velocity Direction Constraints (`encode_lane_velocity_constraints()`)
+### 3.7 Lane and Velocity Constraints (`encode_lane_velocity_constraints()`)
 
 Source: `src/solver/encoders/cartesian.rs`
 
@@ -312,7 +333,7 @@ For every non-pedestrian actor, all time steps:
 
 | Assertion | Formula | Type |
 |-----------|---------|------|
-| Direction | `vx[t] ≥ 0` (forward) or `vx[t] ≤ 0` (backward) | LRA |
+| Direction of travel | `s_dot[t] ≥ 0` on the path of the actor, for each actor (a backward actor is on `road_bwd`) | LRA |
 | Lane lower bound | `lane[t] ≥ 0` | LIA |
 | Lane upper bound | `lane[t] ≤ num_lanes - 1` | LIA |
 
@@ -331,11 +352,11 @@ whole run.
 `speed_limits`, and for every step `t = 0 .. horizon`, the encoder asserts
 
 ```
-min * direction  ≤  vx[t]  ≤  max * direction     LRA
+min  ≤  s_dot[t]  ≤  max     LRA
 ```
 
-When `direction` is `-1`, the two bounds swap, so the lower bound is the
-smaller number. Without `speed_limits`, `initial_speed` bounds the speed only
+`s_dot` is the speed along the path, so the same bounds hold for an actor on
+`road_fwd` and for an actor on `road_bwd`. Without `speed_limits`, `initial_speed` bounds the speed only
 at `t = 0`. See [`speed_limits`](yaml-reference.md#speed_limits).
 
 ### 3.8 Lateral Velocity Bounds (`encode_lateral_velocity_bounds()`)
@@ -343,10 +364,10 @@ at `t = 0`. See [`speed_limits`](yaml-reference.md#speed_limits).
 Applied to every NPC and to an ego with declared lane changes:
 
 ```
--2.0 ≤ vy[t] ≤ 2.0     LRA
+-m ≤ d_dot[t] ≤ m,  m = rules.max_lateral_speed (2.0 m/s by default)     LRA
 ```
 
-2.0 m/s is a hand-picked ceiling: a 3.5 m lane change completed smoothly over
+The default of 2.0 m/s is a hand-picked ceiling: a 3.5 m lane change completed smoothly over
 3 s needs roughly 1.17 m/s of average lateral speed, so 2.0 leaves headroom
 for a non-uniform profile without being loose enough to make the ratio bound
 in §3.4 the only thing doing work.
@@ -380,9 +401,9 @@ well under two seconds.
 The bicycle encoder gives vehicles a heading and a steering angle, the
 whole reason to pick this coordinate system over Cartesian, while keeping
 every assertion linear. The mechanism for that has changed since this
-document last described it: the current encoder does not treat `vy` as an
-independent variable bounded by a fixed ratio to `v`. It derives `vy` from
-the heading, `vy = v̄ · θ`, where `v̄` is a constant standing in for the
+document last described it: the current encoder does not treat `d_dot` as an
+independent variable bounded by a fixed ratio to `v`. It derives `d_dot` from
+the heading, `d_dot = v̄ · θ`, where `v̄` is a constant standing in for the
 symbolic speed `v`. Getting from "the exact bicycle model is non-linear" to
 "this coupling is a constant times a variable" is the load-bearing idea in
 this section, so it is worth stating precisely before the per-method detail.
@@ -392,7 +413,7 @@ this section, so it is worth stating precisely before the per-method detail.
 The exact kinematic bicycle model is:
 
 ```
-dy/dt = v * sin(theta)                NRA (product of two symbolic variables)
+d_dot = v * sin(theta)            NRA (product of two symbolic variables)
 dtheta/dt = (v / L) * tan(delta)      NRA (product of two symbolic variables)
 ```
 
@@ -403,13 +424,13 @@ linearity back:
 
 1. **Small angle.** `sin(θ) ≈ θ` and `tan(δ) ≈ δ`. The relative error on the
    first is `θ²/6`; the heading bound (§4.4) keeps `|θ| ≤ atan(0.15) ≈ 8.5°`,
-   so the error is under 0.4% on `vy`. `δ` stays smaller still in practice: a highway lane change at 16 m/s uses `|δ| < 0.02` rad, where the tangent
+   so the error is under 0.4% on `d_dot`. `δ` stays smaller still in practice: a highway lane change at 16 m/s uses `|δ| < 0.02` rad, where the tangent
    error is under 0.02%.
 2. **Reference speed.** `v` in both products is replaced by the midpoint
    `v̄` of a *bucket* that `v[t]` is asserted to lie in, a constant fixed at
    encode time, not the symbolic `v[t]` itself. The relative error is then at
    most half a bucket width over `v̄`: under 8% at 16 m/s with the default
-   5 m/s buckets, and exactly zero when the actor's whole reachable speed
+   5 m/s buckets (`rules.bicycle_speed_bucket_width`), and exactly zero when the actor's whole reachable speed
    range fits inside one bucket. A disjunction over finitely many buckets,
    each holding a linear constraint, is still QF_LRA: the disjunction
    itself costs nothing extra because the buckets are asserted as a guarded
@@ -417,9 +438,9 @@ linearity back:
    distinction was worth 10x on solve time).
 
 Both approximations affect the *dynamics* the encoder assumes, not whether
-the exported trajectory is internally consistent: `px`, `py`, `vx`, `vy`,
-`ax`, `ay` remain mutually consistent to machine precision, because `py` is
-integrated from the very `vy` the coupling defines, using exact rational
+the exported trajectory is internally consistent: `s`, `d`, `s_dot`, `d_dot`,
+`s_ddot`, `d_ddot` remain mutually consistent to machine precision, because `d` is
+integrated from the very `d_dot` the coupling defines, using exact rational
 arithmetic throughout.
 
 ### 4.2 Variables (`create_variables()`)
@@ -429,27 +450,23 @@ Source: `src/solver/encoders/bicycle.rs`
 Per actor, per time step:
 
 ```
-px[a][t]    : Real   longitudinal position (m)
-py[a][t]    : Real   lateral position (m)
+s[a][t]    : Real   longitudinal position (m)
+d[a][t]    : Real   lateral position (m)
 theta[a][t] : Real   heading angle (rad), deviation from nominal direction
 v[a][t]     : Real   scalar speed (m/s), always >= 0
 delta[a][t] : Real   front-wheel steering angle (rad)
 a[a][t]     : Real   longitudinal acceleration (m/s^2)
 lane[a][t]  : Int    discrete lane index
-vy[a][t]    : Real   lateral velocity (m/s), derived: vy = v-bar * theta
-ay[a][t]    : Real   lateral acceleration (m/s^2), chained to vy
+d_dot[a][t]    : Real   lateral velocity (m/s), derived: d_dot = v-bar * theta
+d_ddot[a][t]    : Real   lateral acceleration (m/s^2), chained to d_dot
 ```
 
 Eight Real variables plus one Int, one more Real than the May-era design
-(`ay` is now a genuine variable rather than a hard-coded zero at extraction, see §4.9). There is no separate signed `vx`: longitudinal velocity is the
-magnitude `v` (always non-negative), and direction lives in the sign chosen
-for the `px` update (§4.3.1). A `direction: -1` actor additionally gets a
-`vx_signed[t] = direction * v[t]` variable (`direction` a Rust constant, so
-still constant × variable) so that `get_longitudinal_vel()` returns a signed
-quantity comparable with the Cartesian encoder's `vx`: every relative-
-velocity and closing-speed computation in the shared LTL/objective code
-subtracts two actors' longitudinal velocities and needs the sign to mean the
-same thing on both sides of that subtraction.
+(`d_ddot` is now a genuine variable rather than a hard-coded zero at extraction, see §4.9). There is no separate signed `s_dot`: the longitudinal velocity is the
+speed `v` along the path, and it is never negative. The direction of travel is the
+choice of the path (`road_fwd` or `road_bwd`), so the `s` update (§4.3.1) has one form for
+each actor, and `get_s_dot()` returns `v`. A relative speed or a closing speed of a pair
+reads the two `s_dot` values in one frame (`PairFrame`), see §5.
 
 ### 4.3 Kinematics – All Linear (`encode_kinematics()`)
 
@@ -460,20 +477,19 @@ Source: `src/solver/encoders/bicycle.rs`
 For every non-pedestrian actor, `t ∈ [0, horizon)`:
 
 ```
-px[t+1] = px[t] + (v[t] + v[t+1]) * dt/2     LRA (forward, direction = 1)
-px[t+1] = px[t] - (v[t] + v[t+1]) * dt/2     LRA (backward, direction = -1)
-vy[t+1] = vy[t] + ay[t]*dt                   LRA
-py[t+1] = py[t] + (vy[t] + vy[t+1]) * dt/2   LRA
+s[t+1] = s[t] + (v[t] + v[t+1]) * dt/2     LRA (each actor, on its own path)
+d_dot[t+1] = d_dot[t] + d_ddot[t]*dt                   LRA
+d[t+1] = d[t] + (d_dot[t] + d_dot[t+1]) * dt/2   LRA
 v[t+1]  = v[t]  + a[t]*dt                    LRA
 ```
 
 Same trapezoidal form as the Cartesian encoder (§3.3) and the same
 rationale: it is exact for piecewise-constant acceleration given the
-velocity update beside it, and chaining `vy` to a bounded `ay` closes the
-same sawtooth null space a free `vy` would otherwise leave open.
+velocity update beside it, and chaining `d_dot` to a bounded `d_ddot` closes the
+same sawtooth null space a free `d_dot` would otherwise leave open.
 
 Pedestrians in bicycle-coordinate scenarios go through the identical
-point-mass helper the Cartesian encoder uses (`encoders::pedestrian`) – `speed_v` stands in for `vx`, `velocities_y` for `vy`. They have no heading
+point-mass helper the Cartesian encoder uses (`encoders::pedestrian`) – `speed_v` stands in for `s_dot`, `velocities_y` for `d_dot`. They have no heading
 or steering and are excluded from every constraint in the rest of this
 section.
 
@@ -485,7 +501,7 @@ computed at encode time. For every non-pedestrian actor, all
 `t ∈ [0, horizon]`:
 
 ```
-Stable:  vy[t] = 0,  theta[t] = 0,  delta[t] = 0     LRA
+Stable:  d_dot[t] = 0,  theta[t] = 0,  delta[t] = 0     LRA
 ```
 
 No lateral motion, no heading deviation, no steering while driving straight.
@@ -517,13 +533,13 @@ heading is allowed to be non-zero (the lane-change windows identified in
 §4.3.2) and for each reference-speed bucket `[lo, hi)` with midpoint `v̄`:
 
 ```
-lo ≤ v[t] < hi   =>   vy[t] = v̄ * theta[t]                    LRA (guarded)
+lo ≤ v[t] < hi   =>   d_dot[t] = v̄ * theta[t]                    LRA (guarded)
                  =>   theta[t+1] = theta[t] + (v̄/L) * delta[t] * dt   LRA (guarded)
 ```
 
 Buckets are built by `speed_buckets()`: the actor's reachable speed span
-(§4.3.3) is tiled into spans of width `SPEED_BUCKET_WIDTH = 5.0` m/s, capped
-at `MAX_SPEED_BUCKETS = 8` buckets total (an actor with a wide acceleration
+(§4.3.3) is tiled into spans of width `rules.bicycle_speed_bucket_width` (5.0 m/s by default), capped
+at `rules.bicycle_max_speed_buckets` (8 by default) buckets total (an actor with a wide acceleration
 range gets wider buckets instead of more of them, trading fidelity for
 solver time past that cap). The buckets are half-open and partition the
 whole real line (the outermost two are left open at their far edges), so
@@ -546,7 +562,7 @@ machinery. This is what forces every lane change to begin from zero heading.
 
 At extraction time (§4.8), `reference_speed_at()` re-evaluates the same
 guard predicates against the solved model to recover which bucket Z3
-selected, so the exported `vy` is read back from the same rationals the
+selected, so the exported `d_dot` is read back from the same rationals the
 solver reasoned over rather than recomputed from a rounded `f64` speed – avoiding disagreement right at a bucket boundary.
 
 ### 4.4 Bicycle-Specific Constraints (`encode_bicycle_constraints()`)
@@ -559,7 +575,7 @@ For every non-pedestrian actor, all `t ∈ [0, horizon]`:
 | Assertion | Formula | Type | Reason |
 |-----------|---------|------|--------|
 | Steering bound | `\|δ[t]\| ≤ δ_max`, `δ_max = atan(wheelbase / R_min)` | LRA | Written through the turn radius so `R_min` is a real quantity in the encoding, not a method with no caller; algebraically identical to `\|δ\| ≤ max_steering_angle` |
-| Heading bound | `\|θ[t]\| ≤ atan(0.15) ≈ 8.5°` | LRA | Matches the Cartesian encoder's `\|vy\| ≤ 0.15·\|vx\|` envelope exactly, rather than a separately-chosen angle |
+| Heading bound | `\|θ[t]\| ≤ atan(k)`, `k = rules.lateral_velocity_ratio`; `atan(0.15) ≈ 8.5°` by default | LRA | Matches the Cartesian encoder's `\|d_dot\| ≤ 0.15·\|s_dot\|` envelope exactly, rather than a separately-chosen angle |
 | Speed non-negative | `v[t] ≥ 0` | LRA | `v` is a magnitude |
 
 For `t ∈ [0, horizon)`:
@@ -590,39 +606,39 @@ all, unlike the Cartesian encoder's `to_real(lane)·lw`.
 For a stable stretch at lane `L` (a Rust `usize`):
 
 ```
-py[t] >= L * lw            LRA
-py[t] <= (L+1) * lw         LRA
+d[t] >= L * lw            LRA
+d[t] <= (L+1) * lw         LRA
 lane[t] = L                  LIA
 ```
 
 During a transition window (`encode_smooth_lane_transition_bicycle()`):
 
 ```
-py[start] in [src_center - 0.5, src_center + 0.5]     LRA (soft)
-py[end]   in [tgt_center - 0.5, tgt_center + 0.5]      LRA (soft)
+d[start] in [src_center - 0.5, src_center + 0.5]     LRA (soft)
+d[end]   in [tgt_center - 0.5, tgt_center + 0.5]      LRA (soft)
 ```
 
 Rather than pinning `lane` to `source` for the whole window and `target`
-only at the last step (which let `py` reach the target lane's center
+only at the last step (which let `d` reach the target lane's center
 seconds before `lane` acknowledged it), the encoder asserts a two-way case
 split at every step of the window:
 
 ```
 lane[t] = source OR lane[t] = target                                LIA
-lane[t] = source  =>  |py[t] - source_center| <= lw/2                LRA
-lane[t] = target  =>  |py[t] - target_center| <= lw/2                LRA
+lane[t] = source  =>  |d[t] - source_center| <= lw/2                LRA
+lane[t] = target  =>  |d[t] - target_center| <= lw/2                LRA
 ```
 
 Because only two lanes are reachable in one window, this is expressed as a
 disjunction over exactly those two rather than the general
-`|py - lane·lw - lw/2| <= lw/2` bracket the Cartesian encoder uses (which
+`|d - lane·lw - lw/2| <= lw/2` bracket the Cartesian encoder uses (which
 needs a symbolic `lane` and the mixed coercion that comes with it); it is
 strictly stronger, since it also rules out a third lane index the schedule
 never intended. Alongside it:
 
 ```
-|vy[t]| <= k * v[t],  k = 0.15     LRA
-0 <= py[t] <= num_lanes * lw       LRA (road bounds)
+|d_dot[t]| <= k * v[t],  k = rules.lateral_velocity_ratio (0.15 by default)     LRA
+0 <= d[t] <= num_lanes * lw       LRA (road bounds)
 ```
 
 `k` is the same `LATERAL_VELOCITY_RATIO` constant the heading bound in §4.4
@@ -646,22 +662,21 @@ range).
 Lane bounds (`0 ≤ lane[t] ≤ num_lanes - 1`, LIA) apply to every actor.
 Single-lane-jump (`-1 ≤ lane[t+1] - lane[t] ≤ 1`, LIA) applies to every
 non-pedestrian actor **including ego** – unlike the Cartesian encoder, which
-exempts an ego with no declared lane changes. There is no direction-based
-velocity assertion here (`v ≥ 0` etc.); direction is encoded entirely in the
-sign chosen for the `px` update in §4.3.1, and `v ≥ 0` itself is asserted in
-§4.4.
+exempts an ego with no declared lane changes. `v ≥ 0` is asserted in
+§4.4. The direction of travel is the path of the actor, so the `s` update of §4.3.1 has no
+sign choice.
 
 ### 4.9 Lateral Velocity Bounds (`encode_lateral_velocity_bounds()`)
 
-The absolute cap here is the same `|vy| ≤ 2.0` m/s the Cartesian encoder
+The absolute cap here is the same `|d_dot| ≤ rules.max_lateral_speed` (2.0 m/s by default) that the Cartesian encoder
 applies (§3.8), for the same reason. It is a genuine *second* bound, tighter
 in practice than the heading-derived one at low speed and looser at high
-speed: the heading coupling already limits `vy` to `0.1489 * v̄` through
-`|θ| ≤ atan(0.15)`, so the two together give `vy` the smaller of a
+speed: the heading coupling already limits `d_dot` to `0.1489 * v̄` through
+`|θ| ≤ atan(0.15)`, so the two together give `d_dot` the smaller of a
 speed-proportional bound and a flat 2.0 m/s ceiling. Both bounds are real
 and both are asserted here: this method used to be an empty body, with a
 comment attributing the bound to the heading constraints alone, from before
-the heading was wired to `vy` at all (§4.3.4) and so could not have bounded
+the heading was wired to `d_dot` at all (§4.3.4) and so could not have bounded
 anything.
 
 ### 4.10 Bicycle Constraint Count – Order of Magnitude
@@ -674,7 +689,7 @@ The structural difference from Cartesian worth keeping in mind:
 - Heading coupling is `O(A·W·N)`, where `W` is the total number of steps
   across all of an actor's lane-change windows (zero contribution outside
   them: no buckets, no guards) and `N` is that actor's bucket count
-  (`≤ MAX_SPEED_BUCKETS = 8`). A scenario with short or no lane changes pays
+  (`≤ rules.bicycle_max_speed_buckets`, 8 by default). A scenario with short or no lane changes pays
   almost nothing here; one with wide speed ranges and long transitions pays
   proportionally more.
 - Every term in every stage remains linear. There is no NRA contribution
@@ -711,17 +726,17 @@ Source: `src/ltl/formula.rs` (the `Proposition` enum), `src/ltl/encode.rs`
 | Proposition | Formula | Type |
 |-------------|---------|------|
 | `InLane(a, L)` | `lane[a][t] = L` | LIA |
-| `Ahead(a1, a2)` | `px[a1][t] > px[a2][t]` (or `<`, chosen by shared travel direction – see below) | LRA |
-| `DistanceGT(a1,a2,d)` | `same_lane ⟹ \|px1-px2\| ≥ d` | LRA |
+| `Ahead(a1, a2)` | `s[a1][t] > s[a2][t]` in one frame of the pair (see below) | LRA |
+| `DistanceGT(a1,a2,dist)` | `same_lane ⟹ \|s1-s2\| ≥ dist` | LRA |
 | `TTCGT(a1,a2,ttc)` | guarded TTC bound, `ttc` a YAML constant | LRA |
-| `Approaching(follower,leader)` | `px_lead > px_follow ∧ (vx_follow - vx_lead) > ε` | LRA |
-| `OnSidewalk(a, side)` | `py` inside the sidewalk strip on the named side | LRA |
-| `CrossingRoad(a)` | `0 ≤ py[a][t] ≤ road_width` | LRA |
-| `RectangularDistanceGT(a1,a2,tx,ty)` | `\|dx\| ≥ tx ∨ \|dy\| ≥ ty`; the pedestrian `min_distance` box, and `min_lateral_distance` for every pair with `tx = W` (see `docs/yaml-reference.md`) | LRA |
+| `Approaching(follower,leader)` | `s_lead > s_follow ∧ (s_dot_follow - s_dot_lead) > ε` | LRA |
+| `OnSidewalk(a, side)` | `d` inside the sidewalk strip on the named side | LRA |
+| `CrossingRoad(a)` | `0 ≤ d[a][t] ≤ road_width` | LRA |
+| `RectangularDistanceGT(a1,a2,tx,ty)` | `\|Δs\| ≥ tx ∨ \|Δd\| ≥ ty`; the pedestrian `min_distance` box, and `min_lateral_distance` for every pair with `tx = W` (see `docs/yaml-reference.md`) | LRA |
 | `PedestrianTTCGT(ego,ped,ttc)` | guarded TTC bound for perpendicular crossing | LRA |
 | `PedestrianTTCGuard(ego,ped)` | the antecedent of `PedestrianTTCGT`, named standalone | LRA |
-| `VelocityGT(a,v)` / `VelocityLT(a,v)` | `\|vx[a][t]\| ≥ v` / `≤ v` | LRA |
-| `RelativeVelocityGT(a1,a2,v)` | `\|vx1-vx2\| > v` | LRA |
+| `VelocityGT(a,v)` / `VelocityLT(a,v)` | `\|s_dot[a][t]\| ≥ v` / `≤ v` | LRA |
+| `RelativeVelocityGT(a1,a2,v)` | `\|s_dot1-s_dot2\| > v` | LRA |
 
 **Every proposition in the current catalog is linear.** This is a change
 from the encoding this document previously described: `TTCGT` and
@@ -745,13 +760,14 @@ condition the scenario already forces true (e.g., a lane match, or
 `F(CrossingRoad(pedestrian))`), so the TTC bound cannot be satisfied by
 never triggering it.
 
-`Ahead(a1, a2)` reads its comparison direction from the *pair*, not from
-`a1` alone: for two actors travelling the same direction it is that shared
-direction; for a pair travelling opposite directions (as `head_on` and
-`overtake_left` both construct) it falls back to the fixed road frame
-(`+x`). Reading the frame off `a1` alone would make `Ahead(a,b)` and
-`Ahead(b,a)` both satisfiable at once for a mixed-direction pair, which
-breaks the antisymmetry these scenario types depend on.
+`Ahead(a1, a2)` compares the `s` of the two actors in one frame (`PairFrame::s`). For two
+actors on one path, or on two paths in one direction (`Parallel`, `Merge`), the actors travel
+in one direction, and the atom is `s1 > s2`. For a pair with the relation `Opposing` (one
+actor on `road_fwd` and one on `road_bwd`), the atom is judged in the frame of `road_fwd` for
+both orders of the pair: `Ahead(a1, a2)` means that the world `x` of `a1` is greater than the
+world `x` of `a2`. The frame of `a1` alone would make `Ahead(a,b)` and `Ahead(b,a)` the same
+constraint, and both would hold at once. This choice keeps the antisymmetry that `pass`
+depends on.
 
 ### 5.3 Constraint Modes
 
@@ -793,20 +809,20 @@ included, at `t = 0`. The tolerance is 0.5 m on the position and 0.2 m/s on
 the velocity. For every actor:
 
 ```
-px_close = |px[a][0] - prev_px[a][0]| <= 0.5     LRA
-vx_close = |vx[a][0] - prev_vx[a][0]| <= 0.2     LRA
+s_close = |s[a][0] - prev_s[a][0]| <= 0.5     LRA
+s_dot_close = |s_dot[a][0] - prev_s_dot[a][0]| <= 0.2     LRA
 ```
 
 For a pedestrian, the lateral pair is checked too:
 
 ```
-py_close = |py[a][0] - prev_py[a][0]| <= 0.5     LRA
-vy_close = |vy[a][0] - prev_vy[a][0]| <= 0.2     LRA
+d_close = |d[a][0] - prev_d[a][0]| <= 0.5     LRA
+d_dot_close = |d_dot[a][0] - prev_d_dot[a][0]| <= 0.2     LRA
 ```
 
-A pedestrian is close to the prior scenario only if all four of `px_close`,
-`vx_close`, `py_close` and `vy_close` hold. A vehicle, the ego included, uses
-only `px_close` and `vx_close`. The blocking clause is the disjunction of
+A pedestrian is close to the prior scenario only if all four of `s_close`,
+`s_dot_close`, `d_close` and `d_dot_close` hold. A vehicle, the ego included, uses
+only `s_close` and `s_dot_close`. The blocking clause is the disjunction of
 `NOT(all axes close)` over every actor. Thus at least one actor must move out
 of its tolerance box. The clause is LRA and adds a small number of assertions
 for each prior scenario.
@@ -819,20 +835,27 @@ the declared ranges of the initial conditions.
 
 ## 7. TTC and Distance Constraints (Y-Proximity Encoding)
 
-Source: `src/solver/encoder.rs` (`encode_ttc_constraint()`,
-`encode_approaching()`), `src/solver/encoder_utils.rs`
-(`encode_same_lane_constraint()`)
+Source: `src/solver/measures.rs` (`encode_ttc_constraint()`,
+`encode_approaching()`, `gap_at_least()`), `src/solver/encoder.rs` (`pair_frame()`,
+`same_lane_guard()`), `src/solver/encoder_utils.rs` (`encode_same_lane_constraint()`)
 
 TTC and longitudinal-distance propositions gate on a shared "same lane"
 predicate rather than a bare discrete lane match:
 
 ```
 same_lane = (lane[a1][t] = lane[a2][t])                    LIA
-            OR (|py[a1][t] - py[a2][t]| < lane_width)       LRA
+            OR (|d[a1][t] - d[a2][t]| < lane_width)       LRA
 ```
 
+`same_lane_guard()` joins this test with the static pair relation. If the two paths of the
+pair have no shared frame, the guard is `false`. See
+[`architecture.md`](architecture.md#the-lane-graph-and-the-pair-relations). On the straight road
+a pair on one path is `Parallel` with offset 0, and the guard is the test above. A pair on
+the two paths is `Opposing`: the guard maps the frame of one path to the other with
+`s_b = L − s_a` and `d_b = −d_a`.
+
 The lateral-proximity disjunct matters specifically during a lane-change
-transition: `lane` is derived from `py` (§3.3, §4.5) and can lag `py` by up
+transition: `lane` is derived from `d` (§3.3, §4.5) and can lag `d` by up
 to one lane width inside a transition window, so a discrete-only match would
 let two vehicles pass within a lane width of each other, mid-manoeuvre,
 without either safety proposition ever engaging. The same predicate backs
@@ -842,18 +865,18 @@ definition, not three that could silently diverge.
 ```
 TTC constraint (both directions of "who's ahead"):
   same_lane AND actor1_ahead AND actor2_faster
-    => (px1 - px2) >= min_ttc * (vx2 - vx1)      LRA (min_ttc is a constant)
+    => (s1 - s2) >= min_ttc * (s_dot2 - s_dot1)      LRA (min_ttc is a constant)
   same_lane AND actor2_ahead AND actor1_faster
-    => (px2 - px1) >= min_ttc * (vx1 - vx2)      LRA
+    => (s2 - s1) >= min_ttc * (s_dot1 - s_dot2)      LRA
 
 Distance constraint:
-  same_lane => (px1 - px2 >= min_dist) OR (px2 - px1 >= min_dist)     LRA
+  same_lane => (s1 - s2 >= min_dist) OR (s2 - s1 >= min_dist)     LRA
 ```
 
 `Approaching(follower, leader)` (§5.2) is deliberately lane-free: it is used
 as the *antecedent* of a guarded implication, and hoisting the (disjunctive)
 lane test into the hypothesis rather than the consequent turned a measured
-103-second solve into 14 seconds on a `cut_in_left` corpus – a disjunction Z3
+103-second solve into 14 seconds on a `cut_in_left.yaml` corpus – a disjunction Z3
 must satisfy inside a consequent is search, the same disjunction as a
 hypothesis is propagation.
 
@@ -864,23 +887,25 @@ hypothesis is propagation.
 Source: `extract_actor_trajectory()` in both `cartesian.rs` and
 `bicycle.rs`
 
-The Cartesian encoder's extraction is the identity map: `px, py, vx, vy, ax,
-ay, lane` are read straight out of the solved model.
+The Cartesian encoder's extraction is the identity map. It reads `s`, `d`, `s_dot`, `d_dot`,
+`s_ddot`, `d_ddot` and `lane` straight out of the solved model. It also reads the path frame
+of each state (`State.frenet`) through `get_s`, `get_d`, `get_s_dot` and `get_d_dot`. On the
+straight road, `x = s`, `y = d`, `vx = s_dot` and `vy = d_dot`.
 
 The bicycle encoder's extraction reconstructs the Cartesian output fields
 from the bicycle state:
 
 | Output field | Source |
 |---------------|--------|
-| `position.x`, `position.y` | `px[t]`, `py[t]`, read directly |
-| `velocity.vx` | `longitudinal_vel[t]`, i.e. `direction * v[t]` for a vehicle, so it agrees in sign with the `px` update in §4.3.1 |
+| `position.x`, `position.y` | `s[t]`, `d[t]`, read directly |
+| `velocity.vx` | `v[t]` along the path, mapped to the world by `path_to_world`: `vx = v[t]` on `road_fwd` and `vx = −v[t]` on `road_bwd` |
 | `velocity.vy` | `v̄ * theta[t]`, where `v̄` is the reference speed `reference_speed_at()` recovers for that step (§4.3.4); falls back to the raw `v[t]` where the heading is pinned to zero and no bucket was asserted, which gives the same answer either way since `theta = 0` there |
-| `acceleration.ax` | `a[t] * direction_sign`, direction-signed to match the signed `vx` above; `d(vx)/dt` is `direction * dv/dt`, not `dv/dt` alone, once `vx` itself carries the sign |
-| `acceleration.ay` | `ay[t]`, read directly, a real solver variable and not a hard-coded zero |
+| `acceleration.ax` | `a[t]` along the path, mapped to the world by `path_to_world`. The band `acceleration` bounds `a[t]` itself (D16), so braking is negative for each vehicle |
+| `acceleration.ay` | `d_ddot[t]`, read directly, a real solver variable and not a hard-coded zero |
 | `theta[t]` | extracted internally, not part of the exported `State` |
 
-`vx ≈ v` (not `v * cos(theta)`) is a small-angle choice made to match the
-`px` integration in §4.3.1, which itself uses `v`, not `v * cos(theta)`; at
+`s_dot ≈ v` (not `v * cos(theta)`) is a small-angle choice made to match the
+`s` integration in §4.3.1, which itself uses `v`, not `v * cos(theta)`; at
 `|θ| ≤ atan(0.15)` the omitted `cos(θ)` factor is within 1.1% of 1, and
 using it in extraction without also using it in the kinematics would put the
 exported velocity out of step with the exported position.
@@ -891,15 +916,15 @@ exported velocity out of step with the exported position.
 
 | Property | Cartesian | Bicycle (Hybrid LRA) |
 |----------|-----------|-----------------------|
-| Variables per actor per step | 7 (6 Real + 1 Int) | 8 Real + 1 Int (9 for a `direction: -1` vehicle) |
+| Variables per actor per step | 7 (6 Real + 1 Int) | 8 Real + 1 Int |
 | Non-linear terms, anywhere | 0 | 0 |
 | Lane coupling | `to_real(lane) * lw` (mixed LIA+LRA) | Concrete `L * lw` (pure LRA/LIA, no coercion) |
-| Lateral velocity | Independent `vy`, ratio-bounded by `vx` | Derived: `vy = v̄ * θ`, plus the same ratio and a flat cap |
-| Heading tracking | None (implicit, via the `vy`/`vx` ratio) | Explicit `θ`, `δ` variables, driving `vy` |
+| Lateral velocity | Independent `d_dot`, ratio-bounded by `s_dot` | Derived: `d_dot = v̄ * θ`, plus the same ratio and a flat cap |
+| Heading tracking | None (implicit, via the `d_dot`/`s_dot` ratio) | Explicit `θ`, `δ` variables, driving `d_dot` |
 | Steering constraints | None | Angle and rate limits, both linear |
 | Acceleration profile | Range bound only, no forced constant-`a` | Same |
-| Direction encoding | `vx ≥ 0` / `vx ≤ 0` | Sign baked into the `px` update |
-| Phase-specific pinning | Implicit (lane coupling holds `py`/`vy` still) | Explicit: `vy = θ = δ = 0` outside lane changes |
+| Direction encoding | `s_dot ≥ 0` on the path of the actor | `v ≥ 0` on the path of the actor |
+| Phase-specific pinning | Implicit (lane coupling holds `d`/`d_dot` still) | Explicit: `d_dot = θ = δ = 0` outside lane changes |
 
 ---
 
@@ -939,14 +964,14 @@ The bicycle encoder has gone through two designs, not one, and it is worth
 naming both so a change to the current one isn't mistaken for reintroducing
 the first.
 
-**Round 1 – the exact model.** The original encoder asserted `vy = v*θ` and
+**Round 1 – the exact model.** The original encoder asserted `d_dot = v*θ` and
 `θ[t+1] = θ[t] + (v*δ/L)*dt` directly, both products of two symbolic
 variables. With the lane `Int` in every problem this was `QF_NIRA`, which
 has no decision procedure; Z3 could not reliably solve even ten-step
 scenarios.
 
-**Round 2: an independent lateral velocity.** The fix at the time made `vy` an
-independent variable bounded by a fixed ratio to `v` (`|vy| ≤ k*v`, `k =
+**Round 2: an independent lateral velocity.** The fix at the time made `d_dot` an
+independent variable bounded by a fixed ratio to `v` (`|d_dot| ≤ k*v`, `k =
 0.5`), used a linear rate bound for `θ`, and pinned `θ = δ = 0` outside lane
 changes. This eliminated the non-linear terms, but `θ` and `δ` were now
 related to the vehicle's actual lateral motion by nothing at all: deleting
@@ -956,9 +981,111 @@ and the `k = 0.5` ratio (a ±30° heading) admitted lateral speeds, 8 m/s at
 same YAML.
 
 **Round 3: the current design (§4).** The reference-speed-bucket coupling
-in §4.3.4 makes `θ` and `δ` load-bearing: `vy` is now *derived* from `θ`
+in §4.3.4 makes `θ` and `δ` load-bearing: `d_dot` is now *derived* from `θ`
 rather than bounded independently of it, and `k` was brought down to `0.15`
 to match the Cartesian encoder exactly. The linearization technique that
 makes this possible, a disjunction of guarded linear constraints, one per
 speed bucket, standing in for one non-linear one, is the piece this
 document did not previously describe, because it did not exist yet.
+
+---
+
+## 12. Model constants
+
+Some values belong to the method of the solver, not to a scenario. The rule is: a value that
+changes which scenario comes out is a YAML key with a visible default. Any other value is a
+constant in code. This section lists each constant that stays in code.
+
+Three constants of the method are YAML keys of the `rules` block. They keep their old values as
+defaults: `rules.ttc_levels` (the TTC ladder), `rules.bicycle_speed_bucket_width` and
+`rules.bicycle_max_speed_buckets`. See [`RulesSpec`](yaml-reference.md#rulesspec).
+
+| Constant | File | Value | Reason |
+|---|---|---|---|
+| `METRIC_TOL` | `src/solver/encoder.rs` | `1e-6` | Z3 returns exact rationals, and the validator reads them as `f64`. A division can lose about `1e-15`. The tolerance stops the validator from reporting a breach of a bound that the solver proved. It is a rounding allowance, not a modelling allowance. |
+| `LANE_OVERLAP_EPS` | `src/solver/encoder_utils.rs` | `1e-6` m | The `f64` side of the same-lane test uses it. A threshold that is shifted by it would change each constant that Z3 sees. This changes the model of nearly every example. |
+| `TTC_CLOSING_SPEED_EPSILON` | `src/solver/encoder.rs` | `0.01` m/s | A pair with a closing speed below it is not approaching. The solver and the validator use it, so both measure TTC on the same states. |
+| `MAX_DECIMAL_DIGITS` | `src/solver/encoder_utils.rs` | `12` | A constant for Z3 has at most 12 digits after the point. A longer decimal makes the rational larger without a gain in accuracy. |
+
+A value moves from this table to a YAML key when it changes which scenario comes out.
+
+---
+
+## 13. Curve speed cap
+
+Source: `encode_curve_speed_cap()` in `src/solver/encoder_utils.rs`. The Cartesian encoder
+and the bicycle encoder assert it for each actor.
+
+A vehicle on a curve has the lateral acceleration `κ·v²`. Here `κ` is the curvature of the
+path and `v` is the speed. The rule `κ·v² ≤ a_lat_max` is not linear in `v`. But `κ` is a
+constant on each segment of the reference line of a path. Thus the rule on one segment is
+the linear bound `v ≤ c` with the constant `c = sqrt(a_lat_max / |κ|)`.
+
+For each actor, each segment `[lo, hi]` with `κ ≠ 0`, and each step pair `(t, t+1)`, the
+helper gives one rule:
+
+```text
+((s[t] ≤ hi ∨ s[t+1] ≤ hi) ∧ (s[t] ≥ lo ∨ s[t+1] ≥ lo)) → (s_dot[t] ≤ c ∧ s_dot[t+1] ≤ c)
+```
+
+The condition is true when the interval from `s[t]` to `s[t+1]` touches the segment. An actor
+can enter the segment, or cross all of the segment, between two steps. A rule at the steps only
+does not see these two cases. In one step the speed changes linearly, so the two speeds of the
+pair bound the speed on the segment. With one step only, the pair is `(0, 0)`.
+
+The rule is conservative. The speed at step `t` must be at most `c` also when the actor gets to
+the segment at the end of the step.
+
+`lo`, `hi` and `c` are rational constants (`real_from_f64`), so the rule stays in QF_LRA.
+`a_lat_max` is the YAML key `rules.curve_lateral_acceleration`. The default is 3.0 m/s². This
+is the highest value that UN Regulation No. 79, paragraph 5.6.2.1.3 (b), permits for the
+lane-keeping function of a car. The segments come from `Path::curvature_profile()` in
+`src/road/mod.rs`.
+
+The cap reads `s_dot`, the speed along the reference line. On a junction path the reference
+line is the lane centre, so `s_dot` is the speed of the vehicle when `d = 0`.
+
+A line has `κ = 0` and gives no rule. The straight road has one line, so it gets no new
+assertion, and its scenarios do not change.
+
+---
+
+## 14. Post-encroachment time (PET)
+
+Source: `src/scenarios/turn_across_path.rs` (the formulas) and `pet_steps()` in
+`src/solver/measures.rs` (the measure).
+
+Two actors on paths with the relation `Crossing` have one conflict zone each. Let `E` be "the ego
+is in its zone" and `N` be "the NPC is in its zone". Each is the atom `InLane` with a zone name:
+`lo ≤ s[t] ≤ hi`, ends included (LRA).
+
+The PET is a whole number of steps. Let `last_N` be the last step of the NPC in its zone, and let
+`first_E` be the first step of the ego in its zone. Then the PET is `first_E - last_N - 1`
+steps.
+
+A negative value means that the two actors are in their zones at the same step.
+
+`turn_across_path` writes the PET bounds with the present atoms and `X`. It uses no new
+proposition. `N ∧ X ¬N` is true at the step `last_N`.
+
+| Bound | Formula | Nested `X` |
+|---|---|---|
+| PET of `k` steps or more (`pet.min`) | `G ((N ∧ X ¬N) → X(¬E ∧ X(¬E ∧ …)))` | `k` |
+| PET of `m` steps or less (`pet.max`) | `G ((N ∧ X ¬N) → X(E ∨ X(E ∨ …)))` | `m + 1` |
+
+`k` is `ceil(min / time_step)` and `m` is `floor(max / time_step)`. A tolerance of
+`1e-9` steps stops a quotient such as `1.1 / 0.1 = 11.000000000000002` from rounding up to 12
+(`PetSpec::min_steps` in `src/dsl/types.rs`). Each formula expands to a finite boolean formula
+over linear atoms, thus the encoding stays in QF_LRA. The minimum formula is a safety formula,
+and `constraint_modes.pet` sets its mode. The maximum formula is in the behaviour formula and
+has no mode.
+
+Two `F` formulas, `F N` and `F E`, make both actors reach their zones. Without them, an actor
+that stops before its zone makes each `G` formula true with no conflict.
+
+The optimizer target `minimize: pet` and the validator use the measure `pet_steps()`. For each
+actor, the first and the last step in the zone are `ite` chains over constant step numbers, thus
+the term is linear. The measure is valid only under a guard: each actor is in its zone at one
+step or more. The `f64` form `pet_steps_f64()` gives the same value to the validator. The value
+is `max(first_b - last_a - 1, first_a - last_b - 1)`. See
+[optimizer.md](optimizer.md#the-pet-target).

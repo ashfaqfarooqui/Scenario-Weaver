@@ -3,10 +3,11 @@
 //! Converts internal Scenario data structures to OpenSCENARIO XML format
 //! with complete trajectory-based actions using openscenario-rs builders.
 
-use crate::dsl::types::{ActorRole, RoadSpec};
+use crate::dsl::types::{ActorRole, RoadSpec, StraightRoadSpec};
 use crate::error::Result;
-use crate::scenario::lane_ids::{lane_index_to_xodr_id, XODR_ROAD_ID};
-use crate::scenario::model::{Scenario, State};
+use crate::road::{compile, LaneGraph, RoadNetwork as LaneRoadNetwork};
+use crate::scenario::lane_ids::{lane_index_to_xodr_id, XodrMap, XODR_ROAD_ID};
+use crate::scenario::model::{ActorTrajectory, Scenario, State};
 use crate::scenario::xodr_exporter::compute_road_geometry;
 use openscenario_rs::builder::actions::trajectory::TrajectoryBuilder;
 use openscenario_rs::builder::init::InitActionBuilder;
@@ -25,28 +26,6 @@ use openscenario_rs::ScenarioBuilder;
 /// changes to that default nothing to silently break.
 const OSC_REV_MAJOR: u16 = 1;
 const OSC_REV_MINOR: u16 = 3;
-
-/// Vehicle bounding-box dimensions used for every exported `PassengerCar`
-/// entity. These match `openscenario_rs::VehicleBuilder::car()`'s
-/// own preset exactly — made explicit here, via `with_dimensions`, so a
-/// change to that dependency default cannot silently change what this crate
-/// ships. The DSL does not yet carry per-actor dimensions (`ActorSpec` is
-/// built via plain struct literals with no `..Default::default()` in
-/// `src/scenarios/*.rs` and `src/solver/*.rs`, so adding required fields
-/// there is a larger change), so every vehicle uses this single constant
-/// set. `min_distance` therefore remains centre-to-centre, not
-/// bumper-to-bumper — a solver-side follow-up.
-const VEHICLE_LENGTH_M: f64 = 4.5;
-const VEHICLE_WIDTH_M: f64 = 1.8;
-const VEHICLE_HEIGHT_M: f64 = 1.4;
-
-/// Pedestrian bounding-box dimensions, matching
-/// `openscenario_rs::PedestrianBuilder::pedestrian()`'s own preset (see the
-/// `VEHICLE_*_M` doc comment above for why these are constants rather than
-/// DSL-configurable yet).
-const PEDESTRIAN_LENGTH_M: f64 = 0.6;
-const PEDESTRIAN_WIDTH_M: f64 = 0.6;
-const PEDESTRIAN_HEIGHT_M: f64 = 1.8;
 
 /// Export a scenario to OpenSCENARIO XML format
 ///
@@ -69,14 +48,9 @@ pub fn export_to_xosc_with_road_file(scenario: &Scenario, xodr_path: &str) -> Re
 }
 
 fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<String> {
+    let frame = RoadFrame::new(scenario)?;
     // Build scenario description for the header
     let description = build_scenario_description(scenario);
-
-    // The `.xodr`'s `s=0` is not always world `x=0` -- the road's start is
-    // pulled back to cover a backward-direction actor's negative `x`. Every
-    // `LanePosition` below must subtract this same offset so its `s` means
-    // the same physical point the companion `.xodr` does.
-    let (road_start_x, _) = compute_road_geometry(scenario);
 
     // Create basic scenario structure with entities
     let header_builder = ScenarioBuilder::new()
@@ -94,20 +68,19 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     let mut builder = header_builder.with_entities();
 
     // Add entities for each actor
+    // The size is explicit, so a change of the preset of the dependency cannot change the file.
     for actor in &scenario.actors {
+        let size = actor.dimensions;
         if actor.role == ActorRole::Pedestrian {
             builder = builder.add_pedestrian(&actor.id, |ped| {
-                ped.pedestrian().with_dimensions(
-                    PEDESTRIAN_LENGTH_M,
-                    PEDESTRIAN_WIDTH_M,
-                    PEDESTRIAN_HEIGHT_M,
-                )
+                ped.pedestrian()
+                    .with_dimensions(size.length, size.width, size.height)
             });
         } else {
             builder = builder.add_vehicle(&actor.id, |vehicle| {
                 vehicle
                     .car()
-                    .with_dimensions(VEHICLE_LENGTH_M, VEHICLE_WIDTH_M, VEHICLE_HEIGHT_M)
+                    .with_dimensions(size.length, size.width, size.height)
             });
         }
     }
@@ -116,7 +89,7 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     let mut storyboard_builder = StoryboardBuilder::new(builder);
 
     // Add init actions for all actors (position + speed)
-    let init_actions = build_init_actions(scenario, road_start_x)?;
+    let init_actions = build_init_actions(scenario, &frame)?;
     storyboard_builder = storyboard_builder.with_init_actions(init_actions);
 
     let mut story_builder = storyboard_builder.add_story_simple("main_story");
@@ -126,7 +99,7 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     // are placed in the same ManeuverGroup, which causes esmini conflicts
     for actor in &scenario.actors {
         // Build trajectory from actor states
-        let trajectory = build_trajectory(actor, &scenario.road, road_start_x)?;
+        let trajectory = build_trajectory(actor, &frame)?;
 
         // Create a separate act for this actor
         let act_name = format!("{}_trajectory_act", actor.id);
@@ -203,9 +176,8 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
 /// companion `.xodr` uses for this physical lane, rather than a
 /// bare `WorldPosition` that shares no identifier with the road network.
 fn build_trajectory(
-    actor: &crate::scenario::model::ActorTrajectory,
-    road: &RoadSpec,
-    road_start_x: f64,
+    actor: &ActorTrajectory,
+    frame: &RoadFrame,
 ) -> Result<openscenario_rs::types::actions::movement::Trajectory> {
     let mut polyline_builder = TrajectoryBuilder::new()
         .name(&format!("{}_trajectory", actor.id))
@@ -214,15 +186,7 @@ fn build_trajectory(
 
     // Add vertex for each state
     for state in &actor.states {
-        let heading = compute_heading(state);
-        let position = lane_position(
-            road,
-            state.cartesian.lane,
-            state.position().x,
-            state.position().y,
-            heading,
-            road_start_x,
-        );
+        let position = frame.position(state)?;
 
         polyline_builder = polyline_builder
             .add_vertex()
@@ -274,7 +238,7 @@ fn build_trajectory(
 /// arguments rather than through a validating builder (see the comment
 /// inside), so there is nothing here that can fail.
 fn lane_position(
-    road: &RoadSpec,
+    road: &StraightRoadSpec,
     lane: usize,
     x: f64,
     y: f64,
@@ -304,6 +268,102 @@ fn lane_position(
     };
 
     Position::lane(lane_position)
+}
+
+/// How a state becomes a `LanePosition`, for each road form.
+enum RoadFrame {
+    /// The straight road: the lane index and the world `(x, y)` of the state. `start_x` is the
+    /// world `x` of the start of the XODR road.
+    Straight {
+        road: StraightRoadSpec,
+        start_x: f64,
+    },
+    /// The T-junction: the path frame of the state and the map from its lane to the XODR.
+    Junction { map: XodrMap, graph: LaneGraph },
+}
+
+impl RoadFrame {
+    fn new(scenario: &Scenario) -> Result<Self> {
+        let xosc_error = |e: crate::road::RoadError| {
+            crate::error::ScenarioGenError::XoscExport(format!("road: {e}"))
+        };
+        match &scenario.road {
+            RoadSpec::Straight(road) => Ok(RoadFrame::Straight {
+                road: road.clone(),
+                // The `.xodr`'s `s=0` is not always world `x=0` -- the road's start is
+                // pulled back to cover a backward-direction actor's negative `x`. Every
+                // `LanePosition` must subtract this same offset so its `s` means the same
+                // physical point the companion `.xodr` does.
+                start_x: compute_road_geometry(scenario).0,
+            }),
+            RoadSpec::TJunction(junction) => Ok(RoadFrame::Junction {
+                map: XodrMap::new(scenario).map_err(xosc_error)?,
+                graph: compile(&LaneRoadNetwork::t_junction(
+                    junction.lane_width,
+                    junction.corner,
+                    junction.arm_length,
+                ))
+                .map_err(xosc_error)?,
+            }),
+        }
+    }
+
+    /// The `LanePosition` of `state`.
+    fn position(&self, state: &State) -> Result<Position> {
+        match self {
+            RoadFrame::Straight { road, start_x } => Ok(lane_position(
+                road,
+                state.cartesian.lane,
+                state.position().x,
+                state.position().y,
+                compute_heading(state),
+                *start_x,
+            )),
+            RoadFrame::Junction { map, graph } => junction_lane_position(map, graph, state),
+        }
+    }
+}
+
+/// The `LanePosition` of a state on a junction path (D2 b).
+///
+/// The state is at `(s, d)` on its path (`State.frenet`). The lane of the path at `s` gives
+/// the road and the lane id of the XODR (`XodrMap::lane_position`), and the offset is `d`
+/// from the centre of the lane band. The heading is the heading of the path frame.
+///
+/// At the join of two lanes, the lane that ends there takes the point, except at the end of
+/// the path.
+fn junction_lane_position(map: &XodrMap, graph: &LaneGraph, state: &State) -> Result<Position> {
+    let error = |what: String| crate::error::ScenarioGenError::XoscExport(what);
+    let frenet = state
+        .frenet
+        .as_ref()
+        .ok_or_else(|| error(format!("the state at t = {} has no path frame", state.time)))?;
+    let path = graph
+        .path(&frenet.path)
+        .ok_or_else(|| error(format!("the road has no path `{}`", frenet.path)))?;
+    let band = path
+        .lanes
+        .iter()
+        .find(|band| frenet.s <= band.s.hi)
+        .or(path.lanes.last())
+        .ok_or_else(|| error(format!("the path `{}` has no lane", frenet.path)))?;
+    let at = map
+        .lane_position(&band.lane, frenet.s - band.s.lo)
+        .ok_or_else(|| error(format!("the XODR has no lane `{}`", band.lane)))?;
+    let centre = f64::midpoint(band.d.lo, band.d.hi);
+
+    Ok(Position::lane(LanePosition {
+        road_id: OSString::literal(at.road_id),
+        lane_id: OSString::literal(at.lane_id.to_string()),
+        s: Double::literal(at.s),
+        offset: Some(Double::literal(frenet.d - centre)),
+        orientation: Some(Orientation {
+            h: Some(Double::literal(frenet.heading)),
+            p: None,
+            r: None,
+            reference_context: Some(Value::Literal(ReferenceContext::Absolute)),
+        }),
+    }))
 }
 
 /// Build a detailed scenario description with trajectory summary
@@ -343,7 +403,7 @@ fn compute_heading(state: &State) -> f64 {
 /// - SpeedAction: Sets initial speed from velocity magnitude
 fn build_init_actions(
     scenario: &Scenario,
-    road_start_x: f64,
+    frame: &RoadFrame,
 ) -> Result<openscenario_rs::types::scenario::init::Init> {
     let mut init_builder = InitActionBuilder::new();
 
@@ -356,19 +416,9 @@ fn build_init_actions(
         // Calculate speed from velocity magnitude
         let speed = initial_state.velocity().speed();
 
-        // Calculate heading from velocity
-        let heading = compute_heading(initial_state);
-
         // Lane-referenced initial position, matching the
         // trajectory vertices below so the whole file is self-consistent.
-        let position = lane_position(
-            &scenario.road,
-            initial_state.cartesian.lane,
-            initial_state.position().x,
-            initial_state.position().y,
-            heading,
-            road_start_x,
-        );
+        let position = frame.position(initial_state)?;
 
         // Add speed action first, then teleport (to match reference format)
         init_builder = init_builder
@@ -445,12 +495,12 @@ mod tests {
     /// for the same lane index.
     #[test]
     fn test_export_to_xosc_contains_lane_position() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road.clone());
 
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
@@ -477,7 +527,8 @@ mod tests {
             "expected a LanePosition element in the exported .xosc"
         );
 
-        let expected_lane_id = crate::scenario::lane_ids::lane_index_to_xodr_id(&road, 1);
+        let expected_lane_id =
+            crate::scenario::lane_ids::lane_index_to_xodr_id(road.expect_straight(), 1);
         assert_eq!(
             expected_lane_id, -1,
             "lane 1 of an all-forward 2-lane road is xodr id -1"
@@ -508,12 +559,12 @@ mod tests {
     /// directly instead.
     #[test]
     fn test_lane_position_s_follows_road_start_for_negative_x() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 1,
             lane_width: 3.5,
             lane_directions: vec![-1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("backward_actor".to_string(), 0.5, 2.0, road.clone());
 
         // A backward-direction (direction = -1) actor driving from x=5 to
@@ -546,7 +597,14 @@ mod tests {
         // reported, for both the point exactly at the pulled-back road start
         // and one 5 m past it.
         let heading = 0.0;
-        let at_start = lane_position(&road, 0, road_start_x, 1.75, heading, road_start_x);
+        let at_start = lane_position(
+            road.expect_straight(),
+            0,
+            road_start_x,
+            1.75,
+            heading,
+            road_start_x,
+        );
         let s_at_start = at_start
             .lane_position()
             .as_ref()
@@ -558,7 +616,14 @@ mod tests {
             "world x == road_start_x must map to s=0, got {s_at_start}"
         );
 
-        let past_start = lane_position(&road, 0, road_start_x + 5.0, 1.75, heading, road_start_x);
+        let past_start = lane_position(
+            road.expect_straight(),
+            0,
+            road_start_x + 5.0,
+            1.75,
+            heading,
+            road_start_x,
+        );
         let s_past_start = past_start
             .lane_position()
             .as_ref()
@@ -571,52 +636,73 @@ mod tests {
         );
     }
 
-    /// Vehicle dimensions are emitted explicitly (not left to the
-    /// dependency's implicit `.car()` default) and match the constants this
-    /// file documents as the DSL's assumed default.
+    /// The `BoundingBox` of each vehicle is the `dimensions` of its `ActorTrajectory`: the
+    /// default size when the spec has no key, and the size of the key when it has one.
     #[test]
-    fn test_export_to_xosc_vehicle_dimensions_present() {
-        let road = crate::dsl::types::RoadSpec {
-            num_lanes: 2,
-            lane_width: 3.5,
-            lane_directions: vec![1, 1],
-            road_length: None,
-        };
-        let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road);
-        let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
-        ego.add_state(State::new(
-            0.0,
-            Position::new(0.0, 5.25),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        ));
-        ego.add_state(State::new(
-            0.5,
-            Position::new(7.5, 5.25),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        ));
-        scenario.add_actor(ego);
+    fn test_export_to_xosc_writes_actor_dimensions() {
+        use crate::dsl::types::ActorDimensions;
+        let rows = [
+            ("default", ActorDimensions::VEHICLE),
+            (
+                "custom",
+                ActorDimensions {
+                    length: 6.0,
+                    width: 2.1,
+                    height: 1.7,
+                },
+            ),
+        ];
+        for (name, size) in rows {
+            let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
+                num_lanes: 2,
+                lane_width: 3.5,
+                lane_directions: vec![1, 1],
+                road_length: None,
+            });
+            let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road);
+            let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
+            ego.dimensions = size;
+            ego.add_state(State::new(
+                0.0,
+                Position::new(0.0, 5.25),
+                Velocity::new(15.0, 0.0),
+                Acceleration::new(0.0, 0.0),
+                1,
+            ));
+            ego.add_state(State::new(
+                0.5,
+                Position::new(7.5, 5.25),
+                Velocity::new(15.0, 0.0),
+                Acceleration::new(0.0, 0.0),
+                1,
+            ));
+            scenario.add_actor(ego);
 
-        let xml = export_to_xosc(&scenario).expect("export should succeed");
+            let xml = export_to_xosc(&scenario).expect("export should succeed");
 
-        assert!(xml.contains(&format!("length=\"{VEHICLE_LENGTH_M}\"")));
-        assert!(xml.contains(&format!("width=\"{VEHICLE_WIDTH_M}\"")));
-        assert!(xml.contains(&format!("height=\"{VEHICLE_HEIGHT_M}\"")));
+            for (key, value) in [
+                ("length", size.length),
+                ("width", size.width),
+                ("height", size.height),
+            ] {
+                assert!(
+                    xml.contains(&format!("{key}=\"{value}\"")),
+                    "row '{name}': BoundingBox must have {key}=\"{value}\""
+                );
+            }
+        }
     }
 
     /// The declared revision is the one this file explicitly
     /// requests via `with_revision`, not an accidental dependency default.
     #[test]
     fn test_export_to_xosc_declares_explicit_revision() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 1.0, road);
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
         ego.add_state(State::new(
@@ -643,12 +729,12 @@ mod tests {
 
     #[test]
     fn test_scenario_description() {
-        let road = crate::dsl::types::RoadSpec {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
             num_lanes: 2,
             lane_width: 3.5,
             lane_directions: vec![1, 1],
             road_length: None,
-        };
+        });
         let mut scenario = Scenario::new("test_scenario".to_string(), 0.5, 10.0, road);
 
         let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());

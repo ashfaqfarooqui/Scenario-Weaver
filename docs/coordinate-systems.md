@@ -18,17 +18,102 @@ For where the encoders fit in the generation pipeline, see
 
 ---
 
+## The path frame
+
+The encoder does not work in world coordinates `(x, y)`. It works in the coordinates `(s, d)` of
+a path in the lane graph (`src/road/mod.rs`). A path has a reference line.
+
+- `s` is the distance along the reference line.
+- `d` is the offset from the reference line, positive to the left. It is not the offset from the
+  centre of the lane of the actor. A lane is a band of `d`, so an actor that changes lane
+  stays on one path and its `d` stays continuous.
+- `s_dot`, `d_dot`, `s_ddot` and `d_ddot` are the rates of change of `s` and `d`.
+
+On the straight road, there are two paths, one for each direction of travel (see
+[The two paths of the straight road](#the-two-paths-of-the-straight-road)). On `road_fwd`, the
+reference line is the line `y = 0` in the `+x` direction. Thus
+`s = x`, `d = y`, `s_dot = vx`, `d_dot = vy`, `s_ddot = ax` and `d_ddot = ay`. Lane `i` is the
+band `d ∈ [i·w, (i+1)·w]`, where `w` is `lane_width`, and its centre is at
+`d = i·w + w/2`.
+
+The path of an actor gives its direction of travel. Thus `s_dot` is never negative, for each
+actor on each path. Constraint code reads the values through `get_s`, `get_d`, `get_s_dot`,
+`get_d_dot` and `get_lane_var`.
+
+Each `State` in the output has a `frenet` block. It holds the path frame of the actor: `path`, `s`,
+`d`, `s_dot`, `d_dot`, `s_ddot`, `d_ddot` and the world `heading`. The fields `position`,
+`velocity` and `acceleration` stay in world coordinates. The two agree on `road_fwd`. On `road_bwd`
+they differ in sign. See
+[output-formats.md](./output-formats.md).
+
+### The two paths of the straight road
+
+The straight road has the paths `road_fwd` and `road_bwd`. The key `path:` of an actor chooses
+one. Without the key, the direction of the start lane chooses it (`lane_directions` entry `+1` for
+`road_fwd`, `-1` for `road_bwd`).
+
+| Path | Reference line | Lane `i` | Map to the world |
+|------|----------------|----------|------------------|
+| `road_fwd` | `y = 0`, from `x = 0` in the `+x` direction | `d ∈ [i·w, (i+1)·w]` | `x = s`, `y = d` |
+| `road_bwd` | `y = 0`, from `x = L` in the `-x` direction | `d ∈ [-(i+1)·w, -i·w]` | `x = L − s`, `y = −d` |
+
+`L` is the length of the road. A pair of paths has a relation (`PairRelation`). A path with itself
+is `Parallel` with offset 0. The two paths with each other are `Opposing`. A pair atom is valid on
+`Opposing`, because the relation maps the frame of one path to the frame of the other:
+
+| Quantity | Map from the frame `a` to the frame `b` |
+|----------|-------------------------------------------|
+| `s` | `s_b = L − s_a` |
+| `s_dot` | `s_dot_b = −s_dot_a` |
+| `d` | `d_b = −d_a` |
+
+For this relation, the solver judges `Ahead(a, b)` in the frame of `road_fwd` for both orders of
+the pair. It means that the world `x` of `a` is greater than the world `x` of `b`. Thus
+`Ahead(a, b)` and `Ahead(b, a)` cannot both be true.
+
+The acceleration band `acceleration` bounds `s_ddot`, the acceleration along the direction of
+travel of the actor, in the frame of its path. It has the same meaning for each actor and for
+both coordinate systems. Braking is negative.
+
+### The path frame on a T-junction
+
+The `t_junction` road (see [yaml-reference.md](./yaml-reference.md#t_junction)) has three paths:
+`left_turn`, `straight_nb` and `straight_sb`. The scenario type gives each actor one path. For
+example, `turn_across_path` puts the ego on `left_turn` and the NPC on `straight_sb`.
+
+- The reference line of a path is the centre of its lane, made of lines and one arc. Thus
+  `d = 0` is the centre of the lane. The `left_turn` arc has the radius `1.5 * lane_width +
+  corner` (see [yaml-reference.md](./yaml-reference.md#t_junction)).
+- `s` and `d` are not `x` and `y`. The map from `(s, d)` to the world is the reference point at
+  `s` plus `d` along the normal (`path_to_world` in `src/solver/coordinate_encoder.rs`). On an
+  arc the velocity and the acceleration get the curvature terms.
+- The heading in the `frenet` block is the heading of the path tangent at `s` plus the heading
+  of the actor relative to that tangent.
+- The two paths of a pair can cross. They then have no shared `s` frame. A pair atom
+  (`DistanceGT`, `Ttcgt` and the others) is not valid on such a pair. The scenario type uses the
+  atom `InLane` on a conflict zone and the PET, a count of whole time steps, in its place.
+- On a curved segment the solver caps the speed along the path. The cap is
+  `sqrt(a_lat / |κ|)` for the curvature `κ` of the segment, where `a_lat` is
+  `rules.curve_lateral_acceleration` (3.0 m/s² by default). See
+  [z3_constraints.md](./z3_constraints.md#13-curve-speed-cap).
+
+Both models work on any path. The road does not select the model and does not restrict it.
+The key `coordinate_system` chooses the model as on a straight road. An actor on a junction
+path has the lane index 0, because the path has one lane across it.
+
+---
+
 ## The two models at a glance
 
 | | Cartesian (default) | Bicycle |
 |---|---|---|
-| Internal state per actor per step | `x`, `y`, `vx`, `vy`, `ax`, `ay`, `lane` | the Cartesian state **plus** a real heading `θ` and a steering angle `δ` |
+| Internal state per actor per step | `s`, `d`, `s_dot`, `d_dot`, `s_ddot`, `d_ddot`, `lane` | the Cartesian state **plus** a real heading `θ` and a steering angle `δ` |
 | Motion model | 2D point mass, with longitudinal and lateral motion independent | kinematic bicycle, where lateral motion is driven by heading and heading by steering |
 | Steering / turn radius | none: no steering angle, no curvature, no turn-radius limit | a real steering angle `δ`, a steering-rate limit, and a genuine minimum turn radius from wheelbase and maximum steering angle |
 | Heading | not modeled; the actor is a point with a velocity vector | tracked explicitly as `θ` and coupled to lateral motion |
 | Extra configuration | none | requires `bicycle_config` or per-actor `bicycle_params` |
 | Solver cost | lower | higher, since the heading/steering coupling adds variables and a case split on speed |
-| Exported trajectory fields | `x`, `y`, `vx`, `vy`, `ax`, `ay`, `lane` | **the same** `x`, `y`, `vx`, `vy`, `ax`, `ay`, `lane` |
+| Exported trajectory fields | `x`, `y`, `vx`, `vy`, `ax`, `ay`, `lane`, and the `frenet` block | **the same** fields |
 
 The final row is the important one. Both models export the identical set of
 fields. The heading `θ` and steering angle `δ` are internal to the bicycle
@@ -51,7 +136,7 @@ the bicycle model rejects it and the Cartesian model does not.
 
 Use **Cartesian** unless you have a specific reason not to. It is the default, it
 needs no extra parameters, and it solves faster. For common scenarios such as
-cut-ins, overtakes, following, and pedestrian crossings, a point mass with a
+cut-ins, passes, following, and pedestrian crossings, a point mass with a
 lateral-speed cap is an adequate model of where the vehicles are and how they
 interact.
 
@@ -127,7 +212,7 @@ Working bicycle-model scenarios ship with the tool:
 
 - `examples/bicycle_lane_change.yaml` is a highway cut-in driven by bicycle dynamics
 - `examples/cut_in_right_bicycle.yaml` is the mirror-image cut-in on a three-lane road
-- `examples/head_on_near_miss_bicycle.yaml` is a head-on near miss with steering realism
+- `examples/head_on_near_miss_bicycle.yaml` is a pass with oncoming traffic and steering realism
 
 ---
 
@@ -150,7 +235,8 @@ approximations, and only two.
 
 **A small-angle approximation.** For small angles, `sin(θ) ≈ θ` and
 `tan(δ) ≈ δ`, which removes the trigonometry. This holds only while the angles
-stay small, so the encoder bounds the heading to about **8.5°**. At that bound the
+stay small, so the encoder bounds the heading to `atan(rules.lateral_velocity_ratio)`, which is
+about **8.5°** by default. At that bound the
 approximation error on lateral velocity is at most about **0.37%**, and in a
 typical highway lane change the steering angle is far smaller still, where the
 error is smaller again. The bound is a genuine restriction: a scenario that needs
@@ -162,9 +248,11 @@ multiplying an angle, a variable times a variable. The encoder replaces the
 variable speed in those two couplings with a **constant** reference speed, so that
 a constant times a variable stays linear. It does this without pretending the
 actor moves at one fixed speed. Each actor's reachable speed range is partitioned
-into **buckets**, 5 m/s wide and at most eight per actor, and the solver is free
-to place the actor in whichever bucket its true speed falls into at each step,
-using that bucket's midpoint as the reference. The approximation error is
+into **buckets**. The key `rules.bicycle_speed_bucket_width` sets the width of a bucket (5 m/s by
+default). The key `rules.bicycle_max_speed_buckets` sets the number of buckets for each actor
+(at most eight by default). The solver can
+place the actor in any bucket, one for each step.
+It uses the midpoint of that bucket as the reference. The approximation error is
 therefore at most half a bucket's worth of speed, and it is **exactly zero** for
 any actor whose whole reachable speed span fits inside a single bucket.
 
@@ -191,7 +279,9 @@ the road. It has no lane either, so its start is a kerb rather than a lane centr
 The pedestrian begins on the sidewalk it crosses *from* — the near kerb, on the
 side opposite the one it is heading for — and the crossing carries it across the
 road surface to settle on the far kerb; `behavior.direction` (`left_to_right` or
-`right_to_left`) chooses which pair of kerbs those are.
+`right_to_left`) chooses which pair of kerbs those are. In the frame of the path of the ego,
+`left_to_right` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego
+(`d > 0`).
 
 Because the road runs along the longitudinal axis, a crossing is lateral motion,
 and it is the lateral velocity that the authored `initial_speed:` governs: the pedestrian

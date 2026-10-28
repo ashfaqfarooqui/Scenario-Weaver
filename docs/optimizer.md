@@ -12,6 +12,10 @@ a spec's constraints still allow.
 Use it when you need a specific boundary scenario rather than an arbitrary valid one: the
 tightest gap that still satisfies every constraint, or the safest scenario the spec admits.
 
+The key `optimization_target` and the CLI flag `--optimize` have four targets. The key
+`optimize` has a fifth target, `pet`, for a pair of actors on a `t_junction` road. See
+[The PET target](#the-pet-target).
+
 ## Usage
 
 ```bash
@@ -32,17 +36,69 @@ YAML, or a YAML spelling on the command line, is a parse error rather than a sil
 |-----------|------------|---------------|
 | `min-distance` | `minimize_distance` | Closest same-lane physical approach |
 | `min-ttc` | `minimize_ttc` | Worst near-miss the constraints allow |
-| `max-severity` | `maximize_severity` | Highest same-lane closing speed – the most severe interaction |
+| `max-severity` | `maximize_severity` | Highest same-lane relative speed – the most severe interaction |
 | `max-ttc` | `maximize_ttc` | Safest scenario by time-to-collision |
 
 Omitting `--optimize` and `optimization_target` alike (the default, `none`) uses the plain
 solver path with no objective at all.
 
-`max-severity` **maximizes**: it drives the highest same-lane closing speed up, because a
+`max-severity` **maximizes**: it drives the highest same-lane relative speed up, because a
 severe interaction is a high relative-impact-speed one, and finding the worst interaction is
 exactly what an adversarial generator is for. If what you want instead is the safest scenario,
 use `max-ttc`, not `max-severity` – the two names describe opposite objectives despite both
 containing "max".
+
+## One pair of actors
+
+The four targets above read all pairs of actors. To optimize one pair, use the `optimize` key.
+It names a measure, a direction and two actors:
+
+```yaml
+optimize:
+  minimize: gap
+  actors: [ego, npc]
+```
+
+Write `maximize:` in place of `minimize:` to maximize the measure. The objective reads only the
+named pair. The other pairs still obey all constraints of the spec.
+
+| `optimize` | Same objective as |
+|---|---|
+| `minimize: gap` | `minimize_distance` |
+| `minimize: ttc` | `minimize_ttc` |
+| `maximize: ttc` | `maximize_ttc` |
+| `maximize: relative_speed` | `maximize_severity` |
+
+The relative speed is `|v_a - v_b|` of the pair when the two actors are in the same lane.
+
+## The PET target
+
+`minimize: pet` is a fifth target. It has no row in the table above, because it has no
+`optimization_target` value. Only the `optimize` key selects it. The value
+`optimization_target: minimize_pet` is not accepted, and the CLI flag `--optimize` has no value
+for it.
+
+- **Unit.** The PET is in seconds. It is a whole number of steps, multiplied by `time_step`. The
+  optimizer cannot find a value between two steps.
+- **Guard.** Each of the two actors must be in its conflict zone at one step or more. A scenario
+  in which an actor never enters its zone has no PET, and the optimizer does not choose it.
+- **Pair.** The paths of the pair must cross. For any other pair, validation stops with an error.
+  The objective reads the pair that `actors` names.
+
+`optimization.optimal_value` gives the PET that Z3 found. The validator measures the same PET
+again in `validation.pet`. See [output-formats.md](output-formats.md). The definition of PET and
+a YAML example are in [yaml-reference.md](yaml-reference.md).
+
+Validation stops with an error for each of these:
+
+- A measure that is not in the table.
+- A direction that the table does not give for the measure, for example `maximize: gap`.
+- An actor id that the spec does not have, or the same id two times.
+- A spec that sets both `optimize` and `optimization_target`.
+
+The JSON field `optimization.target` gives the name of the same objective in the table, for
+example `MinimizeDistance`. The `--optimize` flag of the CLI replaces the `optimize` key and
+reads all pairs.
 
 ## Same predicate as the validator
 
@@ -78,9 +134,9 @@ ttc(d, v) ≥ T   ⟺   d ≥ T · v    (v > 0)
 ttc(d, v) ≤ T   ⟺   d ≤ T · v    (v > 0)
 ```
 
-So both TTC objectives are expressed over a fixed ladder of constant levels – fine-grained below
-1 s, coarsening to 10 s steps beyond 30 s, topping out at 60 s (`TTC_LEVELS` in
-`src/solver/objectives.rs`). One Boolean per level asks "does every approaching step clear this
+So both TTC objectives are expressed over a ladder of constant levels – fine-grained below
+1 s, coarsening to 10 s steps beyond 30 s, topping out at 60 s. These are the defaults of the key `rules.ttc_levels` (`DEFAULT_TTC_LEVELS` in
+`src/dsl/types.rs`). One Boolean per level asks "does every approaching step clear this
 level" (`max-ttc`) or "does some step fall below it" (`min-ttc`), and a linear pseudo-Boolean
 sum reads the ladder off as a number of seconds. Every coefficient in that sum is a constant, so
 the whole thing stays inside QF_LRA.

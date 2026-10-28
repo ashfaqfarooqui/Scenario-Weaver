@@ -7,7 +7,7 @@ expression: xosc
     author="ScenarioWeaver"
     date="[timestamp]"
     description="Scenario: [uuid] (ID: [uuid])
-Type: cut_in_left
+Type: enter_lead
 Duration: 10s, Time step: 0.1s"
     revMajor="1"
     revMinor="3"
