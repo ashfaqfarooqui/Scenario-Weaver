@@ -303,7 +303,7 @@ pub(crate) fn encode_ttc_constraint(
     //
     // A discrete-lane-only same-direction case would leave the validator
     // stricter than the encoder: with the widened validator predicate,
-    // `overtake_left` reports `TTC 0.28 s < 2.00 s` at t=7.5 on a spec that
+    // the old `overtake_left` type reported `TTC 0.28 s < 2.00 s` at t=7.5 on a spec that
     // declares min_ttc *enforce* — a violation the encoder must assert
     // against even while the merge happens with the discrete lanes still
     // differing.

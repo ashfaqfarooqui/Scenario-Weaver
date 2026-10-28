@@ -1,13 +1,13 @@
 //! Integration tests for bidirectional traffic scenarios
 //!
 //! The contract: the sign of the longitudinal velocity of a vehicle follows the direction of
-//! its start lane. A lane change does not change it: the ego of a `head_on` row drives
+//! its start lane. A lane change does not change it: the ego of a `pass` row drives
 //! forward in the oncoming lane. No invariant in `tests/common/invariants.rs` checks it, thus
 //! this table owns it. One row for each road layout.
 //!
 //! An `enter_lead` pair on opposite paths is not valid (`Opposing`). The rejection row of
 //! `scenarios::enter_lead::tests::test_enter_lead_validate_rejections` owns that contract.
-//! Thus the rows with an oncoming NPC use the `head_on` examples.
+//! Thus the rows with an oncoming NPC use the `head_on_collision` and `overtake_with_opposite` examples.
 
 mod common;
 

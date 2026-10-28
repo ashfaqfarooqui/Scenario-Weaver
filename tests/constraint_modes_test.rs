@@ -575,9 +575,9 @@ fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
     );
 }
 
-/// T3 for the fields that `head_on` used to skip, on the `pass` example with oncoming traffic.
+/// T3 for the fields that the old `head_on` type skipped, on the `pass` example with oncoming traffic.
 ///
-/// `head_on.rs` overrode `generate_safety` and lowered only `min_ttc` and
+/// The old `head_on` type overrode `generate_safety` and lowered only `min_ttc` and
 /// `min_distance`. So `enforce` on the other four fields added nothing: the
 /// solver returned a model that broke the bound (SWT-26). `pass` (SWP-08) uses the
 /// default safety set.

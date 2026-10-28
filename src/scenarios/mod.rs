@@ -134,10 +134,10 @@ pub trait ScenarioModel: Send + Sync {
 /// `cut_in_left` and `cut_in_right` example in the corpus was affected, and no other
 /// scenario type was.
 ///
-/// The trajectories say why. In `cut_in_left` the ego *overtook* the NPC in the adjacent
+/// The trajectories say why. In the old `cut_in_left` type (now `enter_lead`) the ego *overtook* the NPC in the adjacent
 /// lane and the NPC then merged in **behind** it, slower and finally stationary — a lane
 /// change into empty road, with no conflict anywhere in it. That is a defect in the
-/// scenario model, not in the TTC bound: `cut_in_left.rs`'s own module doc says the NPC
+/// scenario model, not in the TTC bound: the old `cut_in_left` module doc said the NPC
 /// "changes lanes to cut in front of the ego vehicle", and only the *initial*
 /// `Ahead(npc, ego)` ever said so.
 ///

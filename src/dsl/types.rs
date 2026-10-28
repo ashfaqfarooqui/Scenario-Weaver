@@ -2571,13 +2571,12 @@ impl ScenarioSpec {
                 current_lane = target;
             }
 
-            // `scenarios::cut_in_conflict` already detects a cut-in
-            // whose NPC never reaches the ego's lane and returns `True` for
-            // it — correctly declining to assert a conflict that cannot
-            // exist — but that leaves the spec's `enforce`d `min_ttc` /
-            // `min_distance` never evaluated for the pair: no metric is ever
-            // computed, so the scenario is reported as satisfying constraints
-            // that were never once tested. `current_lane` here is the same
+            // `scenarios::cut_in_conflict` has no branch for a cut-in
+            // whose NPC never reaches the ego's lane, so such a spec would
+            // give a conflict that cannot exist, or leave the spec's
+            // `enforce`d `min_ttc` / `min_distance` never evaluated for the
+            // pair: no metric is ever computed, so the scenario is reported
+            // as satisfying constraints that were never once tested. `current_lane` here is the same
             // accumulated-delta target that `EnterLeadModel::generate_ltl`
             // computes to find the NPC's merge target, so
             // this reuses that arithmetic instead of duplicating it.

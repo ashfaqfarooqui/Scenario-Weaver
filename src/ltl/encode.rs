@@ -82,7 +82,7 @@ pub(crate) fn encode_ltl_bounded(
                 // caller writing it means. It is unsound for liveness —
                 // `F(G(X phi))` becomes trivially satisfiable at the last
                 // step — but bounded `F(G(...))` already has that defect
-                // independently (see the note in `cut_in_left.rs`).
+                // independently.
                 z3::ast::Bool::from_bool(true)
             }
         }
@@ -238,7 +238,7 @@ fn encode_proposition(
         // On `Opposing` the two actors travel in opposite directions. "Ahead in the
         // direction of travel of actor1" would then be "past each other" for both orders of
         // the pair: `Ahead(a, b)` and `Ahead(b, a)` would be the same constraint, thus both
-        // could hold at once. `head_on.rs` and `cut_in_right.rs` apply `Ahead` to such a
+        // could hold at once. `pass.rs` applies `Ahead` to such a
         // pair. Thus the atom is judged in one frame for the pair, the frame of `road_fwd`
         // (the `+x` direction of the road), which is the frame of the old shared path. An
         // actor1 on `road_bwd` is ahead in that frame when `s1 < s2`. This keeps
@@ -740,7 +740,7 @@ mod tests {
     /// `road_bwd`, an `Opposing` pair. In the frame of actor1, `Ahead(ego, npc)` is
     /// `s_ego > L - s_npc` and `Ahead(npc, ego)` is `s_npc > L - s_ego`: the same
     /// constraint, so asserting both would be satisfiable and "ahead" would not be a strict
-    /// order. `head_on.rs` and `cut_in_right.rs` both apply `Ahead` to this kind of pair.
+    /// order. `pass.rs` applies `Ahead` to this kind of pair.
     ///
     /// Asserting the conjunction and requiring UNSAT is the test: it holds for
     /// any lowering that is genuinely antisymmetric, and fails for any that
