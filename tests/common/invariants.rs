@@ -463,13 +463,9 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// trajectories, as [`check_extraction_agreement`] does. `validation` has no
 /// scalar for them.
 ///
-/// Two scenario types override the default lowering. `head_on` and
-/// `pedestrian_crossing` call `push_speed_bounds`, and `head_on` also calls
-/// `push_lateral_distance_bound` (SWT-26). `head_on` requires a `Violate` of
-/// `min_ttc` and `min_distance` for the ego–oncoming pair only; the scalars are
-/// minimums over all pairs, so the check above still applies.
-/// `pedestrian_crossing` lowers `min_distance` and `min_ttc` as different
-/// atoms; see [`check_pedestrian_constraint_modes`]. It lowers
+/// On the straight road, one scenario type overrides the default lowering.
+/// `pedestrian_crossing` calls `push_speed_bounds` (SWT-26), and it lowers
+/// `min_distance` and `min_ttc` as different atoms; see [`check_pedestrian_constraint_modes`]. It lowers
 /// `min_lateral_distance` with the same guarded atom as the other types, so
 /// the table row applies to it too.
 ///

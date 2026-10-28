@@ -1,5 +1,8 @@
 # ─── Scenario: Head-On Near Miss (Bicycle) ───
 #
+# CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
+# oncoming_npc is traffic).
+#
 # Bicycle-model twin of `head_on_near_miss.yaml`: ego overtakes a slow vehicle
 # on a 2-lane bidirectional road, entering the oncoming lane, with an oncoming
 # NPC (in a backward lane, path road_bwd) creating head-on risk. Safety constraints are enforced —
@@ -40,7 +43,13 @@
 # Run:
 #   cargo run --release -- -i examples/head_on_near_miss_bicycle.yaml -o output/
 #
-scenario_type: head_on
+scenario_type: pass
+
+# The two roles of the pass. The other actors are traffic.
+behavior:
+  passer: ego
+  passed: slow_npc
+
 coordinate_system: bicycle
 
 # Time configuration

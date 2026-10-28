@@ -767,7 +767,7 @@ mod tests {
         let spec = ScenarioSpec {
             road: Some(road(vec![1, -1])),
             num_scenarios: 3,
-            ..spec(crate::dsl::types::ScenarioType::HeadOn, vec![ego, npc])
+            ..spec(crate::dsl::types::ScenarioType::Pass, vec![ego, npc])
         };
         let seed = crate::solver::diversity::DEFAULT_DIVERSITY_SEED;
         let plan = DiversityPlan::new(&spec, 3, seed);

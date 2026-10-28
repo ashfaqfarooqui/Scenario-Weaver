@@ -216,7 +216,7 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
     let motion_tag = match scenario.scenario_type.as_str() {
         "enter_lead" => "MotionCutIn",
         t if t.contains("cut_out") => "MotionCutOut",
-        t if t.contains("overtake") => "MotionOvertake",
+        "pass" => "MotionOvertake",
         t if t.contains("pedestrian") => "MotionWalk",
         _ => "MotionDrive",
     };

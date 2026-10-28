@@ -1,5 +1,8 @@
 # ─── Scenario: Overtake With Opposite Traffic ───
 #
+# CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
+# oncoming_npc is traffic).
+#
 # Ego overtakes a slow lead vehicle on a 3-lane road by entering the oncoming
 # lane, with an oncoming NPC creating head-on risk. A near-miss variant of
 # head_on_collision.yaml / head_on_near_miss.yaml: distinct speeds, positions
@@ -34,7 +37,12 @@
 # Run:
 #   cargo run --release -- -i examples/overtake_with_opposite.yaml -o output/
 #
-scenario_type: head_on
+scenario_type: pass
+
+# The two roles of the pass. The other actors are traffic.
+behavior:
+  passer: ego
+  passed: slow_npc
 
 # Time configuration
 time_step: 0.5

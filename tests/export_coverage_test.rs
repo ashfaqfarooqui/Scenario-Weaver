@@ -28,7 +28,7 @@ fn generate_from_file(file: &str) -> Scenario {
 /// two artifacts agree is not a substitute for a test that reads both) and
 /// compares its `<ScenarioObject name="...">` set against the `.ol.json`
 /// `objects[*].name` set, for a 3-actor scenario (`head_on_near_miss.yaml`:
-/// ego, slow_npc, oncoming_npc — see `tests/head_on_test.rs`).
+/// ego, slow_npc, oncoming_npc — see `tests/pass_test.rs`).
 #[test]
 fn test_openlabel_objects_join_xosc_entities_by_name() {
     let scenario = generate_from_file("head_on_near_miss.yaml");

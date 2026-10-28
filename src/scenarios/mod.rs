@@ -29,12 +29,6 @@ pub(crate) fn start_lane_path(
     .to_string()
 }
 
-/// True if the actors `a` and `b` of `spec` drive on the same path.
-pub(crate) fn same_path(spec: &ScenarioSpec, a: &str, b: &str) -> bool {
-    let paths = crate::solver::encoder::actor_paths(spec);
-    paths.get(a) == paths.get(b)
-}
-
 /// Trait for scenario-specific LTL generation and validation
 ///
 /// Each scenario type implements this trait to define its behavior.
@@ -458,8 +452,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
 }
 
 pub(crate) mod enter_lead;
-pub(crate) mod head_on;
-pub(crate) mod overtake_left;
+pub(crate) mod pass;
 pub(crate) mod pedestrian_crossing;
 pub(crate) mod turn_across_path;
 

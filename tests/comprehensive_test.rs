@@ -73,7 +73,7 @@ num_scenarios: 1
 fn test_overtake_left_scenario() {
     let scenario = common::generate_example("overtake_left.yaml");
 
-    assert_eq!(scenario.scenario_type, "overtake_left");
+    assert_eq!(scenario.scenario_type, "pass");
     assert!(scenario.actors.len() >= 2);
 
     let npc = scenario.get_actor("npc").expect("npc actor");

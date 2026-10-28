@@ -143,6 +143,10 @@ const REMOVED_ACTOR_DIRECTION: &str = "the path of the actor gives the direction
 /// of the NPC gives the side.
 const REMOVED_CUT_IN_TYPES: [&str; 2] = ["cut_in_left", "cut_in_right"];
 
+/// The scenario types that `pass` replaced (D12 (a)). `behavior.passer` and `behavior.passed`
+/// name the two roles.
+const REMOVED_PASS_TYPES: [&str; 2] = ["overtake_left", "head_on"];
+
 /// Reject a document whose `scenario_type` is a removed name, with a message that names the
 /// replacement. serde would only list the present names.
 fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
@@ -154,6 +158,12 @@ fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
             Err(ScenarioGenError::InvalidSpec(format!(
                 "scenario_type `{old}` was removed; use `enter_lead`. The direction of the \
                  lane changes of the npc gives the side"
+            )))
+        }
+        Some(old) if REMOVED_PASS_TYPES.contains(&old) => {
+            Err(ScenarioGenError::InvalidSpec(format!(
+                "scenario_type `{old}` was removed; use `pass`, and name the two actors with \
+                 `behavior.passer` and `behavior.passed`"
             )))
         }
         _ => Ok(()),
@@ -593,12 +603,17 @@ num_scenarios: 1
         );
     }
 
-    /// The removed scenario types `cut_in_left` and `cut_in_right` give an error that names
-    /// `enter_lead` (D12 (a)), on the text path and on the path with `imports:`.
+    /// The removed scenario types give an error that names the replacement (D12 (a)), on the
+    /// text path and on the path with `imports:`.
     #[test]
-    fn test_removed_cut_in_type_names_enter_lead() {
+    fn test_removed_scenario_type_names_the_replacement() {
         let road = "num_lanes: 2\nlane_width: 3.0\nlane_directions: [1, 1]\n";
-        for old in ["cut_in_left", "cut_in_right"] {
+        for (old, new) in [
+            ("cut_in_left", "enter_lead"),
+            ("cut_in_right", "enter_lead"),
+            ("overtake_left", "pass"),
+            ("head_on", "pass"),
+        ] {
             let scenario = IMPORT_SCENARIO.replacen(
                 "scenario_type: enter_lead",
                 &format!("scenario_type: {old}"),
@@ -614,7 +629,7 @@ num_scenarios: 1
             ] {
                 match result {
                     Err(ScenarioGenError::InvalidSpec(msg)) => assert!(
-                        msg.contains(&format!("`{old}`")) && msg.contains("use `enter_lead`"),
+                        msg.contains(&format!("`{old}`")) && msg.contains(&format!("use `{new}`")),
                         "{old} ({path}): got {msg:?}"
                     ),
                     other => panic!("{old} ({path}): expected InvalidSpec, got {other:?}"),

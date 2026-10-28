@@ -563,7 +563,7 @@ impl BicycleConfig {
 /// copy-pasted seven times, once per field. This enum plus
 /// [`ConstraintModes::mode_for`] is the single real implementation; the seven
 /// named methods below are kept as one-line wrappers only because they are
-/// public API called from `src/scenarios/{head_on,pedestrian_crossing}.rs`
+/// public API called from `src/scenarios/pedestrian_crossing.rs`
 /// and elsewhere — removing them would be a breaking rename.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
@@ -908,12 +908,12 @@ pub enum ScenarioType {
     /// An NPC enters the lane of the ego, ahead of the ego. The direction of its lane
     /// changes gives the side. The two actors drive on one path.
     EnterLead,
-    /// NPC overtakes ego via the left lane (two sequential lane changes).
-    OvertakeLeft,
+    /// One actor (the passer) passes another actor (the passed) on one path. The passer leaves
+    /// the lane, then comes back ahead of the passed actor. `behavior.passer` and
+    /// `behavior.passed` name the two roles. The other actors are traffic.
+    Pass,
     /// Pedestrian crosses the road while ego approaches.
     PedestrianCrossing,
-    /// Ego overtakes a slow vehicle on a bidirectional road, entering the oncoming lane.
-    HeadOn,
     /// On a `t_junction` road, ego turns left from the stem across the path of an NPC that
     /// goes straight to the south. The NPC passes the conflict zone first.
     TurnAcrossPath,
@@ -923,9 +923,8 @@ impl std::fmt::Display for ScenarioType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ScenarioType::EnterLead => write!(f, "enter_lead"),
-            ScenarioType::OvertakeLeft => write!(f, "overtake_left"),
+            ScenarioType::Pass => write!(f, "pass"),
             ScenarioType::PedestrianCrossing => write!(f, "pedestrian_crossing"),
-            ScenarioType::HeadOn => write!(f, "head_on"),
             ScenarioType::TurnAcrossPath => write!(f, "turn_across_path"),
         }
     }
@@ -936,13 +935,10 @@ impl ScenarioType {
     pub(crate) fn get_model(self) -> Box<dyn crate::scenarios::ScenarioModel> {
         match self {
             ScenarioType::EnterLead => Box::new(crate::scenarios::enter_lead::EnterLeadModel),
-            ScenarioType::OvertakeLeft => {
-                Box::new(crate::scenarios::overtake_left::OvertakeLeftModel)
-            }
+            ScenarioType::Pass => Box::new(crate::scenarios::pass::PassModel),
             ScenarioType::PedestrianCrossing => {
                 Box::new(crate::scenarios::pedestrian_crossing::PedestrianCrossingModel)
             }
-            ScenarioType::HeadOn => Box::new(crate::scenarios::head_on::HeadOnModel),
             ScenarioType::TurnAcrossPath => {
                 Box::new(crate::scenarios::turn_across_path::TurnAcrossPathModel)
             }
@@ -1042,6 +1038,27 @@ impl TJunctionSpec {
             }
         }
         Ok(())
+    }
+}
+
+/// The roles of the actors in the scenario type, from the YAML key `behavior` at the top
+/// level. Each key names an actor `id`. Only the scenario type `pass` reads these keys, and
+/// [`ScenarioSpec::validate`] rejects them on each other scenario type.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScenarioBehavior {
+    /// The actor that passes (scenario type `pass`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passer: Option<String>,
+    /// The actor that the passer passes (scenario type `pass`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passed: Option<String>,
+}
+
+impl ScenarioBehavior {
+    /// True if the YAML gives no key of `behavior`.
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
     }
 }
 
@@ -1535,6 +1552,10 @@ pub struct ScenarioSpec {
     /// type `turn_across_path` requires it, and the other scenario types reject it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pet: Option<PetSpec>,
+    /// The roles of the actors (optional). The scenario type `pass` requires
+    /// `behavior.passer` and `behavior.passed`, and the other scenario types reject them.
+    #[serde(default, skip_serializing_if = "ScenarioBehavior::is_empty")]
+    pub behavior: ScenarioBehavior,
 }
 
 /// Behaviour rules of the `rules:` block of a scenario YAML.
@@ -2185,6 +2206,14 @@ impl ScenarioSpec {
                 ));
             }
             pet.validate(self.time_step)?;
+        }
+
+        if !self.behavior.is_empty() && self.scenario_type != ScenarioType::Pass {
+            return Err(format!(
+                "behavior.passer and behavior.passed apply only to the scenario type pass, \
+                 not to {}",
+                self.scenario_type
+            ));
         }
 
         // Safety constraints. A junction has neither key: the road check below reports it,
@@ -3193,6 +3222,12 @@ actors:
                     })
                 },
                 "pet applies only to the scenario type turn_across_path",
+            ),
+            (
+                "behavior.passer on enter_lead",
+                |s| s.behavior.passer = Some("npc".to_string()),
+                "behavior.passer and behavior.passed apply only to the scenario type pass, \
+                 not to enter_lead",
             ),
             (
                 "pet.max with fewer whole steps than pet.min",

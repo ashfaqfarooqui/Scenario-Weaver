@@ -7,8 +7,8 @@
 
 use crate::dsl::types::{
     ActorRole, ActorSpec, ConstraintModes, CoordinateSystem, LaneChangeConfig, LaneChangeDirection,
-    OptimizationTarget, RoadSpec, RulesSpec, ScenarioSpec, ScenarioType, StraightRoadSpec,
-    ValueOrRange,
+    OptimizationTarget, RoadSpec, RulesSpec, ScenarioBehavior, ScenarioSpec, ScenarioType,
+    StraightRoadSpec, ValueOrRange,
 };
 use std::collections::HashMap;
 
@@ -74,6 +74,7 @@ pub(crate) fn spec(scenario_type: ScenarioType, actors: Vec<ActorSpec>) -> Scena
         bicycle_config: None,
         rules: RulesSpec::default(),
         pet: None,
+        behavior: ScenarioBehavior::default(),
     }
 }
 
@@ -127,8 +128,17 @@ pub(crate) fn cut_in_right_spec() -> ScenarioSpec {
     spec
 }
 
-/// Ego and a faster npc behind it in the same lane; the npc changes left, then right.
-pub(crate) fn overtake_left_spec() -> ScenarioSpec {
+/// The roles of a `pass` spec.
+fn pass_roles(passer: &str, passed: &str) -> ScenarioBehavior {
+    ScenarioBehavior {
+        passer: Some(passer.to_string()),
+        passed: Some(passed.to_string()),
+    }
+}
+
+/// `pass`: ego and a faster npc behind it in lane 1; the npc (the passer) changes left, then
+/// right.
+pub(crate) fn pass_spec() -> ScenarioSpec {
     let ego = ActorSpec {
         acceleration: ValueOrRange::Range([-3.0, 2.0]),
         ..actor(
@@ -156,13 +166,14 @@ pub(crate) fn overtake_left_spec() -> ScenarioSpec {
     ScenarioSpec {
         min_ttc: Some(2.0),
         road: Some(road(vec![1, 1])),
-        ..spec(ScenarioType::OvertakeLeft, vec![ego, npc])
+        behavior: pass_roles("npc", "ego"),
+        ..spec(ScenarioType::Pass, vec![ego, npc])
     }
 }
 
-/// An ego that changes lane twice, a slow npc ahead in its lane, and an oncoming
-/// npc in lane 1. The road has lane directions `[1, -1]`.
-pub(crate) fn head_on_spec() -> ScenarioSpec {
+/// `pass`: an ego (the passer) that changes lane twice, a slow npc ahead in its lane, and an
+/// oncoming npc in lane 1 as traffic. The road has lane directions `[1, -1]`.
+pub(crate) fn pass_with_oncoming_spec() -> ScenarioSpec {
     let ego = ActorSpec {
         acceleration: ValueOrRange::Range([-5.0, 3.0]),
         lane_changes: vec![
@@ -200,7 +211,8 @@ pub(crate) fn head_on_spec() -> ScenarioSpec {
     ScenarioSpec {
         min_ttc: Some(2.0),
         road: Some(road(vec![1, -1])),
-        ..spec(ScenarioType::HeadOn, vec![ego, slow_npc, oncoming_npc])
+        behavior: pass_roles("ego", "slow_npc"),
+        ..spec(ScenarioType::Pass, vec![ego, slow_npc, oncoming_npc])
     }
 }
 

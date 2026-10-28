@@ -142,7 +142,7 @@ fn test_optimizer_minimize_distance_overtake() {
 
     let scenario = common::generate_spec_or_fail(spec);
 
-    assert_eq!(scenario.scenario_type, "overtake_left");
+    assert_eq!(scenario.scenario_type, "pass");
     let opt = scenario
         .optimization
         .as_ref()
@@ -575,17 +575,18 @@ fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
     );
 }
 
-/// T3 for the fields that `head_on` used to skip.
+/// T3 for the fields that `head_on` used to skip, on the `pass` example with oncoming traffic.
 ///
-/// `head_on.rs` overrides `generate_safety` and lowered only `min_ttc` and
+/// `head_on.rs` overrode `generate_safety` and lowered only `min_ttc` and
 /// `min_distance`. So `enforce` on the other four fields added nothing: the
-/// solver returned a model that broke the bound (SWT-26).
+/// solver returned a model that broke the bound (SWT-26). `pass` (SWP-08) uses the
+/// default safety set.
 ///
 /// The lateral row sets `min_ttc` to 100 s. Its mode stays `ignore`, so the
 /// value only widens the window `W` of the lateral bound (SWT-45) past the
 /// whole scenario.
 #[test]
-fn test_head_on_lowers_the_speed_and_lateral_bounds() {
+fn test_pass_with_oncoming_lowers_the_speed_and_lateral_bounds() {
     assert_each_mode_does_what_it_promises(
         || with_every_mode_ignored(common::parse_example("head_on_collision.yaml")),
         &[

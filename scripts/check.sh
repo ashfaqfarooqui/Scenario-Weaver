@@ -137,7 +137,7 @@ if [[ "$FAST" -eq 0 ]]; then
   # `cargo clean -p scenario-weaver`) with and without this commit's change to
   # `src/scenario/{xodr_exporter,xosc_exporter,lane_ids}.rs`: that one line is
   # the only difference in the warning set, 60 lines vs 59.
-  LIB_BINS_BASELINE=33
+  LIB_BINS_BASELINE=31
 
   # Cargo fingerprints a clippy unit like any other build unit: on a warm cache
   # it reports "Finished" and re-emits NOTHING. Both clippy steps below then

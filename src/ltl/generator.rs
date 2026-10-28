@@ -56,7 +56,7 @@ mod tests {
     use crate::dsl::types::{ConstraintMode, ConstraintModes};
     use crate::ltl::formula::LTLFormula;
     use crate::test_support::{
-        cut_in_left_spec, cut_in_right_spec, head_on_spec, overtake_left_spec,
+        cut_in_left_spec, cut_in_right_spec, pass_spec, pass_with_oncoming_spec,
         pedestrian_crossing_spec,
     };
 
@@ -94,8 +94,8 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_overtake_left() {
-        let spec = overtake_left_spec();
+    fn test_generate_pass() {
+        let spec = pass_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
 
         assert!(matches!(formula, LTLFormula::And(_, _)));
@@ -104,12 +104,12 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_head_on() {
-        let spec = head_on_spec();
+    fn test_generate_pass_with_oncoming() {
+        let spec = pass_with_oncoming_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
 
         let formula_str = format!("{}", formula);
-        // HeadOn returns True for behavioral LTL but adds safety constraints
+        // The safety constraints of all pairs, the oncoming traffic too
         assert!(formula_str.contains("G("));
     }
 

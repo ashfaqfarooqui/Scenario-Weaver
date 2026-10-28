@@ -1,5 +1,8 @@
 # ─── Scenario: Head-On Collision (Overtake) ───
 #
+# CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
+# oncoming_npc is traffic).
+#
 # Adversarial head-on scenario: ego overtakes a slow vehicle on a 2-lane
 # bidirectional road by entering the oncoming lane. An oncoming NPC creates
 # the head-on collision risk. Safety constraints are violated.
@@ -29,7 +32,12 @@
 # Run:
 #   cargo run --release -- -i examples/head_on_collision.yaml -o output/
 #
-scenario_type: head_on
+scenario_type: pass
+
+# The two roles of the pass. The other actors are traffic.
+behavior:
+  passer: ego
+  passed: slow_npc
 
 # Time configuration
 time_step: 0.5

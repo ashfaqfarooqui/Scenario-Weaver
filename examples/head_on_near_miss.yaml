@@ -1,5 +1,8 @@
 # ─── Scenario: Head-On Near Miss (Overtake) ───
 #
+# CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
+# oncoming_npc is traffic).
+#
 # Ego overtakes a slow vehicle on a 2-lane bidirectional road, entering the
 # oncoming lane. An oncoming NPC creates head-on risk, but safety constraints
 # are enforced — the solver must find timing where ego completes the overtake
@@ -30,7 +33,12 @@
 # Run:
 #   cargo run --release -- -i examples/head_on_near_miss.yaml -o output/
 #
-scenario_type: head_on
+scenario_type: pass
+
+# The two roles of the pass. The other actors are traffic.
+behavior:
+  passer: ego
+  passed: slow_npc
 
 # Time configuration
 time_step: 0.5
