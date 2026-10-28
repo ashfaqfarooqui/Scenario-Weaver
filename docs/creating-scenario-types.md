@@ -260,7 +260,12 @@ lane-change scenario types:
 
 `exit_lead.rs` is the reverse pattern: the NPC starts in the lane of the ego and leaves it. `pass.rs`
 composes two sequential lane changes (out of the lane, then back) for the passer, and it reads the
-two roles from `behavior.passer` and `behavior.passed`. `longitudinal.rs` has no lane change.
+two roles from `behavior.passer` and `behavior.passed`. It also reads the optional role
+`behavior.oncoming`. The passer and the oncoming actor must have the relation `Opposing`.
+The mode `violate` applies to that pair only. See
+[Roles of the scenario type `pass`](yaml-reference.md#roles-of-the-scenario-type-pass).
+
+`longitudinal.rs` has no lane change.
 
 ## A junction scenario type: `turn_across_path`
 
@@ -300,7 +305,7 @@ The example is [`examples/turn_across_path.yaml`](../examples/turn_across_path.y
 |------|------------|----------------------|
 | `EnterLead` | `enter_lead` | NPC starts in another lane, ahead of the ego, and changes into the lane of the ego. The `direction` of its lane changes gives the side. |
 | `ExitLead` | `exit_lead` | The lead vehicle in the lane of the ego changes to another lane. The ego does not change lane. |
-| `Pass` | `pass` | The passer (`behavior.passer`) starts behind the passed actor (`behavior.passed`), changes lane out and back, and ends ahead. The other actors are traffic. |
+| `Pass` | `pass` | The passer (`behavior.passer`) starts behind the passed actor (`behavior.passed`), changes lane out and back, and ends ahead. The optional `behavior.oncoming` is an actor on the opposite path (relation `Opposing` with the passer). The other actors are traffic. |
 | `Longitudinal` | `longitudinal` | The ego follows or approaches an object in its lane. No actor changes lane. |
 | `PedestrianCrossing` | `pedestrian_crossing` | A pedestrian crosses the road perpendicular to the ego's path while the ego approaches. |
 | `TurnAcrossPath` | `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. A PET bound separates the two. |
