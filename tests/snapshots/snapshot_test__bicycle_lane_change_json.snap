@@ -4,7 +4,7 @@ expression: json
 ---
 {
   "scenario_id": "[uuid]",
-  "scenario_type": "cut_in_left",
+  "scenario_type": "enter_lead",
   "time_step": 0.1,
   "duration": 10.0,
   "road": {
