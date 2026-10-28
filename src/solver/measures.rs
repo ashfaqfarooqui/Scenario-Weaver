@@ -27,6 +27,33 @@ use crate::solver::encoder::{pair_frame, same_lane_guard, EncoderAccessor};
 use crate::solver::encoder_utils::real_from_f64;
 
 // ---------------------------------------------------------------------------
+// Frame
+// ---------------------------------------------------------------------------
+
+/// The values `(s, s_dot, d)` of one actor on its path.
+pub(crate) type PathValues = (f64, f64, f64);
+
+/// The `f64` form of the map of [`PairFrame`](crate::solver::encoder::PairFrame): the values
+/// `a` and `b` of two actors on one frame, for the relation of the path of `a` to the path of
+/// `b`. `Parallel` and `Merge` add the offset to `s` of `a`. `Opposing { length }` maps `b` to
+/// `(length - s, -s_dot, -d)`. `Crossing` and `None` change nothing, because they have no
+/// shared frame.
+pub(crate) fn on_one_frame_f64(
+    relation: &PairRelation,
+    a: PathValues,
+    b: PathValues,
+) -> (PathValues, PathValues) {
+    let (s_a, s_dot_a, d_a) = a;
+    let (s_b, s_dot_b, d_b) = b;
+    match relation {
+        PairRelation::Parallel { offset } => ((s_a + offset, s_dot_a, d_a), b),
+        PairRelation::Merge { point_a, point_b } => ((s_a + (point_b - point_a), s_dot_a, d_a), b),
+        PairRelation::Opposing { length } => (a, (length - s_b, -s_dot_b, -d_b)),
+        PairRelation::Crossing { .. } | PairRelation::None => (a, b),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Gap
 // ---------------------------------------------------------------------------
 
@@ -36,8 +63,8 @@ use crate::solver::encoder_utils::real_from_f64;
 /// each gap on a road, so `MinimizeDistance` never selects it while a same-lane pair exists.
 pub(crate) const GAP_SENTINEL: f64 = 9999.0;
 
-/// The `DistanceGT` atom: `same_lane ⟹ |s1 - s2| >= distance`, with `s1` on the frame of
-/// `actor2`.
+/// The `DistanceGT` atom: `same_lane ⟹ |s1 - s2| >= distance`, with `s1` and `s2` on one
+/// frame ([`PairFrame::s`](crate::solver::encoder::PairFrame::s)).
 ///
 /// A bare `|s1 - s2| > d` with no lane
 /// guard would force two vehicles in physically different lanes
@@ -62,9 +89,7 @@ pub(crate) fn gap_at_least(
     time: usize,
 ) -> Bool {
     let frame = pair_frame(accessor, actor1, actor2, time);
-    // `s1` on the frame of `actor2`.
-    let s1 = &frame.shift(accessor.get_s(actor1, time));
-    let s2 = accessor.get_s(actor2, time);
+    let (s1, s2) = &frame.s(accessor.get_s(actor1, time), accessor.get_s(actor2, time));
     let dist_val = real_from_f64(distance);
 
     // |s1 - s2| >= d, as (s1 - s2 >= d) OR (s2 - s1 >= d).
@@ -111,9 +136,7 @@ pub(crate) fn same_lane_gap(
     sentinel: &Real,
 ) -> Real {
     let frame = pair_frame(accessor, a, b, time);
-    // `s_a` on the frame of `b`.
-    let s_a = &frame.shift(accessor.get_s(a, time));
-    let s_b = accessor.get_s(b, time);
+    let (s_a, s_b) = &frame.s(accessor.get_s(a, time), accessor.get_s(b, time));
 
     let same_lane = same_lane_guard(accessor, &frame, a, b, time);
     let abs_dist = s_a.gt(s_b).ite(&(s_a - s_b), &(s_b - s_a));
@@ -138,8 +161,11 @@ pub(crate) fn relative_speed_above(
     velocity: f64,
     time: usize,
 ) -> Bool {
-    let s_dot1 = accessor.get_s_dot(actor1, time);
-    let s_dot2 = accessor.get_s_dot(actor2, time);
+    let frame = pair_frame(accessor, actor1, actor2, time);
+    let (s_dot1, s_dot2) = &frame.s_dot(
+        accessor.get_s_dot(actor1, time),
+        accessor.get_s_dot(actor2, time),
+    );
     let vel_val = real_from_f64(velocity);
 
     // |s_dot1 - s_dot2| > v is equivalent to: (s_dot1 - s_dot2 > v) OR (s_dot2 - s_dot1 > v)
@@ -149,19 +175,20 @@ pub(crate) fn relative_speed_above(
     let pos_case = diff_pos.gt(&vel_val);
     let neg_case = diff_neg.gt(&vel_val);
 
-    pair_frame(accessor, actor1, actor2, time).and(Bool::or(&[&pos_case, &neg_case]))
+    frame.and(Bool::or(&[&pos_case, &neg_case]))
 }
 
-/// The optimizer form of the relative speed: `|s_dot_a - s_dot_b|`. Linear (LRA), with no
-/// division.
+/// The optimizer form of the relative speed: `|s_dot_a - s_dot_b|`, with the two speeds on
+/// one frame ([`PairFrame::s_dot`](crate::solver::encoder::PairFrame::s_dot)). Linear (LRA),
+/// with no division.
 pub(crate) fn relative_speed(
     accessor: &dyn EncoderAccessor,
     a: &str,
     b: &str,
     time: usize,
 ) -> Real {
-    let s_dot_a = accessor.get_s_dot(a, time);
-    let s_dot_b = accessor.get_s_dot(b, time);
+    let frame = pair_frame(accessor, a, b, time);
+    let (s_dot_a, s_dot_b) = &frame.s_dot(accessor.get_s_dot(a, time), accessor.get_s_dot(b, time));
     let v_rel = s_dot_a - s_dot_b;
     let zero = Real::from_rational(0, 1);
     v_rel.gt(&zero).ite(&v_rel, &(-&v_rel))
@@ -212,9 +239,12 @@ pub(crate) fn encode_approaching(
     time: usize,
 ) -> Bool {
     let frame = pair_frame(accessor, follower, leader, time);
-    let s_follow = frame.shift(accessor.get_s(follower, time));
-    let s_lead = accessor.get_s(leader, time);
-    let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
+    let (s_follow, s_lead) = frame.s(accessor.get_s(follower, time), accessor.get_s(leader, time));
+    let (s_dot_follow, s_dot_lead) = frame.s_dot(
+        accessor.get_s_dot(follower, time),
+        accessor.get_s_dot(leader, time),
+    );
+    let closing = s_dot_follow - s_dot_lead;
 
     frame.and(Bool::and(&[
         &s_lead.gt(&s_follow),
@@ -248,12 +278,11 @@ pub(crate) fn encode_ttc_constraint(
     time: usize,
 ) -> Bool {
     let frame = pair_frame(accessor, actor1, actor2, time);
-    // `s1` on the frame of `actor2`.
-    let s1 = &frame.shift(accessor.get_s(actor1, time));
-    let s2 = accessor.get_s(actor2, time);
-
-    let s_dot1 = accessor.get_s_dot(actor1, time);
-    let s_dot2 = accessor.get_s_dot(actor2, time);
+    let (s1, s2) = &frame.s(accessor.get_s(actor1, time), accessor.get_s(actor2, time));
+    let (s_dot1, s_dot2) = &frame.s_dot(
+        accessor.get_s_dot(actor1, time),
+        accessor.get_s_dot(actor2, time),
+    );
 
     let min_ttc_val = real_from_f64(min_ttc);
     // 0.01 m/s, to avoid division by zero. `real_from_f64(0.01)` is
@@ -359,10 +388,13 @@ pub(crate) fn directed_conflict(
     let frame = pair_frame(accessor, follower, leader, time);
     let same_lane = same_lane_guard(accessor, &frame, follower, leader, time);
 
-    let s_follow = frame.shift(accessor.get_s(follower, time));
-    let s_lead = accessor.get_s(leader, time);
+    let (s_follow, s_lead) = frame.s(accessor.get_s(follower, time), accessor.get_s(leader, time));
     let gap = s_lead - &s_follow;
-    let closing = accessor.get_s_dot(follower, time) - accessor.get_s_dot(leader, time);
+    let (s_dot_follow, s_dot_lead) = frame.s_dot(
+        accessor.get_s_dot(follower, time),
+        accessor.get_s_dot(leader, time),
+    );
+    let closing = s_dot_follow - s_dot_lead;
 
     let approaching = encode_approaching(accessor, follower, leader, time);
     let guard = Bool::and(&[&same_lane, &approaching]);
@@ -665,6 +697,190 @@ actors:
                         let model = encoder.get_model().expect("a model");
                         let z3_form = extract_real(&model, &pet.steps).expect("a value");
                         assert_eq!(z3_form, steps as f64, "{name}: Z3 form");
+                    }
+                }
+            });
+        }
+    }
+
+    /// A world state on the straight road: lane, `x`, `y`, `vx`.
+    type World = (usize, f64, f64, f64);
+
+    /// Head-on pairs on the straight road, with the measures computed by hand in world
+    /// coordinates (DESIGN.md, *Verification*). The ego is on `road_fwd`: `s = x`, `d = y`,
+    /// `s_dot = vx`. The npc is on `road_bwd`: `s = L - x`, `d = -y`, `s_dot = -vx`. Thus the
+    /// pair is `Opposing { length: L }`. The Z3 forms read the path values, in the two orders
+    /// of the pair. The `f64` forms read the world values, as the validator does
+    /// (`crate::scenario::metrics::pair_step_metrics`), and the path values through
+    /// [`on_one_frame_f64`]. Each form must give the hand value.
+    #[test]
+    fn head_on_measures_agree_with_hand_values_in_world_coordinates() {
+        use crate::road::{STRAIGHT_BWD, STRAIGHT_FWD};
+        use crate::solver::encoder::EncoderAccessor;
+        use crate::solver::encoder_utils::same_lane_f64;
+        use z3::ast::Int;
+
+        // Lane 0 has its centre at y = 1.75, lane 1 at y = 5.25 (w = 3.5).
+        // (name, ego, npc, gap, relative speed, TTC). `None`: the measure does not apply.
+        type Row = (&'static str, World, World, Option<f64>, f64, Option<f64>);
+        let rows: [Row; 3] = [
+            // 100 m apart, closing at 15 + 10 = 25 m/s: TTC = 100 / 25 = 4 s.
+            (
+                "approaching in one lane",
+                (1, 10.0, 5.25, 15.0),
+                (1, 110.0, 5.25, -10.0),
+                Some(100.0),
+                25.0,
+                Some(4.0),
+            ),
+            // The ego is past the npc: 10 m apart, and they move apart. No TTC.
+            (
+                "past each other in one lane",
+                (1, 120.0, 5.25, 15.0),
+                (1, 110.0, 5.25, -10.0),
+                Some(10.0),
+                25.0,
+                None,
+            ),
+            // Adjacent lanes: no gap and no TTC. The relative speed has no lane test.
+            (
+                "approaching in adjacent lanes",
+                (1, 10.0, 5.25, 15.0),
+                (0, 110.0, 1.75, -10.0),
+                None,
+                25.0,
+                None,
+            ),
+        ];
+        for (name, ego, npc, gap, relative, ttc) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let spec = crate::test_support::two_actor_same_lane_spec();
+                let mut encoder = GenericEncoder::with_backend(spec, SolverBackend::new());
+                encoder
+                    .actor_paths
+                    .insert("npc".to_string(), STRAIGHT_BWD.to_string());
+                encoder.create_variables();
+                let length = encoder
+                    .road_graph()
+                    .path(STRAIGHT_BWD)
+                    .expect("road_bwd")
+                    .length();
+                assert_eq!(
+                    encoder.road_graph().relation(STRAIGHT_FWD, STRAIGHT_BWD),
+                    Some(&PairRelation::Opposing { length }),
+                    "{name}: the pair is Opposing"
+                );
+
+                // The path values: `(s, s_dot, d)`.
+                let ego_path = (ego.1, ego.3, ego.2);
+                let npc_path = (length - npc.1, -npc.3, -npc.2);
+                for (actor, (lane, ..), (s, s_dot, d)) in
+                    [("ego", ego, ego_path), ("npc", npc, npc_path)]
+                {
+                    let lane_var = encoder.get_lane_var(actor, 0).clone();
+                    encoder.assert_constraint(&lane_var.eq(Int::from_i64(lane as i64)));
+                    for (var, value) in [
+                        (encoder.get_s(actor, 0).clone(), s),
+                        (encoder.get_s_dot(actor, 0).clone(), s_dot),
+                        (encoder.get_d(actor, 0).clone(), d),
+                    ] {
+                        encoder.assert_constraint(&var.eq(real_from_f64(value)));
+                    }
+                }
+                assert_eq!(encoder.check(), SatResult::Sat, "{name}: the pins are SAT");
+                let model = encoder.get_model().expect("a model");
+                let real = |term: &Real| extract_real(&model, term).expect("a value");
+                let holds = |term: &Bool| {
+                    model
+                        .eval(term, true)
+                        .and_then(|b| b.as_bool())
+                        .expect("a Boolean value")
+                };
+
+                let sentinel = real_from_f64(GAP_SENTINEL);
+                for (a, b) in [("ego", "npc"), ("npc", "ego")] {
+                    let order = format!("{name}, ({a}, {b})");
+                    assert_eq!(
+                        real(&same_lane_gap(&encoder, a, b, 0, &sentinel)),
+                        gap.unwrap_or(GAP_SENTINEL),
+                        "{order}: Z3 gap"
+                    );
+                    assert_eq!(
+                        real(&relative_speed(&encoder, a, b, 0)),
+                        relative,
+                        "{order}: Z3 relative speed"
+                    );
+                    let conflict = directed_conflict(&encoder, a, b, 0);
+                    assert_eq!(
+                        holds(&conflict.guard),
+                        ttc.is_some(),
+                        "{order}: Z3 conflict guard"
+                    );
+                    if let Some(ttc) = ttc {
+                        assert_eq!(
+                            real(&conflict.gap) / real(&conflict.closing),
+                            ttc,
+                            "{order}: Z3 TTC"
+                        );
+                    }
+                    // The atoms: true at the hand value, false just past it.
+                    let ttc_at = ttc.unwrap_or(1000.0);
+                    assert!(
+                        holds(&encode_ttc_constraint(&encoder, a, b, ttc_at, 0)),
+                        "{order}: Ttcgt at {ttc_at}"
+                    );
+                    if let Some(ttc) = ttc {
+                        assert!(
+                            !holds(&encode_ttc_constraint(&encoder, a, b, ttc + 0.5, 0)),
+                            "{order}: Ttcgt past {ttc}"
+                        );
+                    }
+                    let gap_at = gap.unwrap_or(1000.0);
+                    assert!(
+                        holds(&gap_at_least(&encoder, a, b, gap_at, 0)),
+                        "{order}: DistanceGT at {gap_at}"
+                    );
+                    if let Some(gap) = gap {
+                        assert!(
+                            !holds(&gap_at_least(&encoder, a, b, gap + 0.5, 0)),
+                            "{order}: DistanceGT past {gap}"
+                        );
+                    }
+                    assert!(
+                        !holds(&relative_speed_above(&encoder, a, b, relative, 0)),
+                        "{order}: RelativeVelocityGT at {relative}"
+                    );
+                    assert!(
+                        holds(&relative_speed_above(&encoder, a, b, relative - 0.5, 0)),
+                        "{order}: RelativeVelocityGT below {relative}"
+                    );
+                }
+
+                // The `f64` forms. The validator reads the world values (`pair_step_metrics`),
+                // which are on the frame of `road_fwd`.
+                let same_lane = same_lane_f64(ego.0, npc.0, ego.2, npc.2, 3.5);
+                assert_eq!(same_lane, gap.is_some(), "{name}: f64 lane test");
+                if let Some(gap) = gap {
+                    assert_eq!(gap_f64(ego.1, npc.1), gap, "{name}: f64 gap, world");
+                    assert_eq!(
+                        ttc_f64(ego.1, ego.3, npc.1, npc.3),
+                        ttc,
+                        "{name}: f64 TTC, world"
+                    );
+                }
+                let opposing = PairRelation::Opposing { length };
+                for (a, b) in [(ego_path, npc_path), (npc_path, ego_path)] {
+                    let ((s_a, s_dot_a, _), (s_b, s_dot_b, _)) = on_one_frame_f64(&opposing, a, b);
+                    assert_eq!(
+                        relative_speed_f64(s_dot_a, s_dot_b),
+                        relative,
+                        "{name}: f64 relative speed"
+                    );
+                    // The caller applies the lane test of the gap and the TTC.
+                    if let Some(gap) = gap {
+                        assert_eq!(gap_f64(s_a, s_b), gap, "{name}: f64 gap");
+                        assert_eq!(ttc_f64(s_a, s_dot_a, s_b, s_dot_b), ttc, "{name}: f64 TTC");
                     }
                 }
             });

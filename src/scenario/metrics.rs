@@ -15,7 +15,9 @@ use crate::solver::encoder::{
     EncoderAccessor, GenericEncoder, METRIC_TOL, TTC_CLOSING_SPEED_EPSILON,
 };
 use crate::solver::encoder_utils::same_lane_f64;
-use crate::solver::measures::{gap_f64, pet_steps_f64, relative_speed_f64, speed_f64, ttc_f64};
+use crate::solver::measures::{
+    gap_f64, on_one_frame_f64, pet_steps_f64, relative_speed_f64, speed_f64, ttc_f64,
+};
 
 impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// Extract scenario from Z3 model
@@ -486,14 +488,16 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     // (non-strict — the negation of the encoder's strict
                     // `.gt`). See `unsafe_following.yaml`, an adversarial
                     // corpus example built to violate exactly this field.
-                    // The speeds are `s_dot`, as in `measures::relative_speed_above`.
-                    // On the straight road `s_dot = vx`. A pair with no shared frame
-                    // does not get to this check: the atom is `false` there.
-                    if let Some(max_rel_vel) = self.spec.max_relative_velocity {
-                        let rel_vel = relative_speed_f64(
-                            path_position_and_speed(state1).1,
-                            path_position_and_speed(state2).1,
-                        );
+                    // The speeds are `s_dot` on one frame (`on_one_frame_f64`), as in
+                    // `measures::relative_speed_above`. On `road_fwd` `s_dot = vx`. A pair
+                    // with no shared frame does not get to this check: the atom is `false`
+                    // there.
+                    if let (Some(max_rel_vel), Some(relation)) =
+                        (self.spec.max_relative_velocity, relation)
+                    {
+                        let ((_, s_dot1, _), (_, s_dot2, _)) =
+                            on_one_frame_f64(relation, path_values(state1), path_values(state2));
+                        let rel_vel = relative_speed_f64(s_dot1, s_dot2);
                         if rel_vel > max_rel_vel + METRIC_TOL {
                             let time = t as f64 * self.spec.time_step;
                             violations.push(Violation {
@@ -716,6 +720,10 @@ pub(crate) struct PairStepMetrics {
 /// The distance is [`gap_f64`] and the TTC is [`ttc_f64`], the `f64` forms of the
 /// measures of `src/solver/measures.rs`. If the two actors are at the same `x`, the pair
 /// has no TTC.
+///
+/// The function reads the world values `x`, `y` and `vx`. On the straight road these are the
+/// values on `road_fwd` for an actor on each of its two paths. Thus an `Opposing` pair is
+/// already on one frame here, and the map of `measures::on_one_frame_f64` does not apply.
 pub(crate) fn pair_step_metrics(
     state1: &crate::scenario::model::State,
     state2: &crate::scenario::model::State,
@@ -836,6 +844,15 @@ fn lane_signature(scenario: &crate::scenario::model::Scenario) -> Vec<Vec<(usize
                 .collect()
         })
         .collect()
+}
+
+/// `(s, s_dot, d)` of `state` on its path: the `frenet` values. A state with no path frame
+/// has the world `(x, vx, y)`, which are the values on `road_fwd`.
+fn path_values(state: &crate::scenario::model::State) -> crate::solver::measures::PathValues {
+    state.frenet.as_ref().map_or_else(
+        || (state.position().x, state.velocity().vx, state.position().y),
+        |frenet| (frenet.s, frenet.s_dot, frenet.d),
+    )
 }
 
 /// The position along the path and the speed along the path of `state`: `s` and `s_dot` of

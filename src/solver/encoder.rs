@@ -515,47 +515,83 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     }
 }
 
-/// The static part of the guard of a pair atom: how the `s` frame of actor `a` maps onto the
-/// `s` frame of actor `b`. [`pair_frame`] reads it from the pair relation of their paths.
+/// The static part of the guard of a pair atom: how the frames of actors `a` and `b` map onto
+/// one frame. [`pair_frame`] reads it from the pair relation of their paths.
 ///
-/// On the straight road each pair is `Parallel { offset: 0 }`. Then [`PairFrame::shift`] and
-/// [`PairFrame::and`] give their input back and add no term to the Z3 input.
+/// [`PairFrame::s`], [`PairFrame::s_dot`] and [`PairFrame::d`] give the values of `a` and `b`
+/// on one frame, in the direction of travel of `a`:
+///
+/// - `Parallel` and `Merge`: the frame of `b`. `s_a` becomes `s_a + offset`. The two paths go
+///   in one direction, thus this frame is the frame of `a` with an offset. `s_dot` and `d` do
+///   not change.
+/// - `Opposing`: the frame of `a`. `s_b` becomes `length - s_b`, `s_dot_b` becomes `-s_dot_b`
+///   and `d_b` becomes `-d_b`. The two reference lines are on `y = 0`, so the map of `d` has no
+///   offset.
+///
+/// Two actors on one path of the straight road are `Parallel { offset: 0 }`. For that frame
+/// the three maps and [`PairFrame::and`] give their input back and add no term to the Z3
+/// input.
 pub(crate) enum PairFrame {
     /// One shared frame at each step: `s_b = s_a + offset`.
     Parallel { offset: f64 },
     /// A shared frame only after the merge point: `s_b = s_a + offset` when `after` holds.
     Merge { offset: f64, after: Bool },
+    /// One shared frame at each step, in opposite directions: `s_b = length - s_a`.
+    Opposing { length: f64 },
     /// No shared frame (`Crossing`, `None`). Each pair guard is `false`.
     Disjoint,
 }
 
 impl PairFrame {
-    /// The `s` of `a` on the frame of `b`: `s_a + offset`. On `Disjoint`, `s_a`, because each
-    /// guard is `false` there.
-    pub(crate) fn shift(&self, s_a: &Real) -> Real {
+    /// `(s_a, s_b)` on one frame: `(s_a + offset, s_b)` on `Parallel` and `Merge`,
+    /// `(s_a, length - s_b)` on `Opposing`. On `Disjoint`, `(s_a, s_b)`, because each guard is
+    /// `false` there.
+    pub(crate) fn s(&self, s_a: &Real, s_b: &Real) -> (Real, Real) {
         match self {
             PairFrame::Parallel { offset } | PairFrame::Merge { offset, .. } if *offset != 0.0 => {
-                s_a + real_from_f64(*offset)
+                (s_a + real_from_f64(*offset), s_b.clone())
             }
-            _ => s_a.clone(),
+            PairFrame::Opposing { length } => (s_a.clone(), real_from_f64(*length) - s_b),
+            _ => (s_a.clone(), s_b.clone()),
         }
     }
 
-    /// `frame ∧ atom`: the atom on `Parallel`, `after ∧ atom` on `Merge`, `false` on
-    /// `Disjoint`.
+    /// `(s_dot_a, s_dot_b)` on one frame: `(s_dot_a, -s_dot_b)` on `Opposing`, unchanged on
+    /// the other frames.
+    pub(crate) fn s_dot(&self, s_dot_a: &Real, s_dot_b: &Real) -> (Real, Real) {
+        self.mirror_b(s_dot_a, s_dot_b)
+    }
+
+    /// `(d_a, d_b)` on one frame: `(d_a, -d_b)` on `Opposing`, unchanged on the other frames.
+    pub(crate) fn d(&self, d_a: &Real, d_b: &Real) -> (Real, Real) {
+        self.mirror_b(d_a, d_b)
+    }
+
+    /// `(a, -b)` on `Opposing`, `(a, b)` on the other frames.
+    fn mirror_b(&self, a: &Real, b: &Real) -> (Real, Real) {
+        match self {
+            PairFrame::Opposing { .. } => (a.clone(), -b),
+            PairFrame::Parallel { .. } | PairFrame::Merge { .. } | PairFrame::Disjoint => {
+                (a.clone(), b.clone())
+            }
+        }
+    }
+
+    /// `frame ∧ atom`: the atom on `Parallel` and `Opposing`, `after ∧ atom` on `Merge`,
+    /// `false` on `Disjoint`.
     pub(crate) fn and(&self, atom: Bool) -> Bool {
         match self {
-            PairFrame::Parallel { .. } => atom,
+            PairFrame::Parallel { .. } | PairFrame::Opposing { .. } => atom,
             PairFrame::Merge { after, .. } => Bool::and(&[after, &atom]),
             PairFrame::Disjoint => Bool::from_bool(false),
         }
     }
 
-    /// `frame ⟹ atom`: the atom on `Parallel`, `after ⟹ atom` on `Merge`, `true` on
-    /// `Disjoint`.
+    /// `frame ⟹ atom`: the atom on `Parallel` and `Opposing`, `after ⟹ atom` on `Merge`,
+    /// `true` on `Disjoint`.
     pub(crate) fn implies(&self, atom: Bool) -> Bool {
         match self {
-            PairFrame::Parallel { .. } => atom,
+            PairFrame::Parallel { .. } | PairFrame::Opposing { .. } => atom,
             PairFrame::Merge { after, .. } => after.implies(&atom),
             PairFrame::Disjoint => Bool::from_bool(true),
         }
@@ -583,6 +619,7 @@ pub(crate) fn pair_frame(
                 &accessor.get_s(b, time).ge(real_from_f64(*point_b)),
             ]),
         },
+        Some(PairRelation::Opposing { length }) => PairFrame::Opposing { length: *length },
         Some(PairRelation::Crossing { .. } | PairRelation::None) | None => PairFrame::Disjoint,
     }
 }
@@ -601,11 +638,14 @@ pub(crate) fn same_lane_guard(
     if matches!(frame, PairFrame::Disjoint) {
         return Bool::from_bool(false);
     }
+    // The lane ids are the same on each path of the straight road, thus the lane variables
+    // need no map.
+    let (d_a, d_b) = frame.d(accessor.get_d(a, time), accessor.get_d(b, time));
     frame.and(encode_same_lane_constraint(
         accessor.get_lane_var(a, time),
         accessor.get_lane_var(b, time),
-        accessor.get_d(a, time),
-        accessor.get_d(b, time),
+        &d_a,
+        &d_b,
         accessor.road_graph().band_width(accessor.actor_path(a), 0),
     ))
 }

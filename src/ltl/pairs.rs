@@ -13,7 +13,7 @@ use crate::road::{Interval, LaneGraph, PairRelation, PathId};
 /// What a pair atom needs from the relation of the paths of its two actors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Needs {
-    /// `Parallel` or `Merge`: a shared `s` frame.
+    /// `Parallel`, `Merge` or `Opposing`: a shared `s` frame.
     SharedFrame,
     /// `Parallel` only. The pedestrian atoms also read `d` on the road cross-section.
     Parallel,
@@ -177,7 +177,7 @@ fn check_atom(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::road::{compile, RoadNetwork, STRAIGHT_PATH};
+    use crate::road::{compile, RoadNetwork, STRAIGHT_FWD};
 
     fn atom(prop: Proposition) -> LTLFormula {
         LTLFormula::Atom(prop)
@@ -283,7 +283,7 @@ mod tests {
         }
 
         let straight = crate::road::straight_graph(&crate::test_support::cut_in_left_spec());
-        let both = on(STRAIGHT_PATH, STRAIGHT_PATH);
+        let both = on(STRAIGHT_FWD, STRAIGHT_FWD);
         assert_eq!(
             check_pair_relations(
                 &distance("ego", "npc").and(ped_ttc).always(),

@@ -34,12 +34,12 @@ pub trait ScenarioModel: Send + Sync {
     /// check, the default safety set and the encoder read this map. Validation rejects a
     /// road whose lane graph does not have each of these paths.
     ///
-    /// The default puts each actor on the one path of the straight road,
-    /// [`crate::road::STRAIGHT_PATH`].
+    /// The default puts each actor on the forward path of the straight road,
+    /// [`crate::road::STRAIGHT_FWD`].
     fn actor_paths(&self, spec: &ScenarioSpec) -> BTreeMap<String, crate::road::PathId> {
         spec.actors
             .iter()
-            .map(|a| (a.id.clone(), crate::road::STRAIGHT_PATH.to_string()))
+            .map(|a| (a.id.clone(), crate::road::STRAIGHT_FWD.to_string()))
             .collect()
     }
 

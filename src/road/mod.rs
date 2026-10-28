@@ -1,9 +1,10 @@
 //! The road compiler: a [`RoadNetwork`] in, a [`LaneGraph`] out. No Z3.
 //!
 //! A path has a reference line. `s` is the distance along it, and `d` is the lateral offset
-//! from it, positive to the left (D12). On the straight road the reference line is the road
-//! edge `y = 0` in the `+x` direction, thus `s = x` and `d = y`. A lane is a `d` band of a
-//! path over an `s` interval.
+//! from it, positive to the left (D12). The straight road has two paths on the road edge
+//! `y = 0`: [`STRAIGHT_FWD`] in the `+x` direction, thus `s = x` and `d = y`, and
+//! [`STRAIGHT_BWD`] in the `-x` direction from `x = L`, thus `s = L - x` and `d = -y` (D8 (c)).
+//! A lane is a `d` band of a path over an `s` interval.
 
 mod geometry;
 mod network;
@@ -21,8 +22,11 @@ use crate::dsl::types::{RoadSpec, ScenarioSpec, StraightRoadSpec};
 pub(crate) type LaneId = String;
 pub(crate) type PathId = String;
 
-/// The id of the one path of the straight road.
-pub(crate) const STRAIGHT_PATH: &str = "road";
+/// The id of the path of the straight road in the `+x` direction (D14 (a)).
+pub(crate) const STRAIGHT_FWD: &str = "road_fwd";
+
+/// The id of the path of the straight road in the `-x` direction (D14 (a)).
+pub(crate) const STRAIGHT_BWD: &str = "road_bwd";
 
 /// Two connected lanes with an end point and a start point farther apart than this have a gap.
 const GAP_TOL: f64 = 1e-6;
@@ -117,7 +121,7 @@ impl Path {
 
     /// The `d` band of the path at `s`: the hull of the bands of the lanes that hold `s`.
     /// On the straight road the lanes are side by side, so the band is the full
-    /// cross-section `[0, n·w]`. On a junction path the lanes follow each other in `s`, so
+    /// cross-section: `[0, n·w]` on [`STRAIGHT_FWD`], `[-n·w, 0]` on [`STRAIGHT_BWD`]. On a junction path the lanes follow each other in `s`, so
     /// the band is the band of one lane, `[-w/2, w/2]`. A value of `s` outside the path
     /// gives the band at its first or its last point. `None` only for a path with no lanes,
     /// which the compiler does not make.
@@ -151,17 +155,23 @@ pub(crate) enum PairRelation {
     /// No shared frame. The lane bands overlap in one zone on each path. If they overlap
     /// more than once, each zone is the hull of the overlaps.
     Crossing { zone_a: Zone, zone_b: Zone },
+    /// The two paths of one straight road, in opposite directions on one reference line:
+    /// `s_b = length - s_a` and `d_b = -d_a`. Thus `s_dot_b = -s_dot_a`. The two reference
+    /// lines are on `y = 0`, so the map of `d` has no offset.
+    Opposing { length: f64 },
     /// The lane bands do not overlap.
     None,
 }
 
 impl PairRelation {
-    /// True if the two paths have a shared `s` frame at one or more points: `Parallel` and
-    /// `Merge`. A pair atom needs this relation.
+    /// True if the two paths have a shared `s` frame at one or more points: `Parallel`,
+    /// `Merge` and `Opposing`. A pair atom needs this relation.
     pub fn has_shared_frame(&self) -> bool {
         matches!(
             self,
-            PairRelation::Parallel { .. } | PairRelation::Merge { .. }
+            PairRelation::Parallel { .. }
+                | PairRelation::Merge { .. }
+                | PairRelation::Opposing { .. }
         )
     }
 
@@ -171,16 +181,17 @@ impl PairRelation {
             PairRelation::Parallel { .. } => "Parallel",
             PairRelation::Merge { .. } => "Merge",
             PairRelation::Crossing { .. } => "Crossing",
+            PairRelation::Opposing { .. } => "Opposing",
             PairRelation::None => "None",
         }
     }
 
     /// True if the two paths have a shared `s` frame at `s_a` on the first path: always for
-    /// `Parallel`, and for `Merge` from `point_a`.
+    /// `Parallel` and `Opposing`, and for `Merge` from `point_a`.
     #[expect(dead_code, reason = "stage 2 of the junction work uses this")]
     pub fn shares_frame_at(&self, s_a: f64) -> bool {
         match self {
-            PairRelation::Parallel { .. } => true,
+            PairRelation::Parallel { .. } | PairRelation::Opposing { .. } => true,
             PairRelation::Merge { point_a, .. } => s_a >= *point_a,
             PairRelation::Crossing { .. } | PairRelation::None => false,
         }
@@ -198,6 +209,7 @@ impl PairRelation {
                 zone_a: zone_b.clone(),
                 zone_b: zone_a.clone(),
             },
+            PairRelation::Opposing { length } => PairRelation::Opposing { length: *length },
             PairRelation::None => PairRelation::None,
         }
     }
@@ -249,11 +261,23 @@ impl LaneGraph {
             .map_or(0.0, |lane| lane.width)
     }
 
-    /// The `d` of the centre of lane `index` on `path`. If `index` is past the last lane, the
-    /// lane has the width of the first lane, as in [`LaneGraph::band_width`].
+    /// The `d` of the centre of lane `index` on `path`: `index * w + w / 2` on a path with its
+    /// lanes to the left of the reference line, as [`STRAIGHT_FWD`], and the negative of that
+    /// on a path with its lanes to the right, as [`STRAIGHT_BWD`]. If `index` is past the
+    /// last lane, the lane has the width of the first lane, as in [`LaneGraph::band_width`].
     pub fn lane_centre(&self, path: &str, index: usize) -> f64 {
         let w = self.band_width(path, index);
-        index as f64 * w + w / 2.0
+        let centre = index as f64 * w + w / 2.0;
+        // The first band of a path with its lanes to the right ends at `d = 0`.
+        let right = self
+            .path(path)
+            .and_then(|p| p.lanes.first())
+            .is_some_and(|pl| pl.d.hi <= 0.0);
+        if right {
+            -centre
+        } else {
+            centre
+        }
     }
 
     /// The width of the cross-section of `path`: the `d` distance from its first lane band
@@ -276,7 +300,7 @@ impl LaneGraph {
 
 /// The lane graph of the road of a scenario spec.
 ///
-/// - A straight road compiles to one path, [`STRAIGHT_PATH`]. A spec with no road gets two
+/// - A straight road compiles to two paths, [`STRAIGHT_FWD`] and [`STRAIGHT_BWD`]. A spec with no road gets two
 ///   forward lanes of 3.5 m. A road with no length gets
 ///   `duration * rules.road_length_per_second`, as the parser does. The solver reads lanes in
 ///   `d`, thus the length does not change any value.
@@ -370,14 +394,17 @@ pub(crate) fn compile(network: &RoadNetwork) -> Result<LaneGraph, RoadError> {
     }
 }
 
-/// One path along `y = 0`. Lane `i` is the band `d ∈ [i·w, (i+1)·w]` with its centre at
-/// `d = i·w + w/2`.
+/// Two paths on `y = 0`, each with all lanes. On [`STRAIGHT_FWD`], in the `+x` direction, lane
+/// `i` is the band `d ∈ [i·w, (i+1)·w]` with its centre at `d = i·w + w/2`. On
+/// [`STRAIGHT_BWD`], in the `-x` direction from `x = L`, lane `i` is the band
+/// `d ∈ [-(i+1)·w, -i·w]`. The two paths are `Opposing { length: L }`.
 fn compile_straight(spec: &StraightRoadSpec) -> Result<LaneGraph, RoadError> {
     let length = spec.road_length.ok_or(RoadError::MissingRoadLength)?;
     let w = spec.lane_width;
     let n = spec.num_lanes;
     let mut lanes = BTreeMap::new();
     let mut bands = Vec::new();
+    let mut bands_bwd = Vec::new();
     for i in 0..n {
         let id = i.to_string();
         let lo = i as f64 * w;
@@ -395,24 +422,43 @@ fn compile_straight(spec: &StraightRoadSpec) -> Result<LaneGraph, RoadError> {
             successors: Vec::new(),
         };
         lanes.insert(id.clone(), lane);
+        bands_bwd.push(PathLane {
+            lane: id.clone(),
+            s: Interval::new(0.0, length),
+            d: Interval::new(-(lo + w), -lo),
+        });
         bands.push(PathLane {
             lane: id,
             s: Interval::new(0.0, length),
             d: Interval::new(lo, lo + w),
         });
     }
-    let path = Path {
-        id: STRAIGHT_PATH.to_string(),
+    let fwd = Path {
+        id: STRAIGHT_FWD.to_string(),
         reference: vec![Segment::line(0.0, 0.0, 0.0, length)],
         lanes: bands,
     };
-    let relations = BTreeMap::from([(
-        (path.id.clone(), path.id.clone()),
-        PairRelation::Parallel { offset: 0.0 },
-    )]);
+    let bwd = Path {
+        id: STRAIGHT_BWD.to_string(),
+        reference: vec![Segment::line(length, 0.0, std::f64::consts::PI, length)],
+        lanes: bands_bwd,
+    };
+    let (f, b) = (fwd.id.clone(), bwd.id.clone());
+    let relations = BTreeMap::from([
+        (
+            (f.clone(), f.clone()),
+            PairRelation::Parallel { offset: 0.0 },
+        ),
+        (
+            (b.clone(), b.clone()),
+            PairRelation::Parallel { offset: 0.0 },
+        ),
+        ((f.clone(), b.clone()), PairRelation::Opposing { length }),
+        ((b.clone(), f.clone()), PairRelation::Opposing { length }),
+    ]);
     Ok(LaneGraph {
         lanes,
-        paths: BTreeMap::from([(path.id.clone(), path)]),
+        paths: BTreeMap::from([(f, fwd), (b, bwd)]),
         relations,
     })
 }
@@ -755,13 +801,16 @@ mod tests {
         );
     }
 
-    /// The straight road compiles to one path on `y = 0`. Lane `i` is the band
+    /// The straight road compiles to two paths on `y = 0`: `road_fwd` in the `+x` direction and
+    /// `road_bwd` in the `-x` direction from `x = L`. Each path holds every lane, with the lane
+    /// ids `"0"` to `"n-1"`. On `road_fwd`, `s = x` and `d = y`, and lane `i` is the band
     /// `[i·w, (i+1)·w]` with its centre at `i·w + w/2`, the centre that
-    /// `encode_lane_position_coupling_at_time` (`src/solver/encoders/cartesian.rs`) gives.
-    /// The pair relation of the path with itself, thus of each pair of actors, is
-    /// `Parallel { offset: 0 }`.
+    /// `encode_lane_position_coupling_at_time` (`src/solver/encoders/cartesian.rs`) gives. On
+    /// `road_bwd`, `s = L - x` and `d = -y`, and lane `i` is the band `[-(i+1)·w, -i·w]`. Each
+    /// path is `Parallel { offset: 0 }` with itself, and the two paths are
+    /// `Opposing { length: L }` in the two orders.
     #[test]
-    fn straight_road_compiles_to_one_path_with_a_band_for_each_lane() {
+    fn straight_road_compiles_to_two_paths_with_a_band_for_each_lane() {
         let (w, length) = (3.5, 200.0);
         let spec = StraightRoadSpec {
             num_lanes: 4,
@@ -771,49 +820,91 @@ mod tests {
         };
         let graph = compile(&RoadNetwork::Straight(spec)).expect("the straight road compiles");
 
-        let paths: Vec<&Path> = graph.paths().collect();
-        assert_eq!(paths.len(), 1, "one path");
-        let path = paths[0];
-        close(path.length(), length, "path length");
-
+        assert_eq!(
+            graph.paths().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            vec![STRAIGHT_BWD, STRAIGHT_FWD]
+        );
         let directions = [
             Direction::Forward,
             Direction::Forward,
             Direction::Backward,
             Direction::Backward,
         ];
-        assert_eq!(path.lanes.len(), 4);
-        for (i, band) in path.lanes.iter().enumerate() {
-            let centre = i as f64 * w + w / 2.0;
-            close(band.d.mid(), centre, &format!("band centre of lane {i}"));
-            close(band.d.hi - band.d.lo, w, &format!("band width of lane {i}"));
-            assert_eq!((band.s.lo, band.s.hi), (0.0, length));
-            // On the straight road `d = y` and `s = x`.
-            let p = path.to_world(120.0, centre);
-            close(p.x, 120.0, "x of a lane centre");
-            close(p.y, centre, "y of a lane centre");
-            let lane = graph.lane(&band.lane).expect("the band names a lane");
-            close(lane.centreline[0].point_at(0.0).y, centre, "centreline y");
-            assert_eq!(lane.direction, directions[i], "direction of lane {i}");
-        }
-        // The lanes are side by side: the `d` band at each `s`, also past the ends, is the
-        // full cross-section. The reference line is one line, so it has no curved segment.
-        for s in [-5.0, 0.0, 120.0, length, length + 5.0] {
+        // (path, sign of `d` of the lanes): `x = s, y = d` on `road_fwd`, `x = L - s, y = -d`
+        // on `road_bwd`.
+        for (id, sign) in [(STRAIGHT_FWD, 1.0), (STRAIGHT_BWD, -1.0)] {
+            let path = graph.path(id).expect("the path exists");
+            close(path.length(), length, &format!("{id}: length"));
+            assert_eq!(path.lanes.len(), 4, "{id}: lanes");
+            for (i, band) in path.lanes.iter().enumerate() {
+                let what = |q: &str| format!("{id}, lane {i}: {q}");
+                assert_eq!(band.lane, i.to_string(), "{}", what("lane id"));
+                let edge = i as f64 * w;
+                let (lo, hi) = if sign > 0.0 {
+                    (edge, edge + w)
+                } else {
+                    (-edge - w, -edge)
+                };
+                assert_eq!((band.d.lo, band.d.hi), (lo, hi), "{}", what("band"));
+                assert_eq!((band.s.lo, band.s.hi), (0.0, length), "{}", what("s"));
+                let centre = sign * (edge + w / 2.0);
+                close(graph.lane_centre(id, i), centre, &what("lane_centre"));
+                close(graph.band_width(id, i), w, &what("band_width"));
+                // The world point of the lane centre at `s = 120`.
+                let p = path.to_world(120.0, centre);
+                let x = if sign > 0.0 { 120.0 } else { length - 120.0 };
+                close(p.x, x, &what("x of the lane centre"));
+                close(p.y, edge + w / 2.0, &what("y of the lane centre"));
+                let lane = graph.lane(&band.lane).expect("the band names a lane");
+                close(
+                    lane.centreline[0].point_at(0.0).y,
+                    edge + w / 2.0,
+                    &what("centreline y"),
+                );
+                assert_eq!(lane.direction, directions[i], "{}", what("direction"));
+            }
+            close(
+                graph.cross_section_width(id),
+                4.0 * w,
+                &format!("{id}: width"),
+            );
+            // The lanes are side by side: the `d` band at each `s`, also past the ends, is the
+            // full cross-section. The reference line is one line, so it has no curved segment.
+            let full = if sign > 0.0 {
+                Interval::new(0.0, 4.0 * w)
+            } else {
+                Interval::new(-4.0 * w, 0.0)
+            };
+            for s in [-5.0, 0.0, 120.0, length, length + 5.0] {
+                assert_eq!(path.d_band(s), Some(full), "{id}: d band at s = {s}");
+            }
             assert_eq!(
-                path.d_band(s),
-                Some(Interval::new(0.0, 4.0 * w)),
-                "d band at s = {s}"
+                path.curvature_profile(),
+                vec![(Interval::new(0.0, length), 0.0)],
+                "{id}: curvature"
+            );
+            assert_eq!(
+                graph.relation(id, id),
+                Some(&PairRelation::Parallel { offset: 0.0 }),
+                "{id} with itself"
             );
         }
-        assert_eq!(
-            path.curvature_profile(),
-            vec![(Interval::new(0.0, length), 0.0)]
+        close(
+            graph
+                .path(STRAIGHT_BWD)
+                .expect("road_bwd")
+                .to_world(0.0, 0.0)
+                .heading,
+            PI,
+            "heading of road_bwd",
         );
-
-        assert_eq!(
-            graph.relation(STRAIGHT_PATH, STRAIGHT_PATH),
-            Some(&PairRelation::Parallel { offset: 0.0 })
-        );
+        for (a, b) in [(STRAIGHT_FWD, STRAIGHT_BWD), (STRAIGHT_BWD, STRAIGHT_FWD)] {
+            assert_eq!(
+                graph.relation(a, b),
+                Some(&PairRelation::Opposing { length }),
+                "{a} to {b}"
+            );
+        }
     }
 
     /// The T-junction of `RoadNetwork::t_junction` with `w = 3.5`, `corner c = 2`, arms of

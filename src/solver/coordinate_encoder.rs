@@ -225,7 +225,7 @@ pub(crate) fn world_heading(path: &Path, s: f64, d: f64, relative: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::dsl::types::StraightRoadSpec;
-    use crate::road::{compile, RoadNetwork, STRAIGHT_PATH};
+    use crate::road::{compile, RoadNetwork, STRAIGHT_FWD};
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
 
     const TOL: f64 = 1e-9;
@@ -349,7 +349,7 @@ mod tests {
             road_length: Some(300.0),
         };
         let graph = compile(&RoadNetwork::Straight(road)).expect("the straight road compiles");
-        let path = graph.path(STRAIGHT_PATH).expect("the straight path");
+        let path = graph.path(STRAIGHT_FWD).expect("the straight path");
         for row in [
             [0.0, 1.85, 13.9, 0.0, 0.0, 0.0],
             [123.456, 5.55, 27.3, -0.7, -2.35, 0.15],

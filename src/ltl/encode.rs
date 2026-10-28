@@ -12,7 +12,7 @@ use z3::ast::{Int, Real};
 
 use crate::dsl::types::ScenarioSpec;
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
-use crate::road::STRAIGHT_PATH;
+use crate::road::STRAIGHT_FWD;
 use crate::solver::encoder::{pair_frame, EncoderAccessor, PairFrame};
 use crate::solver::encoder_utils::real_from_f64;
 use crate::solver::measures;
@@ -187,13 +187,12 @@ fn encode_pedestrian_ttc_guard(
     if !matches!(frame, PairFrame::Parallel { .. }) {
         return z3::ast::Bool::from_bool(false);
     }
-    // `ego_s` on the frame of the pedestrian.
-    let ego_s = &frame.shift(accessor.get_s(ego, time));
+    // `ego_s` and `ped_s` on one frame.
+    let (ego_s, ped_s) = &frame.s(accessor.get_s(ego, time), accessor.get_s(pedestrian, time));
     let ego_s_dot = accessor.get_s_dot(ego, time);
-    let ped_s = accessor.get_s(pedestrian, time);
     let ped_d = accessor.get_d(pedestrian, time);
 
-    let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
+    let road_width = accessor.road_graph().cross_section_width(STRAIGHT_FWD);
     let road_width_real = real_from_f64(road_width);
     let zero = Real::from_rational(0_i64, 1_i64);
 
@@ -268,12 +267,11 @@ fn encode_proposition(
         // comparison direction is used for `Ahead(a,b)` and `Ahead(b,a)`,
         // so `Ahead(a,b) => !Ahead(b,a)` holds by construction.
         //
-        // `s1` is on the frame of `actor2` (`s_a + offset`). With no shared frame the atom is
+        // `s1` and `s2` are on one frame (`PairFrame::s`). With no shared frame the atom is
         // `false`.
         Proposition::Ahead { actor1, actor2 } => {
             let frame = pair_frame(accessor, actor1, actor2, time);
-            let s1 = &frame.shift(accessor.get_s(actor1, time));
-            let s2 = accessor.get_s(actor2, time);
+            let (s1, s2) = &frame.s(accessor.get_s(actor1, time), accessor.get_s(actor2, time));
             frame.and(if ahead_frame(spec, actor1, actor2) >= 0 {
                 s1.gt(s2)
             } else {
@@ -316,7 +314,7 @@ fn encode_proposition(
             let d = accessor.get_d(actor, time);
             let zero = Real::from_rational(0_i64, 1_i64);
 
-            let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
+            let road_width = accessor.road_graph().cross_section_width(STRAIGHT_FWD);
             let road_width_real = real_from_f64(road_width);
             let sidewalk_outer_real = real_from_f64(-spec.rules.sidewalk_width);
             let road_sidewalk_outer_real = real_from_f64(road_width + spec.rules.sidewalk_width);
@@ -333,7 +331,7 @@ fn encode_proposition(
             let d = accessor.get_d(actor, time);
             let zero = Real::from_rational(0_i64, 1_i64);
 
-            let road_width = accessor.road_graph().cross_section_width(STRAIGHT_PATH);
+            let road_width = accessor.road_graph().cross_section_width(STRAIGHT_FWD);
             let road_width_real = real_from_f64(road_width);
 
             let on_road_start = d.ge(&zero);
@@ -350,11 +348,9 @@ fn encode_proposition(
             threshold_y,
         } => {
             let frame = pair_frame(accessor, actor1, actor2, time);
-            // `s1` on the frame of `actor2`.
-            let s1 = &frame.shift(accessor.get_s(actor1, time));
-            let d1 = accessor.get_d(actor1, time);
-            let s2 = accessor.get_s(actor2, time);
-            let d2 = accessor.get_d(actor2, time);
+            // `s` and `d` of the two actors on one frame.
+            let (s1, s2) = &frame.s(accessor.get_s(actor1, time), accessor.get_s(actor2, time));
+            let (d1, d2) = &frame.d(accessor.get_d(actor1, time), accessor.get_d(actor2, time));
 
             let dx = s1 - s2;
             let dy = d1 - d2;
@@ -418,12 +414,11 @@ fn encode_proposition(
             pedestrian,
             ttc,
         } => {
-            // `ego_s` on the frame of the pedestrian. The guard below is `false` on a relation
+            // `ego_s` and `ped_s` on one frame. The guard below is `false` on a relation
             // other than `Parallel`.
-            let ego_s =
-                &pair_frame(accessor, ego, pedestrian, time).shift(accessor.get_s(ego, time));
+            let (ego_s, ped_s) = &pair_frame(accessor, ego, pedestrian, time)
+                .s(accessor.get_s(ego, time), accessor.get_s(pedestrian, time));
             let ego_s_dot = accessor.get_s_dot(ego, time);
-            let ped_s = accessor.get_s(pedestrian, time);
 
             // The guard is built by the shared helper, not inline, so
             // `PedestrianTTCGuard` — the atom `pedestrian_crossing.rs` asserts
