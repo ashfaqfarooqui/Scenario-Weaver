@@ -44,7 +44,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 50.0,
             "d": 5.25,
             "s_dot": 15.0,
@@ -72,7 +72,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 51.46,
             "d": 5.25,
             "s_dot": 14.2,
@@ -100,7 +100,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 52.84,
             "d": 5.25,
             "s_dot": 13.4,
@@ -128,7 +128,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 54.14,
             "d": 5.25,
             "s_dot": 12.6,
@@ -156,7 +156,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 55.36,
             "d": 5.25,
             "s_dot": 11.8,
@@ -184,7 +184,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 56.5,
             "d": 5.25,
             "s_dot": 11.0,
@@ -212,7 +212,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 57.56,
             "d": 5.25,
             "s_dot": 10.2,
@@ -240,7 +240,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 58.54,
             "d": 5.25,
             "s_dot": 9.4,
@@ -268,7 +268,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 59.44,
             "d": 5.25,
             "s_dot": 8.6,
@@ -296,7 +296,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 60.26,
             "d": 5.25,
             "s_dot": 7.8,
@@ -324,7 +324,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 61.0,
             "d": 5.25,
             "s_dot": 7.0,
@@ -352,7 +352,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 61.66,
             "d": 5.25,
             "s_dot": 6.2,
@@ -380,7 +380,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 62.24,
             "d": 5.25,
             "s_dot": 5.4,
@@ -408,7 +408,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 62.74,
             "d": 5.25,
             "s_dot": 4.6,
@@ -436,7 +436,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 63.18865,
             "d": 5.25,
             "s_dot": 4.373,
@@ -464,7 +464,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 63.64095,
             "d": 5.25,
             "s_dot": 4.673,
@@ -492,7 +492,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 64.12325,
             "d": 5.25,
             "s_dot": 4.973,
@@ -520,7 +520,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 64.63555,
             "d": 5.25,
             "s_dot": 5.273,
@@ -548,7 +548,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 65.17785,
             "d": 5.25,
             "s_dot": 5.573,
@@ -576,7 +576,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 65.75015,
             "d": 5.25,
             "s_dot": 5.873,
@@ -604,7 +604,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 66.35245,
             "d": 5.25,
             "s_dot": 6.173,
@@ -632,7 +632,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 66.98475,
             "d": 5.25,
             "s_dot": 6.473,
@@ -660,7 +660,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 67.64705,
             "d": 5.25,
             "s_dot": 6.773,
@@ -688,7 +688,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 68.33935,
             "d": 5.25,
             "s_dot": 7.073,
@@ -716,7 +716,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 69.06165,
             "d": 5.25,
             "s_dot": 7.373,
@@ -744,7 +744,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 69.81395,
             "d": 5.25,
             "s_dot": 7.673,
@@ -772,7 +772,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 70.59625,
             "d": 5.25,
             "s_dot": 7.973,
@@ -800,7 +800,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 71.40855,
             "d": 5.25,
             "s_dot": 8.273,
@@ -828,7 +828,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 72.25085,
             "d": 5.25,
             "s_dot": 8.573,
@@ -856,7 +856,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 73.12315,
             "d": 5.25,
             "s_dot": 8.873,
@@ -884,7 +884,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 74.02545,
             "d": 5.25,
             "s_dot": 9.173,
@@ -912,7 +912,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 74.95775,
             "d": 5.25,
             "s_dot": 9.473,
@@ -940,7 +940,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 75.92005,
             "d": 5.25,
             "s_dot": 9.773,
@@ -968,7 +968,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 76.91235,
             "d": 5.25,
             "s_dot": 10.073,
@@ -996,7 +996,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 77.93465,
             "d": 5.25,
             "s_dot": 10.373,
@@ -1024,7 +1024,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 78.98695,
             "d": 5.25,
             "s_dot": 10.673,
@@ -1052,7 +1052,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 80.06925,
             "d": 5.25,
             "s_dot": 10.973,
@@ -1080,7 +1080,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 81.18155,
             "d": 5.25,
             "s_dot": 11.273,
@@ -1108,7 +1108,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 82.32385,
             "d": 5.25,
             "s_dot": 11.573,
@@ -1136,7 +1136,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 83.49615,
             "d": 5.25,
             "s_dot": 11.873,
@@ -1164,7 +1164,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 84.69845,
             "d": 5.25,
             "s_dot": 12.173,
@@ -1192,7 +1192,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 85.93075,
             "d": 5.25,
             "s_dot": 12.473,
@@ -1220,7 +1220,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 87.19305,
             "d": 5.25,
             "s_dot": 12.773,
@@ -1248,7 +1248,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 88.48535,
             "d": 5.25,
             "s_dot": 13.073,
@@ -1276,7 +1276,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 89.80765,
             "d": 5.25,
             "s_dot": 13.373,
@@ -1304,7 +1304,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 91.15995,
             "d": 5.25,
             "s_dot": 13.673,
@@ -1332,7 +1332,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 92.54225,
             "d": 5.25,
             "s_dot": 13.973,
@@ -1360,7 +1360,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 93.95455,
             "d": 5.25,
             "s_dot": 14.273,
@@ -1388,7 +1388,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 95.39685,
             "d": 5.25,
             "s_dot": 14.573,
@@ -1416,7 +1416,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 96.86915,
             "d": 5.25,
             "s_dot": 14.873,
@@ -1444,7 +1444,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 98.37145,
             "d": 5.25,
             "s_dot": 15.173,
@@ -1472,7 +1472,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 99.90375,
             "d": 5.25,
             "s_dot": 15.473,
@@ -1500,7 +1500,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 101.46605,
             "d": 5.25,
             "s_dot": 15.773,
@@ -1528,7 +1528,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 103.05835,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1556,7 +1556,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 104.66565,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1584,7 +1584,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 106.28795,
             "d": 5.25,
             "s_dot": 16.373,
@@ -1612,7 +1612,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 107.94025,
             "d": 5.25,
             "s_dot": 16.673,
@@ -1640,7 +1640,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 109.62255,
             "d": 5.25,
             "s_dot": 16.973,
@@ -1668,7 +1668,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 111.27985,
             "d": 5.25,
             "s_dot": 16.173,
@@ -1696,7 +1696,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 112.89215,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1724,7 +1724,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 114.49945,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1752,7 +1752,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 116.10675,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1780,7 +1780,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 117.71405,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1808,7 +1808,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 119.32135,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1836,7 +1836,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 120.92865,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1864,7 +1864,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 122.53595,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1892,7 +1892,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 124.14325,
             "d": 5.25,
             "s_dot": 16.073,
@@ -1920,7 +1920,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 125.76555,
             "d": 5.25,
             "s_dot": 16.373,
@@ -1948,7 +1948,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 127.41785,
             "d": 5.25,
             "s_dot": 16.673,
@@ -1976,7 +1976,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 129.10015,
             "d": 5.25,
             "s_dot": 16.973,
@@ -2004,7 +2004,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 130.81245,
             "d": 5.25,
             "s_dot": 17.273,
@@ -2032,7 +2032,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 132.55475,
             "d": 5.25,
             "s_dot": 17.573,
@@ -2060,7 +2060,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 134.32705,
             "d": 5.25,
             "s_dot": 17.873,
@@ -2088,7 +2088,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 136.12935,
             "d": 5.25,
             "s_dot": 18.173,
@@ -2116,7 +2116,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 137.96165,
             "d": 5.25,
             "s_dot": 18.473,
@@ -2144,7 +2144,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 139.82395,
             "d": 5.25,
             "s_dot": 18.773,
@@ -2172,7 +2172,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 141.71625,
             "d": 5.25,
             "s_dot": 19.073,
@@ -2200,7 +2200,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 143.63855,
             "d": 5.25,
             "s_dot": 19.373,
@@ -2228,7 +2228,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 145.59085,
             "d": 5.25,
             "s_dot": 19.673,
@@ -2256,7 +2256,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 147.57315,
             "d": 5.25,
             "s_dot": 19.973,
@@ -2284,7 +2284,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 149.58545,
             "d": 5.25,
             "s_dot": 20.273,
@@ -2312,7 +2312,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 151.62775,
             "d": 5.25,
             "s_dot": 20.573,
@@ -2340,7 +2340,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 153.70005,
             "d": 5.25,
             "s_dot": 20.873,
@@ -2368,7 +2368,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 155.80235,
             "d": 5.25,
             "s_dot": 21.173,
@@ -2396,7 +2396,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 157.93465,
             "d": 5.25,
             "s_dot": 21.473,
@@ -2424,7 +2424,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 160.09695,
             "d": 5.25,
             "s_dot": 21.773,
@@ -2452,7 +2452,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 162.28925,
             "d": 5.25,
             "s_dot": 22.073,
@@ -2480,7 +2480,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 164.51155,
             "d": 5.25,
             "s_dot": 22.373,
@@ -2508,7 +2508,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 166.76385,
             "d": 5.25,
             "s_dot": 22.673,
@@ -2536,7 +2536,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 169.04615,
             "d": 5.25,
             "s_dot": 22.973,
@@ -2564,7 +2564,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 171.35845,
             "d": 5.25,
             "s_dot": 23.273,
@@ -2592,7 +2592,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 173.70075,
             "d": 5.25,
             "s_dot": 23.573,
@@ -2620,7 +2620,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 176.07305,
             "d": 5.25,
             "s_dot": 23.873,
@@ -2648,7 +2648,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 178.47535,
             "d": 5.25,
             "s_dot": 24.173,
@@ -2676,7 +2676,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 180.90765,
             "d": 5.25,
             "s_dot": 24.473,
@@ -2704,7 +2704,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 183.36995,
             "d": 5.25,
             "s_dot": 24.773,
@@ -2732,7 +2732,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 185.86225,
             "d": 5.25,
             "s_dot": 25.073,
@@ -2760,7 +2760,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 188.36699682539682,
             "d": 5.25,
             "s_dot": 25.02193650793651,
@@ -2788,7 +2788,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 190.88419047619047,
             "d": 5.25,
             "s_dot": 25.321936507936506,
@@ -2816,7 +2816,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 193.41708587041373,
             "d": 5.25,
             "s_dot": 25.335971376528754,
@@ -2844,7 +2844,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 195.91068300806663,
             "d": 5.25,
             "s_dot": 24.535971376528753,
@@ -2883,7 +2883,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 60.0,
             "d": 1.75,
             "s_dot": 16.0,
@@ -2911,7 +2911,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 61.6,
             "d": 1.75,
             "s_dot": 16.0,
@@ -2939,7 +2939,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 63.2,
             "d": 1.75,
             "s_dot": 16.0,
@@ -2967,7 +2967,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 64.8,
             "d": 1.75,
             "s_dot": 16.0,
@@ -2995,7 +2995,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 66.4,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3023,7 +3023,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 68.0,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3051,7 +3051,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 69.6,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3079,7 +3079,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 71.2,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3107,7 +3107,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 72.8,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3135,7 +3135,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 74.4,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3163,7 +3163,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 76.0,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3191,7 +3191,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 77.6,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3219,7 +3219,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 79.2,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3247,7 +3247,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 80.8,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3275,7 +3275,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 82.4,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3303,7 +3303,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 84.0,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3331,7 +3331,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 85.6,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3359,7 +3359,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 87.2,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3387,7 +3387,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 88.8,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3415,7 +3415,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 90.4,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3443,7 +3443,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 92.0,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3471,7 +3471,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 93.6,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3499,7 +3499,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 95.2,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3527,7 +3527,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 96.8,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3555,7 +3555,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 98.4,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3583,7 +3583,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 100.0,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3611,7 +3611,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 101.6,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3639,7 +3639,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 103.2,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3667,7 +3667,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 104.8,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3695,7 +3695,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 106.4,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3723,7 +3723,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 108.0,
             "d": 1.75,
             "s_dot": 16.0,
@@ -3751,7 +3751,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 109.6,
             "d": 1.76,
             "s_dot": 16.0,
@@ -3779,7 +3779,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 111.2,
             "d": 1.79,
             "s_dot": 16.0,
@@ -3807,7 +3807,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 112.8,
             "d": 1.84,
             "s_dot": 16.0,
@@ -3835,7 +3835,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 114.4,
             "d": 1.91,
             "s_dot": 16.0,
@@ -3863,7 +3863,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 116.0,
             "d": 2.0,
             "s_dot": 16.0,
@@ -3891,7 +3891,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 117.6,
             "d": 2.09,
             "s_dot": 16.0,
@@ -3919,7 +3919,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 119.2,
             "d": 2.16,
             "s_dot": 16.0,
@@ -3947,7 +3947,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 120.8,
             "d": 2.21,
             "s_dot": 16.0,
@@ -3975,7 +3975,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 122.4,
             "d": 2.24,
             "s_dot": 16.0,
@@ -4003,7 +4003,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 124.0,
             "d": 2.27,
             "s_dot": 16.0,
@@ -4031,7 +4031,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 125.6,
             "d": 2.32,
             "s_dot": 16.0,
@@ -4059,7 +4059,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 127.2,
             "d": 2.39,
             "s_dot": 16.0,
@@ -4087,7 +4087,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 128.8,
             "d": 2.4788888888888887,
             "s_dot": 16.0,
@@ -4115,7 +4115,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 130.4,
             "d": 2.566666666666667,
             "s_dot": 16.0,
@@ -4143,7 +4143,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 132.0,
             "d": 2.6344444444444446,
             "s_dot": 16.0,
@@ -4171,7 +4171,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 133.6,
             "d": 2.7,
             "s_dot": 16.0,
@@ -4199,7 +4199,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 135.2,
             "d": 2.783333333333333,
             "s_dot": 16.0,
@@ -4227,7 +4227,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 136.8,
             "d": 2.8866666666666667,
             "s_dot": 16.0,
@@ -4255,7 +4255,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 138.4,
             "d": 3.01,
             "s_dot": 16.0,
@@ -4283,7 +4283,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 140.0,
             "d": 3.1533333333333333,
             "s_dot": 16.0,
@@ -4311,7 +4311,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 141.6,
             "d": 3.316666666666667,
             "s_dot": 16.0,
@@ -4339,7 +4339,7 @@ expression: json
             "lane": 0
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 143.2,
             "d": 3.5,
             "s_dot": 16.0,
@@ -4367,7 +4367,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 144.8,
             "d": 3.683333333333333,
             "s_dot": 16.0,
@@ -4395,7 +4395,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 146.4,
             "d": 3.86,
             "s_dot": 16.0,
@@ -4423,7 +4423,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 148.015,
             "d": 4.05,
             "s_dot": 16.3,
@@ -4451,7 +4451,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 149.66,
             "d": 4.25,
             "s_dot": 16.6,
@@ -4479,7 +4479,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 151.335,
             "d": 4.44,
             "s_dot": 16.9,
@@ -4507,7 +4507,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 152.985,
             "d": 4.61,
             "s_dot": 16.1,
@@ -4535,7 +4535,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 154.59,
             "d": 4.76,
             "s_dot": 16.0,
@@ -4563,7 +4563,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 156.19,
             "d": 4.89,
             "s_dot": 16.0,
@@ -4591,7 +4591,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 157.79,
             "d": 5.0,
             "s_dot": 16.0,
@@ -4619,7 +4619,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 159.39,
             "d": 5.09,
             "s_dot": 16.0,
@@ -4647,7 +4647,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 160.99,
             "d": 5.16,
             "s_dot": 16.0,
@@ -4675,7 +4675,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 162.59,
             "d": 5.21,
             "s_dot": 16.0,
@@ -4703,7 +4703,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 164.19,
             "d": 5.24,
             "s_dot": 16.0,
@@ -4731,7 +4731,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 165.79,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4759,7 +4759,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 167.39,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4787,7 +4787,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 168.99,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4815,7 +4815,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 170.59,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4843,7 +4843,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 172.19,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4871,7 +4871,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 173.79,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4899,7 +4899,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 175.39,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4927,7 +4927,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 176.99,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4955,7 +4955,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 178.59,
             "d": 5.25,
             "s_dot": 16.0,
@@ -4983,7 +4983,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 180.19,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5011,7 +5011,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 181.79,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5039,7 +5039,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 183.39,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5067,7 +5067,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 184.99,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5095,7 +5095,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 186.59,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5123,7 +5123,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 188.19,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5151,7 +5151,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 189.79,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5179,7 +5179,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 191.39,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5207,7 +5207,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 192.99,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5235,7 +5235,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 194.59,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5263,7 +5263,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 196.19,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5291,7 +5291,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 197.79,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5319,7 +5319,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 199.39,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5347,7 +5347,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 200.99,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5375,7 +5375,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 202.59,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5403,7 +5403,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 204.19,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5431,7 +5431,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 205.79,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5459,7 +5459,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 207.39,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5487,7 +5487,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 208.99,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5515,7 +5515,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 210.59,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5543,7 +5543,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 212.19,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5571,7 +5571,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 213.79,
             "d": 5.25,
             "s_dot": 16.0,
@@ -5599,7 +5599,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 215.405,
             "d": 5.25,
             "s_dot": 16.3,
@@ -5627,7 +5627,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 217.05,
             "d": 5.25,
             "s_dot": 16.6,
@@ -5655,7 +5655,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 218.725,
             "d": 5.25,
             "s_dot": 16.9,
@@ -5683,7 +5683,7 @@ expression: json
             "lane": 1
           },
           "frenet": {
-            "path": "road",
+            "path": "road_fwd",
             "s": 220.388829461273,
             "d": 5.25,
             "s_dot": 16.37658922545996,
