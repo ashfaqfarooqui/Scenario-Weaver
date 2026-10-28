@@ -1,5 +1,6 @@
-//! The `turn_across_path` scenario type (SWJ-26): zone exclusion, zone order and PET on a
-//! `t_junction` road.
+//! The `crossing_conflict` scenario type (SWJ-26, SWP-31): zone exclusion, zone order and PET
+//! on a `t_junction` road. The YAML gives the path of each actor and the roles
+//! `behavior.first` and `behavior.second`.
 //!
 //! The checks read the trajectory only. The zone of each path comes from the closed form of
 //! the T-junction geometry (`common::invariants::junction_zone`), not from the lane graph of
@@ -27,31 +28,34 @@ const JUNCTION: TJunctionSpec = TJunctionSpec {
     arm_length: ARM,
 };
 
-/// A `turn_across_path` spec with the PET minimum of 1 s. `extra` is YAML that the spec adds
-/// at the top level.
+/// A `crossing_conflict` spec with the PET minimum of 1 s: the ego on `left_turn`, the NPC on
+/// `straight_sb`, and the NPC first. `extra` is YAML that the spec adds at the top level.
 fn spec_yaml(extra: &str) -> String {
     spec_yaml_with_pet(&format!("{{ min: {PET_MIN} }}"), extra)
 }
 
-/// A `turn_across_path` spec with the value `pet` of the key `pet`.
+/// A `crossing_conflict` spec with the value `pet` of the key `pet`.
 fn spec_yaml_with_pet(pet: &str, extra: &str) -> String {
     format!(
         r#"
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 time_step: {TIME_STEP}
 duration: 7.0
 num_scenarios: 1
 road:
   t_junction: {{ lane_width: {LANE_WIDTH}, corner: {CORNER}, arm_length: {ARM} }}
 pet: {pet}
+behavior: {{ first: npc, second: ego }}
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [3.0, 5.0]
     acceleration: [-3.0, 2.0]
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     acceleration: [-3.0, 2.0]
@@ -69,17 +73,29 @@ fn steps_in(scenario: &Scenario, id: &str, path: &str, other: &str) -> Vec<i64> 
     steps_in_zone(actor, zone)
 }
 
-/// The zone order and the PET in steps, from the trajectory: the last step of the NPC in its
-/// zone, the first step of the ego in its zone, and the PET (the first step of the ego in
-/// its zone minus the first step after the NPC is out of its zone).
+/// The path of each actor of [`spec_yaml`].
+fn path_of(id: &str) -> &'static str {
+    if id == "ego" {
+        LEFT_TURN
+    } else {
+        STRAIGHT_SB
+    }
+}
+
+/// The zone order and the PET in steps, from the trajectory, for the roles `first` and
+/// `second` (actor ids): the last step of `first` in its zone, the first step of `second` in
+/// its zone, and the PET (the first step of `second` in its zone minus the first step after
+/// `first` is out of its zone).
 ///
 /// The PET in steps of `validation.pet` must be this PET.
-fn order_and_pet(scenario: &Scenario) -> (i64, i64, i64) {
-    let npc_steps = steps_in(scenario, "npc", STRAIGHT_SB, LEFT_TURN);
-    let ego_steps = steps_in(scenario, "ego", LEFT_TURN, STRAIGHT_SB);
-    let npc_last = *npc_steps.last().expect("the NPC is in its zone at a step");
-    let ego_first = *ego_steps.first().expect("the ego is in its zone at a step");
-    let pet = ego_first - (npc_last + 1);
+fn order_and_pet(scenario: &Scenario, [first, second]: [&str; 2]) -> (i64, i64, i64) {
+    let first_steps = steps_in(scenario, first, path_of(first), path_of(second));
+    let second_steps = steps_in(scenario, second, path_of(second), path_of(first));
+    let first_last = *first_steps.last().expect("the first actor is in its zone");
+    let second_first = *second_steps
+        .first()
+        .expect("the second actor is in its zone");
+    let pet = second_first - (first_last + 1);
     let [reported] = scenario.validation.pet.as_slice() else {
         panic!("one PET entry: {:?}", scenario.validation.pet);
     };
@@ -88,37 +104,52 @@ fn order_and_pet(scenario: &Scenario) -> (i64, i64, i64) {
         Some(pet),
         "validation.pet must be the PET of the trajectory"
     );
-    (npc_last, ego_first, pet)
+    (first_last, second_first, pet)
 }
 
-/// The NPC is out of its zone before the ego is in its zone, and the PET in steps is at least
-/// the PET minimum, in each coordinate system (D18). With `pet.max`, the PET is at most
-/// `floor(max / time_step)` steps.
+/// The actor `behavior.first` is out of its zone before the actor `behavior.second` is in its
+/// zone, and the PET in steps is at least the PET minimum, in each coordinate system (D18).
+/// With `pet.max`, the PET is at most `floor(max / time_step)` steps. The roles are data
+/// (D20 (a)): with `first: ego`, the ego passes first on the same two paths.
 #[test]
-fn the_npc_clears_the_zone_a_pet_before_the_ego_enters() {
+fn the_first_actor_clears_the_zone_a_pet_before_the_second_enters() {
     let bicycle = "coordinate_system: bicycle\nbicycle_config:\n  default_wheelbase: 2.7\n  \
                    default_max_steering_angle: 0.6\n  default_max_steering_rate: 0.5";
-    // (name, YAML, PET maximum in steps)
+    let npc_first = ["npc", "ego"];
+    let ego_first = ["ego", "npc"];
+    // (name, YAML, roles [first, second], PET maximum in steps)
     let rows = [
-        ("cartesian", spec_yaml(""), None),
-        ("bicycle", spec_yaml(bicycle), None),
+        ("cartesian", spec_yaml(""), npc_first, None),
+        ("bicycle", spec_yaml(bicycle), npc_first, None),
         (
             "pet.max 1.5 s",
             spec_yaml_with_pet(&format!("{{ min: {PET_MIN}, max: 1.5 }}"), ""),
+            npc_first,
             Some(6),
         ),
+        (
+            "the ego first",
+            spec_yaml("").replacen(
+                "behavior: { first: npc, second: ego }",
+                "behavior: { first: ego, second: npc }",
+                1,
+            ),
+            ego_first,
+            None,
+        ),
     ];
-    for (name, yaml, max_steps) in rows {
+    for (name, yaml, roles, max_steps) in rows {
         let scenario = common::generate_or_fail(&yaml);
         assert!(
             matches!(scenario.road, RoadSpec::TJunction(_)),
             "{name}: a junction"
         );
-        let (npc_last, ego_first, pet) = order_and_pet(&scenario);
+        let (first_last, second_first, pet) = order_and_pet(&scenario, roles);
         assert!(
-            npc_last < ego_first,
-            "{name}: the NPC is in its zone at step {npc_last}, the ego enters at step \
-             {ego_first}"
+            first_last < second_first,
+            "{name}: {} is in its zone at step {first_last}, {} enters at step {second_first}",
+            roles[0],
+            roles[1]
         );
         assert!(
             pet >= PET_MIN_STEPS as i64,
@@ -139,7 +170,7 @@ fn the_npc_clears_the_zone_a_pet_before_the_ego_enters() {
 fn a_violated_pet_is_below_the_minimum() {
     let yaml = spec_yaml("constraint_modes: { pet: violate }");
     let scenario = common::generate_or_fail(&yaml);
-    let (npc_last, ego_first, pet) = order_and_pet(&scenario);
+    let (npc_last, ego_first, pet) = order_and_pet(&scenario, ["npc", "ego"]);
     assert!(npc_last < ego_first, "the order must still hold");
     assert!(
         pet < PET_MIN_STEPS as i64,
@@ -193,9 +224,9 @@ fn a_junction_state_off_its_band_fails_containment() {
     assert_eq!(fired, [Invariant::Containment].into());
 }
 
-/// The pair of a `turn_across_path` run crosses, thus it has no shared frame. The encoder
+/// The pair of a `crossing_conflict` run crosses, thus it has no shared frame. The encoder
 /// asserts no pair bound on it, and the validator measures none. Thus the invariants judge
-/// no `max_relative_velocity` on it (SWJ-54). `turn_across_path` rejects the key, so the
+/// no `max_relative_velocity` on it (SWJ-54). `crossing_conflict` rejects the key, so the
 /// test sets it on the spec after the generation. A bound of 0 m/s with the mode `enforce`
 /// is broken at each step by a reading that compares the speeds on the two paths: the ego
 /// starts at 3 to 5 m/s and the NPC at 6 to 9 m/s.
@@ -211,14 +242,14 @@ fn the_invariants_judge_no_relative_speed_on_a_crossing_pair() {
 }
 
 /// Each error of a junction spec names its key: a straight-road key on a junction, a pair key
-/// that needs a shared frame, a start that the junction cannot place, a missing PET, and
-/// `turn_across_path` on a straight road. The pair of a `turn_across_path` run crosses, thus
-/// the encoder does not bound `max_relative_velocity` there and the validator does not check
-/// it.
+/// that needs a shared frame, a start that the junction cannot place, a missing PET, a missing
+/// or doubled role, paths that do not cross, and `crossing_conflict` on a straight road. The
+/// pair of a `crossing_conflict` run crosses, thus the encoder does not bound
+/// `max_relative_velocity` there and the validator does not check it.
 #[test]
 fn each_junction_spec_error_names_its_key() {
     let base = spec_yaml("");
-    let rows: [(&str, String, &str); 11] = [
+    let rows: [(&str, String, &str); 14] = [
         (
             "lane on a junction actor",
             base.replacen("    role: ego\n", "    role: ego\n    lane: 0\n", 1),
@@ -237,8 +268,8 @@ fn each_junction_spec_error_names_its_key() {
         (
             "max_relative_velocity on a junction",
             spec_yaml("max_relative_velocity: 5.0"),
-            "turn_across_path takes no `max_relative_velocity`: the paths of the ego and the \
-             npc cross and have no shared frame",
+            "crossing_conflict takes no `max_relative_velocity`: the paths of the two actors \
+             cross and have no shared frame",
         ),
         (
             "min_ttc mode on a junction",
@@ -269,16 +300,33 @@ fn each_junction_spec_error_names_its_key() {
         (
             "no pet",
             base.replacen("pet: { min: 1 }\n", "", 1),
-            "turn_across_path requires `pet: { min: <s> }`",
+            "crossing_conflict requires `pet: { min: <s> }`",
         ),
         (
-            "turn_across_path on a straight road",
+            "paths that merge",
+            base.replacen("path: straight_sb", "path: straight_nb", 1),
+            "crossing_conflict needs the paths of `npc` and `ego` to cross (relation \
+             Crossing), but their paths `straight_nb` and `left_turn` have the relation Merge",
+        ),
+        (
+            "no behavior.first",
+            base.replacen("first: npc, ", "", 1),
+            "crossing_conflict requires `behavior.first`",
+        ),
+        (
+            "one actor in both roles",
+            base.replacen("second: ego", "second: npc", 1),
+            "crossing_conflict: `behavior.first` and `behavior.second` are both `npc`",
+        ),
+        (
+            "crossing_conflict on a straight road",
             common::load_example("cut_in_left.yaml").replacen(
                 "scenario_type: enter_lead",
-                "scenario_type: turn_across_path",
+                "scenario_type: crossing_conflict\npet: { min: 1.0 }\n\
+                 behavior: { first: npc, second: ego }",
                 1,
             ),
-            "scenario type `turn_across_path` does not accept a `straight` road",
+            "but their paths `road_fwd` and `road_fwd` have the relation Parallel",
         ),
     ];
     for (name, yaml, expected) in rows {

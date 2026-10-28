@@ -1,4 +1,8 @@
-# ─── Scenario: Turn Across Path at a T-junction, PET violated ───
+# ─── Scenario: Crossing Conflict at a T-junction, PET violated ───
+#
+# CRUISE row: left_turn_with_obj_from_left_passing_straight_intersecting.
+# The npc passes its conflict zone first (behavior.first). The ego enters
+# its conflict zone a PET later (behavior.second).
 #
 # The PET constraint is in Violate mode. The solved PET is outside the range of
 # `pet`. The zone exclusion and the order of the actors stay in Enforce mode.
@@ -18,7 +22,7 @@
 #   cargo run --release -- -i examples/turn_across_path_pet_violate.yaml -o output/
 #   python3 scripts/esmini_compare.py examples/turn_across_path_pet_violate.yaml
 #
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 
 time_step: 0.25
 duration: 12.0
@@ -28,9 +32,12 @@ road:
 
 pet: { min: 0.5, max: 1.5 }
 
+behavior: { first: npc, second: ego }
+
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [3.0, 5.0]
     speed_limits: [2.0, 6.0]
@@ -38,6 +45,7 @@ actors:
 
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     speed_limits: [3.0, 10.0]

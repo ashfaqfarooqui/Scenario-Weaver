@@ -147,6 +147,10 @@ const REMOVED_CUT_IN_TYPES: [&str; 2] = ["cut_in_left", "cut_in_right"];
 /// name the two roles.
 const REMOVED_PASS_TYPES: [&str; 2] = ["overtake_left", "head_on"];
 
+/// The scenario type that `crossing_conflict` replaced (D12 (a)). The `path:` key of each actor
+/// gives its path, and `behavior.first` and `behavior.second` name the two roles.
+const REMOVED_CROSSING_TYPE: &str = "turn_across_path";
+
 /// Reject a document whose `scenario_type` is a removed name, with a message that names the
 /// replacement. serde would only list the present names.
 fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
@@ -166,6 +170,10 @@ fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
                  `behavior.passer` and `behavior.passed`"
             )))
         }
+        Some(old) if old == REMOVED_CROSSING_TYPE => Err(ScenarioGenError::InvalidSpec(format!(
+            "scenario_type `{old}` was removed; use `crossing_conflict`, give each actor a \
+             `path`, and name the two actors with `behavior.first` and `behavior.second`"
+        ))),
         _ => Ok(()),
     }
 }
@@ -613,6 +621,7 @@ num_scenarios: 1
             ("cut_in_right", "enter_lead"),
             ("overtake_left", "pass"),
             ("head_on", "pass"),
+            ("turn_across_path", "crossing_conflict"),
         ] {
             let scenario = IMPORT_SCENARIO.replacen(
                 "scenario_type: enter_lead",

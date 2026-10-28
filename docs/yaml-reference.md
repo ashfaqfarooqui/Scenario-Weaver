@@ -658,7 +658,7 @@ PET is then the first step of the other actor in its zone, minus the first step 
 its zone. Only `optimize` selects `pet`. The key `optimization_target` has no value for it.
 
 ```yaml
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 time_step: 0.25
 duration: 7.0
 num_scenarios: 1
@@ -668,9 +668,10 @@ pet: { min: 1.1 }   # 5 whole steps: the optimum is 1.25 s
 optimize:
   minimize: pet
   actors: [ego, npc]
+behavior: { first: npc, second: ego }
 actors:
-  - { id: ego, role: ego, distance_to_zone: [8.0, 15.0], initial_speed: [3.0, 5.0], acceleration: [-3.0, 2.0] }
-  - { id: npc, role: npc, distance_to_zone: [5.0, 15.0], initial_speed: [6.0, 9.0], acceleration: [-3.0, 2.0] }
+  - { id: ego, role: ego, path: left_turn, distance_to_zone: [8.0, 15.0], initial_speed: [3.0, 5.0], acceleration: [-3.0, 2.0] }
+  - { id: npc, role: npc, path: straight_sb, distance_to_zone: [5.0, 15.0], initial_speed: [6.0, 9.0], acceleration: [-3.0, 2.0] }
 ```
 
 The measure must fit the relation of the paths of the pair:

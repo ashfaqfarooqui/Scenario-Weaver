@@ -8,7 +8,7 @@
 //! | Relative speed | [`relative_speed_above`] (`RelativeVelocityGT`) | [`relative_speed`], [`same_lane_relative_speed`] | [`relative_speed_f64`] |
 //! | Closing speed | [`encode_approaching`] (`Approaching`) | [`DirectedConflict::closing`] | [`closing_speed_f64`] |
 //! | TTC | [`encode_ttc_constraint`] (`Ttcgt`) | [`directed_conflict`] | [`ttc_f64`] |
-//! | PET | none: no atom reads a PET (`turn_across_path` writes it with `InLane` and `X`) | [`pet_steps`] | [`pet_steps_f64`] |
+//! | PET | none: no atom reads a PET (`crossing_conflict` writes it with `InLane` and `X`) | [`pet_steps`] | [`pet_steps_f64`] |
 //! | Speed | [`speed_at_least`] (`VelocityGT`), [`speed_at_most`] (`VelocityLT`) | none: no objective reads a speed | [`speed_f64`] |
 //!
 //! The validator reads the `f64` forms through
@@ -594,23 +594,26 @@ mod tests {
     use crate::solver::encoder_utils::extract_real;
     use z3::{Config, SatResult};
 
-    /// A `turn_across_path` spec of 2 s in steps of 0.25 s: steps 0 to 8.
+    /// A `crossing_conflict` spec of 2 s in steps of 0.25 s: steps 0 to 8.
     const JUNCTION: &str = r#"
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 time_step: 0.25
 duration: 2.0
 num_scenarios: 1
 road:
   t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
 pet: { min: 1.0 }
+behavior: { first: npc, second: ego }
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: 10.0
     initial_speed: [3.0, 5.0]
     acceleration: [-3.0, 2.0]
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: 10.0
     initial_speed: [6.0, 9.0]
     acceleration: [-3.0, 2.0]

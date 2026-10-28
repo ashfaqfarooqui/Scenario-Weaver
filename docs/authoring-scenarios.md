@@ -266,7 +266,7 @@ south. The two paths cross in one conflict zone. The scenario type is `turn_acro
 file is [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml).
 
 ```yaml
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 time_step: 0.25
 duration: 12.0
 num_scenarios: 1
@@ -276,9 +276,12 @@ road:
 
 pet: { min: 0.5, max: 1.5 }
 
+behavior: { first: npc, second: ego }
+
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [3.0, 5.0]
     speed_limits: [2.0, 6.0]
@@ -286,6 +289,7 @@ actors:
 
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     speed_limits: [3.0, 10.0]

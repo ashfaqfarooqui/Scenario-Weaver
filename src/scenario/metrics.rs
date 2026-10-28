@@ -118,7 +118,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// | **`RectangularDistanceGT`** (`min_lateral_distance`) | `scenarios/mod.rs::push_lateral_distance_bound`, every pair of every scenario type, all three modes | `min_lateral_distance` block, **guarded**: `\|dy\| >= d` is required only where `\|dx\| < W`, `W = ` [`lateral_relevance_window`] | **agrees** — same window function, same non-strict boundary. Any pair that is ever in one lane (a cut-in, an overtake, a crossing pedestrian) breaks the unguarded reading, so the guard is the property, not a relaxation of it (SW-51, SWT-45) |
     /// | **`VelocityLT`** (`max_velocity`) | `scenarios/mod.rs:262`, all actors, unguarded | per-actor `\|s_dot\|` check | measured (a test-only re-derivation also exists in `tests/common/invariants.rs`) |
     /// | **`VelocityGT`** (`min_velocity`) | `scenarios/mod.rs:274`, all actors, unguarded | per-actor `\|s_dot\|` check | measured. No corpus example sets it; covered by a constructed test below |
-    /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all pairs, no lane guard, negated polarity; `false` on a pair with no shared frame | per-pair `\|s_dot1-s_dot2\|` check, on a pair with a shared frame only | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field. A `Crossing` pair gets no check: the encoder does not bound it, and `turn_across_path` rejects the key |
+    /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all pairs, no lane guard, negated polarity; `false` on a pair with no shared frame | per-pair `\|s_dot1-s_dot2\|` check, on a pair with a shared frame only | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field. A `Crossing` pair gets no check: the encoder does not bound it, and `crossing_conflict` rejects the key |
     /// | **`RectangularDistanceGT`** (pedestrian `min_distance`) | `pedestrian_crossing.rs:75`, `Enforce` only | box check for pairs containing a pedestrian, rather than the generic `same_lane`-gated `\|dx\|` — a pedestrian's lane is pinned to 0 (`pedestrian_crossing.rs:232`) and so is the ego's, making `same_lane` structurally true | **measured differently from the generic pair check** — see doc note on the pedestrian branch below |
     /// | **`PedestrianTTCGT`** (pedestrian `min_ttc`) | `pedestrian_crossing.rs:128`, `Enforce` only | guarded ego-behind/on-road TTC check, mirroring the encoder's own guard | **measured differently**, same root cause as the row above |
     ///
@@ -136,7 +136,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// on the straight road. A pair whose paths cross (`Crossing`, the T-junction) has no gap
     /// and no TTC. It gets an entry in `validation.pet` instead, with the PET of
     /// [`pet_steps_f64`] in whole steps (D4 a), and a `Pet` violation if the PET is below
-    /// `pet.min`. This is the `f64` form of the formula that `turn_across_path` asserts for
+    /// `pet.min`. This is the `f64` form of the formula that `crossing_conflict` asserts for
     /// `constraint_modes.pet`. A pair whose paths do not meet gets no pair check.
     ///
     /// ## The pedestrian branch, in detail

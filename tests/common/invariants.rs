@@ -844,12 +844,12 @@ fn judge(
 /// [`check_constraint_modes`] for a spec on a junction, against `validation.pet`.
 /// [`check_extraction_agreement`] derives each entry again from the trajectory.
 ///
-/// | Field | `safe` formula (`turn_across_path.rs`) | Measured here |
+/// | Field | `safe` formula (`crossing_conflict.rs`) | Measured here |
 /// |---|---|---|
-/// | `pet` | after the NPC leaves its zone, the ego is out of its zone for `ceil(pet.min / time_step)` steps | smallest PET in steps of any pair, minus that number |
-/// | `zone_order` | `G ¬(E ∧ N)` and `G (E → NPC past its zone)` | smallest PET in steps of any pair, or `-1` if the ego is in its zone first or at the same step |
+/// | `pet` | after `behavior.first` leaves its zone, `behavior.second` is out of its zone for `ceil(pet.min / time_step)` steps | smallest PET in steps of any pair, minus that number |
+/// | `zone_order` | `G ¬(S ∧ F)` and `G (S → first past its zone)` | smallest PET in steps of any pair, or `-1` if `behavior.second` is in its zone first or at the same step |
 ///
-/// A breach of `zone_order` needs the ego first in its zone, or the two actors
+/// A breach of `zone_order` needs `behavior.second` first in its zone, or the two actors
 /// in their zones at the same step (a negative PET). A pair with no PET (an
 /// actor never in its zone) or a spec with no pair whose paths cross has no
 /// measurement, which is a breach under both modes, as in [`judge`].
@@ -859,7 +859,7 @@ fn check_junction_constraint_modes(
     out: &mut Vec<Violation>,
 ) {
     let pets = &scenario.validation.pet;
-    let ego = spec.ego().ok().map(|a| a.id.clone());
+    let second = spec.behavior.second.as_ref();
     let worst = |slack: &dyn Fn(i64, Option<&String>) -> f64| -> Option<Worst> {
         if pets.iter().any(|p| p.steps.is_none()) {
             return None;
@@ -890,13 +890,13 @@ fn check_junction_constraint_modes(
         );
     }
     let measured = worst(&|steps, first| {
-        if first.is_none() || first == ego.as_ref() {
+        if first.is_none() || first == second {
             -1.0
         } else {
             steps as f64
         }
     });
-    let bound = "the NPC out of its zone before the ego is in its zone";
+    let bound = "behavior.first out of its zone before behavior.second is in its zone";
     let mode = spec.constraint_modes.zone_order();
     judge(scenario, out, "zone_order", mode, bound, measured);
 }

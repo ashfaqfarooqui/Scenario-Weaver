@@ -28,7 +28,7 @@ const TOL: f64 = 1e-9;
 
 fn junction_xodr() -> OpenDrive {
     let scenario = Scenario::new(
-        "turn_across_path".to_string(),
+        "crossing_conflict".to_string(),
         0.1,
         5.0,
         RoadSpec::TJunction(TJunctionSpec {
@@ -186,7 +186,7 @@ fn junction_xodr_links_meet_at_the_lane_centres() {
 /// one yet. The actor is small, so the lanes alone fix the bounds of the drawing.
 fn junction_scenario() -> Scenario {
     let mut scenario = Scenario::new(
-        "turn_across_path".to_string(),
+        "crossing_conflict".to_string(),
         0.1,
         0.2,
         RoadSpec::TJunction(TJunctionSpec {
@@ -341,7 +341,7 @@ fn junction_svg_metrics_line_shows_pet_not_ttc() {
     assert!(!metrics.contains("Min Distance"), "a distance in {metrics}");
 }
 
-/// A solved `turn_across_path` has two paths that cross. The SVG draws the zone of each path
+/// A solved `crossing_conflict` has two paths that cross. The SVG draws the zone of each path
 /// as an element `conflict_zone_<path>` and has a legend row for it. The straight road
 /// has no zone element and no legend row.
 #[test]
@@ -383,24 +383,27 @@ fn gif_and_openlabel_export_a_junction() {
     assert_eq!(openlabel["tags"], serde_json::json!({}), "no tag");
 }
 
-/// A `turn_across_path` spec that solves, with a duration long enough for the ego to leave the
+/// A `crossing_conflict` spec that solves, with a duration long enough for the ego to leave the
 /// junction by the north arm.
-const TURN_ACROSS_PATH_YAML: &str = r#"
-scenario_type: turn_across_path
+const CROSSING_CONFLICT_YAML: &str = r#"
+scenario_type: crossing_conflict
 time_step: 0.25
 duration: 12.0
 num_scenarios: 1
 road:
   t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
 pet: { min: 1.0 }
+behavior: { first: npc, second: ego }
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [5.0, 7.0]
     acceleration: [-3.0, 2.0]
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     acceleration: [-3.0, 2.0]
@@ -449,7 +452,7 @@ fn roads_of_trajectories(xosc: &str) -> Vec<(String, Vec<String>)> {
     actors
 }
 
-/// The XOSC of a solved `turn_across_path` scenario puts each vertex on the road of its path at
+/// The XOSC of a solved `crossing_conflict` scenario puts each vertex on the road of its path at
 /// that `s` (D2 b): the ego drives the stem (road 1), the left-turn connecting road (4) and
 /// the north arm (3); the NPC drives the north arm (3), the south-bound connecting road (6)
 /// and the south arm (2). The ids are those of the junction XODR (`T_JUNCTION_ROADS`). The
@@ -457,9 +460,9 @@ fn roads_of_trajectories(xosc: &str) -> Vec<(String, Vec<String>)> {
 #[test]
 fn junction_xosc_names_the_roads_of_each_path_in_order() {
     let scenario =
-        scenario_weaver::generate_single_scenario(TURN_ACROSS_PATH_YAML).expect("the spec solves");
+        scenario_weaver::generate_single_scenario(CROSSING_CONFLICT_YAML).expect("the spec solves");
     let xosc = export_scenario_to_xosc(&scenario).expect("junction XOSC");
-    common::artifacts::assert_valid_xosc(&xosc, &scenario, "turn_across_path");
+    common::artifacts::assert_valid_xosc(&xosc, &scenario, "crossing_conflict");
     assert_eq!(
         roads_of_trajectories(&xosc),
         [

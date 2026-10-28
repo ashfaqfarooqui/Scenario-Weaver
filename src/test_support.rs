@@ -133,7 +133,7 @@ fn pass_roles(passer: &str, passed: &str) -> ScenarioBehavior {
     ScenarioBehavior {
         passer: Some(passer.to_string()),
         passed: Some(passed.to_string()),
-        oncoming: None,
+        ..ScenarioBehavior::default()
     }
 }
 

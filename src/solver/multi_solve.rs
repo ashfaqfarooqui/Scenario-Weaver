@@ -883,12 +883,13 @@ mod tests {
     /// nothing. Thus a solve that pins every start to the previous start must be unsatisfiable.
     #[test]
     fn blocking_clause_blocks_the_previous_junction_start() {
-        let yaml = "scenario_type: turn_across_path\ntime_step: 0.25\nduration: 7.0\n\
+        let yaml = "scenario_type: crossing_conflict\ntime_step: 0.25\nduration: 7.0\n\
                     num_scenarios: 2\nroad:\n  t_junction: { lane_width: 3.5, corner: 2.0, \
-                    arm_length: 50.0 }\npet: { min: 1.0 }\nactors:\n  \
-                    - { id: ego, role: ego, distance_to_zone: [8.0, 15.0], \
+                    arm_length: 50.0 }\npet: { min: 1.0 }\n\
+                    behavior: { first: npc, second: ego }\nactors:\n  \
+                    - { id: ego, role: ego, path: left_turn, distance_to_zone: [8.0, 15.0], \
                     initial_speed: [3.0, 5.0], acceleration: [-3.0, 2.0] }\n  \
-                    - { id: npc, role: npc, distance_to_zone: [5.0, 15.0], \
+                    - { id: npc, role: npc, path: straight_sb, distance_to_zone: [5.0, 15.0], \
                     initial_speed: [6.0, 9.0], acceleration: [-3.0, 2.0] }\n";
         let spec = crate::dsl::parser::parse_yaml(yaml).expect("a valid junction spec");
         let first = z3::with_z3_config(&Config::new(), || {

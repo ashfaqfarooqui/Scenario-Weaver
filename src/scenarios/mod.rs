@@ -471,12 +471,12 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     Ok(LTLFormula::conjunction(constraints))
 }
 
+pub(crate) mod crossing_conflict;
 pub(crate) mod enter_lead;
 pub(crate) mod exit_lead;
 pub(crate) mod longitudinal;
 pub(crate) mod pass;
 pub(crate) mod pedestrian_crossing;
-pub(crate) mod turn_across_path;
 
 #[cfg(test)]
 mod tests {
