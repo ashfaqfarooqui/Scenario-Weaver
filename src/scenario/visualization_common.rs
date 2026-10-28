@@ -11,8 +11,8 @@
 //! keeping a second copy of the literal.
 
 use crate::dsl::types::RoadSpec;
-use crate::road::{RoadNetwork, Segment};
-use crate::scenario::model::{Scenario, ValidationInfo};
+use crate::road::{compile, PairRelation, RoadNetwork, Segment, Zone};
+use crate::scenario::model::{ActorTrajectory, Scenario, ValidationInfo};
 
 /// A colour defined once, in both forms its two consumers need:
 /// an SVG hex string and an `[u8; 3]` RGB triple (the `image` crate's `Rgb<u8>`
@@ -66,10 +66,18 @@ pub const COLOR_TEXT: ColorDef = ColorDef {
     hex: "#333333",
     rgb: [51, 51, 51],
 };
+/// The fill of a conflict zone, drawn over the road surface with [`ZONE_OPACITY`].
+pub const COLOR_CONFLICT_ZONE: ColorDef = ColorDef {
+    hex: "#9C27B0",
+    rgb: [156, 39, 176],
+};
 pub const COLOR_BACKGROUND: ColorDef = ColorDef {
     hex: "#F5F5F5",
     rgb: [245, 245, 245],
 };
+
+/// The opacity of the fill of a conflict zone, in both formats.
+pub const ZONE_OPACITY: f32 = 0.45;
 
 /// Vehicle marker footprint, in canvas/pixel units, shared by both renderers.
 pub const VEHICLE_LENGTH: u32 = 12;
@@ -210,6 +218,96 @@ pub(crate) fn junction_lane_outlines(road: &RoadSpec) -> Option<Vec<LaneOutline>
     )
 }
 
+/// A conflict zone of one path as a closed polyline in world coordinates.
+pub(crate) struct ConflictZonePolygon {
+    /// The id of the path that holds the zone. A second zone on one path gets the suffix `_2`,
+    /// `_3` and so on.
+    pub id: String,
+    pub points: Vec<(f64, f64)>,
+}
+
+/// The conflict zones of the paths that the actors of `scenario` use, one polygon for each
+/// zone. For each pair of actors, the lane graph of the road gives the relation of each pair
+/// of their paths. A `Crossing` relation gives a zone on each path. The polygon is the
+/// lane band of the path over the `s` interval of the zone, with the edges sampled in
+/// [`ARC_POINTS`] steps. A zone that two pairs share gives one polygon. The result is empty for
+/// a straight road, whose paths are `Parallel` or `Opposing`, and for a scenario with no
+/// path states.
+pub(crate) fn conflict_zones(scenario: &Scenario) -> Vec<ConflictZonePolygon> {
+    let RoadSpec::TJunction(junction) = &scenario.road else {
+        return Vec::new();
+    };
+    let Ok(graph) = compile(&RoadNetwork::t_junction(
+        junction.lane_width,
+        junction.corner,
+        junction.arm_length,
+    )) else {
+        return Vec::new();
+    };
+    let mut zones: Vec<(String, Zone)> = Vec::new();
+    for (i, a) in scenario.actors.iter().enumerate() {
+        for b in &scenario.actors[i + 1..] {
+            for path_a in paths_of(a) {
+                for path_b in paths_of(b) {
+                    let Some(PairRelation::Crossing { zone_a, zone_b }) =
+                        graph.relation(path_a, path_b)
+                    else {
+                        continue;
+                    };
+                    for (path, zone) in [(path_a, zone_a), (path_b, zone_b)] {
+                        if !zones.iter().any(|(p, z)| p == path && z == zone) {
+                            zones.push((path.to_string(), zone.clone()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut polygons: Vec<ConflictZonePolygon> = Vec::new();
+    for (i, (path_id, zone)) in zones.iter().enumerate() {
+        let Some(path) = graph.path(path_id) else {
+            continue;
+        };
+        let edge = |pick: fn(&crate::road::Interval) -> f64| -> Vec<(f64, f64)> {
+            (0..=ARC_POINTS)
+                .filter_map(|i| {
+                    let s = zone.s.lo + (zone.s.hi - zone.s.lo) * i as f64 / ARC_POINTS as f64;
+                    let d = pick(&path.d_band(s)?);
+                    let pose = path.to_world(s, d);
+                    Some((pose.x, pose.y))
+                })
+                .collect()
+        };
+        let mut points = edge(|band| band.hi);
+        let mut right = edge(|band| band.lo);
+        right.reverse();
+        points.extend(right);
+        let repeats = zones[..i].iter().filter(|(p, _)| p == path_id).count();
+        let id = if repeats == 0 {
+            path_id.clone()
+        } else {
+            format!("{path_id}_{}", repeats + 1)
+        };
+        polygons.push(ConflictZonePolygon { id, points });
+    }
+    polygons
+}
+
+/// The ids of the paths in the states of `actor`, in order of first use.
+fn paths_of(actor: &ActorTrajectory) -> Vec<&str> {
+    let mut paths: Vec<&str> = Vec::new();
+    for frenet in actor
+        .states
+        .iter()
+        .filter_map(|state| state.frenet.as_ref())
+    {
+        if !paths.contains(&frenet.path.as_str()) {
+            paths.push(&frenet.path);
+        }
+    }
+    paths
+}
+
 /// Actor role classification for color assignment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorVisualRole {
@@ -327,6 +425,71 @@ mod tests {
         let id = "npc_ego_follower";
         assert!(id.contains("ego"));
         assert_eq!(classify_actor("npc"), ActorVisualRole::Npc);
+    }
+
+    /// The scenario of `examples/<name>`, solved.
+    fn solved_example(name: &str) -> Scenario {
+        let yaml = std::fs::read_to_string(format!("examples/{name}")).expect("the example file");
+        crate::generate_single_scenario(&yaml).expect("the example solves")
+    }
+
+    /// True if `point` is inside `polygon` (even-odd rule).
+    fn contains(polygon: &[(f64, f64)], point: (f64, f64)) -> bool {
+        let mut inside = false;
+        for (i, &(x1, y1)) in polygon.iter().enumerate() {
+            let (x2, y2) = polygon[(i + 1) % polygon.len()];
+            if (y1 > point.1) != (y2 > point.1)
+                && point.0 < x1 + (point.1 - y1) / (y2 - y1) * (x2 - x1)
+            {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+
+    /// The conflict zones of a junction scenario are the two `Crossing` zones of the paths of
+    /// its actors: each polygon holds the world point of the middle of its zone, and the
+    /// polygon of a zone is not the polygon of the other. A straight road gives no zone,
+    /// also with the `Opposing` paths of `road_fwd` and `road_bwd` in the scenario.
+    #[test]
+    fn test_conflict_zones_hold_the_middle_of_each_crossing_zone() {
+        let scenario = solved_example("turn_across_path.yaml");
+        let polygons = conflict_zones(&scenario);
+        assert_eq!(polygons.len(), 2, "one zone for each path of the pair");
+
+        let RoadSpec::TJunction(junction) = &scenario.road else {
+            panic!("turn_across_path is on a t_junction");
+        };
+        let graph = compile(&RoadNetwork::t_junction(
+            junction.lane_width,
+            junction.corner,
+            junction.arm_length,
+        ))
+        .expect("the preset compiles");
+        let paths: Vec<&str> = scenario.actors.iter().flat_map(|a| paths_of(a)).collect();
+        let Some(PairRelation::Crossing { zone_a, zone_b }) = graph.relation(paths[0], paths[1])
+        else {
+            panic!("the paths {paths:?} do not cross");
+        };
+        for (path_id, zone) in [(paths[0], zone_a), (paths[1], zone_b)] {
+            let polygon = polygons
+                .iter()
+                .find(|polygon| polygon.id == path_id)
+                .unwrap_or_else(|| panic!("no zone polygon for the path {path_id}"));
+            let mid = graph
+                .path(path_id)
+                .expect("the path")
+                .to_world(zone.s.mid(), 0.0);
+            assert!(
+                contains(&polygon.points, (mid.x, mid.y)),
+                "the zone of {path_id} does not hold its middle ({}, {})",
+                mid.x,
+                mid.y
+            );
+        }
+
+        let straight = solved_example("cut_in_left.yaml");
+        assert!(conflict_zones(&straight).is_empty());
     }
 
     #[test]

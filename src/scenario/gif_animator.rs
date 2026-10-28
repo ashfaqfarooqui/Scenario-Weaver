@@ -4,7 +4,7 @@
 //! vehicle trajectories evolving over time with real-time metrics overlay.
 
 use super::visualization_common::{
-    self, smallest_pet, ActorVisualRole, Projection, ViewportBounds,
+    self, conflict_zones, smallest_pet, ActorVisualRole, Projection, ViewportBounds, ZONE_OPACITY,
 };
 use crate::error::{Result, ScenarioGenError};
 use crate::scenario::model::{ActorTrajectory, Scenario, Velocity};
@@ -13,9 +13,10 @@ use gif::{Encoder, Frame, Repeat};
 use image::{Rgb, RgbImage};
 use imageproc::drawing::{
     draw_filled_circle_mut, draw_filled_rect_mut, draw_hollow_circle_mut, draw_line_segment_mut,
-    draw_text_mut,
+    draw_polygon_mut, draw_text_mut,
 };
 use imageproc::pixelops::interpolate;
+use imageproc::point::Point;
 use imageproc::rect::Rect;
 
 // Canvas dimensions - configurable via Resolution preset
@@ -79,6 +80,7 @@ const COLOR_EGO_TRAIL: Rgb<u8> = Rgb(visualization_common::COLOR_EGO_PATH.rgb);
 const COLOR_NPC_TRAIL: Rgb<u8> = Rgb(visualization_common::COLOR_NPC_PATH.rgb);
 const COLOR_PEDESTRIAN_TRAIL: Rgb<u8> = Rgb(visualization_common::COLOR_PEDESTRIAN_PATH.rgb);
 const COLOR_ROAD: Rgb<u8> = Rgb(visualization_common::COLOR_ROAD.rgb);
+const COLOR_CONFLICT_ZONE: Rgb<u8> = Rgb(visualization_common::COLOR_CONFLICT_ZONE.rgb);
 const COLOR_LANE_MARKING: Rgb<u8> = Rgb(visualization_common::COLOR_LANE_MARKING.rgb);
 const COLOR_BACKGROUND: Rgb<u8> = Rgb(visualization_common::COLOR_BACKGROUND.rgb);
 const COLOR_TEXT: Rgb<u8> = Rgb(visualization_common::COLOR_TEXT.rgb);
@@ -263,6 +265,7 @@ impl<'a> GifAnimator<'a> {
         );
 
         self.draw_road_surface(&mut image);
+        self.draw_conflict_zones(&mut image);
         self.draw_lane_markings(&mut image);
 
         image
@@ -305,6 +308,26 @@ impl<'a> GifAnimator<'a> {
                 self.config.canvas_height - self.config.road_area_top - self.config.margin,
             );
         draw_filled_rect_mut(image, road_rect, COLOR_ROAD);
+    }
+
+    /// Fill the conflict zones of a junction on the road surface, before the lane markings. The
+    /// zone has the colour of the SVG zone at the same opacity, blended with the road colour.
+    fn draw_conflict_zones(&self, image: &mut RgbImage) {
+        let fill = interpolate(COLOR_CONFLICT_ZONE, COLOR_ROAD, ZONE_OPACITY);
+        for zone in conflict_zones(self.scenario) {
+            let mut points: Vec<Point<i32>> = Vec::new();
+            for &(x, y) in &zone.points {
+                let (px, py) = self.transform_coords(x, y);
+                let point = Point::new(px, py);
+                if points.last() != Some(&point) {
+                    points.push(point);
+                }
+            }
+            if points.len() > 1 && points.first() == points.last() {
+                points.pop();
+            }
+            draw_polygon_mut(image, &points, fill);
+        }
     }
 
     /// Add lane markings

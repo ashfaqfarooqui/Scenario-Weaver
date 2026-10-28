@@ -314,6 +314,24 @@ fn junction_svg_metrics_line_shows_pet_not_ttc() {
     assert!(!metrics.contains("Min Distance"), "a distance in {metrics}");
 }
 
+/// A solved `turn_across_path` has two paths that cross. The SVG draws the zone of each path
+/// as an element `conflict_zone_<path>` and has a legend row for it. The straight road
+/// has no zone element and no legend row.
+#[test]
+fn junction_svg_draws_the_conflict_zone_of_each_crossing_path() {
+    let yaml = std::fs::read_to_string("examples/turn_across_path.yaml").expect("the example");
+    let svg = export_scenario_to_svg(&scenario_weaver::generate_single_scenario(&yaml).unwrap())
+        .expect("junction SVG");
+    assert_eq!(svg.matches("id=\"conflict_zone_").count(), 2);
+    assert!(svg.contains("Conflict zone"));
+
+    let yaml = std::fs::read_to_string("examples/cut_in_left.yaml").expect("the example");
+    let svg = export_scenario_to_svg(&scenario_weaver::generate_single_scenario(&yaml).unwrap())
+        .expect("straight SVG");
+    assert!(!svg.contains("conflict_zone"));
+    assert!(!svg.contains("Conflict zone"));
+}
+
 /// A junction writes a GIF and an OpenLABEL file. The GIF has more than one frame. The
 /// OpenLABEL file has the metadata of the straight road and no tag, because the tags describe a
 /// straight road.

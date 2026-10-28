@@ -4,8 +4,8 @@
 //! showing vehicle trajectories, lane layout, and safety metrics.
 
 use super::visualization_common::{
-    self, junction_lane_outlines, smallest_pet, ActorVisualRole, LaneOutline, Projection,
-    ViewportBounds,
+    self, conflict_zones, junction_lane_outlines, smallest_pet, ActorVisualRole, LaneOutline,
+    Projection, ViewportBounds, ZONE_OPACITY,
 };
 use crate::error::Result;
 use crate::scenario::model::Scenario;
@@ -29,6 +29,7 @@ const COLOR_EGO_PATH: &str = visualization_common::COLOR_EGO_PATH.hex;
 const COLOR_NPC_PATH: &str = visualization_common::COLOR_NPC_PATH.hex;
 const COLOR_PEDESTRIAN_PATH: &str = visualization_common::COLOR_PEDESTRIAN_PATH.hex;
 const COLOR_ROAD: &str = visualization_common::COLOR_ROAD.hex;
+const COLOR_CONFLICT_ZONE: &str = visualization_common::COLOR_CONFLICT_ZONE.hex;
 const COLOR_LANE_MARKING: &str = visualization_common::COLOR_LANE_MARKING.hex;
 const COLOR_TEXT: &str = visualization_common::COLOR_TEXT.hex;
 const COLOR_BACKGROUND: &str = visualization_common::COLOR_BACKGROUND.hex;
@@ -118,6 +119,7 @@ impl<'a> SvgVisualizer<'a> {
         document = self.add_header(document);
         document = self.add_metrics_bar(document);
         document = self.add_road_surface(document);
+        document = self.add_conflict_zones(document);
         document = self.add_lane_markings(document);
         document = self.add_trajectories(document);
         document = self.add_vehicles(document);
@@ -269,6 +271,33 @@ impl<'a> SvgVisualizer<'a> {
             .set("fill", COLOR_ROAD);
 
         document.add(road)
+    }
+
+    /// Add the conflict zones of a junction under the lane markings and the trajectories. A
+    /// scenario with no zone adds nothing.
+    fn add_conflict_zones(&self, document: Document) -> Document {
+        let zones = conflict_zones(self.scenario);
+        if zones.is_empty() {
+            return document;
+        }
+        let mut group = Group::new().set("id", "conflict_zones");
+        for zone in zones {
+            let mut data = String::new();
+            for (i, (x, y)) in zone.points.iter().enumerate() {
+                let (svg_x, svg_y) = self.transform_coords(*x, *y);
+                let command = if i == 0 { 'M' } else { 'L' };
+                let _ = write!(data, "{command} {svg_x} {svg_y} ");
+            }
+            data.push('Z');
+            group = group.add(
+                Path::new()
+                    .set("id", format!("conflict_zone_{}", zone.id))
+                    .set("d", data)
+                    .set("fill", COLOR_CONFLICT_ZONE)
+                    .set("fill-opacity", ZONE_OPACITY),
+            );
+        }
+        document.add(group)
     }
 
     /// Add lane markings
@@ -538,14 +567,17 @@ impl<'a> SvgVisualizer<'a> {
         let mut group = Group::new().set("id", "legend");
 
         let legend_x = self.config.canvas_width - self.config.margin - 150.0;
-        let legend_y = self.config.canvas_height - self.config.margin - 100.0;
+        // A scenario with a conflict zone has one more row.
+        let has_zone = !conflict_zones(self.scenario).is_empty();
+        let legend_height = if has_zone { 118.0 } else { 100.0 };
+        let legend_y = self.config.canvas_height - self.config.margin - legend_height;
 
         // Legend background
         let bg = Rectangle::new()
             .set("x", legend_x)
             .set("y", legend_y)
             .set("width", 150)
-            .set("height", 100)
+            .set("height", legend_height)
             .set("fill", "white")
             .set("stroke", COLOR_TEXT)
             .set("stroke-width", 1)
@@ -634,6 +666,26 @@ impl<'a> SvgVisualizer<'a> {
             .set("font-size", 10)
             .set("fill", COLOR_TEXT);
         group = group.add(violation_text);
+
+        if has_zone {
+            let zone_marker = Rectangle::new()
+                .set("x", legend_x + 10.0)
+                .set("y", legend_y + 93.0)
+                .set("width", 12)
+                .set("height", 8)
+                .set("fill", COLOR_CONFLICT_ZONE)
+                .set("fill-opacity", ZONE_OPACITY);
+            group = group.add(zone_marker);
+
+            let zone_text = Text::new("Conflict zone")
+                .set("x", legend_x + 30.0)
+                .set("y", legend_y + 100.0)
+                .set("text-anchor", "start")
+                .set("font-family", "Arial, sans-serif")
+                .set("font-size", 10)
+                .set("fill", COLOR_TEXT);
+            group = group.add(zone_text);
+        }
 
         document.add(group)
     }
