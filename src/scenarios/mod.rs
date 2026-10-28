@@ -448,6 +448,7 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
 }
 
 pub(crate) mod enter_lead;
+pub(crate) mod longitudinal;
 pub(crate) mod pass;
 pub(crate) mod pedestrian_crossing;
 pub(crate) mod turn_across_path;

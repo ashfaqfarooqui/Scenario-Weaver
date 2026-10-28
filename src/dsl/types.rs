@@ -912,6 +912,10 @@ pub enum ScenarioType {
     /// the lane, then comes back ahead of the passed actor. `behavior.passer` and
     /// `behavior.passed` name the two roles. The other actors are traffic.
     Pass,
+    /// The ego follows or approaches an object ahead in its lane, and no actor changes lane.
+    /// The object drives on the path of the ego or on the opposite path. The speed ranges
+    /// and the modes of `min_ttc` and `min_distance` give follow, approach or a static object.
+    Longitudinal,
     /// Pedestrian crosses the road while ego approaches.
     PedestrianCrossing,
     /// On a `t_junction` road, ego turns left from the stem across the path of an NPC that
@@ -924,6 +928,7 @@ impl std::fmt::Display for ScenarioType {
         match self {
             ScenarioType::EnterLead => write!(f, "enter_lead"),
             ScenarioType::Pass => write!(f, "pass"),
+            ScenarioType::Longitudinal => write!(f, "longitudinal"),
             ScenarioType::PedestrianCrossing => write!(f, "pedestrian_crossing"),
             ScenarioType::TurnAcrossPath => write!(f, "turn_across_path"),
         }
@@ -936,6 +941,9 @@ impl ScenarioType {
         match self {
             ScenarioType::EnterLead => Box::new(crate::scenarios::enter_lead::EnterLeadModel),
             ScenarioType::Pass => Box::new(crate::scenarios::pass::PassModel),
+            ScenarioType::Longitudinal => {
+                Box::new(crate::scenarios::longitudinal::LongitudinalModel)
+            }
             ScenarioType::PedestrianCrossing => {
                 Box::new(crate::scenarios::pedestrian_crossing::PedestrianCrossingModel)
             }
