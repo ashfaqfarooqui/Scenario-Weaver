@@ -54,12 +54,13 @@ pub const DEFAULT_DIVERSITY_SEED: u64 = 0x5745_4156_4552; // "WEAVER" in ASCII
 /// Which Z3 variable at `t = 0` a stratum constrains.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DimensionKind {
-    /// The actor's longitudinal position, `encoder.get_s(id, 0)`.
+    /// The actor's longitudinal position, `encoder.get_s(id, 0)`. The bounds are in the
+    /// units of the YAML `position`: the world `x` on the straight road. The caller maps
+    /// them to the path of the actor (`encoder_utils::position_on_path`).
     LongitudinalPosition,
-    /// The actor's longitudinal velocity, `encoder.get_s_dot(id, 0)`.
-    ///
-    /// Signed: the encoder puts `vx[0]` in `[-speed_max, -speed_min]` for an actor
-    /// with `direction: -1`, so the bounds carried here are signed to match.
+    /// The actor's longitudinal velocity, `encoder.get_s_dot(id, 0)`: the speed along its
+    /// path, in the units of the YAML `initial_speed`. Each vehicle has `s_dot >= 0`
+    /// (D8 (c)).
     LongitudinalVelocity,
 }
 
@@ -68,9 +69,9 @@ pub enum DimensionKind {
 struct Dimension {
     actor_id: String,
     kind: DimensionKind,
-    /// Lower bound of the declared range, in the variable's own (signed) units.
+    /// Lower bound of the declared range, in the units of the YAML key.
     lo: f64,
-    /// Upper bound of the declared range, in the variable's own (signed) units.
+    /// Upper bound of the declared range, in the units of the YAML key.
     hi: f64,
 }
 
@@ -137,14 +138,6 @@ impl DiversityPlan {
 
             if let ValueOrRange::Range([lo, hi]) = actor.initial_speed {
                 if hi - lo > f64::EPSILON {
-                    // `direction: -1` puts vx[0] in [-hi, -lo]; stratify in the
-                    // variable's own signed units so the cells line up with the
-                    // interval the encoder actually asserted.
-                    let (lo, hi) = if actor.direction >= 0 {
-                        (lo, hi)
-                    } else {
-                        (-hi, -lo)
-                    };
                     dimensions.push(Dimension {
                         actor_id: actor.id.clone(),
                         kind: DimensionKind::LongitudinalVelocity,
@@ -321,12 +314,8 @@ mod tests {
         role: ActorRole,
         position: ValueOrRange,
         speed: ValueOrRange,
-        direction: i32,
     ) -> crate::dsl::types::ActorSpec {
-        crate::dsl::types::ActorSpec {
-            direction,
-            ..crate::test_support::actor(id, role, 0, position, speed)
-        }
+        crate::test_support::actor(id, role, 0, position, speed)
     }
 
     fn spec_with(actors: Vec<crate::dsl::types::ActorSpec>) -> ScenarioSpec {
@@ -347,14 +336,12 @@ mod tests {
                 ActorRole::Ego,
                 ValueOrRange::Range([0.0, 55.0]),
                 ValueOrRange::Range([14.0, 16.0]),
-                1,
             ),
             actor(
                 "npc",
                 ActorRole::Npc,
                 ValueOrRange::Range([20.0, 80.0]),
                 ValueOrRange::Range([16.0, 20.0]),
-                1,
             ),
         ]);
         let plan = DiversityPlan::new(&spec, 5, DEFAULT_DIVERSITY_SEED);
@@ -377,7 +364,6 @@ mod tests {
             ActorRole::Ego,
             ValueOrRange::Value(10.0),
             ValueOrRange::Value(15.0),
-            1,
         )]);
         let plan = DiversityPlan::new(&spec, 5, DEFAULT_DIVERSITY_SEED);
         assert_eq!(plan.dimension_count(), 0);
@@ -394,7 +380,6 @@ mod tests {
             ActorRole::Pedestrian,
             ValueOrRange::Range([10.0, 40.0]),
             ValueOrRange::Range([1.0, 2.0]),
-            1,
         )]);
         let plan = DiversityPlan::new(&spec, 4, DEFAULT_DIVERSITY_SEED);
         assert_eq!(plan.dimension_count(), 1);
@@ -413,7 +398,6 @@ mod tests {
             ActorRole::Npc,
             ValueOrRange::Range([20.0, 80.0]),
             ValueOrRange::Range([16.0, 20.0]),
-            1,
         )]);
         let n = 5;
         let plan = DiversityPlan::new(&spec, n, DEFAULT_DIVERSITY_SEED);
@@ -459,28 +443,6 @@ mod tests {
         }
     }
 
-    /// A backward actor's `vx[0]` lives in `[-speed_max, -speed_min]`; the strata must
-    /// be expressed in those same signed units or every cell is empty.
-    #[test]
-    fn backward_actors_get_negated_velocity_strata() {
-        let spec = spec_with(vec![actor(
-            "oncoming",
-            ActorRole::Npc,
-            ValueOrRange::Value(50.0),
-            ValueOrRange::Range([10.0, 20.0]),
-            -1,
-        )]);
-        let plan = DiversityPlan::new(&spec, 2, DEFAULT_DIVERSITY_SEED);
-        for i in 0..2 {
-            for s in plan.strata_for(i, 0) {
-                assert!(
-                    s.lo >= -20.0 && s.hi <= -10.0,
-                    "stratum {s:?} outside the signed declared band"
-                );
-            }
-        }
-    }
-
     /// The ladder gives up the narrowest declared range first, and its top rung has no
     /// strata at all — that rung is what makes an `Unsat` after it a real `Unsat`.
     ///
@@ -500,7 +462,6 @@ mod tests {
                 ActorRole::Npc,
                 ValueOrRange::Range(position),
                 ValueOrRange::Range(speed),
-                1,
             )]);
             let plan = DiversityPlan::new(&spec, 3, DEFAULT_DIVERSITY_SEED);
             assert_eq!(plan.max_relaxation(), 2);
@@ -527,14 +488,12 @@ mod tests {
                 ActorRole::Ego,
                 ValueOrRange::Range([0.0, 55.0]),
                 ValueOrRange::Range([14.0, 16.0]),
-                1,
             ),
             actor(
                 "npc",
                 ActorRole::Npc,
                 ValueOrRange::Range([20.0, 80.0]),
                 ValueOrRange::Range([16.0, 20.0]),
-                1,
             ),
         ]);
 

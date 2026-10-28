@@ -73,10 +73,15 @@ pub struct State {
 /// The state of an actor in the frame of its path.
 ///
 /// `s` is the distance along the reference line of the path. `d` is the lateral offset from
-/// the reference line, positive to the left of the reference direction. On the straight road
-/// the path is `"road"`, and its reference line is the road edge `y = 0` in the `+x`
-/// direction. Thus `s = x`, `d = y`, `s_dot = vx`, `d_dot = vy`, `s_ddot = ax` and
-/// `d_ddot = ay` there.
+/// the reference line, positive to the left of the reference direction. The path points in
+/// the direction of travel of the actor, thus `s_dot >= 0` for a vehicle. The straight road
+/// of length `L` has two paths, with the road edge `y = 0` as the reference line:
+///
+/// - `"road_fwd"`, in the `+x` direction: `s = x`, `d = y`, `s_dot = vx`, `d_dot = vy`,
+///   `s_ddot = ax` and `d_ddot = ay`.
+/// - `"road_bwd"`, in the `-x` direction from `x = L`: `s = L - x`, `d = -y`, `s_dot = -vx`,
+///   `d_dot = -vy`, `s_ddot = -ax` and `d_ddot = -ay`. A vehicle that starts in a backward
+///   lane is on this path.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrenetState {
     /// The id of the path of the actor
@@ -105,13 +110,12 @@ pub struct FrenetState {
     /// relative to that tangent:
     ///
     /// - Cartesian model: `atan2(d_dot, s_dot)`.
-    /// - Bicycle model: the model heading `θ` for an actor with `direction: 1`, and `π - θ`
-    ///   for an actor with `direction: -1`, because `vy = v̄·θ` and `vx = -v` for that actor.
+    /// - Bicycle model: the model heading `θ`.
     /// - Pedestrian: `atan2(d_dot, s_dot)`.
     ///
     /// If `s_dot` and `d_dot` are both zero, the cartesian model and the pedestrian use the
-    /// travel direction of the actor: `0` for `direction: 1`, `π` for `direction: -1`, `π/2`
-    /// for a pedestrian that crosses `left_to_right` and `-π/2` for `right_to_left`.
+    /// travel direction of the actor relative to the tangent: `0` for a vehicle, `π/2` for a
+    /// pedestrian that crosses `left_to_right` and `-π/2` for `right_to_left`.
     pub heading: f64,
 }
 
@@ -363,9 +367,14 @@ pub fn path_state_to_world(
         RoadSpec::TJunction(junction) => {
             RoadNetwork::t_junction(junction.lane_width, junction.corner, junction.arm_length)
         }
-        // The map of a line does not read its length: past its end the line continues. A
-        // road with no length thus gets any length.
+        // The map of `road_fwd` does not read the length: past its end the line continues. A
+        // road with no length thus gets any length for it. The reference line of `road_bwd`
+        // starts at `x = length`, thus a state on `road_bwd` needs the length. The extraction
+        // always writes it.
         RoadSpec::Straight(road) => {
+            if road.road_length.is_none() && frenet.path == crate::road::STRAIGHT_BWD {
+                return None;
+            }
             let mut road = road.clone();
             road.road_length.get_or_insert(1.0);
             RoadNetwork::Straight(road)

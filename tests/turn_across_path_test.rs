@@ -193,6 +193,23 @@ fn a_junction_state_off_its_band_fails_containment() {
     assert_eq!(fired, [Invariant::Containment].into());
 }
 
+/// The pair of a `turn_across_path` run crosses, thus it has no shared frame. The encoder
+/// asserts no pair bound on it, and the validator measures none. Thus the invariants judge
+/// no `max_relative_velocity` on it (SWJ-54). `turn_across_path` rejects the key, so the
+/// test sets it on the spec after the generation. A bound of 0 m/s with the mode `enforce`
+/// is broken at each step by a reading that compares the speeds on the two paths: the ego
+/// starts at 3 to 5 m/s and the NPC at 6 to 9 m/s.
+#[test]
+fn the_invariants_judge_no_relative_speed_on_a_crossing_pair() {
+    let (scenario, mut spec) = common::generate_yaml_with_spec(&spec_yaml(""));
+    spec.max_relative_velocity = Some(0.0);
+    let found = common::check_scenario_invariants(&scenario, &spec);
+    assert!(
+        found.is_empty(),
+        "a crossing pair has no relative speed to judge: {found:?}"
+    );
+}
+
 /// Each error of a junction spec names its key: a straight-road key on a junction, a pair key
 /// that needs a shared frame, a start that the junction cannot place, a missing PET, and
 /// `turn_across_path` on a straight road. The pair of a `turn_across_path` run crosses, thus

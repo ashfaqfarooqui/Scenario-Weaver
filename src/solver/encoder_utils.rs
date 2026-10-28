@@ -3,7 +3,7 @@
 //! This module provides common helper functions used by both CartesianEncoder
 //! and BicycleEncoder to reduce code duplication.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use z3::ast::{Bool, Int, Real};
 use z3::Model;
 
@@ -11,15 +11,22 @@ use crate::dsl::types::{
     lane_change_start_past_horizon, ActorRole, LaneChangeDirection, ScenarioSpec,
 };
 use crate::error::{Result, ScenarioGenError};
-use crate::road::{Interval, LaneGraph, Path};
+use crate::road::{Interval, LaneGraph, PairRelation, Path, STRAIGHT_FWD};
 use crate::solver::backend::Z3Backend;
 
 /// How the lanes of a path lie across it, in `d`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum LateralFrame {
-    /// The lanes are side by side (the straight road). Lane `i` is the band
-    /// `[i·w, (i+1)·w]` with its centre at `d = i·w + w/2`. The lane variable can change.
-    SideBySide { lane_width: f64, lanes: usize },
+    /// The lanes are side by side (the straight road). `step` is the change of `d` from one
+    /// lane index to the next: `w` on a path with its lanes to the left of the reference
+    /// line (`road_fwd`, lane `i` is `[i·w, (i+1)·w]`), and `-w` on a path with its lanes to
+    /// the right (`road_bwd`, lane `i` is `[-(i+1)·w, -i·w]`). The centre of lane `i` is
+    /// `d = i·step + step/2`. The lane variable can change.
+    SideBySide {
+        lane_width: f64,
+        lanes: usize,
+        step: f64,
+    },
     /// The lanes follow each other in `s`, in one band of `d` (a junction path). `d` stays
     /// in the band and the lane variable keeps one value. The encoder does not encode a lane
     /// change on such a path (DESIGN.md, *Scope -> Out*).
@@ -31,14 +38,86 @@ pub(crate) fn lateral_frame(graph: &LaneGraph, path: &Path) -> LateralFrame {
     // A compiled path has at least one lane.
     let first = &path.lanes[0];
     if path.lanes.iter().all(|pl| pl.s == first.s) {
+        let lane_width = graph.band_width(&path.id, 0);
+        // The first band of a path with its lanes to the right ends at `d = 0`.
+        let step = if first.d.hi <= 0.0 {
+            -lane_width
+        } else {
+            lane_width
+        };
         LateralFrame::SideBySide {
-            lane_width: graph.band_width(&path.id, 0),
+            lane_width,
             lanes: path.lanes.len(),
+            step,
         }
     } else {
         LateralFrame::OneBand {
             band: path.lanes.iter().fold(first.d, |band, pl| band.hull(pl.d)),
         }
+    }
+}
+
+impl LateralFrame {
+    /// The change of the lane index for one lane change in `direction`. A `Right` lane change
+    /// moves the actor to the lane at the larger `d` on its path, and a `Left` lane change to
+    /// the lane at the smaller `d`. Thus `Right` is the next lane index on `road_fwd` and the
+    /// lane index before on `road_bwd`. A path with one band has no lane change, and the
+    /// change is 0.
+    pub(crate) fn lane_change_delta(self, direction: LaneChangeDirection) -> i64 {
+        let LateralFrame::SideBySide { step, .. } = self else {
+            return 0;
+        };
+        let toward_larger_d = match direction {
+            LaneChangeDirection::Right => 1,
+            LaneChangeDirection::Left => -1,
+        };
+        if step > 0.0 {
+            toward_larger_d
+        } else {
+            -toward_larger_d
+        }
+    }
+
+    /// The interval of `d` that the lanes of the path cover: `[0, n·w]` on `road_fwd` and
+    /// `[-n·w, 0]` on `road_bwd`, for `n` lanes side by side. On a path with one band, the band.
+    pub(crate) fn cross_section(self) -> Interval {
+        match self {
+            LateralFrame::SideBySide {
+                lane_width,
+                lanes,
+                step,
+            } => {
+                let width = lanes as f64 * lane_width;
+                if step > 0.0 {
+                    Interval::new(0.0, width)
+                } else {
+                    Interval::new(-width, 0.0)
+                }
+            }
+            LateralFrame::OneBand { band } => band,
+        }
+    }
+}
+
+/// The [`LateralFrame`] of the path of the actor `actor_id` of `spec`. `None` if the road of
+/// `spec` does not compile or the actor has no path. Validation rejects such a spec.
+pub(crate) fn actor_lateral_frame(spec: &ScenarioSpec, actor_id: &str) -> Option<LateralFrame> {
+    let graph = crate::road::lane_graph(spec).ok()?;
+    let paths = crate::solver::encoder::actor_paths(spec);
+    let path = graph.path(paths.get(actor_id)?)?;
+    Some(lateral_frame(&graph, path))
+}
+
+/// The `s` interval on `path` of the YAML start position `[lo, hi]` of an actor.
+///
+/// On the straight road the YAML gives the position as the world `x`, which is `s` on
+/// `road_fwd`. A path that is `Opposing { length }` to `road_fwd` (`road_bwd`) has
+/// `s = length - x`, thus the interval is `[length - hi, length - lo]`. On each other path the
+/// position is `s` already (on a junction path the parser gives it from `distance_to_zone`).
+pub(crate) fn position_on_path(graph: &LaneGraph, path: &str, lo: f64, hi: f64) -> (f64, f64) {
+    match graph.relation(STRAIGHT_FWD, path) {
+        Some(PairRelation::Opposing { length }) => (length - hi, length - lo),
+        _ => (lo, hi),
     }
 }
 
@@ -339,7 +418,6 @@ pub struct VehicleInitialState {
     pub accel_min: f64,
     pub accel_max: f64,
     pub role: ActorRole,
-    pub direction: i32,
 }
 
 /// Collect [`VehicleInitialState`] for every non-pedestrian actor in `spec`.
@@ -347,22 +425,41 @@ pub struct VehicleInitialState {
 /// Pedestrians are excluded because both encoders route them through the
 /// separate `encode_pedestrian_initial_state` path instead of
 /// `encode_actor_initial_state`.
-#[must_use]
-pub fn collect_vehicle_initial_state(spec: &ScenarioSpec) -> Vec<VehicleInitialState> {
+///
+/// `pos_min` and `pos_max` are `s` on the path of the actor in `paths`
+/// ([`position_on_path`]). The speeds are magnitudes: each vehicle has `s_dot >= 0` on its
+/// path (D8 (c)).
+pub(crate) fn collect_vehicle_initial_state(
+    spec: &ScenarioSpec,
+    graph: &LaneGraph,
+    paths: &BTreeMap<String, Path>,
+) -> Vec<VehicleInitialState> {
     spec.actors
         .iter()
         .filter(|actor| actor.role != ActorRole::Pedestrian)
-        .map(|actor| VehicleInitialState {
-            actor_id: actor.id.clone(),
-            lane: actor.lane,
-            pos_min: actor.position.min(),
-            pos_max: actor.position.max(),
-            speed_min: actor.initial_speed.min(),
-            speed_max: actor.initial_speed.max(),
-            accel_min: actor.acceleration.min(),
-            accel_max: actor.acceleration.max(),
-            role: actor.role,
-            direction: actor.direction,
+        .map(|actor| {
+            let (pos_min, pos_max) =
+                paths
+                    .get(&actor.id)
+                    .map_or((actor.position.min(), actor.position.max()), |path| {
+                        position_on_path(
+                            graph,
+                            &path.id,
+                            actor.position.min(),
+                            actor.position.max(),
+                        )
+                    });
+            VehicleInitialState {
+                actor_id: actor.id.clone(),
+                lane: actor.lane,
+                pos_min,
+                pos_max,
+                speed_min: actor.initial_speed.min(),
+                speed_max: actor.initial_speed.max(),
+                accel_min: actor.acceleration.min(),
+                accel_max: actor.acceleration.max(),
+                role: actor.role,
+            }
         })
         .collect()
 }
@@ -540,6 +637,10 @@ pub fn encode_same_lane_constraint(
 /// no rule, so a straight road gives an empty list. `profile` is
 /// [`Path::curvature_profile`](crate::road::Path::curvature_profile) of the path of the
 /// actor, and `a_lat_max` is `rules.curve_lateral_acceleration`. The caller asserts each rule.
+///
+/// The rule bounds `s_dot` from above only. This is a bound in the correct direction for each
+/// vehicle, because each vehicle has `s_dot >= 0` on its path (D8 (c)): an actor that travels
+/// against the reference line of a road has a path of its own (`road_bwd`).
 pub(crate) fn encode_curve_speed_cap(
     s: &[Real],
     s_dot: &[Real],

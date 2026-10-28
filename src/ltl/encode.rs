@@ -12,7 +12,7 @@ use z3::ast::{Int, Real};
 
 use crate::dsl::types::ScenarioSpec;
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
-use crate::road::STRAIGHT_FWD;
+use crate::road::{STRAIGHT_BWD, STRAIGHT_FWD};
 use crate::solver::encoder::{pair_frame, EncoderAccessor, PairFrame};
 use crate::solver::encoder_utils::real_from_f64;
 use crate::solver::measures;
@@ -139,26 +139,6 @@ pub(crate) fn encode_ltl_bounded(
         }
     }
 }
-/// The longitudinal frame in which `Ahead(actor1, actor2)` is judged.
-///
-/// A function of the unordered pair, never of one member of it: the shared
-/// travel direction when the two actors agree, and the fixed road frame
-/// (+1) when they do not. See the `Ahead` arm of `encode_proposition` for
-/// why.
-fn ahead_frame(spec: &ScenarioSpec, actor1: &str, actor2: &str) -> i32 {
-    let dir = |id: &str| {
-        spec.actors
-            .iter()
-            .find(|a| a.id == id)
-            .map_or(1, |a| a.direction)
-    };
-    let (d1, d2) = (dir(actor1), dir(actor2));
-    if d1 == d2 {
-        d1
-    } else {
-        1
-    }
-}
 /// The state in which a pedestrian time-to-collision is defined:
 ///
 /// ```text
@@ -249,33 +229,29 @@ fn encode_proposition(
 
         // Ahead(actor1, actor2): actor1 is ahead of actor2.
         //
-        // Reading the frame off *actor1* alone would make the relation
-        // symmetric instead of antisymmetric whenever
-        // the two actors travelled in opposite directions. For ego
-        // (dir = +1) against an oncoming NPC (dir = -1):
+        // `s1` and `s2` are on one frame (`PairFrame::s`), in the direction of travel of
+        // actor1. With no shared frame the atom is `false`.
         //
-        //     Ahead{ego, onc}  =>  s_ego > s_onc
-        //     Ahead{onc, ego}  =>  s_onc < s_ego
+        // On one path, or on two paths in one direction (`Parallel`, `Merge`), the two
+        // actors travel in one direction, and "ahead" is `s1 > s2` in that direction.
         //
-        // — the same constraint, so both directions of the relation would be
-        // simultaneously satisfiable. `head_on.rs` and
-        // `overtake_left.rs` both apply `Ahead` to mixed-direction pairs.
-        //
-        // The frame is instead a function of the *pair*, not of actor1: the
-        // shared travel direction when the two agree, and the fixed road
-        // frame (+x) when they do not. Being pair-symmetric, the same
-        // comparison direction is used for `Ahead(a,b)` and `Ahead(b,a)`,
-        // so `Ahead(a,b) => !Ahead(b,a)` holds by construction.
-        //
-        // `s1` and `s2` are on one frame (`PairFrame::s`). With no shared frame the atom is
-        // `false`.
+        // On `Opposing` the two actors travel in opposite directions. "Ahead in the
+        // direction of travel of actor1" would then be "past each other" for both orders of
+        // the pair: `Ahead(a, b)` and `Ahead(b, a)` would be the same constraint, thus both
+        // could hold at once. `head_on.rs` and `cut_in_right.rs` apply `Ahead` to such a
+        // pair. Thus the atom is judged in one frame for the pair, the frame of `road_fwd`
+        // (the `+x` direction of the road), which is the frame of the old shared path. An
+        // actor1 on `road_bwd` is ahead in that frame when `s1 < s2`. This keeps
+        // `Ahead(a, b) => !Ahead(b, a)`.
         Proposition::Ahead { actor1, actor2 } => {
             let frame = pair_frame(accessor, actor1, actor2, time);
             let (s1, s2) = &frame.s(accessor.get_s(actor1, time), accessor.get_s(actor2, time));
-            frame.and(if ahead_frame(spec, actor1, actor2) >= 0 {
-                s1.gt(s2)
-            } else {
+            let against_road_fwd = matches!(frame, PairFrame::Opposing { .. })
+                && accessor.actor_path(actor1) == STRAIGHT_BWD;
+            frame.and(if against_road_fwd {
                 s1.lt(s2)
+            } else {
+                s1.gt(s2)
             })
         }
 
@@ -757,16 +733,14 @@ mod tests {
         }
     }
 
-    /// Helper: create a two-actor spec with both in the same lane (for TTC/distance tests)
     /// `Ahead(a, b)` and `Ahead(b, a)` must not both hold.
     ///
-    /// The failing case would be a *mixed-direction* pair, if the frame were
-    /// read off actor1 alone. For ego (dir = +1) against an oncoming npc
-    /// (dir = -1) that lowering would produce `px_ego > px_onc` for one direction of
-    /// the relation and `px_onc < px_ego` for the other — the same constraint,
-    /// so asserting both would be satisfiable and "ahead" would not be a strict order.
-    /// `head_on.rs` and `overtake_left.rs` both apply `Ahead` to exactly this
-    /// kind of pair.
+    /// The failing case would be a *mixed-direction* pair, if "ahead" were judged in the
+    /// direction of travel of actor1. The ego is on `road_fwd` and the oncoming npc on
+    /// `road_bwd`, an `Opposing` pair. In the frame of actor1, `Ahead(ego, npc)` is
+    /// `s_ego > L - s_npc` and `Ahead(npc, ego)` is `s_npc > L - s_ego`: the same
+    /// constraint, so asserting both would be satisfiable and "ahead" would not be a strict
+    /// order. `head_on.rs` and `cut_in_right.rs` both apply `Ahead` to this kind of pair.
     ///
     /// Asserting the conjunction and requiring UNSAT is the test: it holds for
     /// any lowering that is genuinely antisymmetric, and fails for any that
@@ -785,6 +759,9 @@ mod tests {
                 lane_directions: vec![1, -1],
                 road_length: None,
             }));
+            // The ego in the forward lane (`road_fwd`), the npc in the backward lane
+            // (`road_bwd`).
+            spec.actors[0].lane = 0;
             spec.actors[1].lane = 1;
 
             // Variables only: the UNSAT must come from the two `Ahead` terms alone.

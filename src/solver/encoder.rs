@@ -218,8 +218,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
 
     /// Require every vehicle to actually traverse the scenario.
     ///
-    /// The coordinate encoders assert only a sign condition on `vx` (`vx >= 0`
-    /// forward, `vx <= 0` backward) and `min_velocity` defaults to
+    /// The coordinate encoders assert only a sign condition on the speed along the
+    /// path (`s_dot >= 0`, D8 (c)) and `min_velocity` defaults to
     /// `ConstraintMode::Ignore`, so without this, "everybody stops" would be a
     /// legal answer to every specification — and a very attractive one, because a
     /// pair of parked cars satisfies every distance and TTC threshold
@@ -231,7 +231,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// The constraint is on net displacement over the whole horizon:
     ///
     /// ```text
-    /// dir * (px[horizon] - px[0])  >=  f * v_declared_min * duration
+    /// s[horizon] - s[0]  >=  f * v_declared_min * duration
     /// ```
     ///
     /// One inequality per vehicle, `f * v * T` a compile-time constant, so it
@@ -281,20 +281,19 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// requires, and the shipped trajectory rides that floor exactly); the
     /// terminal floor, which wants 10 m/s, made it UNSAT on its own. So the
     /// terminal bound is emitted only when
-    /// `speed.max() + a_along_max * duration >= TERMINAL_SPEED_FRACTION *
-    /// speed.min()`, i.e. only when the actor's declared dynamics can reach it
-    /// — see the `a_along_max` comment below. Nothing is relaxed for an actor
+    /// `speed.max() + acceleration.max() * duration >= TERMINAL_SPEED_FRACTION *
+    /// speed.min()`, i.e. only when the actor's declared dynamics can reach it.
+    /// Nothing is relaxed for an actor
     /// that *could* hold its speed and simply chose not to; the terminal floor
     /// still applies to that case.
     fn encode_forward_progress(&mut self) {
-        use crate::dsl::types::{ActorRole, CoordinateSystem};
+        use crate::dsl::types::ActorRole;
 
         let forward_progress_fraction = self.spec.rules.forward_progress_fraction;
         let terminal_speed_fraction = self.spec.rules.terminal_speed_fraction;
 
         let duration = self.spec.duration;
         let horizon = self.horizon;
-        let coordinate_system = self.spec.coordinate_system;
 
         let bounds: Vec<(String, f64, Option<f64>)> = self
             .spec
@@ -302,22 +301,19 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             .iter()
             .filter(|a| a.role != ActorRole::Pedestrian)
             .filter_map(|a| {
-                let dir = f64::from(a.direction);
                 // `speed_limits.min()` holds at every step, so it replaces the start
                 // range as the base speed of both floors (D6, variant B).
                 let floor_speed = a
                     .speed_limits
                     .as_ref()
                     .map_or_else(|| a.initial_speed.min(), |limits| limits.min());
-                let displacement_required =
-                    forward_progress_fraction * floor_speed * duration * dir;
+                let displacement_required = forward_progress_fraction * floor_speed * duration;
 
                 // The terminal-speed floor is asserted only where the
                 // actor's own declared dynamics can actually meet it. The
                 // velocity chain is `v[t+1] = v[t] + a[t]*dt` with
                 // `a[t]` in the declared band at every step, so the fastest
-                // the actor can be travelling *along its direction of
-                // travel* at the horizon is
+                // the actor can be travelling along its path at the horizon is
                 // `speed.max() + a_along_max * duration` — the same envelope
                 // `BicycleEncoder::reachable_speed_span` already computes for
                 // its speed buckets. When a spec pins the band strictly
@@ -328,23 +324,14 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 // near-miss being rejected, it is a bound contradicting the
                 // dynamics the user declared, so it is not asserted at all.
                 //
-                // `a_along_max` is frame-dependent: Cartesian bounds the
-                // world-frame `ax`, so along-track acceleration is `dir * ax`
-                // and a backward actor's maximum is `-acceleration.min()`;
-                // the bicycle model bounds `a` along the heading already
-                // (`speed_v` is an unsigned magnitude, `longitudinal_vel` is
-                // `direction * speed_v`), so its maximum is
-                // `acceleration.max()` for either direction.
-                let a_along_max =
-                    if coordinate_system == CoordinateSystem::Bicycle || a.direction >= 0 {
-                        a.acceleration.max()
-                    } else {
-                        -a.acceleration.min()
-                    };
+                // Both coordinate systems bound the acceleration along the path of the
+                // actor, and the path points in its direction of travel (D8 (c)). Thus
+                // the largest acceleration along the path is `acceleration.max()`.
                 let terminal_speed_required = terminal_speed_fraction * floor_speed;
-                let terminal_speed_reachable = a.initial_speed.max() + a_along_max * duration;
+                let terminal_speed_reachable =
+                    a.initial_speed.max() + a.acceleration.max() * duration;
                 let terminal_bound = (terminal_speed_reachable >= terminal_speed_required)
-                    .then_some(terminal_speed_required * dir);
+                    .then_some(terminal_speed_required);
 
                 (floor_speed > 0.0).then(|| (a.id.clone(), displacement_required, terminal_bound))
             })
@@ -355,11 +342,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             let end = self.get_s(&actor_id, horizon).clone();
             let travelled = &end - &start;
             let displacement_bound = real_from_f64(displacement_required);
-            let displacement_constraint = if displacement_required >= 0.0 {
-                travelled.ge(&displacement_bound)
-            } else {
-                travelled.le(&displacement_bound)
-            };
+            let displacement_constraint = travelled.ge(&displacement_bound);
             self.coord_encoder
                 .backend_mut()
                 .assert(&displacement_constraint);
@@ -369,11 +352,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             };
             let final_vel = self.get_s_dot(&actor_id, horizon).clone();
             let terminal_bound = real_from_f64(terminal_speed_required);
-            let terminal_constraint = if terminal_speed_required >= 0.0 {
-                final_vel.ge(&terminal_bound)
-            } else {
-                final_vel.le(&terminal_bound)
-            };
+            let terminal_constraint = final_vel.ge(&terminal_bound);
             self.coord_encoder
                 .backend_mut()
                 .assert(&terminal_constraint);
@@ -391,11 +370,11 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// bounds:
     ///
     /// ```text
-    /// direction * v_long[t]  >=  min
-    /// direction * v_long[t]  <=  max
+    /// s_dot[t]  >=  min
+    /// s_dot[t]  <=  max
     /// ```
     ///
-    /// Both bounds are constants and `direction` is `±1`, so this is a pair of linear
+    /// Both bounds are constants, so this is a pair of linear
     /// bounds for each actor and step: QF_LRA, the same as the two floors above.
     ///
     /// The key is opt-in for each actor. A per-step floor on all actors is what
@@ -403,9 +382,9 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// pedestrian is correct driving. The author tells which vehicles are traffic that
     /// holds a speed and which vehicle is under test.
     ///
-    /// `get_s_dot` is the signed along-track velocity in both coordinate
-    /// systems (Cartesian `vx`; the bicycle model's `longitudinal_vel = direction *
-    /// speed_v`). Thus the bound times `direction` does not depend on the frame.
+    /// `get_s_dot` is the speed along the path in both coordinate systems (Cartesian
+    /// `vx`, the bicycle model's `speed_v`). The path points in the direction of travel
+    /// (D8 (c)), thus the bound has no sign.
     ///
     /// Pedestrians are not included, and `ScenarioSpec::validate` rejects the key on
     /// one. The speed of a pedestrian is its crossing speed `vy`, and its `vx` is zero,
@@ -421,20 +400,12 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             .filter(|a| a.role != ActorRole::Pedestrian)
             .filter_map(|a| {
                 let limits = a.speed_limits.as_ref()?;
-                let dir = f64::from(a.direction);
-                Some((a.id.clone(), limits.min() * dir, limits.max() * dir))
+                Some((a.id.clone(), limits.min(), limits.max()))
             })
             .collect();
 
         for (actor_id, floor, ceiling) in bounds {
-            // Signed bounds: for a backward actor the along-track *floor* is an
-            // upper bound on a negative `vx`, and the ceiling a lower one, so
-            // the pair swaps rather than the comparison flipping.
-            let (lower, upper) = if floor <= ceiling {
-                (real_from_f64(floor), real_from_f64(ceiling))
-            } else {
-                (real_from_f64(ceiling), real_from_f64(floor))
-            };
+            let (lower, upper) = (real_from_f64(floor), real_from_f64(ceiling));
             for t in 0..=horizon {
                 let vel = self.get_s_dot(&actor_id, t).clone();
                 let lower_constraint = vel.ge(&lower);
@@ -698,23 +669,18 @@ mod tests {
 
     use z3::Config;
 
-    /// Cartesian's `get_s_dot` returns a signed velocity
-    /// (`velocities_x`, `cartesian.rs:768`); Bicycle's returns `speed_v`, which
-    /// `bicycle.rs:1098` documents as non-negative and direction-locked. For a
-    /// `direction: 1` actor the two coincide, which is exactly why the two
-    /// shipped bicycle examples (`bicycle_lane_change.yaml`,
-    /// `cut_in_right_bicycle.yaml`, both `direction: 1` throughout) never
-    /// caught the divergence. This builds the *same* head-on situation — ego
-    /// forward, npc oncoming (`direction: -1`), same lane slot so `same_lane`
-    /// holds trivially — under both coordinate systems and checks that
-    /// `get_s_dot` agrees on the closing speed, `|vx_ego - vx_npc|`.
-    /// Physically that closing speed is `v_ego + v_npc` (they approach each
-    /// other), which is what the signed cartesian encoder gives; the bicycle
-    /// encoder must give the same number once its accessor returns a signed
-    /// velocity too.
+    /// The same head-on situation under each coordinate system: the ego on `road_fwd` in
+    /// lane 0, the npc oncoming on `road_bwd` in lane 1. The closing speed of the pair is
+    /// `v_ego + v_npc` (they approach each other). Each encoder gives `s_dot >= 0` on the
+    /// path of each actor, and the measures map the two speeds onto one frame
+    /// (`PairFrame::s_dot`). Thus the two encoders must give the same closing speed. Before
+    /// D8 (c) the bicycle `get_s_dot` gave the unsigned speed on the one shared path, and
+    /// the bicycle closing speed was `|v_ego - v_npc|`.
     fn oncoming_spec(coord: crate::dsl::types::CoordinateSystem) -> ScenarioSpec {
         let mut spec = two_actor_same_lane_spec();
         spec.coordinate_system = coord;
+        spec.road = Some(road(vec![1, -1]));
+        spec.actors[0].lane = 0;
         spec.actors[0].initial_speed = ValueOrRange::Value(10.0);
         spec.actors[0].direction = 1;
         spec.actors[1].initial_speed = ValueOrRange::Value(8.0);
@@ -723,8 +689,9 @@ mod tests {
         spec
     }
 
-    /// `|vx_ego(0) - vx_npc(0)|` as reported through the `get_s_dot`
-    /// accessor, for the [`oncoming_spec`] built under `coord`.
+    /// The relative speed of the pair at `t = 0` on one frame
+    /// (`measures::relative_speed`, the optimizer form of the measure that the TTC and the
+    /// closing speed read), for the [`oncoming_spec`] built under `coord`.
     fn oncoming_closing_speed(coord: crate::dsl::types::CoordinateSystem) -> f64 {
         let cfg = Config::new();
         let mut closing = None;
@@ -735,9 +702,8 @@ mod tests {
             let encoder = encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::True);
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
-            let ego_v = extract_real(&model, encoder.get_s_dot("ego", 0)).unwrap();
-            let npc_v = extract_real(&model, encoder.get_s_dot("npc", 0)).unwrap();
-            closing = Some((ego_v - npc_v).abs());
+            let speed = crate::solver::measures::relative_speed(&encoder, "ego", "npc", 0);
+            closing = Some(extract_real(&model, &speed).unwrap());
         });
         closing.unwrap()
     }
@@ -791,8 +757,8 @@ mod tests {
         }
     }
 
-    /// `|py[H] - py[0]|`'s *signed* delta for `npc`, under `coord`, for the
-    /// [`backward_lane_change_spec`] built with that coordinate system.
+    /// The signed change of the world `y` of `npc` from `t = 0` to the horizon, under
+    /// `coord`, for the [`backward_lane_change_spec`] built with that coordinate system.
     fn backward_lane_change_delta(coord: crate::dsl::types::CoordinateSystem) -> f64 {
         let cfg = Config::new();
         let mut delta = None;
@@ -803,32 +769,28 @@ mod tests {
             let encoder = encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::True);
             assert_eq!(encoder.check(), SatResult::Sat, "{coord:?} should be SAT");
             let model = encoder.get_model().unwrap();
-            let horizon = encoder.horizon();
-            let py_start = extract_real(&model, encoder.get_d("npc", 0)).unwrap();
-            let py_end = extract_real(&model, encoder.get_d("npc", horizon)).unwrap();
-            delta = Some(py_end - py_start);
+            let scenario = encoder.extract_scenario(&model).unwrap();
+            let npc = scenario.get_actor("npc").unwrap();
+            let (first, last) = (&npc.states[0], npc.states.last().unwrap());
+            delta = Some(last.position().y - first.position().y);
         });
         delta.unwrap()
     }
 
     /// `LaneChangeDirection::Right`/`Left` are relative to the
     /// actor's own heading, not an absolute lane-index step (see the doc
-    /// comment on `LaneChangeDirection` and
-    /// `CartesianEncoder::encode_smooth_lane_transition`, both of which map
-    /// `Right => actor.direction`, `Left => -actor.direction`). A hardcoded
-    /// `Right => 1, Left => -1` in
-    /// `BicycleEncoder::encode_lane_coupling_with_lane_changes` would agree
-    /// with cartesian only for a forward actor. `backward_lane_change_spec`
-    /// puts `npc` at
-    /// `direction: -1` performing a `Right` lane change on the *same* YAML
-    /// under both coordinate systems; the two must move it the same way.
+    /// comment on `LaneChangeDirection` and `LateralFrame::lane_change_delta`:
+    /// `Right` is the lane at the larger `d` on the path of the actor).
+    /// `backward_lane_change_spec` puts `npc` on `road_bwd`, performing a
+    /// `Right` lane change on the *same* YAML under both coordinate systems;
+    /// the two must move it the same way in the world.
     #[test]
     fn test_backward_actor_lane_change_direction_matches_across_coordinate_systems() {
         let cartesian_delta =
             backward_lane_change_delta(crate::dsl::types::CoordinateSystem::Cartesian);
         // A backward actor's "Right" is the opposite road-frame direction,
         // so this must be a *decrease* in lane index (one `lane_width` of
-        // -3.5 m), not an increase.
+        // -3.5 m in the world `y`), not an increase.
         assert!(
             (cartesian_delta - (-3.5)).abs() < 1e-6,
             "cartesian: backward actor's Right lane change should step lane index down \

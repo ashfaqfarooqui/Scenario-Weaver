@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::dsl::types::{ConstraintMode, ScenarioSpec};
+use crate::dsl::types::{ActorRole, ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 
@@ -34,12 +34,30 @@ pub trait ScenarioModel: Send + Sync {
     /// check, the default safety set and the encoder read this map. Validation rejects a
     /// road whose lane graph does not have each of these paths.
     ///
-    /// The default puts each actor on the forward path of the straight road,
-    /// [`crate::road::STRAIGHT_FWD`].
+    /// The default gives each actor the path of its direction of travel on the straight
+    /// road (D8 (c)): a vehicle that starts in a backward lane gets
+    /// [`crate::road::STRAIGHT_BWD`], and each other actor gets
+    /// [`crate::road::STRAIGHT_FWD`]. A pedestrian crosses the road and gets `road_fwd`,
+    /// because the pedestrian atoms read `d` on the cross-section of `road_fwd`. A lane change
+    /// does not change the path: an ego that overtakes in the oncoming lane stays on
+    /// `road_fwd`.
     fn actor_paths(&self, spec: &ScenarioSpec) -> BTreeMap<String, crate::road::PathId> {
+        let graph = crate::road::lane_graph(spec).ok();
         spec.actors
             .iter()
-            .map(|a| (a.id.clone(), crate::road::STRAIGHT_FWD.to_string()))
+            .map(|a| {
+                let backward = a.role != ActorRole::Pedestrian
+                    && graph
+                        .as_ref()
+                        .and_then(|g| g.lane(&a.lane.to_string()))
+                        .is_some_and(|lane| lane.direction == crate::road::Direction::Backward);
+                let path = if backward {
+                    crate::road::STRAIGHT_BWD
+                } else {
+                    crate::road::STRAIGHT_FWD
+                };
+                (a.id.clone(), path.to_string())
+            })
             .collect()
     }
 
@@ -134,17 +152,9 @@ pub trait ScenarioModel: Send + Sync {
 /// `test_lane_direction_consistency` and `test_narrow_rural_road` both went UNSAT before
 /// this guard.
 ///
-/// `direction` is the shared travel direction of the pair, `+1` or `-1`. The comparisons
-/// are made in the raw `+x` frame, matching `compute_validation_metrics`, so for a pair
-/// travelling in `-x` the *physically* following ego is the one at the larger `x` and the
-/// roles swap.
-fn cut_in_conflict(
-    ego_id: &str,
-    npc_id: &str,
-    ego_lane: usize,
-    target_lane: usize,
-    direction: i32,
-) -> LTLFormula {
+/// The two actors travel in one direction, thus they are on one path, and `Approaching`
+/// compares `s` in the direction of travel. The ego is the follower on each path (D8 (c)).
+fn cut_in_conflict(ego_id: &str, npc_id: &str, ego_lane: usize, target_lane: usize) -> LTLFormula {
     if target_lane != ego_lane {
         return LTLFormula::True;
     }
@@ -158,16 +168,10 @@ fn cut_in_conflict(
         lane: LaneRef::Index(ego_lane),
     }));
 
-    let (follower, leader) = if direction >= 0 {
-        (ego_id, npc_id)
-    } else {
-        (npc_id, ego_id)
-    };
-
     both_in_lane
         .implies(LTLFormula::Atom(Proposition::Approaching {
-            follower: follower.to_string(),
-            leader: leader.to_string(),
+            follower: ego_id.to_string(),
+            leader: npc_id.to_string(),
         }))
         .always()
 }

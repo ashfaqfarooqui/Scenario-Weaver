@@ -599,10 +599,10 @@ fn per_actor(
     }))
 }
 
-/// One sample per actor pair per step.
+/// One sample per actor pair per step, for each step at which `slack` gives a value.
 fn per_pair(
     scenario: &Scenario,
-    slack: impl Fn(&State, &State) -> f64,
+    slack: impl Fn(&State, &State) -> Option<f64>,
     describe: impl Fn(&State, &State) -> String,
 ) -> Option<Worst> {
     let actors = &scenario.actors;
@@ -610,20 +610,68 @@ fn per_pair(
         let slack = &slack;
         let describe = &describe;
         actors.iter().skip(i + 1).flat_map(move |a2| {
-            a1.states.iter().zip(&a2.states).map(move |(s1, s2)| {
-                (
-                    slack(s1, s2),
-                    format!(
-                        "{}-{} at t={:.2}s: {}",
-                        a1.id,
-                        a2.id,
-                        s1.time,
-                        describe(s1, s2)
-                    ),
-                )
-            })
+            a1.states
+                .iter()
+                .zip(&a2.states)
+                .filter_map(move |(s1, s2)| {
+                    Some((
+                        slack(s1, s2)?,
+                        format!(
+                            "{}-{} at t={:.2}s: {}",
+                            a1.id,
+                            a2.id,
+                            s1.time,
+                            describe(s1, s2)
+                        ),
+                    ))
+                })
         })
     }))
+}
+
+/// The path of an actor on the straight road that travels in `+x`.
+pub const ROAD_FWD: &str = "road_fwd";
+/// The path of an actor on the straight road that travels in `-x`, from `x = L`. On it
+/// `s = L - x` and `d = -y`.
+pub const ROAD_BWD: &str = "road_bwd";
+
+/// The path values `(s, s_dot, d)` of one actor.
+type PathValues = (f64, f64, f64);
+
+/// The path values of the states `s1` and `s2` on one frame, the frame of the path of `s1`.
+/// `None` for a pair with no shared frame, and for a state with no path frame
+/// (`check_path_frame` reports it).
+///
+/// This is the map of the crate (`PairFrame` and `measures::on_one_frame_f64`), for the
+/// relations that the paths of a scenario tell without the lane graph:
+///
+/// - one path (`Parallel`, offset 0): the values do not change;
+/// - [`ROAD_FWD`] and [`ROAD_BWD`] (`Opposing`, the length `L` of the road): `s2` becomes
+///   `L - s2`, `s_dot2` becomes `-s_dot2` and `d2` becomes `-d2`;
+/// - each other pair of paths: `None`. On the T-junction such a pair is `Crossing` or has no
+///   relation, and the validator gives it no pair check either (SWJ-54). No junction scenario
+///   type accepts the pair bounds that read this map.
+fn on_one_frame(scenario: &Scenario, s1: &State, s2: &State) -> Option<[PathValues; 2]> {
+    let (f1, f2) = (s1.frenet.as_ref()?, s2.frenet.as_ref()?);
+    let a = (f1.s, f1.s_dot, f1.d);
+    let b = (f2.s, f2.s_dot, f2.d);
+    if f1.path == f2.path {
+        return Some([a, b]);
+    }
+    let opposing = matches!(
+        (f1.path.as_str(), f2.path.as_str()),
+        (ROAD_FWD, ROAD_BWD) | (ROAD_BWD, ROAD_FWD)
+    );
+    if !opposing {
+        return None;
+    }
+    let RoadSpec::Straight(road) = &scenario.road else {
+        return None;
+    };
+    let length = road
+        .road_length
+        .expect("the extraction writes the length of a straight road");
+    Some([a, (length - f2.s, -f2.s_dot, -f2.d)])
 }
 
 /// The acceleration of `state` along its path: `s_ddot`, or the world `ax` with no path frame.
@@ -647,9 +695,27 @@ fn check_per_step_constraint_modes(
     let modes = &spec.constraint_modes;
     // The speed along the path, as the encoder bounds it (`s_dot = vx` on the straight road).
     let speed = |s: &State| path_speed(s).abs();
-    let relative_speed = |s1: &State, s2: &State| (path_speed(s1) - path_speed(s2)).abs();
-    let dx = |s1: &State, s2: &State| (s1.position().x - s2.position().x).abs();
-    let dy = |s1: &State, s2: &State| (s1.position().y - s2.position().y).abs();
+    // The pair values on one frame (`on_one_frame`). A pair with no shared frame gets no
+    // sample: the encoder does not bound it, as the validator does not check it.
+    let relative_speed = |s1: &State, s2: &State| {
+        let [(_, v1, _), (_, v2, _)] = on_one_frame(scenario, s1, s2)?;
+        Some((v1 - v2).abs())
+    };
+    let dx_dy = |s1: &State, s2: &State| {
+        let [(x1, _, y1), (x2, _, y2)] = on_one_frame(scenario, s1, s2)?;
+        Some(((x1 - x2).abs(), (y1 - y2).abs()))
+    };
+    // With no pair on one frame (each pair crosses, SWJ-54), the encoder asserts no pair
+    // bound and the validator measures none. Then the two pair fields have nothing to judge.
+    let actors = &scenario.actors;
+    let has_pair_on_one_frame = actors.iter().enumerate().any(|(i, a1)| {
+        actors.iter().skip(i + 1).any(|a2| {
+            a1.states
+                .iter()
+                .zip(&a2.states)
+                .any(|(s1, s2)| on_one_frame(scenario, s1, s2).is_some())
+        })
+    });
 
     if let Some(vmax) = spec.max_velocity {
         let worst = per_actor(
@@ -683,25 +749,36 @@ fn check_per_step_constraint_modes(
             worst,
         );
     }
-    if let Some(dvmax) = spec.max_relative_velocity {
+    if let Some(dvmax) = spec.max_relative_velocity.filter(|_| has_pair_on_one_frame) {
         let worst = per_pair(
             scenario,
-            |s1, s2| dvmax - relative_speed(s1, s2),
-            |s1, s2| format!("|s_dot1 - s_dot2| = {:.9}", relative_speed(s1, s2)),
+            |s1, s2| Some(dvmax - relative_speed(s1, s2)?),
+            |s1, s2| {
+                format!(
+                    "|s_dot1 - s_dot2| = {:.9}",
+                    relative_speed(s1, s2).unwrap_or(f64::NAN)
+                )
+            },
         );
         let bound = format!("|s_dot1 - s_dot2| <= {dvmax} m/s");
         let mode = modes.max_relative_velocity();
         judge(scenario, out, "max_relative_velocity", mode, &bound, worst);
     }
-    if let Some(dmin) = spec.min_lateral_distance {
+    if let Some(dmin) = spec.min_lateral_distance.filter(|_| has_pair_on_one_frame) {
         // The guarded bound `|dx| < W  =>  |dy| >= d` is the box
         // `|dx| >= W  OR  |dy| >= d`, so its slack is the larger of the two
         // margins. A breach needs both `|dx| < W` and `|dy| < d`.
         let window = lateral_relevance_window(spec);
         let worst = per_pair(
             scenario,
-            |s1, s2| (dx(s1, s2) - window).max(dy(s1, s2) - dmin),
-            |s1, s2| format!("|dx| = {:.9}, |dy| = {:.9}", dx(s1, s2), dy(s1, s2)),
+            |s1, s2| {
+                let (dx, dy) = dx_dy(s1, s2)?;
+                Some((dx - window).max(dy - dmin))
+            },
+            |s1, s2| {
+                let (dx, dy) = dx_dy(s1, s2).unwrap_or((f64::NAN, f64::NAN));
+                format!("|dx| = {dx:.9}, |dy| = {dy:.9}")
+            },
         );
         let bound = format!("|dx| < {window} m => |dy| >= {dmin} m");
         let mode = modes.min_lateral_distance();
@@ -930,9 +1007,10 @@ fn check_pedestrian_constraint_modes(
 /// Every actor stays on the road surface, and the discrete `lane` it is
 /// recorded in matches where it actually is.
 ///
-/// The check reads `d` of the path frame. Lane `i` of the path is the band
-/// `d ∈ [i·w, (i+1)·w]`. On the straight road `d = y`, and
-/// [`Invariant::PathFrame`] checks that. Below, `py` means `d`.
+/// The check reads `d` of the path frame. Lane `i` of [`ROAD_FWD`] is the band
+/// `d ∈ [i·w, (i+1)·w]`, and lane `i` of [`ROAD_BWD`] is the band
+/// `d ∈ [-(i+1)·w, -i·w]`. On `road_fwd` `d = y`, on `road_bwd` `d = -y`, and
+/// [`Invariant::PathFrame`] checks that. Below, `py` means `d` on `road_fwd`.
 ///
 /// The lane-centre form `|py − lane·w − w/2| ≤ w/2` is the relation finding H2
 /// proposes: `lane` must follow where the actor is. A `lane` pinned on a
@@ -981,7 +1059,13 @@ fn check_containment(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vio
             let Some(frenet) = &st.frenet else {
                 continue;
             };
-            let d = frenet.d;
+            // `d` as on `road_fwd`: the bands of `road_bwd` are the bands of `road_fwd`
+            // with the sign of `d` changed.
+            let d = if frenet.path == ROAD_BWD {
+                -frenet.d
+            } else {
+                frenet.d
+            };
             let lane = st.lane();
             let at = format!("{} at t={:.2}s", traj.id, st.time);
 
@@ -1158,10 +1242,11 @@ fn path_speed(state: &State) -> f64 {
 /// up as a disagreement here. That file sits between the solver and every
 /// exporter and is otherwise covered only by its own inline unit tests.
 ///
-/// The gap and the TTC are measured from the path frame (`s`, `d`), for each
-/// pair of actors on one path. On the straight road every actor is on the path
-/// `"road"`, with `s = x` and `d = y`. A pair on two paths has no gap and no
-/// TTC. On the T-junction such a pair has a PET instead: [`check_pet_agreement`].
+/// The gap and the TTC are measured from the path frame (`s`, `s_dot`, `d`) of the
+/// pair on one frame ([`on_one_frame`]): a pair on one path, and a pair on
+/// [`ROAD_FWD`] and [`ROAD_BWD`] (`Opposing`). A pair on two other paths has no gap
+/// and no TTC. On the T-junction such a pair has a PET instead:
+/// [`check_pet_agreement`].
 fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     let mut min_ttc: Option<f64> = None;
     let mut min_distance: Option<f64> = None;
@@ -1171,12 +1256,11 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
             let steps = a1.states.len().min(a2.states.len());
             for t in 0..steps {
                 // A state with no path frame is reported by `check_path_frame`.
-                let (Some(s1), Some(s2)) = (&a1.states[t].frenet, &a2.states[t].frenet) else {
+                let Some([(s1, s_dot1, d1), (s2, s_dot2, d2)]) =
+                    on_one_frame(scenario, &a1.states[t], &a2.states[t])
+                else {
                     continue;
                 };
-                if s1.path != s2.path {
-                    continue;
-                }
                 let (lane1, lane2) = (a1.states[t].lane(), a2.states[t].lane());
                 // The library's own `f64` twin of
                 // `encoder_utils::encode_same_lane_constraint`, which is what
@@ -1191,20 +1275,20 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
                 // catch the extractor disagreeing with the encoder, so writing
                 // out a third copy of the predicate here would make it a test
                 // of whether three hand-copies of one formula still match.
-                let same_lane = same_lane_f64(lane1, lane2, s1.d, s2.d, spec.get_lane_width());
+                let same_lane = same_lane_f64(lane1, lane2, d1, d2, spec.get_lane_width());
                 if !same_lane {
                     continue;
                 }
-                let distance = (s1.s - s2.s).abs();
+                let distance = (s1 - s2).abs();
                 min_distance = Some(min_distance.map_or(distance, |m: f64| m.min(distance)));
 
                 // Mirrors the encoder: the actor behind must be closing on the
                 // actor ahead by more than `epsilon` for TTC to be defined.
                 let epsilon = 0.01;
-                let rel_vel = if s1.s > s2.s {
-                    s2.s_dot - s1.s_dot
-                } else if s2.s > s1.s {
-                    s1.s_dot - s2.s_dot
+                let rel_vel = if s1 > s2 {
+                    s_dot2 - s_dot1
+                } else if s2 > s1 {
+                    s_dot1 - s_dot2
                 } else {
                     continue;
                 };

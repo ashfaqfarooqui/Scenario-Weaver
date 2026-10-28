@@ -4,7 +4,7 @@
 //! ahead of ego vehicle in left lane (lane 0), and eventually
 //! changes lanes to cut in front of the ego vehicle.
 
-use crate::dsl::types::{LaneChangeDirection, ScenarioSpec};
+use crate::dsl::types::ScenarioSpec;
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::scenarios::ScenarioModel;
@@ -89,16 +89,14 @@ impl CutInRightModel {
 
         let initial_lane = npc.lane;
 
-        // Compute actual final target lane by accumulating all lane change deltas.
-        // For backward actors (direction=-1), Right means lane-1 and Left means lane+1
-        // (relative to road frame). Must match the kinematics encoder.
+        // Compute actual final target lane by accumulating all lane change deltas. The
+        // delta comes from the path of the NPC, as in the kinematics encoder
+        // (`LateralFrame::lane_change_delta`).
+        let frame = crate::solver::encoder_utils::actor_lateral_frame(spec, &npc.id);
         let total_delta: i64 = npc
             .lane_changes
             .iter()
-            .map(|lc| match lc.direction {
-                LaneChangeDirection::Left => -(npc.direction as i64),
-                LaneChangeDirection::Right => npc.direction as i64,
-            })
+            .map(|lc| frame.map_or(0, |frame| frame.lane_change_delta(lc.direction)))
             .sum();
         let target_lane = (initial_lane as i64 + total_delta).max(0) as usize;
 
@@ -133,7 +131,6 @@ impl CutInRightModel {
             npc_id,
             ego.lane,
             target_lane,
-            npc.direction,
         ))
     }
 }

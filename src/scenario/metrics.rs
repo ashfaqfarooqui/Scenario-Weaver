@@ -31,7 +31,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         use crate::dsl::types::ActorRole;
 
         // Get RoadSpec from ScenarioSpec (required, should always exist after validation)
-        let road = self
+        let mut road = self
             .spec
             .road
             .as_ref()
@@ -41,6 +41,19 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 )
             })?
             .clone();
+        // The scenario gives the length that the paths have (the `length` of the `Opposing`
+        // relation). The world map of `road_bwd` reads it (`path_state_to_world`). A parsed
+        // spec has the length already.
+        if let RoadSpec::Straight(straight) = &mut road {
+            if straight.road_length.is_none() {
+                let relation = self
+                    .road_graph()
+                    .relation(crate::road::STRAIGHT_FWD, crate::road::STRAIGHT_BWD);
+                if let Some(PairRelation::Opposing { length }) = relation {
+                    straight.road_length = Some(*length);
+                }
+            }
+        }
 
         let mut scenario = crate::scenario::model::Scenario::new(
             self.spec.scenario_type.to_string(),

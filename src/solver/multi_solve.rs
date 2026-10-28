@@ -19,7 +19,8 @@ use crate::solver::backend::{
     OptimizationTarget as BackendOptimizationTarget, OptimizerBackend, Z3Backend,
 };
 use crate::solver::diversity::{DimensionKind, DiversityPlan, StratumBound};
-use crate::solver::encoder_utils::real_from_f64;
+use crate::solver::encoder::EncoderAccessor;
+use crate::solver::encoder_utils::{position_on_path, real_from_f64};
 use crate::solver::{GenericEncoder, Z3Encoder};
 use z3::ast::{Bool, Real};
 use z3::{Config, SatResult};
@@ -315,17 +316,32 @@ fn solve_with_ladder(
 ///
 /// Reuses the path accessors `get_s` and `get_s_dot` of the encoder rather than reaching into
 /// a backend. They give the same variables in the Cartesian and the bicycle encoder.
+///
+/// A position cell is in the units of the YAML `position`, thus it goes to the path of the
+/// actor first, as the start position does ([`position_on_path`]). On `road_bwd` the cell
+/// `[lo, hi]` of `x` is the cell `[L - hi, L - lo]` of `s`.
 fn assert_strata<B: Z3Backend + 'static>(encoder: &mut GenericEncoder<B>, strata: &[StratumBound]) {
     for stratum in strata {
         // Cloned out of the encoder first: the accessors borrow it immutably and
         // `assert_constraint` needs it mutably.
-        let var = match stratum.kind {
-            DimensionKind::LongitudinalPosition => encoder.get_s(&stratum.actor_id, 0).clone(),
-            DimensionKind::LongitudinalVelocity => encoder.get_s_dot(&stratum.actor_id, 0).clone(),
+        let (var, (lo, hi)) = match stratum.kind {
+            DimensionKind::LongitudinalPosition => (
+                encoder.get_s(&stratum.actor_id, 0).clone(),
+                position_on_path(
+                    encoder.road_graph(),
+                    encoder.actor_path(&stratum.actor_id),
+                    stratum.lo,
+                    stratum.hi,
+                ),
+            ),
+            DimensionKind::LongitudinalVelocity => (
+                encoder.get_s_dot(&stratum.actor_id, 0).clone(),
+                (stratum.lo, stratum.hi),
+            ),
         };
 
-        let lo = real_from_f64(stratum.lo);
-        let hi = real_from_f64(stratum.hi);
+        let lo = real_from_f64(lo);
+        let hi = real_from_f64(hi);
         let cell = Bool::and(&[&var.ge(&lo), &var.le(&hi)]);
         encoder.assert_constraint(&cell);
     }
@@ -721,6 +737,66 @@ mod tests {
                 different,
                 "Scenarios should have different initial conditions"
             );
+        }
+    }
+
+    /// The strata of an actor on `road_bwd` are cells of its YAML `position` (the world `x`)
+    /// and of its speed. `assert_strata` maps a position cell `[lo, hi]` to `[L - hi, L - lo]`
+    /// of `s` on `road_bwd`, as the start position is mapped. Thus each scenario starts the
+    /// oncoming actor inside the world cell and the speed cell that the plan gives it.
+    #[test]
+    fn strata_of_a_backward_actor_are_cells_of_its_world_position_and_speed() {
+        use crate::dsl::types::ValueOrRange;
+        use crate::test_support::{actor, road, spec};
+        let npc = crate::dsl::types::ActorSpec {
+            direction: -1,
+            ..actor(
+                "npc",
+                ActorRole::Npc,
+                1,
+                ValueOrRange::Range([150.0, 180.0]),
+                ValueOrRange::Range([10.0, 14.0]),
+            )
+        };
+        let ego = actor(
+            "ego",
+            ActorRole::Ego,
+            0,
+            ValueOrRange::Value(0.0),
+            ValueOrRange::Value(12.0),
+        );
+        let spec = ScenarioSpec {
+            road: Some(road(vec![1, -1])),
+            num_scenarios: 3,
+            ..spec(crate::dsl::types::ScenarioType::HeadOn, vec![ego, npc])
+        };
+        let seed = crate::solver::diversity::DEFAULT_DIVERSITY_SEED;
+        let plan = DiversityPlan::new(&spec, 3, seed);
+        let scenarios = generate_scenarios(
+            &spec,
+            &LTLFormula::True,
+            3,
+            seed,
+            None::<fn(usize, &Scenario) -> Result<()>>,
+        )
+        .unwrap();
+        assert_eq!(scenarios.len(), 3);
+
+        for (i, scenario) in scenarios.iter().enumerate() {
+            let start = &scenario.get_actor("npc").unwrap().states[0];
+            for stratum in plan.strata_for(i, 0) {
+                let value = match stratum.kind {
+                    DimensionKind::LongitudinalPosition => start.position().x,
+                    DimensionKind::LongitudinalVelocity => -start.velocity().vx,
+                };
+                assert!(
+                    stratum.lo - 1e-6 <= value && value <= stratum.hi + 1e-6,
+                    "scenario {i}: npc {:?} = {value} is outside its cell [{}, {}]",
+                    stratum.kind,
+                    stratum.lo,
+                    stratum.hi
+                );
+            }
         }
     }
 
