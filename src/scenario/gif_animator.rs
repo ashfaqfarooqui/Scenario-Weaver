@@ -604,19 +604,27 @@ impl<'a> GifAnimator<'a> {
     /// The actors to circle at `frame_idx`: one entry for each actor of each
     /// violation that the frame shows. A frame shows the violations with a step
     /// after the previous drawn frame, up to and including its own step. The
-    /// first frame shows the violations at its own step. An actor matches a
-    /// violation only if its ID is equal to one of the actor IDs of the violation.
+    /// first frame shows the violations at its own step. The last drawn frame
+    /// also shows the violations with a step after it, up to the last step of the
+    /// scenario. An actor matches a violation only if its ID is equal to one of
+    /// the actor IDs of the violation.
     fn violation_actors_at(&self, frame_idx: usize) -> Vec<&ActorTrajectory> {
         let time_step = self.scenario.time_step;
         let first_step = frame_idx
             .checked_sub(self.config.frame_skip)
             .map(|prev| prev + 1);
         let first_step = first_step.unwrap_or(frame_idx);
+        let is_last_drawn = frame_idx + self.config.frame_skip >= self.config.num_frames;
+        let last_step = if is_last_drawn {
+            self.config.num_frames - 1
+        } else {
+            frame_idx
+        };
         let mut marked = Vec::new();
 
         for violation in &self.scenario.validation.violations {
             let step = (violation.time / time_step).round();
-            if step >= first_step as f64 && step <= frame_idx as f64 {
+            if step >= first_step as f64 && step <= last_step as f64 {
                 for actor in &self.scenario.actors {
                     if violation.actors.contains(&actor.id) && frame_idx < actor.states.len() {
                         marked.push(actor);
@@ -899,41 +907,51 @@ mod tests {
         assert!(animator.violation_actors_at(1).is_empty());
     }
 
-    /// A scenario longer than 5 s draws every second step. A violation at a
-    /// step that the GIF skips shows on the next drawn frame, and only there.
+    /// A scenario longer than 5 s draws every second step (here the steps 0, 2
+    /// and 4 of 6). A violation at a step that the GIF skips shows on the next
+    /// drawn frame, and only there. A violation at the odd last step has no next
+    /// frame, so the last drawn frame shows it.
     #[test]
     fn test_violation_at_a_skipped_step_shows_on_the_next_drawn_frame() {
-        let mut scenario = create_test_scenario();
-        scenario.duration = 6.0;
-        for actor in &mut scenario.actors {
-            let first = actor.states[0].clone();
-            actor.states = (0..6)
-                .map(|step| State {
-                    time: step as f64,
-                    ..first.clone()
-                })
-                .collect();
-        }
-        let violation = Violation {
-            time: 3.0,
-            actors: vec!["ego".to_string(), "npc".to_string()],
-            kind: ViolationKind::Distance,
-            message: "Distance violation at t=3.0s: ego-npc: 2.00m < 5.00m".to_string(),
-        };
-        scenario.validation.safety_violations = vec![violation.to_string()];
-        scenario.validation.violations = vec![violation];
+        let both = ["ego", "npc"];
+        // (violation time, frame index, actors circled)
+        let rows: [(f64, usize, &[&str]); 5] = [
+            (3.0, 2, &[]),
+            (3.0, 4, &both),
+            (5.0, 2, &[]),
+            (5.0, 4, &both),
+            (4.0, 4, &both),
+        ];
+        for (time, frame_idx, expected) in rows {
+            let mut scenario = create_test_scenario();
+            scenario.duration = 6.0;
+            for actor in &mut scenario.actors {
+                let first = actor.states[0].clone();
+                actor.states = (0..6)
+                    .map(|step| State {
+                        time: step as f64,
+                        ..first.clone()
+                    })
+                    .collect();
+            }
+            let violation = Violation {
+                time,
+                actors: vec!["ego".to_string(), "npc".to_string()],
+                kind: ViolationKind::Distance,
+                message: format!("Distance violation at t={time:.1}s: ego-npc: 2.00m < 5.00m"),
+            };
+            scenario.validation.safety_violations = vec![violation.to_string()];
+            scenario.validation.violations = vec![violation];
 
-        let animator = GifAnimator::new(&scenario, Resolution::Medium).unwrap();
-        assert_eq!(animator.config.frame_skip, 2);
-        let marked_at = |frame_idx: usize| -> Vec<&str> {
-            animator
+            let animator = GifAnimator::new(&scenario, Resolution::Medium).unwrap();
+            assert_eq!(animator.config.frame_skip, 2);
+            let marked: Vec<&str> = animator
                 .violation_actors_at(frame_idx)
                 .iter()
                 .map(|a| a.id.as_str())
-                .collect()
-        };
-        assert!(marked_at(2).is_empty());
-        assert_eq!(marked_at(4), ["ego", "npc"]);
+                .collect();
+            assert_eq!(marked, expected, "violation at t={time}, frame {frame_idx}");
+        }
     }
 
     /// Decodes the GIF with the `gif` crate (docs.rs/gif/0.14, `DecodeOptions::read_info`).
