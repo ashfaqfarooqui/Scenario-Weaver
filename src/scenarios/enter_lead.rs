@@ -52,15 +52,8 @@ impl ScenarioModel for EnterLeadModel {
         let npc = spec.npcs()[0];
         let (ego_id, npc_id) = (ego.id.as_str(), npc.id.as_str());
 
-        // The lane of the NPC after all its lane changes. The delta comes from the path of
-        // the NPC, as in the kinematics encoder (`LateralFrame::lane_change_delta`).
-        let frame = crate::solver::encoder_utils::actor_lateral_frame(spec, &npc.id);
-        let total_delta: i64 = npc
-            .lane_changes
-            .iter()
-            .map(|lc| frame.map_or(0, |frame| frame.lane_change_delta(lc.direction)))
-            .sum();
-        let target_lane = (npc.lane as i64 + total_delta).max(0) as usize;
+        // The lane of the NPC after all its lane changes.
+        let target_lane = crate::scenarios::lane_after_changes(spec, npc, npc.lane_changes.len());
 
         let in_lane = |actor: &str, lane: usize| {
             LTLFormula::Atom(Proposition::InLane {
