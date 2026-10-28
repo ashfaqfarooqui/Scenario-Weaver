@@ -530,3 +530,28 @@ fn svg_legend_does_not_cover_a_trajectory_point() {
         }
     }
 }
+
+/// The SVG draws each vehicle at the first and the last step, and also at a fixed time
+/// interval between them. A lane change in the middle of `cut_in_left` shows as a turned
+/// rectangle of the NPC. The intermediate rectangles are in the group `trail_<actor id>`.
+#[test]
+fn svg_draws_the_npc_between_the_first_and_the_last_step() {
+    let yaml = std::fs::read_to_string("examples/cut_in_left.yaml").expect("the example");
+    let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
+    let svg = export_scenario_to_svg(&scenario).expect("SVG");
+
+    let trail = svg
+        .split("id=\"trail_npc\"")
+        .nth(1)
+        .and_then(|rest| rest.split("</g>").next())
+        .expect("the trail group of the NPC");
+    // The example lasts 10 s and the interval is 2 s: the steps at 2, 4, 6 and 8 s.
+    assert_eq!(trail.matches("<polygon").count(), 4);
+
+    let ego_trail = svg
+        .split("id=\"trail_ego\"")
+        .nth(1)
+        .and_then(|rest| rest.split("</g>").next())
+        .expect("the trail group of the ego");
+    assert_eq!(ego_trail.matches("<polygon").count(), 4);
+}

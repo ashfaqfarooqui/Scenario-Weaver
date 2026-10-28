@@ -8,7 +8,7 @@ use super::visualization_common::{
     Projection, ViewportBounds, ZONE_OPACITY,
 };
 use crate::error::Result;
-use crate::scenario::model::{Scenario, State};
+use crate::scenario::model::{ActorTrajectory, Scenario, State};
 use std::fmt::Write;
 use svg::node::element::{
     Circle, ClipPath, Definitions, Group, Line, Path, Polygon, Rectangle, TSpan, Text,
@@ -45,6 +45,12 @@ const COLOR_TEXT: &str = visualization_common::COLOR_TEXT.hex;
 const COLOR_BACKGROUND: &str = visualization_common::COLOR_BACKGROUND.hex;
 
 // Vehicle dimensions (in pixels) — shared with the GIF animator.
+/// The time between two faded vehicle rectangles, in seconds. At 2 s a 10 s scenario has four
+/// middle rectangles for each vehicle, enough to show a lane change and not so many that the
+/// rectangles of a slow vehicle cover each other.
+const TRAIL_INTERVAL: f64 = 2.0;
+/// The opacity of a middle rectangle.
+const TRAIL_OPACITY: f64 = 0.3;
 const VEHICLE_WIDTH: f64 = visualization_common::VEHICLE_WIDTH as f64;
 
 /// The font size of an actor label, in pixels.
@@ -532,7 +538,37 @@ impl<'a> SvgVisualizer<'a> {
         document.add(group)
     }
 
-    /// Add vehicle markers at initial and final positions
+    /// The faded rectangles of one vehicle at each multiple of `TRAIL_INTERVAL` between the
+    /// first and the last step. The state used is the one nearest in time. A multiple that is
+    /// less than half a step from the last time is not drawn: the last rectangle covers it.
+    fn vehicle_trail(&self, actor: &ActorTrajectory, color: &str) -> Option<Group> {
+        let first = actor.states.first()?;
+        let last = actor.states.last()?;
+        let mut trail = Group::new().set("id", format!("trail_{}", actor.id));
+        let mut count = 0;
+        let mut time = first.time + TRAIL_INTERVAL;
+        while time < last.time {
+            let state = actor
+                .states
+                .iter()
+                .min_by(|a, b| (a.time - time).abs().total_cmp(&(b.time - time).abs()))?;
+            if state.time > first.time && state.time < last.time {
+                let (svg_x, svg_y) = self.transform_coords(state.position().x, state.position().y);
+                trail = trail.add(
+                    self.vehicle_shape(svg_x, svg_y, state)
+                        .set("fill", color)
+                        .set("stroke", COLOR_TEXT)
+                        .set("stroke-width", 1)
+                        .set("opacity", TRAIL_OPACITY),
+                );
+                count += 1;
+            }
+            time += TRAIL_INTERVAL;
+        }
+        (count > 0).then_some(trail)
+    }
+
+    /// Add vehicle markers at initial and final positions, and faded markers between them
     fn add_vehicles(&self, document: Document) -> Document {
         let mut group = Group::new().set("id", "vehicles");
 
@@ -540,6 +576,12 @@ impl<'a> SvgVisualizer<'a> {
             let color = self.get_actor_color(&actor.role.to_string());
             let is_pedestrian = visualization_common::classify_actor(&actor.role.to_string())
                 == ActorVisualRole::Pedestrian;
+
+            if !is_pedestrian {
+                if let Some(trail) = self.vehicle_trail(actor, color) {
+                    group = group.add(trail);
+                }
+            }
 
             // Initial position
             if let Some(first_state) = actor.states.first() {
