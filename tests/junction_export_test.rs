@@ -555,3 +555,50 @@ fn svg_draws_the_npc_between_the_first_and_the_last_step() {
         .expect("the trail group of the ego");
     assert_eq!(ego_trail.matches("<polygon").count(), 4);
 }
+
+/// Two actors that end near each other must not have end labels that cover each other. The box of
+/// a label is estimated from the font size and the text length. On `cut_in_left` the labels of
+/// the ego and the NPC once overlapped at the end of the trajectories.
+#[test]
+fn svg_end_labels_do_not_overlap() {
+    for name in ["cut_in_left", "turn_across_path_pet_violate"] {
+        let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
+        let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
+        let svg = export_scenario_to_svg(&scenario).expect("SVG");
+
+        let mut boxes: Vec<(String, f64, f64, f64, f64)> = Vec::new();
+        for text in svg.split("<text ").skip(1) {
+            let text = format!("<text {text}");
+            let content = text
+                .split('>')
+                .nth(1)
+                .and_then(|rest| rest.split('<').next())
+                .expect("the text content")
+                .trim();
+            if !content.contains("(t=") {
+                continue;
+            }
+            // The space before the name: `font-family="` also ends in `y="`.
+            let x = attribute(&text, "<text", " x");
+            let y = attribute(&text, "<text", " y");
+            let size = attribute(&text, "<text", "font-size");
+            // Bold Arial: about 0.6 em for each character. The anchor is the middle.
+            let width = content.chars().count() as f64 * 0.6 * size;
+            boxes.push((
+                content.to_string(),
+                x - width / 2.0,
+                y - size,
+                x + width / 2.0,
+                y,
+            ));
+        }
+        let ends: Vec<_> = boxes.iter().filter(|b| !b.0.contains("(t=0)")).collect();
+        assert!(ends.len() >= 2, "{name}: fewer than two end labels");
+        for (i, a) in ends.iter().enumerate() {
+            for b in &ends[i + 1..] {
+                let overlap = a.1 < b.3 && b.1 < a.3 && a.2 < b.4 && b.2 < a.4;
+                assert!(!overlap, "{name}: the labels {} and {} overlap", a.0, b.0);
+            }
+        }
+    }
+}

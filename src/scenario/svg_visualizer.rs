@@ -56,6 +56,36 @@ const VEHICLE_WIDTH: f64 = visualization_common::VEHICLE_WIDTH as f64;
 /// The font size of an actor label, in pixels.
 const LABEL_FONT_SIZE: f64 = 13.0;
 
+/// The box `(x0, y0, x1, y1)` of an actor label with the anchor `(x, y)`. The estimate uses about
+/// 0.6 em for each character of a bold sans-serif font, and the anchor is the middle of the text.
+fn label_box(text: &str, x: f64, y: f64) -> (f64, f64, f64, f64) {
+    let width = text.chars().count() as f64 * 0.6 * LABEL_FONT_SIZE;
+    (x - width / 2.0, y - LABEL_FONT_SIZE, x + width / 2.0, y)
+}
+
+/// Move each label down until its box does not overlap the box of a label placed before it.
+/// A label that overlaps nothing keeps its place. The input is `(text, x, y)`.
+fn separate_labels(labels: Vec<(String, f64, f64)>) -> Vec<(String, f64, f64)> {
+    let mut placed: Vec<(String, f64, f64)> = Vec::new();
+    for (text, x, mut y) in labels {
+        loop {
+            let (ax0, ay0, ax1, ay1) = label_box(&text, x, y);
+            let lowest_overlap = placed
+                .iter()
+                .map(|(other, ox, oy)| label_box(other, *ox, *oy))
+                .filter(|&(bx0, by0, bx1, by1)| ax0 < bx1 && bx0 < ax1 && ay0 < by1 && by0 < ay1)
+                .map(|(_, _, _, by1)| by1)
+                .reduce(f64::max);
+            match lowest_overlap {
+                Some(bottom) => y += bottom - ay0 + 1.0,
+                None => break,
+            }
+        }
+        placed.push((text, x, y));
+    }
+    placed
+}
+
 /// An actor label: light text with a dark outline, so that it is readable on the road and on the
 /// background.
 fn actor_label(text: String, x: f64, y: f64) -> Text {
@@ -571,6 +601,8 @@ impl<'a> SvgVisualizer<'a> {
     /// Add vehicle markers at initial and final positions, and faded markers between them
     fn add_vehicles(&self, document: Document) -> Document {
         let mut group = Group::new().set("id", "vehicles");
+        // The end labels of all actors, placed together so that no two overlap.
+        let mut end_labels: Vec<(String, f64, f64)> = Vec::new();
 
         for actor in &self.scenario.actors {
             let color = self.get_actor_color(&actor.role.to_string());
@@ -644,12 +676,11 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(circle);
 
                     // Label
-                    let label = actor_label(
+                    end_labels.push((
                         format!("{} (t={:.1})", actor.id, last_state.time),
                         svg_x,
                         svg_y + VEHICLE_WIDTH / 2.0 + 15.0,
-                    );
-                    group = group.add(label);
+                    ));
                 } else {
                     // Vehicle rendered as rectangle
                     let rect = self
@@ -662,14 +693,17 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(rect);
 
                     // Label
-                    let label = actor_label(
+                    end_labels.push((
                         format!("{} (t={:.1})", actor.id, last_state.time),
                         svg_x,
                         svg_y + VEHICLE_WIDTH / 2.0 + 15.0,
-                    );
-                    group = group.add(label);
+                    ));
                 }
             }
+        }
+
+        for (text, x, y) in separate_labels(end_labels) {
+            group = group.add(actor_label(text, x, y));
         }
 
         document.add(group)
