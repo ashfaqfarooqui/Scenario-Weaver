@@ -1,5 +1,10 @@
 # ─── Scenario: Pedestrian Crossing ───
 #
+# CRUISE base scenario: approach_lat_crossing_traffic_area_from_right
+# The pedestrian starts on the right of the ego direction of travel (d < 0)
+# and ends on the left (d > 0). The key `direction: left_to_right` keeps its
+# name; on the path frame it is a move from the ego right side to the ego left side.
+#
 # A pedestrian crosses a two-lane road while an ego vehicle approaches.
 #
 # Actors:

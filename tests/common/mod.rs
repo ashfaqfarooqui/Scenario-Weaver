@@ -296,6 +296,7 @@ pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("overtake_left.yaml", Expect::Solvable),
     ("overtake_with_opposite.yaml", Expect::Solvable),
     ("pedestrian_crossing.yaml", Expect::Solvable),
+    ("pedestrian_crossing_from_left.yaml", Expect::Solvable),
     ("pedestrian_running.yaml", Expect::Solvable),
     ("pedestrian_wide_road.yaml", Expect::Solvable),
     ("simple_bidirectional.yaml", Expect::Solvable),
