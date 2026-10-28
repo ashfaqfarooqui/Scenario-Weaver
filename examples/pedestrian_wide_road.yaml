@@ -3,9 +3,14 @@
 # A pedestrian crosses a wider 3-lane road while the ego vehicle travels
 # in the middle lane. Tests pedestrian dynamics over a wider crossing distance.
 #
+# CRUISE base scenario: approach_lat_crossing_traffic_area_from_right
+# The key `direction: left_to_right` keeps its name; on the path frame it is a
+# move from the ego right side to the ego left side.
+#
 # Actors:
 #   - ego: lane 1 (middle), 8-12 m/s forward
-#   - ped: walking pedestrian, crossing left-to-right across 3 lanes
+#   - ped: walking pedestrian, crossing across 3 lanes from the ego right
+#     (d < 0) to the ego left (d > 0)
 #
 # Road: 3 lanes, 3.5m wide (total 10.5m), all forward
 # Coordinate System: cartesian
