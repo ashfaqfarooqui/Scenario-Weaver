@@ -12,7 +12,7 @@
 
 use crate::dsl::types::RoadSpec;
 use crate::road::{compile, PairRelation, RoadNetwork, Segment, Zone};
-use crate::scenario::model::{ActorTrajectory, Scenario, ValidationInfo};
+use crate::scenario::model::{ActorTrajectory, Scenario, State, ValidationInfo};
 
 /// A colour defined once, in both forms its two consumers need:
 /// an SVG hex string and an `[u8; 3]` RGB triple (the `image` crate's `Rgb<u8>`
@@ -461,6 +461,49 @@ impl Projection {
     }
 }
 
+/// The heading of a vehicle in the world frame (radians, counter-clockwise from `+x`). It is
+/// the heading of the Frenet state. A state with no Frenet part gives the direction of its
+/// velocity, and `0` if the vehicle does not move.
+pub fn vehicle_heading(state: &State) -> f64 {
+    if let Some(frenet) = &state.frenet {
+        return frenet.heading;
+    }
+    let velocity = state.velocity();
+    if velocity.speed() < 1e-9 {
+        0.0
+    } else {
+        velocity.vy.atan2(velocity.vx)
+    }
+}
+
+/// The four corners of a vehicle rectangle on the canvas, in the order front left, front right,
+/// rear right, rear left. `center` is the position of the vehicle on the canvas and `heading`
+/// is its world heading. The long side of the rectangle lies along the heading, also on a
+/// turned view.
+pub fn vehicle_corners(
+    projection: &Projection,
+    center: (f64, f64),
+    heading: f64,
+) -> [(f64, f64); 4] {
+    let (ux, uy) = projection.direction(heading.cos(), heading.sin());
+    // The right side of the heading on the canvas, with the y axis down.
+    let (vx, vy) = (-uy, ux);
+    let half_length = f64::from(VEHICLE_LENGTH) / 2.0;
+    let half_width = f64::from(VEHICLE_WIDTH) / 2.0;
+    let corner = |along: f64, across: f64| {
+        (
+            center.0 + along * half_length * ux + across * half_width * vx,
+            center.1 + along * half_length * uy + across * half_width * vy,
+        )
+    };
+    [
+        corner(1.0, -1.0),
+        corner(1.0, 1.0),
+        corner(-1.0, 1.0),
+        corner(-1.0, -1.0),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -628,5 +671,53 @@ mod tests {
         );
         assert!(y_east > y0 && (x_east - x0).abs() < 1e-9, "east is down");
         assert!((projection.x_scale - 10.0).abs() < 1e-9);
+    }
+
+    /// The long side of a vehicle lies along its heading. At heading 0 the rectangle is the old
+    /// axis-aligned one. On the normal view north points up, on the turned view it points right.
+    #[test]
+    fn test_vehicle_corners_follow_the_heading() {
+        let bounds = ViewportBounds {
+            x_min: 0.0,
+            x_max: 10.0,
+            y_min: 0.0,
+            y_max: 40.0,
+        };
+        let upright = Projection::new_uniform(&bounds, 400.0, 100.0);
+        let turned = Projection::new_turned(&bounds, 400.0, 100.0);
+        let (length, width) = (f64::from(VEHICLE_LENGTH), f64::from(VEHICLE_WIDTH));
+        let center = (50.0, 20.0);
+        let half_pi = std::f64::consts::FRAC_PI_2;
+        // (view, heading, extent on the canvas x axis, extent on the canvas y axis)
+        let rows = [
+            (&upright, 0.0, length, width),
+            (&upright, half_pi, width, length),
+            (&turned, half_pi, length, width),
+            (&turned, 0.0, width, length),
+        ];
+        for (projection, heading, extent_x, extent_y) in rows {
+            let corners = vehicle_corners(projection, center, heading);
+            let span = |axis: fn(&(f64, f64)) -> f64| {
+                let values: Vec<f64> = corners.iter().map(axis).collect();
+                values.iter().cloned().fold(f64::MIN, f64::max)
+                    - values.iter().cloned().fold(f64::MAX, f64::min)
+            };
+            assert!(
+                (span(|c| c.0) - extent_x).abs() < 1e-9 && (span(|c| c.1) - extent_y).abs() < 1e-9,
+                "heading {heading}: extent ({}, {}), want ({extent_x}, {extent_y})",
+                span(|c| c.0),
+                span(|c| c.1)
+            );
+        }
+        // A heading of 0 on the normal view: the front is on the right.
+        let front = vehicle_corners(&upright, center, 0.0)[0];
+        assert!((front.0 - (center.0 + length / 2.0)).abs() < 1e-9);
+        // A turned rectangle keeps its side lengths: front left to rear left is the length.
+        let c = vehicle_corners(&upright, center, 0.7);
+        let side = ((c[0].0 - c[3].0).powi(2) + (c[0].1 - c[3].1).powi(2)).sqrt();
+        assert!(
+            (side - length).abs() < 1e-9,
+            "a rotation keeps the side length"
+        );
     }
 }

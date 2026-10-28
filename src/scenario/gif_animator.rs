@@ -89,7 +89,6 @@ const COLOR_BACKGROUND: Rgb<u8> = Rgb(visualization_common::COLOR_BACKGROUND.rgb
 const COLOR_TEXT: Rgb<u8> = Rgb(visualization_common::COLOR_TEXT.rgb);
 
 // Vehicle dimensions (in pixels) — shared with the SVG visualizer.
-const VEHICLE_LENGTH: u32 = visualization_common::VEHICLE_LENGTH;
 const VEHICLE_WIDTH: u32 = visualization_common::VEHICLE_WIDTH;
 
 /// Export a scenario to animated GIF format
@@ -545,12 +544,13 @@ impl<'a> GifAnimator<'a> {
                 draw_filled_circle_mut(image, (px, py), VEHICLE_WIDTH as i32 / 2, color);
             } else {
                 // Draw vehicle rectangle
-                let rect = Rect::at(
-                    px - VEHICLE_LENGTH as i32 / 2,
-                    py - VEHICLE_WIDTH as i32 / 2,
-                )
-                .of_size(VEHICLE_LENGTH, VEHICLE_WIDTH);
-                draw_filled_rect_mut(image, rect, color);
+                let corners = visualization_common::vehicle_corners(
+                    &self.config.projection,
+                    (f64::from(px), f64::from(py)),
+                    visualization_common::vehicle_heading(state),
+                );
+                let points = corners.map(|(x, y)| Point::new(x.round() as i32, y.round() as i32));
+                draw_polygon_mut(image, &points, color);
 
                 // Draw heading arrow
                 self.draw_heading_arrow(image, px, py, state.velocity(), color);

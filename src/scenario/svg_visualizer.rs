@@ -8,7 +8,7 @@ use super::visualization_common::{
     Projection, ViewportBounds, ZONE_OPACITY,
 };
 use crate::error::Result;
-use crate::scenario::model::Scenario;
+use crate::scenario::model::{Scenario, State};
 use std::fmt::Write;
 use svg::node::element::{
     Circle, ClipPath, Definitions, Group, Line, Path, Polygon, Rectangle, TSpan, Text,
@@ -37,7 +37,6 @@ const COLOR_TEXT: &str = visualization_common::COLOR_TEXT.hex;
 const COLOR_BACKGROUND: &str = visualization_common::COLOR_BACKGROUND.hex;
 
 // Vehicle dimensions (in pixels) — shared with the GIF animator.
-const VEHICLE_LENGTH: f64 = visualization_common::VEHICLE_LENGTH as f64;
 const VEHICLE_WIDTH: f64 = visualization_common::VEHICLE_WIDTH as f64;
 
 /// The font size of an actor label, in pixels.
@@ -149,6 +148,20 @@ impl<'a> SvgVisualizer<'a> {
         document = self.add_legend(document);
 
         Ok(document.to_string())
+    }
+
+    /// The vehicle rectangle of `state`, with its long side along the heading.
+    fn vehicle_shape(&self, svg_x: f64, svg_y: f64, state: &State) -> Polygon {
+        let corners = visualization_common::vehicle_corners(
+            &self.config.projection,
+            (svg_x, svg_y),
+            visualization_common::vehicle_heading(state),
+        );
+        let points: Vec<String> = corners
+            .iter()
+            .map(|(x, y)| format!("{x:.2},{y:.2}"))
+            .collect();
+        Polygon::new().set("points", points.join(" "))
     }
 
     /// Transform scenario coordinates to SVG viewport coordinates
@@ -545,15 +558,11 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(label);
                 } else {
                     // Vehicle rendered as rectangle
-                    let rect = Rectangle::new()
-                        .set("x", svg_x - VEHICLE_LENGTH / 2.0)
-                        .set("y", svg_y - VEHICLE_WIDTH / 2.0)
-                        .set("width", VEHICLE_LENGTH)
-                        .set("height", VEHICLE_WIDTH)
+                    let rect = self
+                        .vehicle_shape(svg_x, svg_y, first_state)
                         .set("fill", color)
                         .set("stroke", COLOR_TEXT)
-                        .set("stroke-width", 1)
-                        .set("rx", 1);
+                        .set("stroke-width", 1);
                     group = group.add(rect);
 
                     // Label
@@ -593,16 +602,12 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(label);
                 } else {
                     // Vehicle rendered as rectangle
-                    let rect = Rectangle::new()
-                        .set("x", svg_x - VEHICLE_LENGTH / 2.0)
-                        .set("y", svg_y - VEHICLE_WIDTH / 2.0)
-                        .set("width", VEHICLE_LENGTH)
-                        .set("height", VEHICLE_WIDTH)
+                    let rect = self
+                        .vehicle_shape(svg_x, svg_y, last_state)
                         .set("fill", color)
                         .set("stroke", COLOR_TEXT)
                         .set("stroke-width", 2)
                         .set("stroke-dasharray", "3,3")
-                        .set("rx", 1)
                         .set("opacity", 0.8);
                     group = group.add(rect);
 
