@@ -584,6 +584,29 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                         });
                     }
                 }
+
+                // `speed_limits` (`GenericEncoder::encode_speed_limits`,
+                // `src/solver/encoder.rs:392`): the encoder asserts `min <= s_dot <= max`
+                // at every step with non-strict bounds, for an actor that is not a
+                // pedestrian. A `Value` has `min() == max()`. The boundary is the same
+                // `METRIC_TOL` as above.
+                if actor.role != ActorRole::Pedestrian {
+                    if let Some(limits) = &actor.speed_limits {
+                        let (floor, ceiling) = (limits.min(), limits.max());
+                        if speed > ceiling + METRIC_TOL || speed < floor - METRIC_TOL {
+                            violations.push(Violation {
+                                time: t,
+                                actors: vec![actor.id.clone()],
+                                kind: ViolationKind::Velocity,
+                                message: format!(
+                                    "Velocity violation at t={:.1}s: {}: {}={:.2}m/s outside \
+                                     speed_limits [{:.2}, {:.2}]m/s",
+                                    t, actor.id, speed_name, speed, floor, ceiling
+                                ),
+                            });
+                        }
+                    }
+                }
             }
         }
 
@@ -1166,6 +1189,73 @@ mod tests {
                 "expected a min_velocity-shaped violation in {:?}",
                 scenario.validation.safety_violations
             );
+        });
+    }
+
+    /// The encoder holds the speed of an actor with `speed_limits` inside `[min, max]`
+    /// at every step (`GenericEncoder::encode_speed_limits`, non-strict). The validator
+    /// must report a speed outside the range as a `Velocity` violation that names the
+    /// actor, and must not report the boundary or an actor with no `speed_limits`.
+    #[test]
+    fn test_validation_metrics_reports_speed_outside_actor_speed_limits() {
+        use crate::dsl::types::ValueOrRange;
+        use crate::scenario::model::{
+            Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
+        };
+
+        let cfg = Config::new();
+        z3::with_z3_config(&cfg, || {
+            let mut spec = cut_in_left_spec();
+            spec.actors[0].speed_limits = Some(ValueOrRange::Range([10.0, 12.0]));
+            let encoder = Z3Encoder::new(spec.clone());
+            let steps = (spec.duration / spec.time_step).round() as usize;
+
+            // (ego speed, is it reported?). The npc has no `speed_limits` and drives at 30 m/s.
+            let rows = [
+                (9.5, true),   // below the floor
+                (10.0, false), // on the floor
+                (12.0, false), // on the ceiling
+                (14.0, true),  // above the ceiling
+            ];
+            for (ego_speed, reported) in rows {
+                let mut scenario = Scenario::new(
+                    "cut_in_left".to_string(),
+                    spec.time_step,
+                    spec.duration,
+                    spec.road.clone().unwrap(),
+                );
+                for (id, x, speed) in [("ego", 0.0, ego_speed), ("npc", 100.0, 30.0)] {
+                    let mut traj = ActorTrajectory::new(id.to_string(), id.to_string());
+                    for t in 0..=steps {
+                        let time = t as f64 * spec.time_step;
+                        traj.add_state(State::new(
+                            time,
+                            Position::new(x + speed * time, 0.0),
+                            Velocity::new(speed, 0.0),
+                            Acceleration::new(0.0, 0.0),
+                            0,
+                        ));
+                    }
+                    scenario.add_actor(traj);
+                }
+
+                encoder.compute_validation_metrics(&mut scenario).unwrap();
+                let found: Vec<_> = scenario
+                    .validation
+                    .safety_violations
+                    .iter()
+                    .filter(|v| v.contains("speed_limits"))
+                    .collect();
+                assert_eq!(
+                    !found.is_empty(),
+                    reported,
+                    "ego speed {ego_speed} in speed_limits [10, 12]: {found:?}"
+                );
+                assert!(
+                    found.iter().all(|v| v.contains("ego")),
+                    "only the ego has speed_limits: {found:?}"
+                );
+            }
         });
     }
 
