@@ -69,6 +69,9 @@ impl Resolution {
 const _TARGET_FPS: u16 = 10; // For reference: 10 FPS
 const FRAME_DELAY_CENTISECONDS: u16 = 10; // 100ms per frame = 10 FPS
 const MAX_TRAIL_LENGTH: usize = 30; // Limit trail to last 30 positions for performance
+const LABEL_FONT_SIZE: f32 = 14.0; // The size of the actor id next to a vehicle
+/// The top left corner of an actor id, from the centre of the vehicle, in pixels.
+const LABEL_OFFSET: (i32, i32) = (9, -21);
 
 // Colors — the literal values live once in `visualization_common`; these are
 // typed aliases for this renderer's `image::Rgb<u8>` representation.
@@ -267,8 +270,69 @@ impl<'a> GifAnimator<'a> {
         self.draw_road_surface(&mut image);
         self.draw_conflict_zones(&mut image);
         self.draw_lane_markings(&mut image);
+        if self.scenario.road.as_straight().is_none() {
+            self.clip_to_road_area(&mut image);
+            self.draw_north_arrow(&mut image);
+        }
 
         image
+    }
+
+    /// Paint the canvas outside the road area with the background colour. The outline of a
+    /// junction road goes beyond the cropped view, and this clips it.
+    fn clip_to_road_area(&self, image: &mut RgbImage) {
+        let (left, top) = (self.config.margin, self.config.road_area_top);
+        let right = self.config.canvas_width - self.config.margin;
+        let bottom = self.config.canvas_height - self.config.margin;
+        for (x, y, pixel) in image.enumerate_pixels_mut() {
+            if x < left || x >= right || y < top || y >= bottom {
+                *pixel = COLOR_BACKGROUND;
+            }
+        }
+    }
+
+    /// Draw a north arrow in the top left corner of the road area, if the view is turned. The
+    /// arrow points to the right, as north does in a turned view.
+    fn draw_north_arrow(&self, image: &mut RgbImage) {
+        if !self.config.projection.turned {
+            return;
+        }
+        let x = (self.config.margin + 15) as f32;
+        let y = (self.config.road_area_top + 20) as f32;
+        let length = 26.0;
+        draw_line_segment_mut(image, (x, y), (x + length, y), COLOR_LANE_MARKING);
+        draw_line_segment_mut(
+            image,
+            (x, y + 1.0),
+            (x + length, y + 1.0),
+            COLOR_LANE_MARKING,
+        );
+        let head = [
+            Point::new((x + length + 8.0) as i32, y as i32),
+            Point::new((x + length - 2.0) as i32, y as i32 - 5),
+            Point::new((x + length - 2.0) as i32, y as i32 + 5),
+        ];
+        draw_polygon_mut(image, &head, COLOR_LANE_MARKING);
+        self.draw_label(image, "N", (x + length + 14.0) as i32, y as i32 - 8);
+    }
+
+    /// Draw `text` with its top left corner at `(x, y)`: light text with a dark outline, so that
+    /// it is readable on the road and on the background.
+    fn draw_label(&self, image: &mut RgbImage, text: &str, x: i32, y: i32) {
+        let scale = PxScale::from(LABEL_FONT_SIZE);
+        for (dx, dy) in [
+            (-1, -1),
+            (-1, 1),
+            (1, -1),
+            (1, 1),
+            (-1, 0),
+            (1, 0),
+            (0, -1),
+            (0, 1),
+        ] {
+            draw_text_mut(image, COLOR_TEXT, x + dx, y + dy, scale, &self.font, text);
+        }
+        draw_text_mut(image, COLOR_BACKGROUND, x, y, scale, &self.font, text);
     }
 
     /// Transform scenario coordinates to image pixel coordinates
@@ -491,6 +555,8 @@ impl<'a> GifAnimator<'a> {
                 // Draw heading arrow
                 self.draw_heading_arrow(image, px, py, state.velocity(), color);
             }
+
+            self.draw_label(image, &actor.id, px + LABEL_OFFSET.0, py + LABEL_OFFSET.1);
         }
     }
 
@@ -509,16 +575,18 @@ impl<'a> GifAnimator<'a> {
             return; // Don't draw arrow if nearly stationary
         }
 
-        // Normalize velocity
-        let vx_norm = velocity.vx / speed;
-        let vy_norm = velocity.vy / speed;
+        // Normalize velocity, and turn it into a direction of the canvas
+        let (dx, dy) = self
+            .config
+            .projection
+            .direction(velocity.vx / speed, velocity.vy / speed);
 
         // Arrow length
         let arrow_len = 8.0;
 
         // Arrow tip position
-        let tip_x = px as f32 + (vx_norm * arrow_len) as f32;
-        let tip_y = py as f32 - (vy_norm * arrow_len) as f32; // Flip Y
+        let tip_x = px as f32 + (dx * arrow_len) as f32;
+        let tip_y = py as f32 + (dy * arrow_len) as f32;
 
         // Draw arrow line
         draw_line_segment_mut(image, (px as f32, py as f32), (tip_x, tip_y), COLOR_TEXT);

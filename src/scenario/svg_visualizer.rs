@@ -10,7 +10,9 @@ use super::visualization_common::{
 use crate::error::Result;
 use crate::scenario::model::Scenario;
 use std::fmt::Write;
-use svg::node::element::{Circle, Group, Line, Path, Rectangle, TSpan, Text};
+use svg::node::element::{
+    Circle, ClipPath, Definitions, Group, Line, Path, Polygon, Rectangle, TSpan, Text,
+};
 use svg::Document;
 
 // Canvas dimensions (matched with GIF animator for consistency)
@@ -37,6 +39,26 @@ const COLOR_BACKGROUND: &str = visualization_common::COLOR_BACKGROUND.hex;
 // Vehicle dimensions (in pixels) — shared with the GIF animator.
 const VEHICLE_LENGTH: f64 = visualization_common::VEHICLE_LENGTH as f64;
 const VEHICLE_WIDTH: f64 = visualization_common::VEHICLE_WIDTH as f64;
+
+/// The font size of an actor label, in pixels.
+const LABEL_FONT_SIZE: f64 = 13.0;
+
+/// An actor label: light text with a dark outline, so that it is readable on the road and on the
+/// background.
+fn actor_label(text: String, x: f64, y: f64) -> Text {
+    Text::new(text)
+        .set("x", x)
+        .set("y", y)
+        .set("text-anchor", "middle")
+        .set("font-family", "Arial, sans-serif")
+        .set("font-size", LABEL_FONT_SIZE)
+        .set("font-weight", "bold")
+        .set("fill", COLOR_BACKGROUND)
+        .set("stroke", COLOR_TEXT)
+        .set("stroke-width", 3)
+        .set("stroke-linejoin", "round")
+        .set("paint-order", "stroke")
+}
 
 /// Export a scenario to SVG format for visualization
 ///
@@ -123,6 +145,7 @@ impl<'a> SvgVisualizer<'a> {
         document = self.add_lane_markings(document);
         document = self.add_trajectories(document);
         document = self.add_vehicles(document);
+        document = self.add_north_arrow(document);
         document = self.add_legend(document);
 
         Ok(document.to_string())
@@ -270,7 +293,51 @@ impl<'a> SvgVisualizer<'a> {
             .set("height", road_height)
             .set("fill", COLOR_ROAD);
 
+        // On a junction, the lane outlines are clipped to the road area (`road_clip`).
+        if self.scenario.road.as_straight().is_none() {
+            let clip = ClipPath::new().set("id", "road_clip").add(road.clone());
+            return document.add(Definitions::new().add(clip)).add(road);
+        }
         document.add(road)
+    }
+
+    /// Add a north arrow in the top left corner of the road area, if the view is turned. The
+    /// arrow points to the right, as north does in a turned view.
+    fn add_north_arrow(&self, document: Document) -> Document {
+        if !self.config.projection.turned {
+            return document;
+        }
+        let x = self.config.margin + 20.0;
+        let y = self.config.road_margin_top + 25.0;
+        let length = 36.0;
+        let head = Polygon::new()
+            .set(
+                "points",
+                format!(
+                    "{},{} {},{} {},{}",
+                    x + length + 10.0,
+                    y,
+                    x + length - 2.0,
+                    y - 6.0,
+                    x + length - 2.0,
+                    y + 6.0
+                ),
+            )
+            .set("fill", COLOR_LANE_MARKING);
+        let shaft = Line::new()
+            .set("x1", x)
+            .set("y1", y)
+            .set("x2", x + length)
+            .set("y2", y)
+            .set("stroke", COLOR_LANE_MARKING)
+            .set("stroke-width", 3);
+        let letter = actor_label("N".to_string(), x + length + 24.0, y + 5.0);
+        let group = Group::new()
+            .set("id", "north_arrow")
+            .add(shaft)
+            .add(head)
+            .add(letter);
+        document.add(group)
     }
 
     /// Add the conflict zones of a junction under the lane markings and the trajectories. A
@@ -305,6 +372,9 @@ impl<'a> SvgVisualizer<'a> {
         let mut group = Group::new().set("id", "lane_markings");
 
         if let Some(outlines) = junction_lane_outlines(&self.scenario.road) {
+            // The view holds the actors and the conflict zones only, so the outline of the
+            // road is clipped to the road area.
+            group = group.set("clip-path", "url(#road_clip)");
             for LaneOutline { id, points } in outlines {
                 let mut data = String::new();
                 for (i, (x, y)) in points.iter().enumerate() {
@@ -467,14 +537,11 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(circle);
 
                     // Label
-                    let label = Text::new(format!("{} (t=0)", actor.id))
-                        .set("x", svg_x)
-                        .set("y", svg_y - VEHICLE_WIDTH / 2.0 - 5.0)
-                        .set("text-anchor", "middle")
-                        .set("font-family", "Arial, sans-serif")
-                        .set("font-size", 10)
-                        .set("font-weight", "bold")
-                        .set("fill", COLOR_TEXT);
+                    let label = actor_label(
+                        format!("{} (t=0)", actor.id),
+                        svg_x,
+                        svg_y - VEHICLE_WIDTH / 2.0 - 5.0,
+                    );
                     group = group.add(label);
                 } else {
                     // Vehicle rendered as rectangle
@@ -490,14 +557,11 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(rect);
 
                     // Label
-                    let label = Text::new(format!("{} (t=0)", actor.id))
-                        .set("x", svg_x)
-                        .set("y", svg_y - VEHICLE_WIDTH / 2.0 - 5.0)
-                        .set("text-anchor", "middle")
-                        .set("font-family", "Arial, sans-serif")
-                        .set("font-size", 10)
-                        .set("font-weight", "bold")
-                        .set("fill", COLOR_TEXT);
+                    let label = actor_label(
+                        format!("{} (t=0)", actor.id),
+                        svg_x,
+                        svg_y - VEHICLE_WIDTH / 2.0 - 5.0,
+                    );
                     group = group.add(label);
                 }
             }
@@ -521,14 +585,11 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(circle);
 
                     // Label
-                    let label = Text::new(format!("{} (t={:.1})", actor.id, last_state.time))
-                        .set("x", svg_x)
-                        .set("y", svg_y + VEHICLE_WIDTH / 2.0 + 15.0)
-                        .set("text-anchor", "middle")
-                        .set("font-family", "Arial, sans-serif")
-                        .set("font-size", 10)
-                        .set("font-weight", "bold")
-                        .set("fill", COLOR_TEXT);
+                    let label = actor_label(
+                        format!("{} (t={:.1})", actor.id, last_state.time),
+                        svg_x,
+                        svg_y + VEHICLE_WIDTH / 2.0 + 15.0,
+                    );
                     group = group.add(label);
                 } else {
                     // Vehicle rendered as rectangle
@@ -546,14 +607,11 @@ impl<'a> SvgVisualizer<'a> {
                     group = group.add(rect);
 
                     // Label
-                    let label = Text::new(format!("{} (t={:.1})", actor.id, last_state.time))
-                        .set("x", svg_x)
-                        .set("y", svg_y + VEHICLE_WIDTH / 2.0 + 15.0)
-                        .set("text-anchor", "middle")
-                        .set("font-family", "Arial, sans-serif")
-                        .set("font-size", 10)
-                        .set("font-weight", "bold")
-                        .set("fill", COLOR_TEXT);
+                    let label = actor_label(
+                        format!("{} (t={:.1})", actor.id, last_state.time),
+                        svg_x,
+                        svg_y + VEHICLE_WIDTH / 2.0 + 15.0,
+                    );
                     group = group.add(label);
                 }
             }

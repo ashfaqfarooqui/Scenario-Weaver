@@ -83,6 +83,9 @@ pub const ZONE_OPACITY: f32 = 0.45;
 pub const VEHICLE_LENGTH: u32 = 12;
 pub const VEHICLE_WIDTH: u32 = 6;
 
+/// The smallest extent of a junction view on each axis, in metres.
+const MIN_JUNCTION_SPAN: f64 = 20.0;
+
 /// Viewport bounds computed from scenario trajectory data.
 ///
 /// Used by both GIF and SVG visualizers to determine coordinate transformations.
@@ -97,7 +100,8 @@ pub struct ViewportBounds {
 impl ViewportBounds {
     /// Compute viewport bounds from all actor trajectories in a scenario.
     ///
-    /// Includes road extent and 10% padding on all sides.
+    /// A straight road includes its extent. A junction holds the actors and the conflict zones
+    /// only. Both have 10% padding on all sides.
     pub fn from_scenario(scenario: &Scenario) -> Self {
         let (mut x_min, mut x_max, mut y_min, mut y_max) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
 
@@ -110,15 +114,29 @@ impl ViewportBounds {
             }
         }
 
-        // Include road extent in bounds to ensure all lanes are visible
-        if let Some(outlines) = junction_lane_outlines(&scenario.road) {
-            for (x, y) in outlines.iter().flat_map(|lane| &lane.points) {
+        if scenario.road.as_straight().is_none() {
+            // A junction view holds the actors and the conflict zones only. The lane outlines
+            // are clipped to the view.
+            for (x, y) in conflict_zones(scenario)
+                .iter()
+                .flat_map(|zone| &zone.points)
+            {
                 x_min = x_min.min(*x);
                 x_max = x_max.max(*x);
                 y_min = y_min.min(*y);
                 y_max = y_max.max(*y);
             }
+            // A view with no extent on one axis (one actor that does not move, no zone) has no
+            // scale. Give each axis at least `MIN_JUNCTION_SPAN`, around its centre.
+            for (lo, hi) in [(&mut x_min, &mut x_max), (&mut y_min, &mut y_max)] {
+                let missing = MIN_JUNCTION_SPAN - (*hi - *lo);
+                if missing > 0.0 {
+                    *lo -= missing / 2.0;
+                    *hi += missing / 2.0;
+                }
+            }
         } else {
+            // Include road extent in bounds to ensure all lanes are visible
             y_min = y_min.min(0.0);
             let road = scenario.road.expect_straight();
             y_max = y_max.max(road.num_lanes as f64 * road.lane_width);
@@ -334,15 +352,20 @@ pub fn classify_actor(role: &str) -> ActorVisualRole {
 }
 
 /// Scenario-space-to-render-space affine projection, shared by both
-/// renderers. `x_scale`/`y_scale` map scenario metres to canvas units;
-/// `x_min`/`y_max` are the scenario-space origin the projection is anchored
-/// to (Y is flipped: increasing scenario `y` moves toward the canvas top).
+/// renderers. `x_scale`/`y_scale` map scenario metres to canvas units.
+///
+/// An upright view anchors at `x_min` (left edge) and `y_max` (top edge): increasing scenario
+/// `y` moves toward the canvas top. A turned view (`turned`) is the upright view turned 90
+/// degrees clockwise, with no mirror: world north points to the right of the canvas and world
+/// east points down. It anchors at `y_min` (left edge) and `x_min` (top edge).
 #[derive(Debug, Clone, Copy)]
 pub struct Projection {
     pub x_min: f64,
+    pub y_min: f64,
     pub y_max: f64,
     pub x_scale: f64,
     pub y_scale: f64,
+    pub turned: bool,
 }
 
 impl Projection {
@@ -353,9 +376,11 @@ impl Projection {
     pub fn new(bounds: &ViewportBounds, drawable_width: f64, drawable_height: f64) -> Self {
         Self {
             x_min: bounds.x_min,
+            y_min: bounds.y_min,
             y_max: bounds.y_max,
             x_scale: drawable_width / bounds.width(),
             y_scale: drawable_height / bounds.height(),
+            turned: false,
         }
     }
 
@@ -372,11 +397,29 @@ impl Projection {
             y_max: bounds.y_max + free_height / 2.0,
             x_scale: scale,
             y_scale: scale,
+            ..projection
         }
     }
 
-    /// The projection of a road: the straight road fills the canvas, and a junction keeps one
-    /// scale on both axes ([`Projection::new_uniform`]).
+    /// Like [`Projection::new_uniform`], but the view is turned 90 degrees clockwise: world north
+    /// points to the right and world east points down. The `y` range of `bounds` runs along the
+    /// canvas width and the `x` range runs along the canvas height.
+    pub fn new_turned(bounds: &ViewportBounds, drawable_width: f64, drawable_height: f64) -> Self {
+        let scale = (drawable_width / bounds.height()).min(drawable_height / bounds.width());
+        let free_width = drawable_width / scale - bounds.height();
+        let free_height = drawable_height / scale - bounds.width();
+        Self {
+            x_min: bounds.x_min - free_height / 2.0,
+            y_min: bounds.y_min - free_width / 2.0,
+            y_max: bounds.y_max,
+            x_scale: scale,
+            y_scale: scale,
+            turned: true,
+        }
+    }
+
+    /// The projection of a road: the straight road fills the canvas. A junction keeps one scale
+    /// on both axes, and turns the view if its bounds are taller than wide.
     pub(crate) fn for_road(
         road: &RoadSpec,
         bounds: &ViewportBounds,
@@ -385,6 +428,8 @@ impl Projection {
     ) -> Self {
         if road.as_straight().is_some() {
             Self::new(bounds, drawable_width, drawable_height)
+        } else if bounds.height() > bounds.width() {
+            Self::new_turned(bounds, drawable_width, drawable_height)
         } else {
             Self::new_uniform(bounds, drawable_width, drawable_height)
         }
@@ -393,10 +438,26 @@ impl Projection {
     /// Map a scenario-space `(x, y)` into render space, offset from
     /// `(origin_x, origin_y)`.
     pub fn transform(&self, x: f64, y: f64, origin_x: f64, origin_y: f64) -> (f64, f64) {
+        if self.turned {
+            return (
+                origin_x + (y - self.y_min) * self.x_scale,
+                origin_y + (x - self.x_min) * self.y_scale,
+            );
+        }
         let out_x = origin_x + (x - self.x_min) * self.x_scale;
         // Flip Y-axis: higher scenario Y should be at the top (lower render Y).
         let out_y = origin_y + (self.y_max - y) * self.y_scale;
         (out_x, out_y)
+    }
+
+    /// Map a scenario-space direction `(dx, dy)` into a render-space direction of the same
+    /// length. Use it for a heading arrow.
+    pub fn direction(&self, dx: f64, dy: f64) -> (f64, f64) {
+        if self.turned {
+            (dy, dx)
+        } else {
+            (dx, -dy)
+        }
     }
 }
 
@@ -515,5 +576,57 @@ mod tests {
         assert!((y_top - 5.0).abs() < 1e-9);
         let (_, y_bottom) = projection.transform(0.0, 0.0, 5.0, 5.0);
         assert!((y_bottom - 105.0).abs() < 1e-9);
+    }
+
+    /// The drawable area of the SVG canvas: 1200 x 600 less the margins (80 on the sides, 120
+    /// above the road, 80 below).
+    const SVG_DRAWABLE: (f64, f64) = (1040.0, 400.0);
+
+    /// A junction view is large enough to read: the scale is at least 10 px/m, and each actor
+    /// position of each step maps inside the drawable area.
+    #[test]
+    fn test_junction_view_is_large_and_holds_every_actor_position() {
+        let scenario = solved_example("turn_across_path_pet_violate.yaml");
+        let bounds = ViewportBounds::from_scenario(&scenario);
+        let (width, height) = SVG_DRAWABLE;
+        let projection = Projection::for_road(&scenario.road, &bounds, width, height);
+        assert!(
+            projection.x_scale >= 10.0,
+            "scale {} px/m is below 10",
+            projection.x_scale
+        );
+        for actor in &scenario.actors {
+            for state in &actor.states {
+                let (x, y) = projection.transform(state.position().x, state.position().y, 0.0, 0.0);
+                assert!(
+                    (0.0..=width).contains(&x) && (0.0..=height).contains(&y),
+                    "{} at t={} maps to ({x}, {y}), outside {width} x {height}",
+                    actor.id,
+                    state.time
+                );
+            }
+        }
+    }
+
+    /// A turned view puts world north to the right of the canvas, and world east below.
+    #[test]
+    fn test_turned_view_maps_north_to_the_right() {
+        // Taller than wide: 10 m in x, 40 m in y.
+        let bounds = ViewportBounds {
+            x_min: 0.0,
+            x_max: 10.0,
+            y_min: 0.0,
+            y_max: 40.0,
+        };
+        let projection = Projection::new_turned(&bounds, 400.0, 100.0);
+        let (x0, y0) = projection.transform(5.0, 10.0, 0.0, 0.0);
+        let (x_north, y_north) = projection.transform(5.0, 20.0, 0.0, 0.0);
+        let (x_east, y_east) = projection.transform(6.0, 10.0, 0.0, 0.0);
+        assert!(
+            x_north > x0 && (y_north - y0).abs() < 1e-9,
+            "north is right"
+        );
+        assert!(y_east > y0 && (x_east - x0).abs() < 1e-9, "east is down");
+        assert!((projection.x_scale - 10.0).abs() < 1e-9);
     }
 }

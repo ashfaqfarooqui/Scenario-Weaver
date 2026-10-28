@@ -259,29 +259,56 @@ fn lane_points(svg: &str) -> Vec<(f64, f64)> {
     points
 }
 
-/// The SVG of a junction draws one outline for each of the nine lanes of the T-junction, and
-/// every point of every outline is on the road surface. The bounds of the drawing must hold
-/// every lane point. A drawing with the bounds of a straight road puts the arms outside.
+/// The SVG of a junction draws one outline for each of the nine lanes of the T-junction. The
+/// view holds the actors and the conflict zones only, so the outlines go beyond it: the group of
+/// the outlines has the clip path `road_clip`, and that path is the road surface.
 #[test]
-fn junction_svg_draws_each_lane_inside_the_road_surface() {
+fn junction_svg_clips_the_lane_outlines_to_the_road_surface() {
     let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
+    assert!(!lane_points(&svg).is_empty(), "nine lane outlines");
+    assert!(
+        svg.contains("<g clip-path=\"url(#road_clip)\" id=\"lane_markings\">"),
+        "the lane outlines have no clip path"
+    );
+    let clip = svg
+        .split("<clipPath id=\"road_clip\">")
+        .nth(1)
+        .and_then(|rest| rest.split("</clipPath>").next())
+        .expect("the clip path");
     let (x0, y0, x1, y1) = road_surface(&svg);
-    for (x, y) in lane_points(&svg) {
-        assert!(
-            (x0 - 1e-6..=x1 + 1e-6).contains(&x) && (y0 - 1e-6..=y1 + 1e-6).contains(&y),
-            "lane point ({x}, {y}) is outside the road surface x {x0}..{x1}, y {y0}..{y1}"
-        );
-    }
+    let clip_box = (
+        attribute(clip, "<rect", "x"),
+        attribute(clip, "<rect", "y"),
+        attribute(clip, "<rect", "x") + attribute(clip, "<rect", "width"),
+        attribute(clip, "<rect", "y") + attribute(clip, "<rect", "height"),
+    );
+    assert_eq!(clip_box, (x0, y0, x1, y1));
 }
 
-/// The junction keeps one scale on both axes, so the T is narrower than the wide road area. It
-/// must be in the middle of the area: the box of the lanes has its centre at the centre of the
-/// road surface. In this scenario the lanes alone fix the bounds, so this holds on both axes.
+/// The junction keeps one scale on both axes, so the view is narrower than the wide road area
+/// on one axis. It must be in the middle of the area: the box of the trajectory points has its
+/// centre at the centre of the road surface. The one actor of this scenario fixes the bounds.
 #[test]
-fn junction_svg_centres_the_lanes_on_the_road_surface() {
+fn junction_svg_centres_the_actors_on_the_road_surface() {
     let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
     let (x0, y0, x1, y1) = road_surface(&svg);
-    let points = lane_points(&svg);
+    let trajectories = svg
+        .split("id=\"trajectories\"")
+        .nth(1)
+        .and_then(|rest| rest.split("</g>").next())
+        .expect("the trajectories group");
+    let points: Vec<(f64, f64)> = trajectories
+        .split("<circle ")
+        .skip(1)
+        .map(|circle| {
+            let circle = format!("<circle {circle}");
+            (
+                attribute(&circle, "<circle", "cx"),
+                attribute(&circle, "<circle", "cy"),
+            )
+        })
+        .collect();
+    assert_eq!(points.len(), 3, "one point for each step");
     let (lo_x, hi_x) = points.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
         (lo.min(p.0), hi.max(p.0))
     });
@@ -294,7 +321,7 @@ fn junction_svg_centres_the_lanes_on_the_road_surface() {
     );
     assert!(
         dx.abs() < 1.0 && dy.abs() < 1.0,
-        "the lanes x {lo_x}..{hi_x}, y {lo_y}..{hi_y} are off the centre of the road surface \
+        "the actors x {lo_x}..{hi_x}, y {lo_y}..{hi_y} are off the centre of the road surface \
          x {x0}..{x1}, y {y0}..{y1} by ({dx}, {dy}) px"
     );
 }
