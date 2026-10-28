@@ -108,15 +108,19 @@ cannot express a mixed mode.
 ## Per-scenario overrides
 
 `generate_default_safety` in `src/scenarios/mod.rs` builds pairwise safety constraints across
-every actor pair, and most scenario types use it unmodified. `pedestrian_crossing` is the one
-override.
+every actor pair, and most scenario types use it unmodified. `pedestrian_crossing` and `pass`
+with an oncoming actor are the overrides.
 
 A `pass` scenario can have a third actor, for example an oncoming vehicle in the passing lane.
-That actor is traffic: the LTL of `pass` does not name it, but the safety bounds and the
-measures read it. `pass` uses the default safety set over all pairs. `enforce` applies to every
-pair. One breach of any pair satisfies `violate`. Thus `violate` does not force a breach of the
-pair of the ego and the oncoming vehicle.
+The LTL of `pass` does not name that actor, but the safety bounds and the measures read it.
+Without the role `behavior.oncoming`, `pass` uses the default safety set over all pairs.
+`enforce` applies to every pair. One breach of any pair satisfies `violate`.
 
+- **`pass` with `behavior.oncoming`** overrides the default set for `min_ttc` and
+  `min_distance`. `violate` applies to the pair of the passer and the oncoming actor only. Thus
+  the solver must find a breach of that pair, the head-on risk. `enforce` still applies to every
+  pair. The other fields are as in the default set. `examples/head_on_collision.yaml` sets the
+  role and violates both fields.
 - **`pedestrian_crossing`** overrides `generate_safety`. It replaces the pairwise
   TTC/distance test with a rectangular safety
   box around the ego and the pedestrian (`RectangularDistanceGT`, longitudinal and lateral

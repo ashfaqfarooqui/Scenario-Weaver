@@ -1,7 +1,7 @@
 # ─── Scenario: Head-On Near Miss (Bicycle) ───
 #
 # CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
-# oncoming_npc is traffic).
+# oncoming_npc is the oncoming actor).
 #
 # Bicycle-model twin of `head_on_near_miss.yaml`: ego overtakes a slow vehicle
 # on a 2-lane bidirectional road, entering the oncoming lane, with an oncoming
@@ -45,10 +45,12 @@
 #
 scenario_type: pass
 
-# The two roles of the pass. The other actors are traffic.
+# The roles of the pass. A `violate` mode applies to the pair of the passer and the
+# oncoming actor. An `enforce` mode applies to each pair.
 behavior:
   passer: ego
   passed: slow_npc
+  oncoming: oncoming_npc
 
 coordinate_system: bicycle
 

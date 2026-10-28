@@ -1,7 +1,7 @@
 # ─── Scenario: Head-On Collision (Overtake) ───
 #
 # CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
-# oncoming_npc is traffic).
+# oncoming_npc is the oncoming actor).
 #
 # Adversarial head-on scenario: ego overtakes a slow vehicle on a 2-lane
 # bidirectional road by entering the oncoming lane. An oncoming NPC creates
@@ -34,10 +34,12 @@
 #
 scenario_type: pass
 
-# The two roles of the pass. The other actors are traffic.
+# The roles of the pass. A `violate` mode applies to the pair of the passer and the
+# oncoming actor. An `enforce` mode applies to each pair.
 behavior:
   passer: ego
   passed: slow_npc
+  oncoming: oncoming_npc
 
 # Time configuration
 time_step: 0.5

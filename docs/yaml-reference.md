@@ -59,7 +59,7 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 | `constraint_modes` | shorthand or mapping | no | `enforce_all` | How each safety constraint is treated. See [Constraint modes](#constraint-modes). |
 | `optimization_target` | enum | no | `none` | When set, the solver searches for an optimal scenario rather than any satisfying one. See [Optimization target](#optimization-target). |
 | `optimize` | mapping | no | none | Optimizer target for one pair of actors: `{ minimize: <measure>, actors: [<id>, <id>] }`. Do not set it together with `optimization_target`. See [Optimization target](#optimization-target). |
-| `behavior` | `ScenarioBehavior` | `pass`: yes | none | The roles of the actors: `passer` and `passed`. See [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass). Every other scenario type rejects it. |
+| `behavior` | `ScenarioBehavior` | `pass`: yes | none | The roles of the actors: `passer`, `passed` and the optional `oncoming`. See [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass). Every other scenario type rejects it. |
 | `pet` | `PetSpec` | `turn_across_path`: yes | none | The post-encroachment time of the two actors whose paths cross. See [`pet`](#pet). Every other scenario type rejects it. |
 | `max_lateral_acceleration` | float (m/s²) | no | `2.0` | Comfort bound on lateral acceleration during lane changes. This is a genuine solver constraint. Must be positive. |
 | `max_velocity` | float (m/s) | no | none | Optional upper speed bound. Must be positive if set. Governed by `constraint_modes.max_velocity`. |
@@ -497,25 +497,38 @@ An old name gives a parse error that names the replacement:
 
 ### Roles of the scenario type `pass`
 
-The top-level key `behavior` names the two actors that the LTL of `pass` uses. Each value is an
-actor `id`. The scenario type `pass` requires both keys. Every other scenario type rejects them.
+The top-level key `behavior` names the roles of the actors of `pass`. Each value is an actor
+`id`. The scenario type `pass` requires `passer` and `passed`. The key `oncoming` is optional.
+Every other scenario type rejects these three keys.
 
 ```yaml skip
 behavior:
-  passer: npc
-  passed: ego
+  passer: ego
+  passed: slow_npc
+  oncoming: oncoming_npc
 ```
 
 | Key | Meaning |
 |---|---|
 | `passer` | The actor that leaves the lane and returns ahead of the passed actor. It has two `lane_changes`, in opposite directions. |
 | `passed` | The actor that the passer passes. It starts in the lane of the passer. |
+| `oncoming` | Optional. The actor that comes toward the passer on the opposite path. The pair of the passer and this actor must have the relation `Opposing`. |
 
-The two keys must name two different actors. The LTL does not name any other actor. An oncoming
-vehicle in the passing lane is traffic of this kind.
+Each key must name a different actor. The LTL names the passer and the passed actor only. Each
+other actor is traffic. Only the safety bounds and the measures read traffic.
 
-Only the safety bounds and the measures read traffic. `pass` uses the default safety set over all pairs. A breach of any pair satisfies the mode
-`violate`. It need not be a breach of the pair of the ego and the oncoming vehicle.
+The key `oncoming` changes only the safety set of `min_ttc` and `min_distance`:
+
+- Without `oncoming`, `pass` uses the default safety set over all pairs. One breach of any pair
+  satisfies the mode `violate`. Thus the breach can be a breach of the pair of the passer and
+  the passed actor.
+- With `oncoming`, the mode `violate` applies to the pair of the passer and the oncoming actor
+  only. The solver must find a breach of that pair: the head-on risk. The other pairs get no
+  bound of that field.
+- The mode `enforce` applies to each pair, with or without `oncoming`.
+
+The four head-on examples (`head_on_collision.yaml`, `head_on_near_miss.yaml`,
+`head_on_near_miss_bicycle.yaml` and `overtake_with_opposite.yaml`) set `oncoming`.
 
 ### Notes on `enter_lead`, `exit_lead` and `longitudinal`
 

@@ -1067,6 +1067,11 @@ pub struct ScenarioBehavior {
     /// The actor that the passer passes (scenario type `pass`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passed: Option<String>,
+    /// The actor that comes toward the passer on the opposite path (scenario type `pass`,
+    /// optional). If it is set, `constraint_modes` require a `violate` breach of the pair
+    /// passer and oncoming actor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oncoming: Option<String>,
 }
 
 impl ScenarioBehavior {
@@ -1567,7 +1572,8 @@ pub struct ScenarioSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pet: Option<PetSpec>,
     /// The roles of the actors (optional). The scenario type `pass` requires
-    /// `behavior.passer` and `behavior.passed`, and the other scenario types reject them.
+    /// `behavior.passer` and `behavior.passed`, and permits `behavior.oncoming`. The other
+    /// scenario types reject these keys.
     #[serde(default, skip_serializing_if = "ScenarioBehavior::is_empty")]
     pub behavior: ScenarioBehavior,
 }
@@ -2224,8 +2230,8 @@ impl ScenarioSpec {
 
         if !self.behavior.is_empty() && self.scenario_type != ScenarioType::Pass {
             return Err(format!(
-                "behavior.passer and behavior.passed apply only to the scenario type pass, \
-                 not to {}",
+                "behavior.passer, behavior.passed and behavior.oncoming apply only to the \
+                 scenario type pass, not to {}",
                 self.scenario_type
             ));
         }
@@ -3239,8 +3245,14 @@ actors:
             (
                 "behavior.passer on enter_lead",
                 |s| s.behavior.passer = Some("npc".to_string()),
-                "behavior.passer and behavior.passed apply only to the scenario type pass, \
-                 not to enter_lead",
+                "behavior.passer, behavior.passed and behavior.oncoming apply only to the \
+                 scenario type pass, not to enter_lead",
+            ),
+            (
+                "behavior.oncoming on enter_lead",
+                |s| s.behavior.oncoming = Some("npc".to_string()),
+                "behavior.passer, behavior.passed and behavior.oncoming apply only to the \
+                 scenario type pass, not to enter_lead",
             ),
             (
                 "pet.max with fewer whole steps than pet.min",

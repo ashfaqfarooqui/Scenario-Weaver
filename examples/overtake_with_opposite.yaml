@@ -1,7 +1,7 @@
 # ─── Scenario: Overtake With Opposite Traffic ───
 #
 # CRUISE base scenario: passing with oncoming traffic (the ego passes slow_npc;
-# oncoming_npc is traffic).
+# oncoming_npc is the oncoming actor).
 #
 # Ego overtakes a slow lead vehicle on a 3-lane road by entering the oncoming
 # lane, with an oncoming NPC creating head-on risk. A near-miss variant of
@@ -39,10 +39,12 @@
 #
 scenario_type: pass
 
-# The two roles of the pass. The other actors are traffic.
+# The roles of the pass. A `violate` mode applies to the pair of the passer and the
+# oncoming actor. An `enforce` mode applies to each pair.
 behavior:
   passer: ego
   passed: slow_npc
+  oncoming: oncoming_npc
 
 # Time configuration
 time_step: 0.5

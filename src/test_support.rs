@@ -133,6 +133,7 @@ fn pass_roles(passer: &str, passed: &str) -> ScenarioBehavior {
     ScenarioBehavior {
         passer: Some(passer.to_string()),
         passed: Some(passed.to_string()),
+        oncoming: None,
     }
 }
 
@@ -172,7 +173,7 @@ pub(crate) fn pass_spec() -> ScenarioSpec {
 }
 
 /// `pass`: an ego (the passer) that changes lane twice, a slow npc ahead in its lane, and an
-/// oncoming npc in lane 1 as traffic. The road has lane directions `[1, -1]`.
+/// oncoming npc in lane 1 (`behavior.oncoming`). The road has lane directions `[1, -1]`.
 pub(crate) fn pass_with_oncoming_spec() -> ScenarioSpec {
     let ego = ActorSpec {
         acceleration: ValueOrRange::Range([-5.0, 3.0]),
@@ -211,7 +212,10 @@ pub(crate) fn pass_with_oncoming_spec() -> ScenarioSpec {
     ScenarioSpec {
         min_ttc: Some(2.0),
         road: Some(road(vec![1, -1])),
-        behavior: pass_roles("ego", "slow_npc"),
+        behavior: ScenarioBehavior {
+            oncoming: Some("oncoming_npc".to_string()),
+            ..pass_roles("ego", "slow_npc")
+        },
         ..spec(ScenarioType::Pass, vec![ego, slow_npc, oncoming_npc])
     }
 }
