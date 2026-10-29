@@ -1402,10 +1402,13 @@ pub const LEFT_TURN: &str = "left_turn";
 /// The path of an NPC on the T-junction: from the north arm, straight to the
 /// south arm.
 pub const STRAIGHT_SB: &str = "straight_sb";
+/// The path from the south arm, a left turn into the stem.
+pub const SOUTH_LEFT: &str = "south_left";
 
 /// The conflict zone `[lo, hi]` of `path` against `other` on the T-junction,
-/// in closed form, or `None` if the two paths are not [`LEFT_TURN`] and
-/// [`STRAIGHT_SB`].
+/// in closed form, or `None` if the two paths do not cross. The crossing pairs are
+/// [`LEFT_TURN`] with [`STRAIGHT_SB`], [`LEFT_TURN`] with [`SOUTH_LEFT`] and
+/// [`STRAIGHT_SB`] with [`SOUTH_LEFT`].
 ///
 /// The derivation is in
 /// `src/road/mod.rs::t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`.
@@ -1423,6 +1426,29 @@ pub fn junction_zone(junction: &TJunctionSpec, path: &str, other: &str) -> Optio
             Some((start, arm + r * std::f64::consts::FRAC_PI_2))
         }
         (STRAIGHT_SB, LEFT_TURN) => Some((arm, arm + 2.0 * (w * (w + c)).sqrt())),
+        (STRAIGHT_SB, SOUTH_LEFT) => {
+            let e = w + c;
+            let through = arm + 2.0 * e;
+            Some((through - 2.0 * (w * e).sqrt(), through))
+        }
+        (SOUTH_LEFT, STRAIGHT_SB) => {
+            let big = 1.5 * w + c;
+            let end = arm + big * (std::f64::consts::FRAC_PI_2 - (c / (2.0 * w + c)).asin());
+            Some((arm, end))
+        }
+        (LEFT_TURN, SOUTH_LEFT) => {
+            let (e, big) = (w + c, 1.5 * w + c);
+            let k = (e + w) / (2.0 * e);
+            Some((arm, arm + big * k.asin()))
+        }
+        (SOUTH_LEFT, LEFT_TURN) => {
+            let (e, big) = (w + c, 1.5 * w + c);
+            let k = (e + w) / (2.0 * e);
+            Some((
+                arm + big * k.acos(),
+                arm + big * std::f64::consts::FRAC_PI_2,
+            ))
+        }
         _ => None,
     }
 }

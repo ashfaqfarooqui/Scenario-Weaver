@@ -280,6 +280,10 @@ pub fn check_expectation(
 /// uncovered.
 pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("bicycle_lane_change.yaml", Expect::Solvable),
+    (
+        "crossing_pass_straight_oncoming_turning_left.yaml",
+        Expect::Solvable,
+    ),
     ("cut_in_left.yaml", Expect::Solvable),
     ("cut_in_left_adversarial_all.yaml", Expect::Solvable),
     ("cut_in_left_adversarial_ttc.yaml", Expect::Solvable),
