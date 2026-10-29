@@ -174,29 +174,36 @@ fn candidates(a: &Cell, b: &Cell) -> Vec<Point> {
     points
 }
 
-/// The two points of the circle `(c, r)` where `s` of `cell` is stationary.
+/// The points of the circle `(c, r)` where `s` of `cell` is stationary.
 fn stationary(cell: &Cell, c: Point, r: f64) -> Vec<Point> {
-    let dir = match cell.seg.centre() {
-        // `s` of a line is the projection on its direction.
+    match cell.seg.centre() {
+        // `s` of a line is the projection on its direction: stationary at the two ends of
+        // the diameter along that direction.
         None => {
             let h = cell.seg.start.heading;
-            (h.cos(), h.sin())
+            let dir = (h.cos(), h.sin());
+            vec![
+                (c.0 + r * dir.0, c.1 + r * dir.1),
+                (c.0 - r * dir.0, c.1 - r * dir.1),
+            ]
         }
         // `s` of an arc is the angle about its centre: stationary where the circle is
-        // tangent to a ray from that centre.
+        // tangent to a ray from that centre. With `n = |c - centre|` and
+        // `u = (c - centre) / n`, the two tangent points are
+        // `c - (r²/n)·u ± (r·sqrt(n² - r²)/n)·u⊥`. If the centre is on or in the circle,
+        // no ray is tangent to it.
         Some(centre) => {
             let (dx, dy) = (c.0 - centre.0, c.1 - centre.1);
             let n = dx.hypot(dy);
-            if n == 0.0 {
+            if n <= r {
                 return Vec::new();
             }
-            (dx / n, dy / n)
+            let u = (dx / n, dy / n);
+            let back = r * r / n;
+            let foot = (c.0 - back * u.0, c.1 - back * u.1);
+            chord(foot, (-u.1, u.0), r * r * (n * n - r * r) / (n * n))
         }
-    };
-    vec![
-        (c.0 + r * dir.0, c.1 + r * dir.1),
-        (c.0 - r * dir.0, c.1 - r * dir.1),
-    ]
+    }
 }
 
 fn intersect(first: &Curve, second: &Curve) -> Vec<Point> {

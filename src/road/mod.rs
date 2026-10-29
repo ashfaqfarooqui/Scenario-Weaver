@@ -1000,16 +1000,32 @@ mod tests {
         close(zone_b.s.lo, arm, "zone_b start");
         close(zone_b.s.hi, arm + 2.0 * (w * (w + c)).sqrt(), "zone_b end");
 
-        // The compiler cuts each lane at its zone; each zone is a lane of its own.
-        assert_eq!(zone_a.lanes, vec!["left_turn.1".to_string()]);
-        assert_eq!(zone_b.lanes, vec!["sb_through.0".to_string()]);
-        let zone_lane = graph.lane("left_turn.1").expect("zone lane");
-        let zone_len: f64 = zone_lane.centreline.iter().map(|seg| seg.length).sum();
-        close(
-            zone_len,
-            zone_a.s.hi - zone_a.s.lo,
-            "length of the zone lane",
-        );
+        // The compiler cuts each lane at the ends of each zone on it. The zone of
+        // `south_left` (see `t_junction_relation_of_each_pair_of_the_six_paths`) cuts
+        // `left_turn` again at `arm + R·asin((2w + c) / (2(w + c)))`, inside this zone, and
+        // cuts `sb_through` again at `arm + 2(w + c) - 2·sqrt(w·(w + c))`, inside this zone.
+        // Thus each zone holds two pieces, and their lengths add up to the zone.
+        for (zone, pieces) in [
+            (zone_a, ["left_turn.1", "left_turn.2"]),
+            (zone_b, ["sb_through.0", "sb_through.1"]),
+        ] {
+            assert_eq!(
+                zone.lanes,
+                pieces.map(String::from),
+                "lanes of {}",
+                zone.name
+            );
+            let length: f64 = pieces
+                .iter()
+                .flat_map(|id| &graph.lane(id).expect("zone lane").centreline)
+                .map(|seg| seg.length)
+                .sum();
+            close(
+                length,
+                zone.s.hi - zone.s.lo,
+                &format!("length of {}", zone.name),
+            );
+        }
         assert_eq!(
             graph.lane("left_turn.0").map(|l| l.successors.clone()),
             Some(vec!["left_turn.1".to_string()])
@@ -1048,7 +1064,7 @@ mod tests {
     }
 
     /// The `t_junction` key of the YAML reaches the road compiler: the lane graph of the spec
-    /// has the three paths of [`RoadNetwork::t_junction`] with the lengths of the YAML values,
+    /// has the six paths of [`RoadNetwork::t_junction`] with the lengths of the YAML values,
     /// and the left turn crosses the straight south-bound path.
     #[test]
     fn t_junction_yaml_gives_the_lane_graph_of_the_preset() {
@@ -1070,9 +1086,13 @@ num_scenarios: 1
         let graph = lane_graph(&spec).expect("the T-junction compiles");
 
         let (w, c, arm) = (3.5, 2.0, 50.0);
-        let r = 1.5 * w + c;
+        let (left, right) = ((1.5 * w + c) * FRAC_PI_2, (w / 2.0 + c) * FRAC_PI_2);
+        // In the order of the ids.
         let lengths = [
-            ("left_turn", arm + r * FRAC_PI_2 + arm),
+            ("left_turn", arm + left + arm),
+            ("north_right", arm + right + arm),
+            ("right_turn", arm + right + arm),
+            ("south_left", arm + left + arm),
             ("straight_nb", arm + 2.0 * (w + c) + arm),
             ("straight_sb", arm + 2.0 * (w + c) + arm),
         ];
@@ -1090,49 +1110,114 @@ num_scenarios: 1
         );
     }
 
-    /// Two paths that share their first lane split at its end (D23 b). The test adds a right
-    /// turn from the stem to the south arm, a quarter arc of radius `w/2 + c` after `stem_in`.
-    /// The left turn and the right turn share `stem_in`, thus the split point is at
-    /// `s = arm` on each path.
+    /// The relation of each pair of the six paths of the T (D21 (a)), with `w = 3.5`,
+    /// `c = 2`, arms of `L = 50`, `e = w + c`, left-turn radius `R = 1.5·w + c` and
+    /// right-turn radius `r = w/2 + c`. Each expected value comes from the geometry:
+    ///
+    /// - `Split` and `Merge`: the paths share their first or their last lane. A split is at
+    ///   the end of the shared arm, `s = L`. A merge is at the start of the shared arm, after
+    ///   the connecting lane of each path: `L + R·π/2`, `L + r·π/2` or `L + 2e`.
+    /// - `None`: the lane bands only touch. `right_turn` and `south_left` are arcs about
+    ///   one centre `(-e, -e)`, with the radial bands `[c, e]` and `[e, e + w]`.
+    ///   `north_right` and `left_turn` are such arcs about `(-e, e)`. `right_turn` and
+    ///   `north_right` have `x ≤ 0`, thus they touch `straight_nb` (`x ∈ [0, w]`) only at
+    ///   `x = 0`. `right_turn` has `y ≤ 0` and `north_right` has `y ≥ 0`.
+    /// - `Crossing` of `left_turn` and `south_left`: the annuli `[e, e + w]` about
+    ///   `(-e, e)` and `(-e, -e)`. At the arc angle `φ` of `left_turn` (from -90°), the
+    ///   squared distance from `(-e, -e)` of the point at radius `ρ` is
+    ///   `ρ² + 4e·ρ·sin φ + 4e²`. It is above `e²` at `ρ = e` for each `φ > -90°`, and its
+    ///   minimum `4e²·cos² φ` is below `(e + w)²` while `cos φ < (e + w) / (2e)`. Thus the
+    ///   zone on `left_turn` is `[L, L + R·asin((e + w) / (2e))]`. (The minimum is at
+    ///   `ρ = sqrt(4e² - (e + w)²)`, in `[e, e + w]` because `c ≥ (√3 - 1)/2 · w`.) The
+    ///   reflection `y → -y` with the direction reversed maps one path onto the other, thus
+    ///   the zone on `south_left` is `[L + R·acos((e + w) / (2e)), L + R·π/2]`.
+    /// - `Crossing` of `straight_sb` and `south_left`: the same reflection maps the pair
+    ///   `left_turn` and `straight_sb` (closed form in
+    ///   `t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`) onto it.
+    ///   The zone on `south_left` is `[L, L + R·(π/2 - asin(c / (2w + c)))]`, the zone on
+    ///   `straight_sb` is `[L + 2e - 2·sqrt(w·e), L + 2e]`.
+    ///
+    /// The pair `left_turn` and `straight_sb` is in the test above.
     #[test]
-    fn paths_that_share_their_first_lane_split_at_its_end() {
-        let (w, c, arm) = (3.5, 2.0, 50.0);
-        let RoadNetwork::Lanes(mut net) = RoadNetwork::t_junction(w, c, arm) else {
-            unreachable!()
-        };
-        let r = w / 2.0 + c;
-        net.lanes.push(LaneDef {
-            id: "right_turn".into(),
-            centreline: vec![Segment::arc(
-                -(w + c),
-                -w / 2.0,
-                0.0,
-                r * FRAC_PI_2,
-                -1.0 / r,
-            )],
-            width: w,
-            left: None,
-            right: None,
-            successors: vec!["south_out".into()],
-        });
-        for lane in &mut net.lanes {
-            if lane.id == "stem_in" {
-                lane.successors.push("right_turn".into());
-            }
+    fn t_junction_relation_of_each_pair_of_the_six_paths() {
+        enum Kind {
+            Split(f64, f64),
+            Merge(f64, f64),
+            Crossing((f64, f64), (f64, f64)),
+            None,
         }
-        net.paths.push(PathDef {
-            id: "right_turn".into(),
-            lanes: vec!["stem_in".into(), "right_turn".into(), "south_out".into()],
-        });
-        let graph = compile(&RoadNetwork::Lanes(net)).expect("the T with a right turn compiles");
+        let (w, c, arm) = (3.5, 2.0, 50.0);
+        let e = w + c;
+        let (big, small) = (1.5 * w + c, w / 2.0 + c);
+        let (left, right, through) = (big * FRAC_PI_2, small * FRAC_PI_2, 2.0 * e);
+        let k = (e + w) / (2.0 * e);
+        let graph = compile(&RoadNetwork::t_junction(w, c, arm)).expect("the T-junction compiles");
 
-        for (a, b) in [("left_turn", "right_turn"), ("right_turn", "left_turn")] {
-            let relation = graph.relation(a, b);
-            let Some(PairRelation::Split { point_a, point_b }) = relation else {
-                panic!("{a} and {b}: expected Split, got {relation:?}");
-            };
-            close(*point_a, arm, &format!("split point on {a}"));
-            close(*point_b, arm, &format!("split point on {b}"));
+        let rows = [
+            (
+                "left_turn",
+                "straight_nb",
+                Kind::Merge(arm + left, arm + through),
+            ),
+            ("left_turn", "right_turn", Kind::Split(arm, arm)),
+            (
+                "left_turn",
+                "south_left",
+                Kind::Crossing(
+                    (arm, arm + big * k.asin()),
+                    (arm + big * k.acos(), arm + left),
+                ),
+            ),
+            ("left_turn", "north_right", Kind::None),
+            ("straight_nb", "straight_sb", Kind::None),
+            ("straight_nb", "right_turn", Kind::None),
+            ("straight_nb", "south_left", Kind::Split(arm, arm)),
+            ("straight_nb", "north_right", Kind::None),
+            (
+                "straight_sb",
+                "right_turn",
+                Kind::Merge(arm + through, arm + right),
+            ),
+            (
+                "straight_sb",
+                "south_left",
+                Kind::Crossing(
+                    (arm + through - 2.0 * (w * e).sqrt(), arm + through),
+                    (arm, arm + big * (FRAC_PI_2 - (c / (2.0 * w + c)).asin())),
+                ),
+            ),
+            ("straight_sb", "north_right", Kind::Split(arm, arm)),
+            ("right_turn", "south_left", Kind::None),
+            ("right_turn", "north_right", Kind::None),
+            (
+                "south_left",
+                "north_right",
+                Kind::Merge(arm + left, arm + right),
+            ),
+        ];
+        for (a, b, kind) in rows {
+            let relation = graph.relation(a, b).expect("both paths exist");
+            let what = |q: &str| format!("{a} and {b}: {q}");
+            match (kind, relation) {
+                (Kind::Split(pa, pb), PairRelation::Split { point_a, point_b })
+                | (Kind::Merge(pa, pb), PairRelation::Merge { point_a, point_b }) => {
+                    close(*point_a, pa, &what("point_a"));
+                    close(*point_b, pb, &what("point_b"));
+                }
+                (Kind::Crossing(za, zb), PairRelation::Crossing { zone_a, zone_b }) => {
+                    close(zone_a.s.lo, za.0, &what("zone_a start"));
+                    close(zone_a.s.hi, za.1, &what("zone_a end"));
+                    close(zone_b.s.lo, zb.0, &what("zone_b start"));
+                    close(zone_b.s.hi, zb.1, &what("zone_b end"));
+                }
+                (Kind::None, PairRelation::None) => {}
+                (_, other) => panic!("{}", what(&format!("got {other:?}"))),
+            }
+            assert_eq!(
+                graph.relation(b, a),
+                Some(&relation.swapped()),
+                "{b} and {a}: the swapped relation"
+            );
         }
     }
 

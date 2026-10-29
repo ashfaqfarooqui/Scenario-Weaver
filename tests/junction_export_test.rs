@@ -93,7 +93,7 @@ fn junction_xodr_links_meet_at_the_lane_centres() {
     assert_eq!(doc.junction.len(), 1, "one <junction>");
     let junction = &doc.junction[0];
     let connecting: Vec<&Road> = doc.road.iter().filter(|r| r.junction != "-1").collect();
-    assert_eq!(connecting.len(), 3, "a connecting road for each path");
+    assert_eq!(connecting.len(), 6, "a connecting road for each path");
 
     for road in &connecting {
         assert_eq!(road.junction, junction.id, "road {}", road.id);
@@ -233,7 +233,8 @@ fn road_surface(svg: &str) -> (f64, f64, f64, f64) {
     (x0, y0, x1, y1)
 }
 
-/// Every point of the nine lane outlines of the SVG of a junction, as `(x, y)`.
+/// Every point of the twelve lane outlines of the SVG of a junction, as `(x, y)`: six arm
+/// lanes and six connecting lanes.
 fn lane_points(svg: &str) -> Vec<(f64, f64)> {
     let lane_paths: Vec<&str> = svg
         .split("<path ")
@@ -241,7 +242,7 @@ fn lane_points(svg: &str) -> Vec<(f64, f64)> {
         .map(|chunk| chunk.split("/>").next().expect("an element"))
         .filter(|element| element.contains("id=\"lane_"))
         .collect();
-    assert_eq!(lane_paths.len(), 9, "one path for each lane");
+    assert_eq!(lane_paths.len(), 12, "one path for each lane");
     let mut points = Vec::new();
     for path in lane_paths {
         let data = path
@@ -259,13 +260,13 @@ fn lane_points(svg: &str) -> Vec<(f64, f64)> {
     points
 }
 
-/// The SVG of a junction draws one outline for each of the nine lanes of the T-junction. The
+/// The SVG of a junction draws one outline for each of the twelve lanes of the T-junction. The
 /// view holds the actors and the conflict zones only, so the outlines go beyond it: the group of
 /// the outlines has the clip path `road_clip`, and that path is the road surface.
 #[test]
 fn junction_svg_clips_the_lane_outlines_to_the_road_surface() {
     let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
-    assert!(!lane_points(&svg).is_empty(), "nine lane outlines");
+    assert!(!lane_points(&svg).is_empty(), "twelve lane outlines");
     assert!(
         svg.contains("<g clip-path=\"url(#road_clip)\" id=\"lane_markings\">"),
         "the lane outlines have no clip path"

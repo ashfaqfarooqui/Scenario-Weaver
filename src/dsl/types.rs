@@ -3250,8 +3250,8 @@ actors:
                     s.actors[1].path = None;
                 },
                 "the road has no path `road_fwd`. Actor npc has no `path`, and each actor on a \
-                 `t_junction` road needs one. The known paths are: left_turn, straight_nb, \
-                 straight_sb",
+                 `t_junction` road needs one. The known paths are: left_turn, north_right, \
+                 right_turn, south_left, straight_nb, straight_sb",
             ),
             (
                 "a lane change on a junction actor",
