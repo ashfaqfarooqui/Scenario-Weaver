@@ -158,6 +158,21 @@ Outputs JSON, OpenSCENARIO (.xosc), OpenDRIVE (.xodr), SVG, GIF, and OpenLabel (
 A `t_junction` road gives the first four only (see [T-junction](#t-junction)).
 See [docs/output-formats.md](docs/output-formats.md) for format details and programmatic Rust API.
 
+### Upload to ScenarioDB
+
+`scripts/sdb_package.sh` packs each scenario of an output folder as one ZIP for
+[sdb-cli](https://github.com/das-rise/sdb-cli) (`sdb-cli upload --zip <file>` or the web upload).
+Each ZIP has the `.xosc` at its root, the `.xodr` it references, and the OpenLABEL tags as
+`<xosc stem>.json`. The `.xosc` gets the name of its example folder, so the ScenarioDB ID starts
+with that name.
+
+```bash
+./run_examples.sh                              # writes output/<example>/
+scripts/sdb_package.sh output sdb_upload       # writes sdb_upload/<example>[_<n>].zip
+scripts/sdb_package.sh --with-extras           # also adds the JSON, SVG and GIF in extras/
+for z in sdb_upload/*.zip; do sdb-cli upload --zip "$z"; done
+```
+
 ## Development
 
 ```bash

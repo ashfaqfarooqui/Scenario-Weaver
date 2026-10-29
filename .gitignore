@@ -2,6 +2,7 @@
 .vscode
 .claude
 /output/
+/sdb_upload/
 
 # cargo-mutants run artifacts (SW-07)
 mutants.out/
