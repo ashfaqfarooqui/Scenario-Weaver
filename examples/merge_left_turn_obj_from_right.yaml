@@ -1,0 +1,61 @@
+# ─── Scenario: Merge Conflict at a T-junction, ego turns left, NPC from the right ───
+#
+# CRUISE row: left_turn_with_obj_from_right_passing_straight
+# (class merging_following_conflict, D19 (a)).
+# The NPC passes the merge point first (behavior.first). The ego enters the
+# overlap before the merge point a PET later and then follows the NPC
+# (behavior.second).
+#
+# The ego comes from the stem of the T-junction and turns left onto the north
+# arm (path left_turn). The NPC comes from the south arm and drives straight
+# through to the north arm (path straight_nb). The two paths merge on the
+# north arm. Before the merge point, their lanes overlap in the junction area.
+#
+# Actors:
+#   - ego: path left_turn, 8-15 m before its zone, 3-5 m/s
+#   - npc: path straight_nb, 5-15 m before its zone, 6-9 m/s
+#   Each actor has a speed_limits floor. Thus no actor stops in the junction,
+#   and no actor stands still (esmini drifts when a vehicle stands still).
+#   The ego starts slow, so it can brake to the curve speed cap before the arc.
+#
+# Road: t_junction preset, lane width 3.5 m, corner 2.0 m, arms of 50 m
+# Duration: 10.0 s at 0.25 s time steps
+#
+# Before the merge point: PET from 0.5 s to 1.5 s (2 to 6 whole steps), Enforce.
+# After the merge point: a gap of 10 m or more on the north arm, Enforce.
+#
+# Run:
+#   cargo run --release -- -i examples/merge_left_turn_obj_from_right.yaml -o output/
+#   python3 scripts/esmini_compare.py examples/merge_left_turn_obj_from_right.yaml
+#
+scenario_type: merge_conflict
+
+time_step: 0.25
+duration: 10.0
+
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+
+pet: { min: 0.5, max: 1.5 }
+min_distance: 10.0
+
+behavior: { first: npc, second: ego }
+
+actors:
+  - id: ego
+    role: ego
+    path: left_turn
+    distance_to_zone: [8.0, 15.0]
+    initial_speed: [3.0, 5.0]
+    speed_limits: [2.0, 6.0]
+    acceleration: [-3.0, 2.0]
+
+  - id: npc
+    role: npc
+    path: straight_nb
+    distance_to_zone: [5.0, 15.0]
+    initial_speed: [6.0, 9.0]
+    speed_limits: [3.0, 10.0]
+    acceleration: [-3.0, 2.0]
+
+num_scenarios: 1

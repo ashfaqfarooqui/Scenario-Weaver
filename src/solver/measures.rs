@@ -8,7 +8,7 @@
 //! | Relative speed | [`relative_speed_above`] (`RelativeVelocityGT`) | [`relative_speed`], [`same_lane_relative_speed`] | [`relative_speed_f64`] |
 //! | Closing speed | [`encode_approaching`] (`Approaching`) | [`DirectedConflict::closing`] | [`closing_speed_f64`] |
 //! | TTC | [`encode_ttc_constraint`] (`Ttcgt`) | [`directed_conflict`] | [`ttc_f64`] |
-//! | PET | none: no atom reads a PET (`crossing_conflict` writes it with `InLane` and `X`) | [`pet_steps`] | [`pet_steps_f64`] |
+//! | PET | none: no atom reads a PET (`crossing_conflict` and `merge_conflict` write it with `InLane` and `X`) | [`pet_steps`] | [`pet_steps_f64`] |
 //! | Speed | [`speed_at_least`] (`VelocityGT`), [`speed_at_most`] (`VelocityLT`) | none: no objective reads a speed | [`speed_f64`] |
 //!
 //! The validator reads the `f64` forms through
@@ -427,12 +427,13 @@ pub(crate) struct PetSteps {
     pub(crate) steps: Real,
 }
 
-/// The Z3 form of the post-encroachment time (PET) of a pair whose paths cross, in whole
-/// steps, from step 0 to step `horizon`. `None` if the relation of the two paths is not
-/// `Crossing`: then the pair has no zone and no PET.
+/// The Z3 form of the post-encroachment time (PET) of a pair whose paths cross or merge, in
+/// whole steps, from step 0 to step `horizon`. `None` if the pair has no conflict zones
+/// (`LaneGraph::conflict_zones`): then it has no PET.
 ///
 /// The zone test is the one of the named `InLane` atom (`src/ltl/encode.rs`): `lo <= s <=
-/// hi`, closed, with the zone of each path from the `Crossing` relation. The value is the
+/// hi`, closed, with the zone of each path from `LaneGraph::conflict_zones`: the zones of a
+/// `Crossing` pair, or the overlap before the merge point of a `Merge` pair (D22 (A)). The value is the
 /// formula of [`pet_steps_f64`]. The first and the last step of each actor in its zone are
 /// `ite` chains over constant step numbers, thus the term is linear (QF_LRA). It does not
 /// need `s` to increase.
@@ -442,12 +443,9 @@ pub(crate) fn pet_steps(
     b: &str,
     horizon: usize,
 ) -> Option<PetSteps> {
-    let Some(PairRelation::Crossing { zone_a, zone_b }) = accessor
+    let (zone_a, zone_b) = accessor
         .road_graph()
-        .relation(accessor.actor_path(a), accessor.actor_path(b))
-    else {
-        return None;
-    };
+        .conflict_zones(accessor.actor_path(a), accessor.actor_path(b))?;
     // The zone test at each step, with the step number.
     let in_zone = |actor: &str, zone: Interval| -> Vec<(i64, Bool)> {
         let (lo, hi) = (real_from_f64(zone.lo), real_from_f64(zone.hi));
@@ -493,7 +491,7 @@ pub(crate) fn pet_steps(
     })
 }
 
-/// The `f64` form of the PET of a pair whose paths cross, in whole steps (D4 a).
+/// The `f64` form of the PET of a pair whose paths cross or merge, in whole steps (D4 a).
 ///
 /// `s_a` and `s_b` give `s` of each actor at each step. `zone_a` and `zone_b` are the zones
 /// of the two paths. An actor is in its zone at a step if `zone.lo <= s <= zone.hi`. Let

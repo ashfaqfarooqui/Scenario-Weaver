@@ -299,6 +299,60 @@ impl LaneGraph {
             p.lanes.iter().map(|pl| pl.d.hi - pl.d.lo).sum()
         }
     }
+
+    /// The overlap of the lane bands of a `Merge` pair before the merge point, as one zone on
+    /// each path: the zone on `a` and the zone on `b` (FINDINGS F-SWP33-1). The bands of each
+    /// path stop at its merge point, thus each zone ends at the merge point or before it. An
+    /// end closer than `CUT_TOL` to the merge point is the merge point.
+    /// The names are `a~b` and `b~a`, as for a `Crossing` zone. `None` if the relation is not
+    /// `Merge` or the bands do not overlap before the point.
+    pub fn pre_merge_zones(&self, a: &str, b: &str) -> Option<(Zone, Zone)> {
+        let Some(PairRelation::Merge { point_a, point_b }) = self.relation(a, b) else {
+            return None;
+        };
+        let before = |id: &str, point: f64| -> Option<Path> {
+            let path = self.path(id)?;
+            let lanes = path
+                .lanes
+                .iter()
+                .filter(|pl| pl.s.lo < point - CUT_TOL)
+                .map(|pl| PathLane {
+                    s: Interval::new(pl.s.lo, pl.s.hi.min(point)),
+                    ..pl.clone()
+                })
+                .collect();
+            Some(Path {
+                id: path.id.clone(),
+                reference: path.reference.clone(),
+                lanes,
+            })
+        };
+        let (path_a, path_b) = (before(a, *point_a)?, before(b, *point_b)?);
+        let (za, zb) = zones::overlap(&zones::cells(&path_a), &zones::cells(&path_b))?;
+        // The overlap ends at the merge point up to the rounding of the geometry. The zone
+        // must end at the point exactly, where the merge frame starts (`s >= point`).
+        let to_point = |z: Interval, point: f64| {
+            let hi = if point - z.hi < CUT_TOL { point } else { z.hi };
+            Interval::new(z.lo, hi)
+        };
+        Some((
+            zone(a, b, to_point(za, *point_a)),
+            zone(b, a, to_point(zb, *point_b)),
+        ))
+    }
+
+    /// The conflict zone on `a` and on `b`: the zones of a `Crossing` pair, or the
+    /// [`LaneGraph::pre_merge_zones`] of a `Merge` pair. `None` for each other relation.
+    pub fn conflict_zones(&self, a: &str, b: &str) -> Option<(Zone, Zone)> {
+        match self.relation(a, b)? {
+            PairRelation::Crossing { zone_a, zone_b } => Some((zone_a.clone(), zone_b.clone())),
+            PairRelation::Merge { .. } => self.pre_merge_zones(a, b),
+            PairRelation::Parallel { .. }
+            | PairRelation::Split { .. }
+            | PairRelation::Opposing { .. }
+            | PairRelation::None => None,
+        }
+    }
 }
 
 /// The lane graph of the road of a scenario spec.
@@ -1218,6 +1272,56 @@ num_scenarios: 1
                 Some(&relation.swapped()),
                 "{b} and {a}: the swapped relation"
             );
+        }
+    }
+
+    /// The pre-merge zones of the two merging pairs of the T, against the closed form of
+    /// FINDINGS F-SWP33-1 (campaign `scenario-weaver-paths`), on two sizes of the T. The arc
+    /// band of the left turn is the annulus `[e, e + w]` about its centre and meets the band
+    /// `x in [0, w]` of `straight_nb`; the arc band of the right turn is the annulus
+    /// `[c, e]` and meets the band of `straight_sb`. Each zone ends at the merge point,
+    /// exactly: the merge frame starts at the point (`PairFrame::Merge`), and the zone and
+    /// the frame must agree on a state at the point.
+    #[test]
+    fn t_junction_pre_merge_zones_in_closed_form_end_at_the_merge_point() {
+        for (w, c, arm) in [(3.5, 2.0, 50.0), (3.0, 1.0, 40.0)] {
+            let graph =
+                compile(&RoadNetwork::t_junction(w, c, arm)).expect("the T-junction compiles");
+            let (e, big, small) = (w + c, 1.5 * w + c, w / 2.0 + c);
+            let through = arm + 2.0 * e;
+            let rows = [
+                (
+                    "left_turn",
+                    "straight_nb",
+                    arm + big * (e / (e + w)).asin(),
+                    through - (w * (3.0 * w + 2.0 * c)).sqrt(),
+                ),
+                (
+                    "right_turn",
+                    "straight_sb",
+                    arm + small * (c / e).asin(),
+                    through - (w * (w + 2.0 * c)).sqrt(),
+                ),
+            ];
+            for (a, b, start_a, start_b) in rows {
+                let what = |q: &str| format!("w={w} c={c}: {a} and {b}: {q}");
+                let Some(&PairRelation::Merge { point_a, point_b }) = graph.relation(a, b) else {
+                    panic!("{}", what("not a Merge"));
+                };
+                let (za, zb) = graph
+                    .pre_merge_zones(a, b)
+                    .unwrap_or_else(|| panic!("{}", what("no zones")));
+                close(za.s.lo, start_a, &what("zone_a start"));
+                close(zb.s.lo, start_b, &what("zone_b start"));
+                assert_eq!(za.s.hi, point_a, "{}", what("zone_a end"));
+                assert_eq!(zb.s.hi, point_b, "{}", what("zone_b end"));
+                assert_eq!(
+                    graph.conflict_zones(a, b),
+                    Some((za, zb)),
+                    "{}",
+                    what("conflict")
+                );
+            }
         }
     }
 

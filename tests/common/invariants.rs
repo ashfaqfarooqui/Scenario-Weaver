@@ -524,30 +524,39 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
         return;
     }
 
-    // A junction spec has no `min_ttc` and no `min_distance` (SWJ-42), and the validator
-    // measures no gap and no TTC for a pair whose paths cross. Its pair fields are `pet` and
-    // `zone_order`.
+    // A junction spec has `pet` and `zone_order` (SWJ-42). The validator measures no gap and
+    // no TTC for a pair whose paths cross. Only `merge_conflict` gives `min_distance` and
+    // `min_ttc` on a junction: its pair has a gap and a TTC after the merge point (D22 (A)).
     if matches!(spec.road, Some(RoadSpec::TJunction(_))) {
         check_junction_constraint_modes(scenario, spec, out);
-        return;
     }
+    check_gap_constraint_modes(scenario, spec, out);
+}
 
+/// [`check_constraint_modes`] for `min_ttc` and `min_distance`, against `validation.min_ttc`
+/// and `validation.min_distance`. A spec with no threshold for a field has nothing to judge
+/// for that field: a straight spec has both, a junction spec has them only for
+/// `merge_conflict`.
+fn check_gap_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     for (name, mode, threshold, measured, unit) in [
         (
             "min_ttc",
             spec.constraint_modes.min_ttc(),
-            spec.min_ttc.expect("a straight spec has min_ttc"),
+            spec.min_ttc,
             scenario.validation.min_ttc,
             "s",
         ),
         (
             "min_distance",
             spec.constraint_modes.min_distance(),
-            spec.min_distance.expect("a straight spec has min_distance"),
+            spec.min_distance,
             scenario.validation.min_distance,
             "m",
         ),
     ] {
+        let Some(threshold) = threshold else {
+            continue;
+        };
         let worst = measured.map(|m| Worst {
             slack: m - threshold,
             at: format!("validation.{name} = {m:.9}{unit}"),
@@ -644,6 +653,9 @@ type PathValues = (f64, f64, f64);
 /// - one path (`Parallel`, offset 0): the values do not change;
 /// - [`ROAD_FWD`] and [`ROAD_BWD`] (`Opposing`, the length `L` of the road): `s2` becomes
 ///   `L - s2`, `s_dot2` becomes `-s_dot2` and `d2` becomes `-d2`;
+/// - two paths of the T-junction that merge (`Merge`, [`merge_point`]): only when each actor
+///   is at or past its merge point. Then `s1` becomes `s1 + p2 - p1`, with `p1` and `p2` the
+///   merge points of the two paths. This is the frame of the path of `s2`;
 /// - each other pair of paths: `None`. On the T-junction such a pair is `Crossing` or has no
 ///   relation, and the validator gives it no pair check either (SWJ-54). No junction scenario
 ///   type accepts the pair bounds that read this map.
@@ -653,6 +665,14 @@ fn on_one_frame(scenario: &Scenario, s1: &State, s2: &State) -> Option<[PathValu
     let b = (f2.s, f2.s_dot, f2.d);
     if f1.path == f2.path {
         return Some([a, b]);
+    }
+    if let RoadSpec::TJunction(junction) = &scenario.road {
+        let (p1, p2) = merge_point(junction, &f1.path, &f2.path)
+            .zip(merge_point(junction, &f2.path, &f1.path))?;
+        if f1.s < p1 || f2.s < p2 {
+            return None;
+        }
+        return Some([(f1.s + (p2 - p1), f1.s_dot, f1.d), b]);
     }
     let opposing = matches!(
         (f1.path.as_str(), f2.path.as_str()),
@@ -796,7 +816,8 @@ pub fn lateral_relevance_window(spec: &ScenarioSpec) -> f64 {
         .speed_limits
         .as_ref()
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
-    // A junction has neither key, and the window is 0 there.
+    // A junction spec of a type other than `merge_conflict` has neither key, and the
+    // window is 0 there.
     (spec.min_ttc.unwrap_or(0.0) * top_speed).max(spec.min_distance.unwrap_or(0.0) / 2.0)
 }
 
@@ -1239,10 +1260,10 @@ fn path_speed(state: &State) -> f64 {
 /// exporter and is otherwise covered only by its own inline unit tests.
 ///
 /// The gap and the TTC are measured from the path frame (`s`, `s_dot`, `d`) of the
-/// pair on one frame ([`on_one_frame`]): a pair on one path, and a pair on
-/// [`ROAD_FWD`] and [`ROAD_BWD`] (`Opposing`). A pair on two other paths has no gap
-/// and no TTC. On the T-junction such a pair has a PET instead:
-/// [`check_pet_agreement`].
+/// pair on one frame ([`on_one_frame`]): a pair on one path, a pair on
+/// [`ROAD_FWD`] and [`ROAD_BWD`] (`Opposing`), and a pair of the T-junction that merges,
+/// after both merge points. A pair on two other paths has no gap and no TTC. On the
+/// T-junction a pair that crosses or merges has a PET: [`check_pet_agreement`].
 fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     let mut min_ttc: Option<f64> = None;
     let mut min_distance: Option<f64> = None;
@@ -1404,11 +1425,19 @@ pub const LEFT_TURN: &str = "left_turn";
 pub const STRAIGHT_SB: &str = "straight_sb";
 /// The path from the south arm, a left turn into the stem.
 pub const SOUTH_LEFT: &str = "south_left";
+/// The path from the south arm, straight to the north arm. It merges with [`LEFT_TURN`].
+pub const STRAIGHT_NB: &str = "straight_nb";
+/// The path from the stem, a right turn onto the south arm. It merges with [`STRAIGHT_SB`].
+pub const RIGHT_TURN: &str = "right_turn";
 
 /// The conflict zone `[lo, hi]` of `path` against `other` on the T-junction,
-/// in closed form, or `None` if the two paths do not cross. The crossing pairs are
+/// in closed form, or `None` if the two paths do not cross or merge. The crossing pairs are
 /// [`LEFT_TURN`] with [`STRAIGHT_SB`], [`LEFT_TURN`] with [`SOUTH_LEFT`] and
-/// [`STRAIGHT_SB`] with [`SOUTH_LEFT`].
+/// [`STRAIGHT_SB`] with [`SOUTH_LEFT`]. The merging pairs are [`LEFT_TURN`] with
+/// [`STRAIGHT_NB`] and [`RIGHT_TURN`] with [`STRAIGHT_SB`]: their zone is the overlap of the
+/// two lanes before the merge point, and it ends at the merge point ([`merge_point`]).
+/// The derivation of the merging zones is FINDINGS.md F-SWP33-1 of the campaign
+/// `scenario-weaver-paths`.
 ///
 /// The derivation is in
 /// `src/road/mod.rs::t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`.
@@ -1449,6 +1478,47 @@ pub fn junction_zone(junction: &TJunctionSpec, path: &str, other: &str) -> Optio
                 arm + big * std::f64::consts::FRAC_PI_2,
             ))
         }
+        // The arc band of the left turn is the annulus [w + c, 2w + c] about the centre of
+        // the arc. It meets the band x in [0, w] of the north-bound lane from this angle on.
+        (LEFT_TURN, STRAIGHT_NB) => {
+            let big = 1.5 * w + c;
+            let start = arm + big * ((w + c) / (2.0 * w + c)).asin();
+            Some((start, merge_point(junction, path, other)?))
+        }
+        (STRAIGHT_NB, LEFT_TURN) => {
+            let point = merge_point(junction, path, other)?;
+            Some((point - (w * (3.0 * w + 2.0 * c)).sqrt(), point))
+        }
+        // The arc band of the right turn is the annulus [c, w + c] about the centre of the
+        // arc.
+        (RIGHT_TURN, STRAIGHT_SB) => {
+            let small = 0.5 * w + c;
+            let start = arm + small * (c / (w + c)).asin();
+            Some((start, merge_point(junction, path, other)?))
+        }
+        (STRAIGHT_SB, RIGHT_TURN) => {
+            let point = merge_point(junction, path, other)?;
+            Some((point - (w * (w + 2.0 * c)).sqrt(), point))
+        }
+        _ => None,
+    }
+}
+
+/// The merge point on `path` of its merge with `other` on the T-junction, in closed form:
+/// the `s` at which `path` enters the lane that the two paths share to the end. `None` if
+/// the two paths do not merge. The merging pairs are [`LEFT_TURN`] with [`STRAIGHT_NB`]
+/// (on the north arm) and [`RIGHT_TURN`] with [`STRAIGHT_SB`] (on the south arm).
+///
+/// A straight path crosses the junction area in `2·(w + c)`. The left turn is the arc of
+/// radius `1.5·w + c`, and the right turn is the arc of radius `0.5·w + c`, each a quarter
+/// circle. Each path starts `arm_length` before the junction area.
+pub fn merge_point(junction: &TJunctionSpec, path: &str, other: &str) -> Option<f64> {
+    let (w, c, arm) = (junction.lane_width, junction.corner, junction.arm_length);
+    let quarter = std::f64::consts::FRAC_PI_2;
+    match (path, other) {
+        (LEFT_TURN, STRAIGHT_NB) => Some(arm + (1.5 * w + c) * quarter),
+        (RIGHT_TURN, STRAIGHT_SB) => Some(arm + (0.5 * w + c) * quarter),
+        (STRAIGHT_NB, LEFT_TURN) | (STRAIGHT_SB, RIGHT_TURN) => Some(arm + 2.0 * (w + c)),
         _ => None,
     }
 }
@@ -1478,7 +1548,7 @@ pub fn pet_from_steps(in_a: &[i64], in_b: &[i64]) -> Option<i64> {
 }
 
 /// `validation.pet` agrees with the PET from the trajectories. On the
-/// T-junction each pair of actors on [`LEFT_TURN`] and [`STRAIGHT_SB`] has one
+/// T-junction each pair of actors on two paths that cross or merge has one
 /// entry, with the zones of [`junction_zone`]. On each other road
 /// `validation.pet` is empty.
 fn check_pet_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {

@@ -280,8 +280,9 @@ impl OptimizeMeasure {
         }
     }
 
-    /// True if the measure needs a pair whose paths cross (`pet`), false if it needs a pair
-    /// with a shared frame (`gap`, `ttc`, `relative_speed`).
+    /// True if the measure needs a pair with conflict zones, whose paths cross or merge
+    /// (`pet`), false if it needs a pair with a shared frame (`gap`, `ttc`,
+    /// `relative_speed`).
     fn needs_crossing(self) -> bool {
         self == OptimizeMeasure::Pet
     }
@@ -926,6 +927,11 @@ pub enum ScenarioType {
     /// conflict zone first, and `behavior.second` enters its zone a PET later. The `path:` key
     /// of each actor gives its path.
     CrossingConflict,
+    /// The paths of two actors merge (relation `Merge`). `behavior.first` passes the merge
+    /// point first, and `behavior.second` enters the overlap before the point a PET later.
+    /// After the point, the two actors keep `min_distance`, and `min_ttc` if the YAML gives
+    /// it (D22 (A)). The `path:` key of each actor gives its path.
+    MergeConflict,
 }
 
 impl std::fmt::Display for ScenarioType {
@@ -937,6 +943,7 @@ impl std::fmt::Display for ScenarioType {
             ScenarioType::Longitudinal => write!(f, "longitudinal"),
             ScenarioType::PedestrianCrossing => write!(f, "pedestrian_crossing"),
             ScenarioType::CrossingConflict => write!(f, "crossing_conflict"),
+            ScenarioType::MergeConflict => write!(f, "merge_conflict"),
         }
     }
 }
@@ -957,7 +964,19 @@ impl ScenarioType {
             ScenarioType::CrossingConflict => {
                 Box::new(crate::scenarios::crossing_conflict::CrossingConflictModel)
             }
+            ScenarioType::MergeConflict => {
+                Box::new(crate::scenarios::merge_conflict::MergeConflictModel)
+            }
         }
+    }
+
+    /// True if the scenario type reads conflict zones, `pet` and the roles `behavior.first`
+    /// and `behavior.second`: `crossing_conflict` and `merge_conflict`.
+    fn has_conflict_zones(self) -> bool {
+        matches!(
+            self,
+            ScenarioType::CrossingConflict | ScenarioType::MergeConflict
+        )
     }
 }
 
@@ -1058,7 +1077,8 @@ impl TJunctionSpec {
 
 /// The roles of the actors in the scenario type, from the YAML key `behavior` at the top
 /// level. Each key names an actor `id`. The scenario type `pass` reads `passer`, `passed` and
-/// `oncoming`. The scenario type `crossing_conflict` reads `first` and `second`.
+/// `oncoming`. The scenario types `crossing_conflict` and `merge_conflict` read `first` and
+/// `second`.
 /// [`ScenarioSpec::validate`] rejects each key on each other scenario type.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -1074,11 +1094,12 @@ pub struct ScenarioBehavior {
     /// passer and oncoming actor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oncoming: Option<String>,
-    /// The actor that passes its conflict zone first (scenario type `crossing_conflict`).
+    /// The actor that passes its conflict zone first (scenario types `crossing_conflict` and
+    /// `merge_conflict`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first: Option<String>,
     /// The actor that enters its conflict zone a PET after the first actor leaves its zone
-    /// (scenario type `crossing_conflict`).
+    /// (scenario types `crossing_conflict` and `merge_conflict`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub second: Option<String>,
 }
@@ -1094,7 +1115,8 @@ impl ScenarioBehavior {
         self.passer.is_some() || self.passed.is_some() || self.oncoming.is_some()
     }
 
-    /// True if the YAML gives a key of the scenario type `crossing_conflict`.
+    /// True if the YAML gives a key of the scenario types `crossing_conflict` and
+    /// `merge_conflict`.
     fn has_crossing_key(&self) -> bool {
         self.first.is_some() || self.second.is_some()
     }
@@ -1530,11 +1552,13 @@ pub struct ScenarioSpec {
     /// The actors. The spec must have exactly one ego actor.
     pub actors: Vec<ActorSpec>,
     /// Minimum time-to-collision (s). It must be positive. A straight road needs this key.
-    /// A `t_junction` road takes no `min_ttc`: its value is `None`.
+    /// On a `t_junction` road only `merge_conflict` takes it (optional); else its value is
+    /// `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_ttc: Option<f64>,
     /// Minimum longitudinal distance (m). It must be positive. A straight road needs this
-    /// key. A `t_junction` road takes no `min_distance`: its value is `None`.
+    /// key. On a `t_junction` road only `merge_conflict` takes it (required); else its value
+    /// is `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_distance: Option<f64>,
     /// Road specification (optional, for bidirectional traffic)
@@ -1585,14 +1609,15 @@ pub struct ScenarioSpec {
     /// Behaviour rules that decide which scenarios exist (optional). Each key has a default.
     #[serde(default)]
     pub rules: RulesSpec,
-    /// The post-encroachment time of the actors whose paths cross (optional). The scenario
-    /// type `crossing_conflict` requires it, and the other scenario types reject it.
+    /// The post-encroachment time of the actors whose paths cross or merge (optional). The
+    /// scenario types `crossing_conflict` and `merge_conflict` require it, and the other
+    /// scenario types reject it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pet: Option<PetSpec>,
     /// The roles of the actors (optional). The scenario type `pass` requires
     /// `behavior.passer` and `behavior.passed`, and permits `behavior.oncoming`. The scenario
-    /// type `crossing_conflict` requires `behavior.first` and `behavior.second`. Each other
-    /// scenario type rejects the keys of these two types.
+    /// types `crossing_conflict` and `merge_conflict` require `behavior.first` and
+    /// `behavior.second`. Each other scenario type rejects the keys of these types.
     #[serde(default, skip_serializing_if = "ScenarioBehavior::is_empty")]
     pub behavior: ScenarioBehavior,
 }
@@ -2134,8 +2159,8 @@ impl ScenarioSpec {
     }
 
     /// Check the relation of the paths of each pair that the optimizer reads (D21). `pet`
-    /// needs a pair whose paths cross. `gap`, `ttc` and `relative_speed` do not accept such
-    /// a pair: it has no shared frame. A pair with an actor that has no path is skipped;
+    /// needs a pair whose paths cross or merge. `gap`, `ttc` and `relative_speed` do not
+    /// accept a pair whose paths cross: it has no shared frame. A pair with an actor that has no path is skipped;
     /// [`OptimizeSpec::validate`] reports an unknown actor.
     fn check_optimization_relations(
         &self,
@@ -2153,10 +2178,12 @@ impl ScenarioSpec {
                 continue;
             };
             let crossing = matches!(relation, crate::road::PairRelation::Crossing { .. });
-            if measure.needs_crossing() && !crossing {
+            // A `Merge` pair has a PET on the overlap before the merge point (D22 (A)).
+            let merge = matches!(relation, crate::road::PairRelation::Merge { .. });
+            if measure.needs_crossing() && !(crossing || merge) {
                 return Err(format!(
-                    "{key}: `pet` needs a pair whose paths cross, but the paths `{path_a}` \
-                     and `{path_b}` of `{a}` and `{b}` have the relation {}",
+                    "{key}: `pet` needs a pair whose paths cross or merge, but the paths \
+                     `{path_a}` and `{path_b}` of `{a}` and `{b}` have the relation {}",
                     relation.kind()
                 ));
             }
@@ -2217,9 +2244,10 @@ impl ScenarioSpec {
         }
 
         if let Some(pet) = &self.pet {
-            if self.scenario_type != ScenarioType::CrossingConflict {
+            if !self.scenario_type.has_conflict_zones() {
                 return Err(format!(
-                    "pet applies only to the scenario type crossing_conflict, not to {}",
+                    "pet applies only to the scenario types crossing_conflict and \
+                     merge_conflict, not to {}",
                     self.scenario_type
                 ));
             }
@@ -2233,11 +2261,10 @@ impl ScenarioSpec {
                 self.scenario_type
             ));
         }
-        if self.behavior.has_crossing_key() && self.scenario_type != ScenarioType::CrossingConflict
-        {
+        if self.behavior.has_crossing_key() && !self.scenario_type.has_conflict_zones() {
             return Err(format!(
-                "behavior.first and behavior.second apply only to the scenario type \
-                 crossing_conflict, not to {}",
+                "behavior.first and behavior.second apply only to the scenario types \
+                 crossing_conflict and merge_conflict, not to {}",
                 self.scenario_type
             ));
         }
@@ -2245,12 +2272,14 @@ impl ScenarioSpec {
         // Safety constraints. A junction has neither key: the road check below reports it,
         // so that a scenario type with no path on a junction gives the error about the road.
         let on_junction = matches!(self.road, Some(RoadSpec::TJunction(_)));
+        // `merge_conflict` takes both keys: the two actors share a frame after the merge point.
+        let merge = self.scenario_type == ScenarioType::MergeConflict;
         for (key, value) in [
             ("min_ttc", self.min_ttc),
             ("min_distance", self.min_distance),
         ] {
             match value {
-                Some(value) if !on_junction && value <= 0.0 => {
+                Some(value) if (!on_junction || merge) && value <= 0.0 => {
                     return Err(format!("{key} must be positive"));
                 }
                 None if !on_junction => return Err(format!("missing field `{key}`")),
@@ -2258,9 +2287,10 @@ impl ScenarioSpec {
             }
         }
 
-        // A junction has no `min_ttc` and no `min_distance`: the zone formulas read
-        // `zone_order` and `pet`. A bulk string sets all keys, thus only a mapping can misname.
-        if matches!(self.road, Some(RoadSpec::TJunction(_))) {
+        // A junction spec of another type has no `min_ttc` and no `min_distance`: the zone
+        // formulas read `zone_order` and `pet`. A bulk string sets all keys, thus only a
+        // mapping can misname.
+        if on_junction && !merge {
             if let ConstraintModes::Detailed {
                 min_ttc,
                 min_distance,
@@ -2311,7 +2341,7 @@ impl ScenarioSpec {
             ("min_ttc", self.min_ttc),
             ("min_distance", self.min_distance),
         ] {
-            if on_junction && value.is_some() {
+            if on_junction && !merge && value.is_some() {
                 return Err(format!(
                     "a `t_junction` road takes no `{key}`: the paths of the actors cross and \
                      have no shared frame. Remove `{key}`; give the time margin of the pair as \
@@ -3270,7 +3300,8 @@ actors:
                         max: None,
                     })
                 },
-                "pet applies only to the scenario type crossing_conflict",
+                "pet applies only to the scenario types crossing_conflict and merge_conflict, \
+                 not to enter_lead",
             ),
             (
                 "behavior.passer on enter_lead",
@@ -3293,14 +3324,14 @@ actors:
                     s.scenario_type = ScenarioType::Pass;
                     s.behavior.first = Some("npc".to_string());
                 },
-                "behavior.first and behavior.second apply only to the scenario type \
-                 crossing_conflict, not to pass",
+                "behavior.first and behavior.second apply only to the scenario types \
+                 crossing_conflict and merge_conflict, not to pass",
             ),
             (
                 "behavior.second on enter_lead",
                 |s| s.behavior.second = Some("ego".to_string()),
-                "behavior.first and behavior.second apply only to the scenario type \
-                 crossing_conflict, not to enter_lead",
+                "behavior.first and behavior.second apply only to the scenario types \
+                 crossing_conflict and merge_conflict, not to enter_lead",
             ),
             (
                 "behavior.oncoming on enter_lead",

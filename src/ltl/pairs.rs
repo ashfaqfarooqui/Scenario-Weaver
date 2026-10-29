@@ -102,8 +102,9 @@ pub(crate) fn check_pair_relations(
 }
 
 /// The `s` interval on `path` of the lane or zone `name`: a lane of the lane graph on `path`,
-/// or the zone on `path` of its `Crossing` relation with one of `others`. `None` if `path`
-/// has no such lane or zone.
+/// or the conflict zone on `path` against one of `others` (`LaneGraph::conflict_zones`: the
+/// zone of a `Crossing` pair, or the pre-merge zone of a `Merge` pair). `None` if `path` has
+/// no such lane or zone.
 pub(crate) fn named_interval<'a>(
     graph: &LaneGraph,
     path: &str,
@@ -118,12 +119,10 @@ pub(crate) fn named_interval<'a>(
     {
         return Some(band.s);
     }
-    others
-        .into_iter()
-        .find_map(|other| match graph.relation(path, other)? {
-            PairRelation::Crossing { zone_a, .. } if zone_a.name == name => Some(zone_a.s),
-            _ => None,
-        })
+    others.into_iter().find_map(|other| {
+        let (zone, _) = graph.conflict_zones(path, other)?;
+        (zone.name == name).then_some(zone.s)
+    })
 }
 
 fn check_atom(

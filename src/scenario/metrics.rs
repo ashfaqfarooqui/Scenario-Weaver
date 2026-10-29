@@ -229,6 +229,41 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 let relation = self
                     .road_graph()
                     .relation(self.actor_path(id1), self.actor_path(id2));
+                // A pair whose paths merge has a PET on the overlap before the merge point,
+                // and a gap and a TTC on the frame of the merge after it (D22 (A)).
+                if let Some(merge @ PairRelation::Merge { .. }) = relation {
+                    if let Some((zone_a, zone_b)) = self
+                        .road_graph()
+                        .conflict_zones(self.actor_path(id1), self.actor_path(id2))
+                    {
+                        let (pet, violation) = self.pair_pet([traj1, traj2], [zone_a.s, zone_b.s]);
+                        violations.extend(violation);
+                        pets.push(pet);
+                    }
+                    for t in 0..=self.horizon {
+                        let step = merge_step_metrics(
+                            merge,
+                            &traj1.states[t],
+                            &traj2.states[t],
+                            lane_width,
+                        );
+                        if let Some(d) = step.distance {
+                            min_distance = Some(min_distance.map_or(d, |m: f64| m.min(d)));
+                        }
+                        if let Some(ttc) = step.ttc {
+                            min_ttc = Some(min_ttc.map_or(ttc, |m: f64| m.min(ttc)));
+                        }
+                        let time = t as f64 * self.spec.time_step;
+                        violations.extend(gap_violations(
+                            time,
+                            [id1, id2],
+                            step,
+                            self.spec.min_distance,
+                            self.spec.min_ttc,
+                        ));
+                    }
+                    continue;
+                }
                 if !relation.is_some_and(PairRelation::has_shared_frame) {
                     if let Some(PairRelation::Crossing { zone_a, zone_b }) = relation {
                         let (pet, violation) = self.pair_pet([traj1, traj2], [zone_a.s, zone_b.s]);
@@ -424,39 +459,14 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                             }
                         }
                     } else {
-                        // Check minimum distance violation. `step.distance` is
-                        // `Some` only if the pair is in the same lane.
-                        if let Some(d) = step.distance {
-                            if d < distance_limit - METRIC_TOL {
-                                let time = t as f64 * self.spec.time_step;
-                                violations.push(Violation {
-                                    time,
-                                    actors: vec![id1.clone(), id2.clone()],
-                                    kind: ViolationKind::Distance,
-                                    message: format!(
-                                        "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
-                                        time, id1, id2, d, distance_limit
-                                    ),
-                                });
-                            }
-                        }
-
-                        // TTC violation. `step.ttc` is `Some` only if the pair
-                        // is in the same lane and the rear actor is closing.
-                        if let Some(ttc) = step.ttc {
-                            if ttc < ttc_limit - METRIC_TOL {
-                                let time = t as f64 * self.spec.time_step;
-                                violations.push(Violation {
-                                    time,
-                                    actors: vec![id1.clone(), id2.clone()],
-                                    kind: ViolationKind::Ttc,
-                                    message: format!(
-                                        "TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
-                                        time, id1, id2, ttc, ttc_limit
-                                    ),
-                                });
-                            }
-                        }
+                        let time = t as f64 * self.spec.time_step;
+                        violations.extend(gap_violations(
+                            time,
+                            [id1, id2],
+                            step,
+                            Some(distance_limit),
+                            Some(ttc_limit),
+                        ));
                     }
 
                     // Lateral separation, guarded on longitudinal relevance
@@ -671,10 +681,10 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         Ok(())
     }
 
-    /// The PET of a pair whose paths cross, from `s` of the path frame of each actor, and the
-    /// violation of `pet.min`, if there is one.
+    /// The PET of a pair whose paths cross or merge, from `s` of the path frame of each actor,
+    /// and the violation of `pet.min`, if there is one.
     ///
-    /// `zones` are the zones of the two paths, from the `Crossing` relation. The PET is
+    /// `zones` are the zones of the two paths, from `LaneGraph::conflict_zones`. The PET is
     /// [`pet_steps_f64`]. The actor that is in its zone first is the one with the lower first
     /// step in its zone. The PET violates `pet.min` if the spec has a `pet` key and the PET
     /// is below `pet.min` in whole steps (D4 a). The time of the violation is the first step
@@ -787,6 +797,82 @@ pub(crate) fn pair_step_metrics(
         distance: Some(distance),
         ttc,
     }
+}
+
+/// The distance and the TTC of a pair whose paths merge, at one time step (D22 (A)).
+///
+/// The pair has a shared frame only when both actors are at or past their merge points, as
+/// in `PairFrame::Merge`. Then the values are on one frame ([`on_one_frame_f64`]): the
+/// distance is [`gap_f64`] and the TTC is [`ttc_f64`] of `s` and `s_dot`. "Same lane" is
+/// [`same_lane_f64`] of the lanes and of `d` on that frame. Both values are `None` before the
+/// merge point, in two lanes, or for a relation that is not `Merge`.
+fn merge_step_metrics(
+    relation: &PairRelation,
+    state1: &crate::scenario::model::State,
+    state2: &crate::scenario::model::State,
+    lane_width: f64,
+) -> PairStepMetrics {
+    let none = PairStepMetrics {
+        distance: None,
+        ttc: None,
+    };
+    let PairRelation::Merge { point_a, point_b } = relation else {
+        return none;
+    };
+    let (a, b) = (path_values(state1), path_values(state2));
+    if a.0 < *point_a || b.0 < *point_b {
+        return none;
+    }
+    let ((s1, s_dot1, d1), (s2, s_dot2, d2)) = on_one_frame_f64(relation, a, b);
+    if !same_lane_f64(state1.lane(), state2.lane(), d1, d2, lane_width) {
+        return none;
+    }
+    PairStepMetrics {
+        distance: Some(gap_f64(s1, s2)),
+        ttc: ttc_f64(s1, s_dot1, s2, s_dot2),
+    }
+}
+
+/// The breaches of `min_distance` and `min_ttc` by one pair `[id1, id2]` at one step, at
+/// `time`. `step` gives the distance and the TTC of the step. A limit of `None` is not
+/// checked. A value within [`METRIC_TOL`] of its limit is not a breach.
+fn gap_violations(
+    time: f64,
+    [id1, id2]: [&String; 2],
+    step: PairStepMetrics,
+    distance_limit: Option<f64>,
+    ttc_limit: Option<f64>,
+) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    // `step.distance` is `Some` only if the pair is in the same lane.
+    if let (Some(d), Some(limit)) = (step.distance, distance_limit) {
+        if d < limit - METRIC_TOL {
+            violations.push(Violation {
+                time,
+                actors: vec![id1.clone(), id2.clone()],
+                kind: ViolationKind::Distance,
+                message: format!(
+                    "Distance violation at t={:.1}s: {}-{}: {:.2}m < {:.2}m",
+                    time, id1, id2, d, limit
+                ),
+            });
+        }
+    }
+    // `step.ttc` is `Some` only if the pair is in the same lane and the rear actor is closing.
+    if let (Some(ttc), Some(limit)) = (step.ttc, ttc_limit) {
+        if ttc < limit - METRIC_TOL {
+            violations.push(Violation {
+                time,
+                actors: vec![id1.clone(), id2.clone()],
+                kind: ViolationKind::Ttc,
+                message: format!(
+                    "TTC violation at t={:.1}s: {}-{}: {:.2}s < {:.2}s",
+                    time, id1, id2, ttc, limit
+                ),
+            });
+        }
+    }
+    violations
 }
 
 // ---------------------------------------------------------------------------

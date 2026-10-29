@@ -301,6 +301,8 @@ pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("longitudinal_approach_lead.yaml", Expect::Solvable),
     ("longitudinal_approach_static.yaml", Expect::Solvable),
     ("longitudinal_follow_lead.yaml", Expect::Solvable),
+    ("merge_left_turn_obj_from_right.yaml", Expect::Solvable),
+    ("merge_right_turn_obj_from_left.yaml", Expect::Solvable),
     ("multi_lane_safety.yaml", Expect::Solvable),
     ("overtake_left.yaml", Expect::Solvable),
     ("overtake_with_opposite.yaml", Expect::Solvable),

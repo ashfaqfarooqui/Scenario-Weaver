@@ -318,7 +318,8 @@ pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
         .speed_limits
         .as_ref()
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
-    // A `t_junction` road takes neither key: no gap or TTC exists there, so the window is 0.
+    // On a `t_junction` road only `merge_conflict` takes these keys, and it takes no
+    // `min_lateral_distance`. Each other junction spec has neither key: the window is 0.
     let reachable_in_ttc = spec.min_ttc.unwrap_or(0.0) * top_speed;
     let box_threshold_x = spec.min_distance.unwrap_or(0.0) / spec.rules.pedestrian_box_divisors[0];
     Ok(reachable_in_ttc.max(box_threshold_x))
@@ -475,6 +476,7 @@ pub(crate) mod crossing_conflict;
 pub(crate) mod enter_lead;
 pub(crate) mod exit_lead;
 pub(crate) mod longitudinal;
+pub(crate) mod merge_conflict;
 pub(crate) mod pass;
 pub(crate) mod pedestrian_crossing;
 

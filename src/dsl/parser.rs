@@ -54,9 +54,14 @@ fn is_junction(document: &serde_json::Value) -> bool {
 /// Reject a `constraint_modes` mapping of a `t_junction` document that gives `min_ttc` or
 /// `min_distance`, also with the value `enforce`. The mode types have a default for each key,
 /// thus the types cannot tell an absent key from an `enforce` key. A bulk string sets all keys,
-/// thus only a mapping can misname.
+/// thus only a mapping can misname. A `merge_conflict` document takes both keys: its two
+/// actors share a frame after the merge point.
 fn reject_junction_mode_keys(document: &serde_json::Value) -> Result<()> {
-    if !is_junction(document) {
+    let merge = document
+        .get("scenario_type")
+        .and_then(serde_json::Value::as_str)
+        == Some("merge_conflict");
+    if !is_junction(document) || merge {
         return Ok(());
     }
     let Some(modes) = document
