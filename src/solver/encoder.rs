@@ -591,7 +591,8 @@ pub(crate) fn pair_frame(
             ]),
         },
         Some(PairRelation::Opposing { length }) => PairFrame::Opposing { length: *length },
-        Some(PairRelation::Crossing { .. } | PairRelation::None) | None => PairFrame::Disjoint,
+        Some(PairRelation::Split { .. } | PairRelation::Crossing { .. } | PairRelation::None)
+        | None => PairFrame::Disjoint,
     }
 }
 

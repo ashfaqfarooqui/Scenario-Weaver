@@ -49,7 +49,7 @@ pub(crate) fn on_one_frame_f64(
         PairRelation::Parallel { offset } => ((s_a + offset, s_dot_a, d_a), b),
         PairRelation::Merge { point_a, point_b } => ((s_a + (point_b - point_a), s_dot_a, d_a), b),
         PairRelation::Opposing { length } => (a, (length - s_b, -s_dot_b, -d_b)),
-        PairRelation::Crossing { .. } | PairRelation::None => (a, b),
+        PairRelation::Split { .. } | PairRelation::Crossing { .. } | PairRelation::None => (a, b),
     }
 }
 

@@ -152,6 +152,10 @@ pub(crate) enum PairRelation {
     /// The paths share their lanes from `point_a` on `a` and `point_b` on `b` to the end.
     /// The bands can overlap before that point. This relation does not show that.
     Merge { point_a: f64, point_b: f64 },
+    /// The paths share their lanes from the start to `point_a` on `a` and `point_b` on `b`.
+    /// The bands can overlap after that point. This relation does not show that. It has no
+    /// pair frame yet (D23 b): a pair atom on it is an error.
+    Split { point_a: f64, point_b: f64 },
     /// No shared frame. The lane bands overlap in one zone on each path. If they overlap
     /// more than once, each zone is the hull of the overlaps.
     Crossing { zone_a: Zone, zone_b: Zone },
@@ -180,6 +184,7 @@ impl PairRelation {
         match self {
             PairRelation::Parallel { .. } => "Parallel",
             PairRelation::Merge { .. } => "Merge",
+            PairRelation::Split { .. } => "Split",
             PairRelation::Crossing { .. } => "Crossing",
             PairRelation::Opposing { .. } => "Opposing",
             PairRelation::None => "None",
@@ -193,7 +198,9 @@ impl PairRelation {
         match self {
             PairRelation::Parallel { .. } | PairRelation::Opposing { .. } => true,
             PairRelation::Merge { point_a, .. } => s_a >= *point_a,
-            PairRelation::Crossing { .. } | PairRelation::None => false,
+            PairRelation::Split { .. } | PairRelation::Crossing { .. } | PairRelation::None => {
+                false
+            }
         }
     }
 
@@ -202,6 +209,10 @@ impl PairRelation {
         match self {
             PairRelation::Parallel { offset } => PairRelation::Parallel { offset: -offset },
             PairRelation::Merge { point_a, point_b } => PairRelation::Merge {
+                point_a: *point_b,
+                point_b: *point_a,
+            },
+            PairRelation::Split { point_a, point_b } => PairRelation::Split {
                 point_a: *point_b,
                 point_b: *point_a,
             },
@@ -373,9 +384,10 @@ pub(crate) enum RoadError {
         to: LaneId,
     },
     #[error(
-        "paths `{a}` and `{b}` share a lane, but not up to their ends (only a merge is supported)"
+        "paths `{a}` and `{b}` share a lane, but not from their starts or up to their ends \
+         (only a split or a merge is supported)"
     )]
-    SharedLaneNotAMerge { a: PathId, b: PathId },
+    SharedLaneInTheMiddle { a: PathId, b: PathId },
 }
 
 /// Compile a road network into a lane graph.
@@ -481,7 +493,7 @@ fn compile_lanes(network: &LaneNetwork) -> Result<LaneGraph, RoadError> {
             PairRelation::Parallel { offset: 0.0 },
         );
         for (j, b) in paths.iter().enumerate().skip(i + 1) {
-            let relation = match merge(&network.paths[i], &network.paths[j], a, b)? {
+            let relation = match shared_lanes(&network.paths[i], &network.paths[j], a, b)? {
                 Some(relation) => relation,
                 None => match zones::overlap(&cells[i], &cells[j]) {
                     Some((za, zb)) => PairRelation::Crossing {
@@ -629,9 +641,10 @@ fn build_path(def: &PathDef, defs: &BTreeMap<LaneId, &LaneDef>) -> Result<Path, 
     })
 }
 
-/// `Some(Merge)` if the two paths share their lanes from some point to the end, `None` if they
-/// share no lane.
-fn merge(
+/// `Some(Merge)` if the two paths share their lanes from some point to the end, `Some(Split)`
+/// if they share their lanes from the start to some point, `None` if they share no lane.
+/// Two equal paths are a `Merge` at `s = 0`.
+fn shared_lanes(
     def_a: &PathDef,
     def_b: &PathDef,
     a: &Path,
@@ -649,17 +662,30 @@ fn merge(
         .zip(def_b.lanes.iter().rev())
         .take_while(|(x, y)| x == y)
         .count();
-    if tail != shared {
-        return Err(RoadError::SharedLaneNotAMerge {
-            a: a.id.clone(),
-            b: b.id.clone(),
-        });
+    if tail == shared {
+        let point = |p: &Path| p.lanes[p.lanes.len() - tail].s.lo;
+        return Ok(Some(PairRelation::Merge {
+            point_a: point(a),
+            point_b: point(b),
+        }));
     }
-    let point = |p: &Path| p.lanes[p.lanes.len() - tail].s.lo;
-    Ok(Some(PairRelation::Merge {
-        point_a: point(a),
-        point_b: point(b),
-    }))
+    let head = def_a
+        .lanes
+        .iter()
+        .zip(def_b.lanes.iter())
+        .take_while(|(x, y)| x == y)
+        .count();
+    if head == shared {
+        let point = |p: &Path| p.lanes[head - 1].s.hi;
+        return Ok(Some(PairRelation::Split {
+            point_a: point(a),
+            point_b: point(b),
+        }));
+    }
+    Err(RoadError::SharedLaneInTheMiddle {
+        a: a.id.clone(),
+        b: b.id.clone(),
+    })
 }
 
 /// Cut each lane at the ends of each zone on it. A cut lane `l` becomes `l.0`, `l.1`, …
@@ -1068,6 +1094,52 @@ num_scenarios: 1
         );
     }
 
+    /// Two paths that share their first lane split at its end (D23 b). The test adds a right
+    /// turn from the stem to the south arm, a quarter arc of radius `w/2 + c` after `stem_in`.
+    /// The left turn and the right turn share `stem_in`, thus the split point is at
+    /// `s = arm` on each path.
+    #[test]
+    fn paths_that_share_their_first_lane_split_at_its_end() {
+        let (w, c, arm) = (3.5, 2.0, 50.0);
+        let RoadNetwork::Lanes(mut net) = RoadNetwork::t_junction(w, c, arm) else {
+            unreachable!()
+        };
+        let r = w / 2.0 + c;
+        net.lanes.push(LaneDef {
+            id: "right_turn".into(),
+            centreline: vec![Segment::arc(
+                -(w + c),
+                -w / 2.0,
+                0.0,
+                r * FRAC_PI_2,
+                -1.0 / r,
+            )],
+            width: w,
+            left: None,
+            right: None,
+            successors: vec!["south_out".into()],
+        });
+        for lane in &mut net.lanes {
+            if lane.id == "stem_in" {
+                lane.successors.push("right_turn".into());
+            }
+        }
+        net.paths.push(PathDef {
+            id: "right_turn".into(),
+            lanes: vec!["stem_in".into(), "right_turn".into(), "south_out".into()],
+        });
+        let graph = compile(&RoadNetwork::Lanes(net)).expect("the T with a right turn compiles");
+
+        for (a, b) in [("left_turn", "right_turn"), ("right_turn", "left_turn")] {
+            let relation = graph.relation(a, b);
+            let Some(PairRelation::Split { point_a, point_b }) = relation else {
+                panic!("{a} and {b}: expected Split, got {relation:?}");
+            };
+            close(*point_a, arm, &format!("split point on {a}"));
+            close(*point_b, arm, &format!("split point on {b}"));
+        }
+    }
+
     /// Each invalid lane network gives its own error.
     #[test]
     fn invalid_lane_networks_give_their_road_error() {
@@ -1135,16 +1207,29 @@ num_scenarios: 1
                 RoadError::Duplicate("stem_in".into()),
             ),
             (
-                "two paths that share a lane but do not merge",
+                "two paths that share a lane in the middle only",
                 |net| {
+                    // Copies of `stem_in` and `north_out` before and after the `left_turn` arc.
+                    for (from, id) in [("stem_in", "west_in"), ("north_out", "north_copy")] {
+                        let mut copy = net.lanes[lane(net, from)].clone();
+                        copy.id = id.into();
+                        copy.successors = if from == "stem_in" {
+                            vec!["left_turn".into()]
+                        } else {
+                            Vec::new()
+                        };
+                        net.lanes.push(copy);
+                    }
+                    let i = lane(net, "left_turn");
+                    net.lanes[i].successors.push("north_copy".into());
                     net.paths.push(PathDef {
-                        id: "stem_only".into(),
-                        lanes: vec!["stem_in".into()],
+                        id: "middle_only".into(),
+                        lanes: vec!["west_in".into(), "left_turn".into(), "north_copy".into()],
                     });
                 },
-                RoadError::SharedLaneNotAMerge {
+                RoadError::SharedLaneInTheMiddle {
                     a: "left_turn".into(),
-                    b: "stem_only".into(),
+                    b: "middle_only".into(),
                 },
             ),
         ];
