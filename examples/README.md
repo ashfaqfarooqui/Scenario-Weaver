@@ -23,7 +23,7 @@ Each example has one `scenario_type`. The examples that map to a CRUISE base sce
 | `pass` | `overtake_left.yaml` (`passing_l`), `overtake_with_opposite.yaml`, `head_on_collision.yaml`, `head_on_near_miss.yaml`, `head_on_near_miss_bicycle.yaml` (passing with oncoming traffic), `pass_oncoming_overtakes.yaml` (the oncoming car passes and enters the ego lane) |
 | `longitudinal` | `longitudinal_follow_lead.yaml` (`follow_lead`), `longitudinal_approach_lead.yaml` (`approach_lead`), `longitudinal_approach_static.yaml` (`approach_static`) |
 | `pedestrian_crossing` | `pedestrian_crossing.yaml` (`approach_lat_crossing_traffic_area_from_right`), `pedestrian_crossing_from_left.yaml` (`approach_lat_crossing_traffic_area_from_left`) |
-| `crossing_conflict` | the five `turn_across_path*.yaml` files (the file names keep the old type name), `crossing_pass_straight_oncoming_turning_left.yaml` |
+| `crossing_conflict` | the five `crossing_left_turn_after_straight*.yaml` files, `crossing_pass_straight_oncoming_turning_left.yaml` |
 | `merge_conflict` | `merge_left_turn_obj_from_right.yaml` (CRUISE `left_turn_with_obj_from_right_passing_straight`, D19), `merge_right_turn_obj_from_left.yaml` (`right_turn_with_obj_from_left_passing_straight`) |
 
 The direction of travel of an actor is the choice of a path (`road_fwd` or `road_bwd`). The
@@ -109,38 +109,38 @@ Pedestrian walks across a wider 3-lane road (10.5 m) while the ego vehicle drive
 cargo run --release -- -i examples/pedestrian_wide_road.yaml -o output/
 ```
 
-### turn_across_path.yaml
+### crossing_left_turn_after_straight.yaml
 `scenario_type: crossing_conflict`. The file name keeps the old type name. At a T-junction, the ego turns left from the stem across the path of an NPC that drives straight through from north to south. The NPC passes its zone first (`behavior: { first: npc, second: ego }`). The post-encroachment time (PET) is from 0.5 s to 1.5 s. `scripts/esmini_compare.py` compares the esmini run of the export with the solver trajectory.
 ```bash
-cargo run --release -- -i examples/turn_across_path.yaml -o output/
-python3 scripts/esmini_compare.py examples/turn_across_path.yaml
+cargo run --release -- -i examples/crossing_left_turn_after_straight.yaml -o output/
+python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml
 ```
 
-### turn_across_path_min_pet.yaml
-The same junction as `turn_across_path.yaml`. The optimizer (`optimize: { minimize: pet, actors: [ego, npc] }`) finds the smallest PET that the range allows. The result is 2 steps (0.50 s).
+### crossing_left_turn_after_straight_min_pet.yaml
+The same junction as `crossing_left_turn_after_straight.yaml`. The optimizer (`optimize: { minimize: pet, actors: [ego, npc] }`) finds the smallest PET that the range allows. The result is 2 steps (0.50 s).
 ```bash
-cargo run --release -- -i examples/turn_across_path_min_pet.yaml -o output/
-python3 scripts/esmini_compare.py examples/turn_across_path_min_pet.yaml
+cargo run --release -- -i examples/crossing_left_turn_after_straight_min_pet.yaml -o output/
+python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight_min_pet.yaml
 ```
 
-### turn_across_path_pet_violate.yaml
+### crossing_left_turn_after_straight_pet_violate.yaml
 The same junction, with `constraint_modes: { pet: violate }`. The solved PET is outside the range of `pet`. The CLI reports the PET violation. The zone exclusion and the order of the actors stay in Enforce mode.
 ```bash
-cargo run --release -- -i examples/turn_across_path_pet_violate.yaml -o output/
-python3 scripts/esmini_compare.py examples/turn_across_path_pet_violate.yaml
+cargo run --release -- -i examples/crossing_left_turn_after_straight_pet_violate.yaml -o output/
+python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight_pet_violate.yaml
 ```
 
-### turn_across_path_bicycle.yaml
+### crossing_left_turn_after_straight_bicycle.yaml
 The same junction with `coordinate_system: bicycle`. The bicycle model drives the curved path of the ego. The wheelbase is 2.7 m and the largest steering angle is 0.6 rad. The minimum turn radius is then 3.95 m. The left turn has a radius of 7.25 m, so the turn is possible.
 ```bash
-cargo run --release -- -i examples/turn_across_path_bicycle.yaml -o output/
-python3 scripts/esmini_compare.py examples/turn_across_path_bicycle.yaml
+cargo run --release -- -i examples/crossing_left_turn_after_straight_bicycle.yaml -o output/
+python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight_bicycle.yaml
 ```
 
-### turn_across_path_batch.yaml
+### crossing_left_turn_after_straight_batch.yaml
 The same junction with `num_scenarios: 4`. The solver writes four different scenarios (`scenario_0` to `scenario_3`). `scripts/esmini_compare.py` needs one scenario, so it does not run on this file.
 ```bash
-cargo run --release -- -i examples/turn_across_path_batch.yaml -o output/
+cargo run --release -- -i examples/crossing_left_turn_after_straight_batch.yaml -o output/
 ```
 
 ### crossing_pass_straight_oncoming_turning_left.yaml

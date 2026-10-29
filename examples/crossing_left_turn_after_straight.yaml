@@ -1,35 +1,32 @@
-# ─── Scenario: Crossing Conflict at a T-junction, bicycle model ───
+# ─── Scenario: Crossing Conflict at a T-junction ───
 #
 # CRUISE row: left_turn_with_obj_from_left_passing_straight_intersecting.
 # The npc passes its conflict zone first (behavior.first). The ego enters
 # its conflict zone a PET later (behavior.second).
 #
-# The kinematic bicycle model drives both actors on their paths. The left turn
-# of the ego has a radius of 7.25 m (1.5 * lane width + corner). The wheelbase
-# and the steering angle of the bicycle model must allow this radius. Here the
-# minimum radius is 2.7 / tan(0.6) = 3.95 m.
+# The ego comes from the stem of the T-junction and turns left onto the north
+# arm. The NPC drives straight through from north to south. The two paths
+# cross in the junction area.
 #
 # Actors:
 #   - ego: path left_turn, 8-15 m before its conflict zone, 3-5 m/s
 #   - npc: path straight_sb, 5-15 m before its conflict zone, 6-9 m/s
-#   Each actor has a speed_limits floor. Thus no actor stands still in the junction.
+#   Each actor has a speed_limits floor. Thus no actor stops in the junction,
+#   and no actor stands still (esmini drifts when a vehicle stands still).
+#   The ego starts slow, so it can brake to the curve speed cap before the arc.
 #
 # Road: t_junction preset, lane width 3.5 m, corner 2.0 m, arms of 50 m
 # Duration: 12.0 s at 0.25 s time steps
 #
 # PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Enforce.
+#   Set `constraint_modes: { pet: violate }` to get a PET outside this range.
+#   Add `optimize: { minimize: pet, actors: [ego, npc] }` to get the smallest PET.
 #
 # Run:
-#   cargo run --release -- -i examples/turn_across_path_bicycle.yaml -o output/
-#   python3 scripts/esmini_compare.py examples/turn_across_path_bicycle.yaml
+#   cargo run --release -- -i examples/crossing_left_turn_after_straight.yaml -o output/
+#   python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml
 #
 scenario_type: crossing_conflict
-coordinate_system: bicycle
-
-bicycle_config:
-  default_wheelbase: 2.7
-  default_max_steering_angle: 0.6
-  default_max_steering_rate: 0.5
 
 time_step: 0.25
 duration: 12.0

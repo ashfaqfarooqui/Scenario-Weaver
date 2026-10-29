@@ -141,11 +141,11 @@ In the first example, the ego comes from the stem and turns left onto the north 
 - Each actor gives `distance_to_zone`, the distance from its start to its conflict zone. This key replaces `lane` and `position`.
 
 ```bash
-cargo run --release -- -i examples/turn_across_path.yaml -o output/
-python3 scripts/esmini_compare.py examples/turn_across_path.yaml
+cargo run --release -- -i examples/crossing_left_turn_after_straight.yaml -o output/
+python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml
 ```
 
-- [`examples/turn_across_path.yaml`](examples/turn_across_path.yaml) is the example spec.
+- [`examples/crossing_left_turn_after_straight.yaml`](examples/crossing_left_turn_after_straight.yaml) is the example spec.
 - [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](examples/crossing_pass_straight_oncoming_turning_left.yaml) is a `crossing_conflict` spec: the ego goes straight and an oncoming NPC turns left.
 - [`examples/merge_left_turn_obj_from_right.yaml`](examples/merge_left_turn_obj_from_right.yaml) and [`examples/merge_right_turn_obj_from_left.yaml`](examples/merge_right_turn_obj_from_left.yaml) are `merge_conflict` specs. The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight`.
 - [`scripts/esmini_compare.py`](scripts/esmini_compare.py) runs the exported `.xosc` in esmini. It compares each pose of esmini with the solver trajectory.

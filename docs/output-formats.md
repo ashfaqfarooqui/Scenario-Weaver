@@ -394,7 +394,7 @@ std::fs::write("scenario.ol.json", openlabel_json)?;
 
 A spec with the road `t_junction` (see [yaml-reference.md](yaml-reference.md#t_junction)) writes
 JSON, `.xosc`, `.xodr` and SVG. The examples are
-[`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml) (`crossing_conflict`) and
+[`examples/crossing_left_turn_after_straight.yaml`](../examples/crossing_left_turn_after_straight.yaml) (`crossing_conflict`) and
 [`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml) (`merge_conflict`).
 
 - **JSON.** The `frenet` block of each state gives the path (for example `left_turn` or `straight_sb`), `s`
@@ -422,7 +422,7 @@ JSON, `.xosc`, `.xodr` and SVG. The examples are
   road. It has no tags, because the tags (lane count, travel direction) describe a straight
   road. The CLI writes all six files for a junction.
 
-To check the exports, run `python3 scripts/esmini_compare.py examples/turn_across_path.yaml`
+To check the exports, run `python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml`
 ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)). The script runs the tool, runs
 esmini 3.8.1 on the `.xosc`, and compares each pose of esmini with the solver trajectory. The
 script exits 1 if a distance is above 0.5 m or a heading is off by more than 0.05 rad.

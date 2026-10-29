@@ -347,7 +347,8 @@ fn junction_svg_metrics_line_shows_pet_not_ttc() {
 /// has no zone element and no legend row.
 #[test]
 fn junction_svg_draws_the_conflict_zone_of_each_crossing_path() {
-    let yaml = std::fs::read_to_string("examples/turn_across_path.yaml").expect("the example");
+    let yaml = std::fs::read_to_string("examples/crossing_left_turn_after_straight.yaml")
+        .expect("the example");
     let svg = export_scenario_to_svg(&scenario_weaver::generate_single_scenario(&yaml).unwrap())
         .expect("junction SVG");
     assert_eq!(svg.matches("id=\"conflict_zone_").count(), 2);
@@ -475,11 +476,14 @@ fn junction_xosc_names_the_roads_of_each_path_in_order() {
 
 /// The legend must not hide a drawn point. For each example, the box of the trajectory points
 /// (the dots and the violation rings) does not overlap the legend rectangle. On
-/// `turn_across_path_pet_violate` the junction view fills the road area, and the legend once
+/// `crossing_left_turn_after_straight_pet_violate` the junction view fills the road area, and the legend once
 /// covered the end of the ego trajectory.
 #[test]
 fn svg_legend_does_not_cover_a_trajectory_point() {
-    for name in ["turn_across_path_pet_violate", "cut_in_left"] {
+    for name in [
+        "crossing_left_turn_after_straight_pet_violate",
+        "cut_in_left",
+    ] {
         let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
         let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
         let svg = export_scenario_to_svg(&scenario).expect("SVG");
@@ -565,7 +569,10 @@ fn svg_draws_the_npc_between_the_first_and_the_last_step() {
 /// the ego and the NPC once overlapped at the end of the trajectories.
 #[test]
 fn svg_end_labels_do_not_overlap() {
-    for name in ["cut_in_left", "turn_across_path_pet_violate"] {
+    for name in [
+        "cut_in_left",
+        "crossing_left_turn_after_straight_pet_violate",
+    ] {
         let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
         let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
         let svg = export_scenario_to_svg(&scenario).expect("SVG");

@@ -2,7 +2,7 @@
 """Run a scenario in esmini and compare each logged pose with the solver trajectory.
 
 Usage:
-    python3 scripts/esmini_compare.py examples/turn_across_path.yaml [--xosc FILE] [--json FILE]
+    python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml [--xosc FILE] [--json FILE]
 
 Steps:
 1. Build the release binary and run it on the YAML into a temporary folder.

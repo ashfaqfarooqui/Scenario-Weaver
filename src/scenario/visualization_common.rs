@@ -557,12 +557,12 @@ mod tests {
     /// also with the `Opposing` paths of `road_fwd` and `road_bwd` in the scenario.
     #[test]
     fn test_conflict_zones_hold_the_middle_of_each_crossing_zone() {
-        let scenario = solved_example("turn_across_path.yaml");
+        let scenario = solved_example("crossing_left_turn_after_straight.yaml");
         let polygons = conflict_zones(&scenario);
         assert_eq!(polygons.len(), 2, "one zone for each path of the pair");
 
         let RoadSpec::TJunction(junction) = &scenario.road else {
-            panic!("turn_across_path is on a t_junction");
+            panic!("crossing_left_turn_after_straight is on a t_junction");
         };
         let graph = compile(&RoadNetwork::t_junction(
             junction.lane_width,
@@ -629,7 +629,7 @@ mod tests {
     /// position of each step maps inside the drawable area.
     #[test]
     fn test_junction_view_is_large_and_holds_every_actor_position() {
-        let scenario = solved_example("turn_across_path_pet_violate.yaml");
+        let scenario = solved_example("crossing_left_turn_after_straight_pet_violate.yaml");
         let bounds = ViewportBounds::from_scenario(&scenario);
         let (width, height) = SVG_DRAWABLE;
         let projection = Projection::for_road(&scenario.road, &bounds, width, height);

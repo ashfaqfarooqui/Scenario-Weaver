@@ -263,7 +263,7 @@ The cut-in has a straight road. This example has a T-junction.
 
 The ego comes from the stem and turns left onto the north arm. The NPC drives from north to
 south. The two paths cross in one conflict zone. The scenario type is `crossing_conflict`. The
-file is [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml).
+file is [`examples/crossing_left_turn_after_straight.yaml`](../examples/crossing_left_turn_after_straight.yaml).
 
 ```yaml
 scenario_type: crossing_conflict
@@ -314,7 +314,7 @@ Five things differ from the straight road:
   The ego starts slow in the example, so it can brake to the cap before the arc. Give each actor
   a `speed_limits` floor, so that no actor stops in the junction.
 - **The outputs.** You get all six files. The OpenLABEL file has no tags. To compare the `.xosc` with the solver trajectory in esmini, run
-  `python3 scripts/esmini_compare.py examples/turn_across_path.yaml`
+  `python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml`
   ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)).
 
 The keys `lane_changes`, `min_ttc`, `min_distance`, `max_relative_velocity` and

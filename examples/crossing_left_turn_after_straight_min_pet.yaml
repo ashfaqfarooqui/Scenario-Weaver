@@ -1,11 +1,11 @@
-# ─── Scenario: Crossing Conflict at a T-junction, PET violated ───
+# ─── Scenario: Crossing Conflict at a T-junction, smallest PET ───
 #
 # CRUISE row: left_turn_with_obj_from_left_passing_straight_intersecting.
 # The npc passes its conflict zone first (behavior.first). The ego enters
 # its conflict zone a PET later (behavior.second).
 #
-# The PET constraint is in Violate mode. The solved PET is outside the range of
-# `pet`. The zone exclusion and the order of the actors stay in Enforce mode.
+# The optimizer finds the smallest PET that the constraints allow. The ego turns
+# left from the stem. The NPC drives straight through from north to south.
 #
 # Actors:
 #   - ego: path left_turn, 8-15 m before its conflict zone, 3-5 m/s
@@ -15,12 +15,13 @@
 # Road: t_junction preset, lane width 3.5 m, corner 2.0 m, arms of 50 m
 # Duration: 12.0 s at 0.25 s time steps
 #
-# PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Violate.
-#   The solved PET is below 0.5 s or above 1.5 s.
+# PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Enforce.
+#   The optimizer minimizes the PET of the pair (ego, npc). The result is the
+#   lower bound of the range: 2 steps, 0.5 s.
 #
 # Run:
-#   cargo run --release -- -i examples/turn_across_path_pet_violate.yaml -o output/
-#   python3 scripts/esmini_compare.py examples/turn_across_path_pet_violate.yaml
+#   cargo run --release -- -i examples/crossing_left_turn_after_straight_min_pet.yaml -o output/
+#   python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight_min_pet.yaml
 #
 scenario_type: crossing_conflict
 
@@ -51,6 +52,6 @@ actors:
     speed_limits: [3.0, 10.0]
     acceleration: [-3.0, 2.0]
 
-constraint_modes: { pet: violate }
+optimize: { minimize: pet, actors: [ego, npc] }
 
 num_scenarios: 1

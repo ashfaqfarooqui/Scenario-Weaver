@@ -248,7 +248,7 @@ validation error that names the scenario type and the road form.
 
 | Example | Type | Paths |
 |---|---|---|
-| [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml) | `crossing_conflict` | `left_turn` and `straight_sb` |
+| [`examples/crossing_left_turn_after_straight.yaml`](../examples/crossing_left_turn_after_straight.yaml) | `crossing_conflict` | `left_turn` and `straight_sb` |
 | [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](../examples/crossing_pass_straight_oncoming_turning_left.yaml) | `crossing_conflict` | `straight_sb` and `south_left` |
 | [`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml) | `merge_conflict` | `left_turn` and `straight_nb` |
 | [`examples/merge_right_turn_obj_from_left.yaml`](../examples/merge_right_turn_obj_from_left.yaml) | `merge_conflict` | `right_turn` and `straight_sb` |

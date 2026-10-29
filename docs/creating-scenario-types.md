@@ -315,7 +315,7 @@ on a zone.
   model does not state this cap. See
   [z3_constraints.md](z3_constraints.md#13-curve-speed-cap).
 
-The examples of `crossing_conflict` are [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml)
+The examples of `crossing_conflict` are [`examples/crossing_left_turn_after_straight.yaml`](../examples/crossing_left_turn_after_straight.yaml)
 and [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](../examples/crossing_pass_straight_oncoming_turning_left.yaml).
 The examples of `merge_conflict` are
 [`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml)
