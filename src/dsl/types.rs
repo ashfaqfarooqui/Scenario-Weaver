@@ -2160,7 +2160,7 @@ impl ScenarioSpec {
 
     /// Check the relation of the paths of each pair that the optimizer reads (D21). `pet`
     /// needs a pair whose paths cross or merge. `gap`, `ttc` and `relative_speed` do not
-    /// accept a pair whose paths cross: it has no shared frame. A pair with an actor that has no path is skipped;
+    /// accept a pair whose paths cross or split: it has no shared frame. A pair with an actor that has no path is skipped;
     /// [`OptimizeSpec::validate`] reports an unknown actor.
     fn check_optimization_relations(
         &self,
@@ -2192,6 +2192,17 @@ impl ScenarioSpec {
                     "{key}: `{}` needs a pair with a shared frame, but the paths `{path_a}` \
                      and `{path_b}` of `{a}` and `{b}` cross. Use `optimize: {{ minimize: \
                      pet, actors: [{a}, {b}] }}`",
+                    measure.name()
+                ));
+            }
+            // A `Split` pair has no pair frame yet (D23 (b)): `ltl::pairs` rejects it later.
+            if !measure.needs_crossing()
+                && matches!(relation, crate::road::PairRelation::Split { .. })
+            {
+                return Err(format!(
+                    "{key}: `{}` needs a pair with a shared frame, but the paths `{path_a}` \
+                     and `{path_b}` of `{a}` and `{b}` split after a shared first lane and \
+                     have no shared frame",
                     measure.name()
                 ));
             }
@@ -2981,7 +2992,9 @@ actors:
   - { id: ego, role: ego, path: left_turn, distance_to_zone: 10.0, initial_speed: 4.0, acceleration: [-3.0, 2.0] }
   - { id: npc, role: npc, path: straight_sb, distance_to_zone: 10.0, initial_speed: 8.0, acceleration: [-3.0, 2.0] }
 "#;
-        let rows: [(&str, &str, &str, &[&str]); 11] = [
+        // The two turns share the lane `stem_in` and then split (relation `Split`).
+        let split = JUNCTION.replace("path: straight_sb", "path: right_turn");
+        let rows: [(&str, &str, &str, &[&str]); 12] = [
             (
                 "unknown measure",
                 straight,
@@ -3040,6 +3053,15 @@ actors:
                 &[
                     "optimize: `gap` needs a pair with a shared frame",
                     "of `ego` and `npc` cross",
+                ],
+            ),
+            (
+                "gap on a Split pair",
+                &split,
+                "optimize: { minimize: gap, actors: [ego, npc] }",
+                &[
+                    "optimize: `gap` needs a pair with a shared frame",
+                    "of `ego` and `npc` split after a shared first lane",
                 ],
             ),
             (
