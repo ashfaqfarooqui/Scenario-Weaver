@@ -472,6 +472,65 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     Ok(LTLFormula::conjunction(constraints))
 }
 
+/// The first and the second actor of `spec`, from `behavior.first` and `behavior.second`.
+/// `family` is the scenario type name for the error text.
+///
+/// # Errors
+/// `InvalidSpec` if a key is missing, names no actor, or both keys name one actor.
+pub(super) fn first_second_roles<'a>(
+    family: &str,
+    spec: &'a ScenarioSpec,
+) -> Result<(
+    &'a crate::dsl::types::ActorSpec,
+    &'a crate::dsl::types::ActorSpec,
+)> {
+    let role = |key: &str, id: Option<&String>| {
+        let id = id.ok_or_else(|| {
+            ScenarioGenError::InvalidSpec(format!(
+                "{family} requires `behavior.{key}`: the id of the actor in that role"
+            ))
+        })?;
+        spec.actors.iter().find(|a| &a.id == id).ok_or_else(|| {
+            ScenarioGenError::InvalidSpec(format!(
+                "{family}: `behavior.{key}` is `{id}`, but no actor has that id"
+            ))
+        })
+    };
+    let first = role("first", spec.behavior.first.as_ref())?;
+    let second = role("second", spec.behavior.second.as_ref())?;
+    if first.id == second.id {
+        return Err(ScenarioGenError::InvalidSpec(format!(
+            "{family}: `behavior.first` and `behavior.second` are both `{}`; they must \
+             name two actors",
+            first.id
+        )));
+    }
+    Ok((first, second))
+}
+
+/// `F ∧ X ¬F`: the first actor is in its zone at this step and out of it at the next step.
+/// `first_in` is the atom "the first actor is in its zone".
+pub(super) fn first_leaves(first_in: &LTLFormula) -> LTLFormula {
+    first_in.clone().and(first_in.clone().negate().next())
+}
+
+/// `X(φ op X(φ op … X φ))` with `depth` nested `X`: `φ` at each of the next `depth` steps,
+/// joined with `op`. Depth 0 gives `True`.
+pub(super) fn nested_next(
+    depth: usize,
+    phi: &LTLFormula,
+    op: fn(LTLFormula, LTLFormula) -> LTLFormula,
+) -> LTLFormula {
+    (0..depth)
+        .fold(None, |inner: Option<LTLFormula>, _| {
+            Some(match inner {
+                None => phi.clone().next(),
+                Some(inner) => op(phi.clone(), inner).next(),
+            })
+        })
+        .unwrap_or(LTLFormula::True)
+}
+
 pub(crate) mod crossing_conflict;
 pub(crate) mod enter_lead;
 pub(crate) mod exit_lead;

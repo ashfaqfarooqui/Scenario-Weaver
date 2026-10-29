@@ -55,35 +55,6 @@ struct MergeAtoms {
     second_past: LTLFormula,
 }
 
-/// The first and the second actor of `spec`, from `behavior.first` and `behavior.second`.
-///
-/// # Errors
-/// `InvalidSpec` if a key is missing, names no actor, or both keys name one actor.
-fn roles(spec: &ScenarioSpec) -> Result<(&ActorSpec, &ActorSpec)> {
-    let role = |key: &str, id: Option<&String>| {
-        let id = id.ok_or_else(|| {
-            ScenarioGenError::InvalidSpec(format!(
-                "merge_conflict requires `behavior.{key}`: the id of the actor in that role"
-            ))
-        })?;
-        spec.actors.iter().find(|a| &a.id == id).ok_or_else(|| {
-            ScenarioGenError::InvalidSpec(format!(
-                "merge_conflict: `behavior.{key}` is `{id}`, but no actor has that id"
-            ))
-        })
-    };
-    let first = role("first", spec.behavior.first.as_ref())?;
-    let second = role("second", spec.behavior.second.as_ref())?;
-    if first.id == second.id {
-        return Err(ScenarioGenError::InvalidSpec(format!(
-            "merge_conflict: `behavior.first` and `behavior.second` are both `{}`; they must \
-             name two actors",
-            first.id
-        )));
-    }
-    Ok((first, second))
-}
-
 /// The paths of the two roles, their merge points and their zones before the merge points.
 struct Merge {
     first_path: String,
@@ -183,13 +154,13 @@ impl ScenarioModel for MergeConflictModel {
                 )));
             }
         }
-        let (first, second) = roles(spec)?;
+        let (first, second) = super::first_second_roles("merge_conflict", spec)?;
         merge(spec, &crate::road::lane_graph(spec)?, first, second)?;
         Ok(())
     }
 
     fn actor_zones(&self, spec: &ScenarioSpec) -> Result<BTreeMap<String, Zone>> {
-        let (first, second) = roles(spec)?;
+        let (first, second) = super::first_second_roles("merge_conflict", spec)?;
         let graph = crate::road::lane_graph(spec)?;
         let merge = merge(spec, &graph, first, second)?;
         Ok(BTreeMap::from([
@@ -210,8 +181,12 @@ impl ScenarioModel for MergeConflictModel {
             atoms.second_past.clone().eventually(),
         ];
         if let Some(max_steps) = spec.pet.and_then(|pet| pet.max_steps(spec.time_step)) {
-            let enters = nested_next(max_steps + 1, &atoms.second_in, LTLFormula::or);
-            behaviour.push(first_leaves(&atoms).implies(enters).always());
+            let enters = super::nested_next(max_steps + 1, &atoms.second_in, LTLFormula::or);
+            behaviour.push(
+                super::first_leaves(&atoms.first_in)
+                    .implies(enters)
+                    .always(),
+            );
         }
         Ok(LTLFormula::conjunction(behaviour))
     }
@@ -240,8 +215,11 @@ impl ScenarioModel for MergeConflictModel {
 
         let min_steps = spec.pet.map_or(0, |pet| pet.min_steps(spec.time_step));
         let second_out = atoms.second_in.clone().negate();
-        let pet =
-            first_leaves(&atoms).implies(nested_next(min_steps, &second_out, LTLFormula::and));
+        let pet = super::first_leaves(&atoms.first_in).implies(super::nested_next(
+            min_steps,
+            &second_out,
+            LTLFormula::and,
+        ));
         push_constraint(
             &mut constraints,
             spec.constraint_modes.pet(),
@@ -285,7 +263,7 @@ impl ScenarioModel for MergeConflictModel {
 }
 
 fn merge_atoms(spec: &ScenarioSpec) -> Result<MergeAtoms> {
-    let (first, second) = roles(spec)?;
+    let (first, second) = super::first_second_roles("merge_conflict", spec)?;
     let graph = crate::road::lane_graph(spec)?;
     let merge = merge(spec, &graph, first, second)?;
     let in_lane = |actor: &str, lane: &str| {
@@ -314,29 +292,4 @@ fn merge_atoms(spec: &ScenarioSpec) -> Result<MergeAtoms> {
         first_past: past(&first.id, &merge.first_path, merge.first_point),
         second_past: past(&second.id, &merge.second_path, merge.second_point),
     })
-}
-
-/// `F ∧ X ¬F`: the first actor is in its zone at this step and out of it at the next step.
-fn first_leaves(atoms: &MergeAtoms) -> LTLFormula {
-    atoms
-        .first_in
-        .clone()
-        .and(atoms.first_in.clone().negate().next())
-}
-
-/// `X(φ op X(φ op … X φ))` with `depth` nested `X`: `φ` at each of the next `depth` steps,
-/// joined with `op`. Depth 0 gives `True`.
-fn nested_next(
-    depth: usize,
-    phi: &LTLFormula,
-    op: fn(LTLFormula, LTLFormula) -> LTLFormula,
-) -> LTLFormula {
-    (0..depth)
-        .fold(None, |inner: Option<LTLFormula>, _| {
-            Some(match inner {
-                None => phi.clone().next(),
-                Some(inner) => op(phi.clone(), inner).next(),
-            })
-        })
-        .unwrap_or(LTLFormula::True)
 }
