@@ -74,10 +74,6 @@ pub(crate) struct Path {
     pub lanes: Vec<PathLane>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "stage 2 of the junction work uses this")
-)]
 impl Path {
     pub fn length(&self) -> f64 {
         self.reference.iter().map(|seg| seg.length).sum()

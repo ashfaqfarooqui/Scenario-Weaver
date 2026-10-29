@@ -1070,6 +1070,10 @@ mod tests {
             let mut spec = two_actor_same_lane_spec();
             spec.duration = 1.0;
             spec.time_step = 0.5; // horizon = 2
+                                  // The default road is `duration * 30` = 30 m, shorter than the start positions.
+            if let Some(crate::dsl::types::RoadSpec::Straight(road)) = &mut spec.road {
+                road.road_length = Some(300.0);
+            }
 
             // Encode: X(X(X(InLane(ego, 1)))) with horizon = 2, so the
             // innermost X is taken at the horizon and has no next state.
@@ -1112,6 +1116,10 @@ mod tests {
             let mut spec = two_actor_same_lane_spec();
             spec.duration = 1.0;
             spec.time_step = 0.5; // horizon = 2
+                                  // The default road is `duration * 30` = 30 m, shorter than the start positions.
+            if let Some(crate::dsl::types::RoadSpec::Straight(road)) = &mut spec.road {
+                road.road_length = Some(300.0);
+            }
 
             let ego_lane = spec.ego().unwrap().lane;
             let formula = LTLFormula::Atom(Proposition::InLane {

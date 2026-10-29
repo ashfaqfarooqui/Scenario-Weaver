@@ -214,6 +214,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         self.coord_encoder.encode_lane_velocity_constraints();
         self.encode_forward_progress();
         self.encode_speed_limits();
+        self.encode_path_extent();
     }
 
     /// Require every vehicle to actually traverse the scenario.
@@ -413,6 +414,43 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 self.coord_encoder.backend_mut().assert(&lower_constraint);
                 self.coord_encoder.backend_mut().assert(&upper_constraint);
             }
+        }
+    }
+
+    /// Keep every vehicle on its path: `s <= length` at the last step.
+    ///
+    /// The kinematic chain gives `s[t+1]` from `s[t]` and the speed. Nothing else bounds
+    /// `s` from above, so a fast actor can drive past the end of its path. The export
+    /// then writes a position that the path does not have, and esmini stops the actor at
+    /// the road end (F-SWP33-5: `s = 112.44` on a path of 111 m, 1.438 m of error). The
+    /// length of the path is the sum of its segments (`Path::length`); on the straight
+    /// road it is `road_length`.
+    ///
+    /// The bound is one constant for each vehicle, thus the problem stays in QF_LRA. It is
+    /// on the last step only: `s_dot >= 0` at every step makes `s` non-decreasing, thus
+    /// the last step has the largest `s`. The floor `s >= 0` follows from the start
+    /// position.
+    ///
+    /// Pedestrians are not included. They cross the road, and their `s` stays near the
+    /// start (the same reason as in [`Self::encode_forward_progress`]).
+    fn encode_path_extent(&mut self) {
+        use crate::dsl::types::ActorRole;
+
+        let bounds: Vec<(String, f64)> = self
+            .spec
+            .actors
+            .iter()
+            .filter(|a| a.role != ActorRole::Pedestrian)
+            .filter_map(|a| {
+                let path = self.lane_graph.path(self.actor_paths.get(&a.id)?)?;
+                Some((a.id.clone(), path.length()))
+            })
+            .collect();
+
+        for (actor_id, length) in bounds {
+            let end = self.get_s(&actor_id, self.horizon).clone();
+            let constraint = end.le(real_from_f64(length));
+            self.coord_encoder.backend_mut().assert(&constraint);
         }
     }
 
@@ -658,7 +696,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
 mod tests {
     use super::*;
     use crate::dsl::types::{
-        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, ScenarioType, ValueOrRange,
+        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioType,
+        ValueOrRange,
     };
     use crate::ltl::formula::LTLFormula;
     use crate::solver::backend::SolverBackend;
@@ -707,6 +746,8 @@ mod tests {
         closing.unwrap()
     }
 
+    /// The actors start at `x = 250` and `x = 270` on the 300 m road: a backward actor drives
+    /// towards `x = 0`, and 150 m at 15 m/s must stay on the path.
     fn backward_lane_change_spec(coord: crate::dsl::types::CoordinateSystem) -> ScenarioSpec {
         let params = || {
             Some(crate::dsl::types::BicycleParams {
@@ -723,7 +764,7 @@ mod tests {
                 "ego",
                 ActorRole::Ego,
                 0,
-                ValueOrRange::Value(50.0),
+                ValueOrRange::Value(250.0),
                 ValueOrRange::Value(15.0),
             )
         };
@@ -740,7 +781,7 @@ mod tests {
                 "npc",
                 ActorRole::Npc,
                 1,
-                ValueOrRange::Value(70.0),
+                ValueOrRange::Value(270.0),
                 ValueOrRange::Value(15.0),
             )
         };
@@ -1020,6 +1061,30 @@ mod tests {
                     );
                 });
             }
+        }
+    }
+
+    /// An actor cannot drive past the end of its path (F-SWP33-5). The npc starts at 100 m
+    /// at 15 m/s, thus it can reach 165 m after 5 s. On a road of 200 m that is legal (SAT).
+    /// On a road of 160 m no answer puts the npc at 165 m (UNSAT). Before
+    /// `encode_path_extent`, both rows were SAT.
+    #[test]
+    fn test_actor_cannot_pass_the_end_of_its_path() {
+        for (road_length, expected) in [(200.0, SatResult::Sat), (160.0, SatResult::Unsat)] {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let mut spec = two_actor_diff_lane_spec();
+                if let Some(RoadSpec::Straight(road)) = &mut spec.road {
+                    road.road_length = Some(road_length);
+                }
+                let mut encoder =
+                    encoder_with_formula(spec, SolverBackend::new(), &LTLFormula::True);
+                let beyond = encoder
+                    .get_s("npc", encoder.horizon)
+                    .ge(real_from_f64(165.0));
+                encoder.coord_encoder.backend_mut().assert(&beyond);
+                assert_eq!(encoder.check(), expected, "road_length {road_length}");
+            });
         }
     }
 
