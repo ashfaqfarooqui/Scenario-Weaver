@@ -1,7 +1,11 @@
-# ─── Scenario: Turn Across Path at a T-junction, smallest PET ───
+# ─── Scenario: Crossing Conflict at a T-junction, batch ───
 #
-# The optimizer finds the smallest PET that the constraints allow. The ego turns
-# left from the stem. The NPC drives straight through from north to south.
+# CRUISE row: left_turn_with_obj_from_left_passing_straight_intersecting.
+# The npc passes its conflict zone first (behavior.first). The ego enters
+# its conflict zone a PET later (behavior.second).
+#
+# The solver returns four different scenarios. A blocking clause and a diversity
+# constraint on s and s_dot make the scenarios differ.
 #
 # Actors:
 #   - ego: path left_turn, 8-15 m before its conflict zone, 3-5 m/s
@@ -12,14 +16,11 @@
 # Duration: 12.0 s at 0.25 s time steps
 #
 # PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Enforce.
-#   The optimizer minimizes the PET of the pair (ego, npc). The result is the
-#   lower bound of the range: 2 steps, 0.5 s.
 #
 # Run:
-#   cargo run --release -- -i examples/turn_across_path_min_pet.yaml -o output/
-#   python3 scripts/esmini_compare.py examples/turn_across_path_min_pet.yaml
+#   cargo run --release -- -i examples/crossing_left_turn_after_straight_batch.yaml -o output/
 #
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 
 time_step: 0.25
 duration: 12.0
@@ -29,9 +30,12 @@ road:
 
 pet: { min: 0.5, max: 1.5 }
 
+behavior: { first: npc, second: ego }
+
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [3.0, 5.0]
     speed_limits: [2.0, 6.0]
@@ -39,11 +43,10 @@ actors:
 
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     speed_limits: [3.0, 10.0]
     acceleration: [-3.0, 2.0]
 
-optimize: { minimize: pet, actors: [ego, npc] }
-
-num_scenarios: 1
+num_scenarios: 4

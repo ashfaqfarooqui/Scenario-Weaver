@@ -280,8 +280,9 @@ impl OptimizeMeasure {
         }
     }
 
-    /// True if the measure needs a pair whose paths cross (`pet`), false if it needs a pair
-    /// with a shared frame (`gap`, `ttc`, `relative_speed`).
+    /// True if the measure needs a pair with conflict zones, whose paths cross or merge
+    /// (`pet`), false if it needs a pair with a shared frame (`gap`, `ttc`,
+    /// `relative_speed`).
     fn needs_crossing(self) -> bool {
         self == OptimizeMeasure::Pet
     }
@@ -579,9 +580,9 @@ pub enum Constraint {
     MinLateralDistance,
     /// The `max_relative_velocity` constraint.
     MaxRelativeVelocity,
-    /// The `zone_order` constraint (`turn_across_path`: zone exclusion and order).
+    /// The `zone_order` constraint (`crossing_conflict`: zone exclusion and order).
     ZoneOrder,
-    /// The `pet` constraint (`turn_across_path`: the PET minimum).
+    /// The `pet` constraint (`crossing_conflict`: the PET minimum).
     Pet,
 }
 
@@ -626,9 +627,9 @@ pub enum ConstraintModes {
         /// Mode of the `max_relative_velocity` constraint.
         max_relative_velocity: ConstraintMode,
         /// Mode of the `zone_order` constraint: zone exclusion and order of
-        /// `turn_across_path`, which takes no `min_distance`.
+        /// `crossing_conflict`, which takes no `min_distance`.
         zone_order: ConstraintMode,
-        /// Mode of the `pet` constraint: the PET minimum of `turn_across_path`, which
+        /// Mode of the `pet` constraint: the PET minimum of `crossing_conflict`, which
         /// takes no `min_ttc`.
         pet: ConstraintMode,
     },
@@ -922,9 +923,15 @@ pub enum ScenarioType {
     Longitudinal,
     /// Pedestrian crosses the road while ego approaches.
     PedestrianCrossing,
-    /// On a `t_junction` road, ego turns left from the stem across the path of an NPC that
-    /// goes straight to the south. The NPC passes the conflict zone first.
-    TurnAcrossPath,
+    /// The paths of two actors cross (relation `Crossing`). `behavior.first` passes its
+    /// conflict zone first, and `behavior.second` enters its zone a PET later. The `path:` key
+    /// of each actor gives its path.
+    CrossingConflict,
+    /// The paths of two actors merge (relation `Merge`). `behavior.first` passes the merge
+    /// point first, and `behavior.second` enters the overlap before the point a PET later.
+    /// After the point, the two actors keep `min_distance`, and `min_ttc` if the YAML gives
+    /// it (D22 (A)). The `path:` key of each actor gives its path.
+    MergeConflict,
 }
 
 impl std::fmt::Display for ScenarioType {
@@ -935,7 +942,8 @@ impl std::fmt::Display for ScenarioType {
             ScenarioType::Pass => write!(f, "pass"),
             ScenarioType::Longitudinal => write!(f, "longitudinal"),
             ScenarioType::PedestrianCrossing => write!(f, "pedestrian_crossing"),
-            ScenarioType::TurnAcrossPath => write!(f, "turn_across_path"),
+            ScenarioType::CrossingConflict => write!(f, "crossing_conflict"),
+            ScenarioType::MergeConflict => write!(f, "merge_conflict"),
         }
     }
 }
@@ -953,10 +961,22 @@ impl ScenarioType {
             ScenarioType::PedestrianCrossing => {
                 Box::new(crate::scenarios::pedestrian_crossing::PedestrianCrossingModel)
             }
-            ScenarioType::TurnAcrossPath => {
-                Box::new(crate::scenarios::turn_across_path::TurnAcrossPathModel)
+            ScenarioType::CrossingConflict => {
+                Box::new(crate::scenarios::crossing_conflict::CrossingConflictModel)
+            }
+            ScenarioType::MergeConflict => {
+                Box::new(crate::scenarios::merge_conflict::MergeConflictModel)
             }
         }
+    }
+
+    /// True if the scenario type reads conflict zones, `pet` and the roles `behavior.first`
+    /// and `behavior.second`: `crossing_conflict` and `merge_conflict`.
+    fn has_conflict_zones(self) -> bool {
+        matches!(
+            self,
+            ScenarioType::CrossingConflict | ScenarioType::MergeConflict
+        )
     }
 }
 
@@ -1056,8 +1076,10 @@ impl TJunctionSpec {
 }
 
 /// The roles of the actors in the scenario type, from the YAML key `behavior` at the top
-/// level. Each key names an actor `id`. Only the scenario type `pass` reads these keys, and
-/// [`ScenarioSpec::validate`] rejects them on each other scenario type.
+/// level. Each key names an actor `id`. The scenario type `pass` reads `passer`, `passed` and
+/// `oncoming`. The scenario types `crossing_conflict` and `merge_conflict` read `first` and
+/// `second`.
+/// [`ScenarioSpec::validate`] rejects each key on each other scenario type.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScenarioBehavior {
@@ -1072,12 +1094,31 @@ pub struct ScenarioBehavior {
     /// passer and oncoming actor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oncoming: Option<String>,
+    /// The actor that passes its conflict zone first (scenario types `crossing_conflict` and
+    /// `merge_conflict`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<String>,
+    /// The actor that enters its conflict zone a PET after the first actor leaves its zone
+    /// (scenario types `crossing_conflict` and `merge_conflict`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second: Option<String>,
 }
 
 impl ScenarioBehavior {
     /// True if the YAML gives no key of `behavior`.
     pub fn is_empty(&self) -> bool {
         self == &Self::default()
+    }
+
+    /// True if the YAML gives a key of the scenario type `pass`.
+    fn has_pass_key(&self) -> bool {
+        self.passer.is_some() || self.passed.is_some() || self.oncoming.is_some()
+    }
+
+    /// True if the YAML gives a key of the scenario types `crossing_conflict` and
+    /// `merge_conflict`.
+    fn has_crossing_key(&self) -> bool {
+        self.first.is_some() || self.second.is_some()
     }
 }
 
@@ -1136,18 +1177,17 @@ impl PetSpec {
     }
 }
 
-/// The message for an actor key that a `t_junction` road does not take. The scenario type
-/// gives the path of each actor, thus the actor has no lane index and no direction of its
-/// own (D6).
+/// The message for an actor key that a `t_junction` road does not take. The `path:` key of
+/// the actor gives its path, thus the actor has no lane index and no direction of its own.
 pub(crate) fn junction_actor_key_error(actor: &str, key: &str) -> String {
     format!(
-        "Actor {actor}: a `t_junction` road takes no `{key}`: the scenario type gives the path \
-         of each actor. Remove `{key}`; give the start as `distance_to_zone`"
+        "Actor {actor}: a `t_junction` road takes no `{key}`: the `path` key gives the path of \
+         each actor. Remove `{key}`; give the start as `distance_to_zone`"
     )
 }
 
 /// The message for a `constraint_modes` key that a `t_junction` road does not take.
-/// `replacement` is the key of `turn_across_path` that takes its place.
+/// `replacement` is the key of `crossing_conflict` that takes its place.
 pub(crate) fn junction_mode_key_error(key: &str, replacement: &str) -> String {
     format!(
         "a `t_junction` road takes no `constraint_modes.{key}`: use \
@@ -1512,11 +1552,13 @@ pub struct ScenarioSpec {
     /// The actors. The spec must have exactly one ego actor.
     pub actors: Vec<ActorSpec>,
     /// Minimum time-to-collision (s). It must be positive. A straight road needs this key.
-    /// A `t_junction` road takes no `min_ttc`: its value is `None`.
+    /// On a `t_junction` road only `merge_conflict` takes it (optional); else its value is
+    /// `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_ttc: Option<f64>,
     /// Minimum longitudinal distance (m). It must be positive. A straight road needs this
-    /// key. A `t_junction` road takes no `min_distance`: its value is `None`.
+    /// key. On a `t_junction` road only `merge_conflict` takes it (required); else its value
+    /// is `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_distance: Option<f64>,
     /// Road specification (optional, for bidirectional traffic)
@@ -1567,13 +1609,15 @@ pub struct ScenarioSpec {
     /// Behaviour rules that decide which scenarios exist (optional). Each key has a default.
     #[serde(default)]
     pub rules: RulesSpec,
-    /// The post-encroachment time of the actors whose paths cross (optional). The scenario
-    /// type `turn_across_path` requires it, and the other scenario types reject it.
+    /// The post-encroachment time of the actors whose paths cross or merge (optional). The
+    /// scenario types `crossing_conflict` and `merge_conflict` require it, and the other
+    /// scenario types reject it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pet: Option<PetSpec>,
     /// The roles of the actors (optional). The scenario type `pass` requires
-    /// `behavior.passer` and `behavior.passed`, and permits `behavior.oncoming`. The other
-    /// scenario types reject these keys.
+    /// `behavior.passer` and `behavior.passed`, and permits `behavior.oncoming`. The scenario
+    /// types `crossing_conflict` and `merge_conflict` require `behavior.first` and
+    /// `behavior.second`. Each other scenario type rejects the keys of these types.
     #[serde(default, skip_serializing_if = "ScenarioBehavior::is_empty")]
     pub behavior: ScenarioBehavior,
 }
@@ -2114,30 +2158,9 @@ impl ScenarioSpec {
         Ok(())
     }
 
-    /// Check that the `path:` key of each actor equals the path that the scenario type gives.
-    /// A scenario type with fixed paths ignores the key (`turn_across_path` on a `t_junction`
-    /// road), and a key with another path is an error.
-    fn check_actor_paths_against_model(
-        &self,
-        paths: &std::collections::BTreeMap<String, crate::road::PathId>,
-    ) -> Result<(), String> {
-        for actor in &self.actors {
-            if let (Some(key), Some(fixed)) = (&actor.path, paths.get(&actor.id)) {
-                if key != fixed {
-                    return Err(format!(
-                        "Actor {}: `path` is `{key}`, but the scenario type `{}` puts this \
-                         actor on the path `{fixed}`. Remove `path`, or set it to `{fixed}`",
-                        actor.id, self.scenario_type
-                    ));
-                }
-            }
-        }
-        Ok(())
-    }
-
     /// Check the relation of the paths of each pair that the optimizer reads (D21). `pet`
-    /// needs a pair whose paths cross. `gap`, `ttc` and `relative_speed` do not accept such
-    /// a pair: it has no shared frame. A pair with an actor that has no path is skipped;
+    /// needs a pair whose paths cross or merge. `gap`, `ttc` and `relative_speed` do not
+    /// accept a pair whose paths cross or split: it has no shared frame. A pair with an actor that has no path is skipped;
     /// [`OptimizeSpec::validate`] reports an unknown actor.
     fn check_optimization_relations(
         &self,
@@ -2155,10 +2178,12 @@ impl ScenarioSpec {
                 continue;
             };
             let crossing = matches!(relation, crate::road::PairRelation::Crossing { .. });
-            if measure.needs_crossing() && !crossing {
+            // A `Merge` pair has a PET on the overlap before the merge point (D22 (A)).
+            let merge = matches!(relation, crate::road::PairRelation::Merge { .. });
+            if measure.needs_crossing() && !(crossing || merge) {
                 return Err(format!(
-                    "{key}: `pet` needs a pair whose paths cross, but the paths `{path_a}` \
-                     and `{path_b}` of `{a}` and `{b}` have the relation {}",
+                    "{key}: `pet` needs a pair whose paths cross or merge, but the paths \
+                     `{path_a}` and `{path_b}` of `{a}` and `{b}` have the relation {}",
                     relation.kind()
                 ));
             }
@@ -2168,6 +2193,50 @@ impl ScenarioSpec {
                      and `{path_b}` of `{a}` and `{b}` cross. Use `optimize: {{ minimize: \
                      pet, actors: [{a}, {b}] }}`",
                     measure.name()
+                ));
+            }
+            // A `Split` pair has no pair frame yet (D23 (b)): `ltl::pairs` rejects it later.
+            if !measure.needs_crossing()
+                && matches!(relation, crate::road::PairRelation::Split { .. })
+            {
+                return Err(format!(
+                    "{key}: `{}` needs a pair with a shared frame, but the paths `{path_a}` \
+                     and `{path_b}` of `{a}` and `{b}` split after a shared first lane and \
+                     have no shared frame",
+                    measure.name()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Reject an actor whose lowest start position is past the end of its path. The solver
+    /// bounds `s[horizon]` by the length of the path (SWP-38), thus such a start has no
+    /// solution. The road length comes from the rules, so this runs after `rules.validate`.
+    fn check_starts_within_paths(&self) -> Result<(), String> {
+        let graph = crate::road::lane_graph(self).map_err(|e| format!("road: {e}"))?;
+        let paths = self.scenario_type.get_model().actor_paths(self);
+        for actor in self
+            .actors
+            .iter()
+            .filter(|a| a.role != ActorRole::Pedestrian)
+        {
+            let Some(path) = paths.get(&actor.id).and_then(|id| graph.path(id)) else {
+                continue;
+            };
+            let (start, _) = crate::solver::encoder_utils::position_on_path(
+                &graph,
+                &path.id,
+                actor.position.min(),
+                actor.position.max(),
+            );
+            if start > path.length() {
+                return Err(format!(
+                    "actor {} starts at s = {start} m on the path `{}`, past its end at {} m. \
+                     Move the start position, or make the road longer",
+                    actor.id,
+                    path.id,
+                    path.length()
                 ));
             }
         }
@@ -2219,19 +2288,27 @@ impl ScenarioSpec {
         }
 
         if let Some(pet) = &self.pet {
-            if self.scenario_type != ScenarioType::TurnAcrossPath {
+            if !self.scenario_type.has_conflict_zones() {
                 return Err(format!(
-                    "pet applies only to the scenario type turn_across_path, not to {}",
+                    "pet applies only to the scenario types crossing_conflict and \
+                     merge_conflict, not to {}",
                     self.scenario_type
                 ));
             }
             pet.validate(self.time_step)?;
         }
 
-        if !self.behavior.is_empty() && self.scenario_type != ScenarioType::Pass {
+        if self.behavior.has_pass_key() && self.scenario_type != ScenarioType::Pass {
             return Err(format!(
                 "behavior.passer, behavior.passed and behavior.oncoming apply only to the \
                  scenario type pass, not to {}",
+                self.scenario_type
+            ));
+        }
+        if self.behavior.has_crossing_key() && !self.scenario_type.has_conflict_zones() {
+            return Err(format!(
+                "behavior.first and behavior.second apply only to the scenario types \
+                 crossing_conflict and merge_conflict, not to {}",
                 self.scenario_type
             ));
         }
@@ -2239,12 +2316,14 @@ impl ScenarioSpec {
         // Safety constraints. A junction has neither key: the road check below reports it,
         // so that a scenario type with no path on a junction gives the error about the road.
         let on_junction = matches!(self.road, Some(RoadSpec::TJunction(_)));
+        // `merge_conflict` takes both keys: the two actors share a frame after the merge point.
+        let merge = self.scenario_type == ScenarioType::MergeConflict;
         for (key, value) in [
             ("min_ttc", self.min_ttc),
             ("min_distance", self.min_distance),
         ] {
             match value {
-                Some(value) if !on_junction && value <= 0.0 => {
+                Some(value) if (!on_junction || merge) && value <= 0.0 => {
                     return Err(format!("{key} must be positive"));
                 }
                 None if !on_junction => return Err(format!("missing field `{key}`")),
@@ -2252,9 +2331,10 @@ impl ScenarioSpec {
             }
         }
 
-        // A junction has no `min_ttc` and no `min_distance`: the zone formulas read
-        // `zone_order` and `pet`. A bulk string sets all keys, thus only a mapping can misname.
-        if matches!(self.road, Some(RoadSpec::TJunction(_))) {
+        // A junction spec of another type has no `min_ttc` and no `min_distance`: the zone
+        // formulas read `zone_order` and `pet`. A bulk string sets all keys, thus only a
+        // mapping can misname.
+        if on_junction && !merge {
             if let ConstraintModes::Detailed {
                 min_ttc,
                 min_distance,
@@ -2278,21 +2358,34 @@ impl ScenarioSpec {
             let graph = crate::road::lane_graph(self).map_err(|e| format!("road: {e}"))?;
             self.check_actor_path_keys(&graph, road)?;
             let paths = self.scenario_type.get_model().actor_paths(self);
-            if let Some(path) = paths.values().find(|path| graph.path(path).is_none()) {
+            if let Some((id, path)) = paths.iter().find(|(_, path)| graph.path(path).is_none()) {
+                // `check_actor_path_keys` accepted each `path:` key, thus the actor has no key
+                // and got the default path of the straight road.
+                let hint = match road {
+                    RoadSpec::TJunction(_) => {
+                        let known: Vec<&str> = graph.paths().map(|p| p.id.as_str()).collect();
+                        format!(
+                            ". Actor {id} has no `path`, and each actor on a `t_junction` road \
+                             needs one. The known paths are: {}",
+                            known.join(", ")
+                        )
+                    }
+                    RoadSpec::Straight(_) => String::new(),
+                };
                 return Err(format!(
-                    "scenario type `{}` does not accept a `{}` road: the road has no path `{path}`",
+                    "scenario type `{}` does not accept a `{}` road: the road has no path \
+                     `{path}`{hint}",
                     self.scenario_type,
                     road.form()
                 ));
             }
             self.check_optimization_relations(&graph, &paths)?;
-            self.check_actor_paths_against_model(&paths)?;
         }
         for (key, value) in [
             ("min_ttc", self.min_ttc),
             ("min_distance", self.min_distance),
         ] {
-            if on_junction && value.is_some() {
+            if on_junction && !merge && value.is_some() {
                 return Err(format!(
                     "a `t_junction` road takes no `{key}`: the paths of the actors cross and \
                      have no shared frame. Remove `{key}`; give the time margin of the pair as \
@@ -2344,6 +2437,7 @@ impl ScenarioSpec {
         }
 
         self.rules.validate()?;
+        self.check_starts_within_paths()?;
 
         // Generation parameters
         if self.num_scenarios == 0 {
@@ -2411,7 +2505,7 @@ impl ScenarioSpec {
                     ));
                 }
             }
-            // On a junction the scenario type gives the path of each actor. The path has one
+            // On a junction the `path` key gives the path of each actor. The path has one
             // lane across it, thus the actor has no lane index and no lane change. The YAML
             // reader rejects the keys `lane` and `position` on an actor with
             // `distance_to_zone`. Thus an actor without it has them. The fields are
@@ -2886,18 +2980,21 @@ mod tests {
     fn test_optimize_rejects_each_invalid_target() {
         let straight = include_str!("../../examples/cut_in_left.yaml");
         const JUNCTION: &str = r#"
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 time_step: 0.25
 duration: 7.0
 num_scenarios: 1
 road:
   t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
 pet: { min: 1.0 }
+behavior: { first: npc, second: ego }
 actors:
-  - { id: ego, role: ego, distance_to_zone: 10.0, initial_speed: 4.0, acceleration: [-3.0, 2.0] }
-  - { id: npc, role: npc, distance_to_zone: 10.0, initial_speed: 8.0, acceleration: [-3.0, 2.0] }
+  - { id: ego, role: ego, path: left_turn, distance_to_zone: 10.0, initial_speed: 4.0, acceleration: [-3.0, 2.0] }
+  - { id: npc, role: npc, path: straight_sb, distance_to_zone: 10.0, initial_speed: 8.0, acceleration: [-3.0, 2.0] }
 "#;
-        let rows: [(&str, &str, &str, &[&str]); 11] = [
+        // The two turns share the lane `stem_in` and then split (relation `Split`).
+        let split = JUNCTION.replace("path: straight_sb", "path: right_turn");
+        let rows: [(&str, &str, &str, &[&str]); 12] = [
             (
                 "unknown measure",
                 straight,
@@ -2956,6 +3053,15 @@ actors:
                 &[
                     "optimize: `gap` needs a pair with a shared frame",
                     "of `ego` and `npc` cross",
+                ],
+            ),
+            (
+                "gap on a Split pair",
+                &split,
+                "optimize: { minimize: gap, actors: [ego, npc] }",
+                &[
+                    "optimize: `gap` needs a pair with a shared frame",
+                    "of `ego` and `npc` split after a shared first lane",
                 ],
             ),
             (
@@ -3148,11 +3254,14 @@ actors:
             .expect("a path in the direction of the start lane is valid");
     }
 
-    /// Make `s` a valid `turn_across_path` spec on a `t_junction` road: no `min_ttc` and no
-    /// `min_distance`, and for each actor lane 0, no lane change and a
-    /// `distance_to_zone`.
+    /// Make `s` a valid `crossing_conflict` spec on a `t_junction` road: no `min_ttc` and no
+    /// `min_distance`, the roles `first: npc` and `second: ego`, and for each actor lane 0, no
+    /// lane change, a `distance_to_zone` and a path (`ego` on `left_turn`, `npc` on
+    /// `straight_sb`).
     fn on_junction(s: &mut ScenarioSpec) {
-        s.scenario_type = ScenarioType::TurnAcrossPath;
+        s.scenario_type = ScenarioType::CrossingConflict;
+        s.behavior.first = Some("npc".to_string());
+        s.behavior.second = Some("ego".to_string());
         s.road = Some(RoadSpec::TJunction(TJunctionSpec {
             lane_width: 3.5,
             corner: 2.0,
@@ -3164,6 +3273,12 @@ actors:
             actor.lane = 0;
             actor.distance_to_zone = Some(ValueOrRange::Value(10.0));
             actor.lane_changes.clear();
+            let path = if actor.id == "ego" {
+                "left_turn"
+            } else {
+                "straight_sb"
+            };
+            actor.path = Some(path.to_string());
         }
     }
 
@@ -3215,13 +3330,14 @@ actors:
                 "Actor ego: a `t_junction` road takes no `lane`",
             ),
             (
-                "another path than turn_across_path gives, on a junction actor",
+                "no path on a junction actor",
                 |s| {
                     on_junction(s);
-                    s.actors[1].path = Some("left_turn".to_string());
+                    s.actors[1].path = None;
                 },
-                "Actor npc: `path` is `left_turn`, but the scenario type `turn_across_path` \
-                 puts this actor on the path `straight_sb`",
+                "the road has no path `road_fwd`. Actor npc has no `path`, and each actor on a \
+                 `t_junction` road needs one. The known paths are: left_turn, north_right, \
+                 right_turn, south_left, straight_nb, straight_sb",
             ),
             (
                 "a lane change on a junction actor",
@@ -3240,13 +3356,38 @@ actors:
                         max: None,
                     })
                 },
-                "pet applies only to the scenario type turn_across_path",
+                "pet applies only to the scenario types crossing_conflict and merge_conflict, \
+                 not to enter_lead",
             ),
             (
                 "behavior.passer on enter_lead",
                 |s| s.behavior.passer = Some("npc".to_string()),
                 "behavior.passer, behavior.passed and behavior.oncoming apply only to the \
                  scenario type pass, not to enter_lead",
+            ),
+            (
+                "behavior.passer on crossing_conflict",
+                |s| {
+                    on_junction(s);
+                    s.behavior.passer = Some("npc".to_string());
+                },
+                "behavior.passer, behavior.passed and behavior.oncoming apply only to the \
+                 scenario type pass, not to crossing_conflict",
+            ),
+            (
+                "behavior.first on pass",
+                |s| {
+                    s.scenario_type = ScenarioType::Pass;
+                    s.behavior.first = Some("npc".to_string());
+                },
+                "behavior.first and behavior.second apply only to the scenario types \
+                 crossing_conflict and merge_conflict, not to pass",
+            ),
+            (
+                "behavior.second on enter_lead",
+                |s| s.behavior.second = Some("ego".to_string()),
+                "behavior.first and behavior.second apply only to the scenario types \
+                 crossing_conflict and merge_conflict, not to enter_lead",
             ),
             (
                 "behavior.oncoming on enter_lead",
@@ -3463,6 +3604,34 @@ actors:
                 "lane past the road",
                 |s| s.actors[1].lane = 5,
                 "lane 5 exceeds num_lanes 2",
+            ),
+            (
+                "start past the end of a forward path",
+                |s| {
+                    s.road = Some(RoadSpec::Straight(StraightRoadSpec {
+                        num_lanes: 2,
+                        lane_width: 3.5,
+                        lane_directions: vec![1, 1],
+                        road_length: Some(100.0),
+                    }));
+                    s.actors[1].position = ValueOrRange::Range([120.0, 130.0]);
+                },
+                "actor npc starts at s = 120 m on the path `road_fwd`, past its end at 100 m",
+            ),
+            (
+                "start past the end of a backward path",
+                |s| {
+                    s.road = Some(RoadSpec::Straight(StraightRoadSpec {
+                        num_lanes: 2,
+                        lane_width: 3.5,
+                        lane_directions: vec![1, -1],
+                        road_length: Some(100.0),
+                    }));
+                    s.actors[1].lane = 1;
+                    s.actors[1].lane_changes.clear();
+                    s.actors[1].position = ValueOrRange::Value(-5.0);
+                },
+                "actor npc starts at s = 105 m on the path `road_bwd`, past its end at 100 m",
             ),
             (
                 "path against the start lane",

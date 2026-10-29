@@ -18,9 +18,9 @@ a different solver, encoder, or search strategy.
 
 Each of the eight controllable constraints (`min_ttc`, `min_distance`, `max_velocity`,
 `min_velocity`, `min_lateral_distance`, `max_relative_velocity`, `zone_order`, and `pet`) takes
-one of three modes. The keys `zone_order` and `pet` belong to `turn_across_path` on a
+one of three modes. The keys `zone_order` and `pet` belong to `crossing_conflict` and `merge_conflict` on a
 `t_junction` road (see [yaml-reference.md](yaml-reference.md#pet)). That road takes the keys
-`min_ttc` and `min_distance` in no mode.
+`min_ttc` and `min_distance` in no mode, except for `merge_conflict`.
 
 | Mode | LTL shape | Meaning |
 |------|-----------|---------|

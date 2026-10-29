@@ -31,27 +31,12 @@ pub(crate) struct PassModel;
 /// # Errors
 /// `InvalidSpec` if a key is missing, names no actor, or both keys name one actor.
 fn roles(spec: &ScenarioSpec) -> Result<(&ActorSpec, &ActorSpec)> {
-    let role = |key: &str, id: Option<&String>| {
-        let id = id.ok_or_else(|| {
-            ScenarioGenError::InvalidSpec(format!(
-                "pass requires `behavior.{key}`: the id of the actor in that role"
-            ))
-        })?;
-        spec.actors.iter().find(|a| &a.id == id).ok_or_else(|| {
-            ScenarioGenError::InvalidSpec(format!(
-                "pass: `behavior.{key}` is `{id}`, but no actor has that id"
-            ))
-        })
-    };
-    let passer = role("passer", spec.behavior.passer.as_ref())?;
-    let passed = role("passed", spec.behavior.passed.as_ref())?;
-    if passer.id == passed.id {
-        return Err(ScenarioGenError::InvalidSpec(format!(
-            "pass: `behavior.passer` and `behavior.passed` are both `{}`; they must name two actors",
-            passer.id
-        )));
-    }
-    Ok((passer, passed))
+    super::two_roles(
+        "pass",
+        spec,
+        ("passer", spec.behavior.passer.as_ref()),
+        ("passed", spec.behavior.passed.as_ref()),
+    )
 }
 
 /// The oncoming actor of `spec`, from `behavior.oncoming`, or `None` if the key is not set.

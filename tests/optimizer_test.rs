@@ -597,7 +597,7 @@ const LANE_WIDTH: f64 = 3.5;
 const CORNER: f64 = 2.0;
 const ARM: f64 = 50.0;
 
-/// The PET in steps of a `turn_across_path` scenario, from `s` on the path frame of each
+/// The PET in steps of a `crossing_conflict` scenario, from `s` on the path frame of each
 /// actor: the first step of the ego in its zone minus the first step after the last step of
 /// the NPC in its zone. The zones are the closed form of `common::invariants::junction_zone`.
 fn trajectory_pet_steps(scenario: &Scenario) -> i64 {
@@ -628,7 +628,7 @@ fn test_optimize_minimize_pet_reaches_the_pet_minimum() {
     const MIN_STEPS: i64 = 5;
     let yaml = format!(
         r#"
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 time_step: {TIME_STEP}
 duration: 7.0
 num_scenarios: 1
@@ -636,14 +636,17 @@ road:
   t_junction: {{ lane_width: {LANE_WIDTH}, corner: {CORNER}, arm_length: {ARM} }}
 pet: {{ min: 1.1 }}
 optimize: {{ minimize: pet, actors: [ego, npc] }}
+behavior: {{ first: npc, second: ego }}
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [3.0, 5.0]
     acceleration: [-3.0, 2.0]
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     acceleration: [-3.0, 2.0]

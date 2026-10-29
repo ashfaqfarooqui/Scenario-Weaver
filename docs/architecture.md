@@ -198,7 +198,7 @@ flowchart TD
     Y["YAML spec"] --> RC["Road compiler<br/>(src/road/mod.rs, no Z3)"]
     Y --> P["Rules, thresholds, optimizer target"]
     RC --> LG["Lane graph<br/>(LaneGraph: lanes, paths, bands in d)"]
-    LG --> PR["Pair relations<br/>(PairRelation: Parallel, Merge, Opposing, Crossing, None)"]
+    LG --> PR["Pair relations<br/>(PairRelation: Parallel, Merge, Split, Opposing, Crossing, None)"]
     LG --> ENC["Encoder in (s, d)<br/>(src/solver/encoders/*)"]
     P --> ENC
     LTL["LTL formula"] --> CHK["Pair-atom check<br/>(src/ltl/pairs.rs)"]
@@ -234,18 +234,23 @@ The road of the YAML (`RoadSpec`) has two forms. The path of each actor comes fr
   on a path. The two paths have the relation `Opposing`.
 - The `t_junction` road is a network of lanes made of lines and arcs (`RoadNetwork::Lanes`,
   `RoadNetwork::t_junction` in `src/road/network.rs`). The lanes follow each other in `s`, and a
-  path is a chain of lanes. The compiler makes three paths from the preset: `left_turn` (stem to
-  north arm), `straight_nb` and `straight_sb`. The `left_turn` path has an arc. The compiler
-  gives the curvature of each segment (`Path::curvature_profile`). The encoders use it for the
-  curve speed cap (see
+  path is a chain of lanes. The compiler gives the curvature of each segment
+  (`Path::curvature_profile`). The encoders use it for the curve speed cap (see
   [z3_constraints.md](z3_constraints.md#13-curve-speed-cap)).
+
+The compiler makes six paths from the preset (D21). They are `left_turn` (stem to north arm),
+`right_turn` (stem to south arm), `straight_nb`, `straight_sb`, `south_left` (south arm to stem)
+and `north_right` (north arm to stem). The three turns have an arc.
 
 On a junction, two paths can cross. The compiler finds the conflict zone of each path
 (`src/road/zones.rs`): the `s` interval in which its lane band overlaps the band of the other
 path. The pair gets the relation `Crossing { zone_a, zone_b }`. The scenario type
-`turn_across_path` reads the two zones through the atom `InLane` on a zone name. The solver and
+`crossing_conflict` reads the two zones through the atom `InLane` on a zone name. The solver and
 the validator measure the PET from the same zones (`pet_steps` in `src/solver/measures.rs`).
 The PET is a count of whole time steps.
+
+For a `Merge` pair, `LaneGraph::pre_merge_zones` gives the overlap before the merge point as one
+zone on each path. `merge_conflict` reads these zones.
 
 For each pair of paths, the lane graph gives one `PairRelation`:
 
@@ -253,7 +258,8 @@ For each pair of paths, the lane graph gives one `PairRelation`:
 |----------|---------|
 | `Parallel { offset }` | One shared `s` frame: `s_b = s_a + offset`. On the straight road, two actors on one path have this relation, with offset 0. |
 | `Opposing { length }` | The two paths of the straight road, in opposite directions: `s_b = length − s_a`, `s_dot_b = −s_dot_a` and `d_b = −d_a`. It is a shared frame. |
-| `Merge { point_a, point_b }` | A shared frame from the merge points on. |
+| `Merge { point_a, point_b }` | A shared frame from the merge points on. The lane bands can overlap before the points. |
+| `Split { point_a, point_b }` | No pair frame (D23 (b)). The paths share their first lane and then part. |
 | `Crossing { zone_a, zone_b }` | No shared frame. The lane bands overlap in one zone on each path. |
 | `None` | The lane bands do not overlap. |
 
@@ -328,7 +334,8 @@ each YAML `scenario_type` value to its model through `get_model`:
 | `pass` | `PassModel` | the passer (`behavior.passer`) passes the passed actor (`behavior.passed`) with two lane changes. Pair relation `Parallel`. The optional `behavior.oncoming` is an actor on the opposite path. The pair of the passer and this actor must have the relation `Opposing`, and `violate` applies to that pair only. The other actors are traffic. See [Roles of the scenario type `pass`](yaml-reference.md#roles-of-the-scenario-type-pass) |
 | `longitudinal` | `LongitudinalModel` | the ego follows or approaches an object in its lane, with no lane change. Pair relation `Parallel` |
 | `pedestrian_crossing` | `PedestrianCrossingModel` | pedestrian crosses while ego approaches |
-| `turn_across_path` | `TurnAcrossPathModel` | on a `t_junction` road, ego turns left across the path of an NPC |
+| `crossing_conflict` | `CrossingConflictModel` | on a `t_junction` road, the paths of two actors cross (`behavior.first`, `behavior.second`). Pair relation `Crossing` |
+| `merge_conflict` | `MergeConflictModel` | on a `t_junction` road, the paths of two actors merge (`behavior.first`, `behavior.second`). Pair relation `Merge` |
 
 A scenario type may branch on spec data only to fill in an argument of the pattern (actor, path,
 side, lane, bound). A branch that selects other events is a defect. The rules for a new type are in
@@ -440,7 +447,8 @@ src/
     pass.rs
     longitudinal.rs
     pedestrian_crossing.rs
-    turn_across_path.rs      junction model: zone atoms and the PET formulas
+    crossing_conflict.rs     junction model: zone atoms and the PET formulas
+    merge_conflict.rs        junction model: PET before the merge point, gap after it
   scenario/
     model.rs                 Scenario, ActorTrajectory, State, ValidationInfo
     lane_ids.rs              Lane-id mapping shared by the XOSC and XODR exporters

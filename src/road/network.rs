@@ -52,15 +52,19 @@ impl RoadNetwork {
     /// - The junction area is `x ∈ [-w - corner, w]`, `y ∈ [-(w + corner), w + corner]`. Each
     ///   arm is `arm_length` long outside it.
     ///
-    /// Paths:
-    /// - `left_turn`: `stem_in`, `left_turn` (a quarter arc of radius `1.5·w + corner`),
-    ///   `north_out`.
+    /// Paths. A left turn is a quarter arc of radius `1.5·w + corner`, a right turn a quarter
+    /// arc of radius `w/2 + corner`. Each arc starts and ends on the centres of its lanes.
+    /// - `left_turn`: `stem_in`, `left_turn`, `north_out`.
     /// - `straight_nb`: `south_in`, `nb_through`, `north_out`.
     /// - `straight_sb`: `north_in`, `sb_through`, `south_out`.
+    /// - `right_turn`: `stem_in`, `right_turn`, `south_out`.
+    /// - `south_left`: `south_in`, `south_left` (a left turn), `stem_out`.
+    /// - `north_right`: `north_in`, `north_right` (a right turn), `stem_out`.
     pub fn t_junction(lane_width: f64, corner: f64, arm_length: f64) -> Self {
         let w = lane_width;
         let edge = w + corner;
         let radius = 1.5 * w + corner;
+        let right_radius = w / 2.0 + corner;
         let lane =
             |id: &str, centreline: Vec<Segment>, left: Option<&str>, next: &[&str]| LaneDef {
                 id: id.to_string(),
@@ -80,7 +84,7 @@ impl RoadNetwork {
                 "stem_in",
                 line(-edge - arm_length, -w / 2.0, 0.0, arm_length),
                 Some("stem_out"),
-                &["left_turn"],
+                &["left_turn", "right_turn"],
             ),
             lane(
                 "stem_out",
@@ -93,7 +97,7 @@ impl RoadNetwork {
                 "south_in",
                 line(w / 2.0, -edge - arm_length, north, arm_length),
                 Some("south_out"),
-                &["nb_through"],
+                &["nb_through", "south_left"],
             ),
             lane(
                 "south_out",
@@ -106,7 +110,7 @@ impl RoadNetwork {
                 "north_in",
                 line(-w / 2.0, edge + arm_length, south, arm_length),
                 Some("north_out"),
-                &["sb_through"],
+                &["sb_through", "north_right"],
             ),
             lane(
                 "north_out",
@@ -139,6 +143,42 @@ impl RoadNetwork {
                 None,
                 &["south_out"],
             ),
+            lane(
+                "right_turn",
+                vec![Segment::arc(
+                    -edge,
+                    -w / 2.0,
+                    0.0,
+                    right_radius * FRAC_PI_2,
+                    -1.0 / right_radius,
+                )],
+                None,
+                &["south_out"],
+            ),
+            lane(
+                "south_left",
+                vec![Segment::arc(
+                    w / 2.0,
+                    -edge,
+                    north,
+                    radius * FRAC_PI_2,
+                    1.0 / radius,
+                )],
+                None,
+                &["stem_out"],
+            ),
+            lane(
+                "north_right",
+                vec![Segment::arc(
+                    -w / 2.0,
+                    edge,
+                    south,
+                    right_radius * FRAC_PI_2,
+                    -1.0 / right_radius,
+                )],
+                None,
+                &["stem_out"],
+            ),
         ];
         let path = |id: &str, lanes: &[&str]| PathDef {
             id: id.to_string(),
@@ -148,6 +188,9 @@ impl RoadNetwork {
             path("left_turn", &["stem_in", "left_turn", "north_out"]),
             path("straight_nb", &["south_in", "nb_through", "north_out"]),
             path("straight_sb", &["north_in", "sb_through", "south_out"]),
+            path("right_turn", &["stem_in", "right_turn", "south_out"]),
+            path("south_left", &["south_in", "south_left", "stem_out"]),
+            path("north_right", &["north_in", "north_right", "stem_out"]),
         ];
         RoadNetwork::Lanes(LaneNetwork { lanes, paths })
     }

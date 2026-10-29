@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::dsl::types::{ActorRole, ConstraintMode, ScenarioSpec};
+use crate::dsl::types::{ActorRole, ActorSpec, ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 
@@ -318,7 +318,8 @@ pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
         .speed_limits
         .as_ref()
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
-    // A `t_junction` road takes neither key: no gap or TTC exists there, so the window is 0.
+    // On a `t_junction` road only `merge_conflict` takes these keys, and it takes no
+    // `min_lateral_distance`. Each other junction spec has neither key: the window is 0.
     let reachable_in_ttc = spec.min_ttc.unwrap_or(0.0) * top_speed;
     let box_threshold_x = spec.min_distance.unwrap_or(0.0) / spec.rules.pedestrian_box_divisors[0];
     Ok(reachable_in_ttc.max(box_threshold_x))
@@ -471,12 +472,88 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     Ok(LTLFormula::conjunction(constraints))
 }
 
+/// The first and the second actor of `spec`, from `behavior.first` and `behavior.second`.
+/// `family` is the scenario type name for the error text.
+///
+/// # Errors
+/// `InvalidSpec` if a key is missing, names no actor, or both keys name one actor.
+pub(super) fn first_second_roles<'a>(
+    family: &str,
+    spec: &'a ScenarioSpec,
+) -> Result<(&'a ActorSpec, &'a ActorSpec)> {
+    two_roles(
+        family,
+        spec,
+        ("first", spec.behavior.first.as_ref()),
+        ("second", spec.behavior.second.as_ref()),
+    )
+}
+
+/// The two actors that fill two role keys of `behavior`. Each role is a pair of the key name and
+/// the actor id that the key holds. `family` is the scenario type name for the error text.
+///
+/// # Errors
+/// `InvalidSpec` if an id is missing, names no actor, or both roles name one actor.
+pub(super) fn two_roles<'a>(
+    family: &str,
+    spec: &'a ScenarioSpec,
+    (key_a, id_a): (&str, Option<&String>),
+    (key_b, id_b): (&str, Option<&String>),
+) -> Result<(&'a ActorSpec, &'a ActorSpec)> {
+    let role = |key: &str, id: Option<&String>| {
+        let id = id.ok_or_else(|| {
+            ScenarioGenError::InvalidSpec(format!(
+                "{family} requires `behavior.{key}`: the id of the actor in that role"
+            ))
+        })?;
+        spec.actors.iter().find(|a| &a.id == id).ok_or_else(|| {
+            ScenarioGenError::InvalidSpec(format!(
+                "{family}: `behavior.{key}` is `{id}`, but no actor has that id"
+            ))
+        })
+    };
+    let a = role(key_a, id_a)?;
+    let b = role(key_b, id_b)?;
+    if a.id == b.id {
+        return Err(ScenarioGenError::InvalidSpec(format!(
+            "{family}: `behavior.{key_a}` and `behavior.{key_b}` are both `{}`; they must \
+             name two actors",
+            a.id
+        )));
+    }
+    Ok((a, b))
+}
+
+/// `F ∧ X ¬F`: the first actor is in its zone at this step and out of it at the next step.
+/// `first_in` is the atom "the first actor is in its zone".
+pub(super) fn first_leaves(first_in: &LTLFormula) -> LTLFormula {
+    first_in.clone().and(first_in.clone().negate().next())
+}
+
+/// `X(φ op X(φ op … X φ))` with `depth` nested `X`: `φ` at each of the next `depth` steps,
+/// joined with `op`. Depth 0 gives `True`.
+pub(super) fn nested_next(
+    depth: usize,
+    phi: &LTLFormula,
+    op: fn(LTLFormula, LTLFormula) -> LTLFormula,
+) -> LTLFormula {
+    (0..depth)
+        .fold(None, |inner: Option<LTLFormula>, _| {
+            Some(match inner {
+                None => phi.clone().next(),
+                Some(inner) => op(phi.clone(), inner).next(),
+            })
+        })
+        .unwrap_or(LTLFormula::True)
+}
+
+pub(crate) mod crossing_conflict;
 pub(crate) mod enter_lead;
 pub(crate) mod exit_lead;
 pub(crate) mod longitudinal;
+pub(crate) mod merge_conflict;
 pub(crate) mod pass;
 pub(crate) mod pedestrian_crossing;
-pub(crate) mod turn_across_path;
 
 #[cfg(test)]
 mod tests {

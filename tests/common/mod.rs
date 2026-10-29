@@ -280,6 +280,10 @@ pub fn check_expectation(
 /// uncovered.
 pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("bicycle_lane_change.yaml", Expect::Solvable),
+    (
+        "crossing_pass_straight_oncoming_turning_left.yaml",
+        Expect::Solvable,
+    ),
     ("cut_in_left.yaml", Expect::Solvable),
     ("cut_in_left_adversarial_all.yaml", Expect::Solvable),
     ("cut_in_left_adversarial_ttc.yaml", Expect::Solvable),
@@ -297,6 +301,8 @@ pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("longitudinal_approach_lead.yaml", Expect::Solvable),
     ("longitudinal_approach_static.yaml", Expect::Solvable),
     ("longitudinal_follow_lead.yaml", Expect::Solvable),
+    ("merge_left_turn_obj_from_right.yaml", Expect::Solvable),
+    ("merge_right_turn_obj_from_left.yaml", Expect::Solvable),
     ("multi_lane_safety.yaml", Expect::Solvable),
     ("overtake_left.yaml", Expect::Solvable),
     ("overtake_with_opposite.yaml", Expect::Solvable),
@@ -307,11 +313,23 @@ pub const EXAMPLE_EXPECTATIONS: &[(&str, Expect)] = &[
     ("pedestrian_wide_road.yaml", Expect::Solvable),
     ("simple_bidirectional.yaml", Expect::Solvable),
     ("speed_limit_violation.yaml", Expect::Solvable),
-    ("turn_across_path.yaml", Expect::Solvable),
-    ("turn_across_path_batch.yaml", Expect::Solvable),
-    ("turn_across_path_bicycle.yaml", Expect::Solvable),
-    ("turn_across_path_min_pet.yaml", Expect::Solvable),
-    ("turn_across_path_pet_violate.yaml", Expect::Solvable),
+    ("crossing_left_turn_after_straight.yaml", Expect::Solvable),
+    (
+        "crossing_left_turn_after_straight_batch.yaml",
+        Expect::Solvable,
+    ),
+    (
+        "crossing_left_turn_after_straight_bicycle.yaml",
+        Expect::Solvable,
+    ),
+    (
+        "crossing_left_turn_after_straight_min_pet.yaml",
+        Expect::Solvable,
+    ),
+    (
+        "crossing_left_turn_after_straight_pet_violate.yaml",
+        Expect::Solvable,
+    ),
     ("unsafe_following.yaml", Expect::Solvable),
     ("with_import.yaml", Expect::Solvable),
 ];

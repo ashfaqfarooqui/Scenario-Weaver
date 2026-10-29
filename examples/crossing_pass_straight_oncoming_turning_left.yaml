@@ -1,0 +1,57 @@
+# ─── Scenario: Crossing Conflict at a T-junction, ego straight, oncoming NPC turns left ───
+#
+# CRUISE row: pass_straight_with_oncoming_obj_turning_left
+# (classes conflict_with_oncoming_obj, intersecting_conflict).
+# The ego passes its conflict zone first (behavior.first). The NPC enters its
+# conflict zone a PET later (behavior.second): it yields.
+#
+# The ego comes from the north arm and drives straight through to the south
+# (path straight_sb). The NPC comes from the south arm and turns left into the
+# stem (path south_left). The two paths cross in the junction area.
+#
+# Actors:
+#   - ego: path straight_sb, 8-15 m before its conflict zone, 6-9 m/s
+#   - npc: path south_left, 8-15 m before its conflict zone, 3-5 m/s
+#   Each actor has a speed_limits floor. Thus no actor stops in the junction,
+#   and no actor stands still (esmini drifts when a vehicle stands still).
+#   The NPC starts slow, so it can brake to the curve speed cap before the arc.
+#
+# Road: t_junction preset, lane width 3.5 m, corner 2.0 m, arms of 50 m
+# Duration: 12.0 s at 0.25 s time steps
+#
+# PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Enforce.
+#
+# Run:
+#   cargo run --release -- -i examples/crossing_pass_straight_oncoming_turning_left.yaml -o output/
+#   python3 scripts/esmini_compare.py examples/crossing_pass_straight_oncoming_turning_left.yaml
+#
+scenario_type: crossing_conflict
+
+time_step: 0.25
+duration: 12.0
+
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+
+pet: { min: 0.5, max: 1.5 }
+
+behavior: { first: ego, second: npc }
+
+actors:
+  - id: ego
+    role: ego
+    path: straight_sb
+    distance_to_zone: [8.0, 15.0]
+    initial_speed: [6.0, 9.0]
+    speed_limits: [3.0, 10.0]
+    acceleration: [-3.0, 2.0]
+
+  - id: npc
+    role: npc
+    path: south_left
+    distance_to_zone: [8.0, 15.0]
+    initial_speed: [3.0, 5.0]
+    speed_limits: [2.0, 6.0]
+    acceleration: [-3.0, 2.0]
+
+num_scenarios: 1

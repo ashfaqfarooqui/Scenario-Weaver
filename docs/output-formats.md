@@ -153,7 +153,8 @@ solver produced, with nothing lost to a lossy export step.
   - If there is no violation, the JSON does not have the `violations` key.
   - Use `violations` in a program. Do not parse the text of `safety_violations`.
 - **`validation.pet`**: the post-encroachment time (PET) of each pair of actors whose paths
-  cross, as on the `t_junction` road. Each path has one conflict zone. Each entry has these
+  cross or merge, as on the `t_junction` road. Each path has one conflict zone. For a merge pair,
+  the zone is the overlap before the merge point. Each entry has these
   keys:
   - `actors`: the two actor IDs, in the order of the spec.
   - `first`: the ID of the actor that is in its zone first.
@@ -166,6 +167,9 @@ solver produced, with nothing lost to a lossy export step.
   two actors are first in their zones at the same step, the entry has no `first`. A PET below
   `pet.min` of the YAML is a violation of the kind `pet`. On a junction the validator measures
   no gap and no TTC for a pair whose paths cross, thus `min_ttc` and `min_distance` are absent.
+
+  For a pair whose paths merge, the validator also measures the gap and the TTC.
+  It uses the shared frame after both actors pass the merge point.
   On a straight road no paths cross, and the JSON does not have the `pet` key.
 
 Use this format for post-processing, analysis pipelines, or feeding trajectories into your own
@@ -389,16 +393,18 @@ std::fs::write("scenario.ol.json", openlabel_json)?;
 ## T-junction roads
 
 A spec with the road `t_junction` (see [yaml-reference.md](yaml-reference.md#t_junction)) writes
-JSON, `.xosc`, `.xodr` and SVG. The example is
-[`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml).
+JSON, `.xosc`, `.xodr` and SVG. The examples are
+[`examples/crossing_left_turn_after_straight.yaml`](../examples/crossing_left_turn_after_straight.yaml) (`crossing_conflict`) and
+[`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml) (`merge_conflict`).
 
-- **JSON.** The `frenet` block of each state gives the path (`left_turn` or `straight_sb`), `s`
+- **JSON.** The `frenet` block of each state gives the path (for example `left_turn` or `straight_sb`), `s`
   and `d` on it. The `validation` block has the key `pet` (see
-  [`validation.pet`](#json-json)). It has no `min_ttc` and no `min_distance`. A junction state
+  [`validation.pet`](#json-json)). For `crossing_conflict`, it has no `min_ttc` and no `min_distance`. A junction state
   has the lane index 0, because the path has one lane across it.
-- **`.xodr`.** The file has six roads and one `<junction>` with the id `100`. Three roads are
-  arms (`stem`, `south` and `north`, each 50 m long in the example) with `junction="-1"`. Three
-  connecting roads (`left_turn`, `nb_through` and `sb_through`) have `junction="100"`. The
+- **`.xodr`.** The file has nine roads and one `<junction>` with the id `100`. Three roads are
+  arms (`stem`, `south` and `north`, each 50 m long in the example) with `junction="-1"`. Six
+  connecting roads (`left_turn`, `nb_through`, `sb_through`, `right_turn`, `south_left` and
+  `north_right`, the roads 4 to 9) have `junction="100"`. The
   `<junction>` has one `<connection>` for each connecting road. The roads use the same lines and
   arcs as the solver (`JunctionLayout` in `src/scenario/lane_ids.rs`). A junction road has no
   sidewalk.
@@ -410,13 +416,13 @@ JSON, `.xosc`, `.xodr` and SVG. The example is
 - **SVG.** The picture shows each lane of the junction as a closed outline, with one scale on
   both axes. The picture shows the trajectories as on a straight road.
 - **GIF.** The animation draws each lane of the junction as the SVG does, with one scale on
-  both axes. The overlay shows the smallest PET of the scenario. It shows no TTC and no distance,
-  because the paths of a junction pair cross and the pair has no shared lane.
+  both axes. The overlay shows the smallest PET of the scenario. It shows no TTC and no distance
+  on a junction.
 - **OpenLABEL.** The file has `metadata`, `ontologies`, `objects` and `frames` as on a straight
   road. It has no tags, because the tags (lane count, travel direction) describe a straight
   road. The CLI writes all six files for a junction.
 
-To check the exports, run `python3 scripts/esmini_compare.py examples/turn_across_path.yaml`
+To check the exports, run `python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml`
 ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)). The script runs the tool, runs
 esmini 3.8.1 on the `.xosc`, and compares each pose of esmini with the solver trajectory. The
 script exits 1 if a distance is above 0.5 m or a heading is off by more than 0.05 rad.

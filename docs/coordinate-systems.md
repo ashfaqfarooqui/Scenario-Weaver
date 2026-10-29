@@ -77,11 +77,12 @@ both coordinate systems. Braking is negative.
 
 ### The path frame on a T-junction
 
-The `t_junction` road (see [yaml-reference.md](./yaml-reference.md#t_junction)) has three paths:
-`left_turn`, `straight_nb` and `straight_sb`. The scenario type gives each actor one path. For
-example, `turn_across_path` puts the ego on `left_turn` and the NPC on `straight_sb`.
+The `t_junction` road (see [yaml-reference.md](./yaml-reference.md#t_junction)) has six paths:
+`left_turn`, `right_turn`, `straight_nb`, `straight_sb`, `south_left` and `north_right`. Each actor
+gives its path with the actor key `path:`. For example, an actor on `left_turn` and an actor on
+`straight_sb` form a `crossing_conflict` pair.
 
-- The reference line of a path is the centre of its lane, made of lines and one arc. Thus
+- The reference line of a path is the centre of its lane, made of lines and arcs. Thus
   `d = 0` is the centre of the lane. The `left_turn` arc has the radius `1.5 * lane_width +
   corner` (see [yaml-reference.md](./yaml-reference.md#t_junction)).
 - `s` and `d` are not `x` and `y`. The map from `(s, d)` to the world is the reference point at
@@ -89,9 +90,11 @@ example, `turn_across_path` puts the ego on `left_turn` and the NPC on `straight
   arc the velocity and the acceleration get the curvature terms.
 - The heading in the `frenet` block is the heading of the path tangent at `s` plus the heading
   of the actor relative to that tangent.
-- The two paths of a pair can cross. They then have no shared `s` frame. A pair atom
-  (`DistanceGT`, `Ttcgt` and the others) is not valid on such a pair. The scenario type uses the
-  atom `InLane` on a conflict zone and the PET, a count of whole time steps, in its place.
+- The two paths of a pair can cross or split. They then have no shared `s` frame. A pair atom
+  (`DistanceGT`, `Ttcgt` and the others) is not valid on such a pair. `crossing_conflict` uses the
+  atom `InLane` on a conflict zone and the PET, a count of whole time steps, in its place. Two
+  paths that merge share a frame from the merge points on. `merge_conflict` uses the pair atoms
+  there.
 - On a curved segment the solver caps the speed along the path. The cap is
   `sqrt(a_lat / |κ|)` for the curvature `κ` of the segment, where `a_lat` is
   `rules.curve_lateral_acceleration` (3.0 m/s² by default). See

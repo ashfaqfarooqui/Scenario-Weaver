@@ -1052,26 +1052,27 @@ assertion, and its scenarios do not change.
 
 ## 14. Post-encroachment time (PET)
 
-Source: `src/scenarios/turn_across_path.rs` (the formulas) and `pet_steps()` in
+Source: `src/scenarios/crossing_conflict.rs` and `src/scenarios/merge_conflict.rs` (the formulas) and `pet_steps()` in
 `src/solver/measures.rs` (the measure).
 
-Two actors on paths with the relation `Crossing` have one conflict zone each. Let `E` be "the ego
-is in its zone" and `N` be "the NPC is in its zone". Each is the atom `InLane` with a zone name:
+Two actors on paths with the relation `Crossing` have one conflict zone each. On a pair with the
+relation `Merge`, the zone is the overlap before the merge point. Let `B` be "the actor `behavior.second`
+is in its zone" and `A` be "the actor `behavior.first` is in its zone". Each is the atom `InLane` with a zone name:
 `lo ≤ s[t] ≤ hi`, ends included (LRA).
 
-The PET is a whole number of steps. Let `last_N` be the last step of the NPC in its zone, and let
-`first_E` be the first step of the ego in its zone. Then the PET is `first_E - last_N - 1`
+The PET is a whole number of steps. Let `last_A` be the last step of the first actor in its zone.
+Let `first_B` be the first step of the second actor in its zone. Then the PET is `first_B - last_A - 1`
 steps.
 
 A negative value means that the two actors are in their zones at the same step.
 
-`turn_across_path` writes the PET bounds with the present atoms and `X`. It uses no new
-proposition. `N ∧ X ¬N` is true at the step `last_N`.
+`crossing_conflict` and `merge_conflict` write the PET bounds with the present atoms and `X`. They use no new
+proposition. `A ∧ X ¬A` is true at the step `last_A`.
 
 | Bound | Formula | Nested `X` |
 |---|---|---|
-| PET of `k` steps or more (`pet.min`) | `G ((N ∧ X ¬N) → X(¬E ∧ X(¬E ∧ …)))` | `k` |
-| PET of `m` steps or less (`pet.max`) | `G ((N ∧ X ¬N) → X(E ∨ X(E ∨ …)))` | `m + 1` |
+| PET of `k` steps or more (`pet.min`) | `G ((A ∧ X ¬A) → X(¬B ∧ X(¬B ∧ …)))` | `k` |
+| PET of `m` steps or less (`pet.max`) | `G ((A ∧ X ¬A) → X(B ∨ X(B ∨ …)))` | `m + 1` |
 
 `k` is `ceil(min / time_step)` and `m` is `floor(max / time_step)`. A tolerance of
 `1e-9` steps stops a quotient such as `1.1 / 0.1 = 11.000000000000002` from rounding up to 12
@@ -1080,7 +1081,7 @@ over linear atoms, thus the encoding stays in QF_LRA. The minimum formula is a s
 and `constraint_modes.pet` sets its mode. The maximum formula is in the behaviour formula and
 has no mode.
 
-Two `F` formulas, `F N` and `F E`, make both actors reach their zones. Without them, an actor
+Two `F` formulas, `F A` and `F B`, make both actors reach their zones. Without them, an actor
 that stops before its zone makes each `G` formula true with no conflict.
 
 The optimizer target `minimize: pet` and the validator use the measure `pet_steps()`. For each

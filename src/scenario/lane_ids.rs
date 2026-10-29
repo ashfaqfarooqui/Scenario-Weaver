@@ -199,13 +199,18 @@ impl JunctionRoad {
 
 /// The roads of the T-junction XODR: `(road id, name, lane -1, lane +1, in the junction)`.
 /// The lane names are the lanes of [`RoadNetwork::t_junction`].
-const T_JUNCTION_ROADS: [(&str, &str, &str, Option<&str>, bool); 6] = [
+/// The rows of the complete T (roads 7 to 9) are at the end, thus roads 1 to 6 keep their ids
+/// (D3 (b)).
+const T_JUNCTION_ROADS: [(&str, &str, &str, Option<&str>, bool); 9] = [
     ("1", "stem", "stem_in", Some("stem_out"), false),
     ("2", "south", "south_in", Some("south_out"), false),
     ("3", "north", "north_out", Some("north_in"), false),
     ("4", "left_turn", "left_turn", None, true),
     ("5", "nb_through", "nb_through", None, true),
     ("6", "sb_through", "sb_through", None, true),
+    ("7", "right_turn", "right_turn", None, true),
+    ("8", "south_left", "south_left", None, true),
+    ("9", "north_right", "north_right", None, true),
 ];
 
 /// A link `s` closer than this to the start of a road is at the start.

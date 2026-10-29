@@ -1,4 +1,8 @@
-# ─── Scenario: Turn Across Path at a T-junction, bicycle model ───
+# ─── Scenario: Crossing Conflict at a T-junction, bicycle model ───
+#
+# CRUISE row: left_turn_with_obj_from_left_passing_straight_intersecting.
+# The npc passes its conflict zone first (behavior.first). The ego enters
+# its conflict zone a PET later (behavior.second).
 #
 # The kinematic bicycle model drives both actors on their paths. The left turn
 # of the ego has a radius of 7.25 m (1.5 * lane width + corner). The wheelbase
@@ -16,10 +20,10 @@
 # PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Enforce.
 #
 # Run:
-#   cargo run --release -- -i examples/turn_across_path_bicycle.yaml -o output/
-#   python3 scripts/esmini_compare.py examples/turn_across_path_bicycle.yaml
+#   cargo run --release -- -i examples/crossing_left_turn_after_straight_bicycle.yaml -o output/
+#   python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight_bicycle.yaml
 #
-scenario_type: turn_across_path
+scenario_type: crossing_conflict
 coordinate_system: bicycle
 
 bicycle_config:
@@ -35,9 +39,12 @@ road:
 
 pet: { min: 0.5, max: 1.5 }
 
+behavior: { first: npc, second: ego }
+
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [3.0, 5.0]
     speed_limits: [2.0, 6.0]
@@ -45,6 +52,7 @@ actors:
 
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     speed_limits: [3.0, 10.0]

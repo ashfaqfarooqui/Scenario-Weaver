@@ -44,8 +44,9 @@ pub trait ScenarioModel: Send + Sync {
 ```
 
 Only `generate_ltl` is required. Most scenario types implement `validate` and `generate_ltl` and
-take the default `generate_safety`; `add_z3_constraints` is rarely needed at all – none of the
-six current types override it.
+take the default `generate_safety`; `add_z3_constraints` is rarely needed at all. Only
+`pedestrian_crossing` overrides it. It fixes the lane of the pedestrian to 0, and it stops the
+ego from passing through the sampled safety box between two steps.
 
 Two more methods have defaults that fit a straight road:
 
@@ -159,6 +160,7 @@ graph gives one `PairRelation` for each pair of paths (`src/road/mod.rs`):
 |----------|--------------|
 | `Parallel { offset }` | Yes: `s_b = s_a + offset`. |
 | `Merge { point_a, point_b }` | Yes, from the merge points on. |
+| `Split { point_a, point_b }` | No. The paths share their first lane and then part. The relation has no pair frame yet. |
 | `Opposing { length }` | Yes: `s_b = length − s_a`, `s_dot_b = −s_dot_a` and `d_b = −d_a`. The two paths of the straight road in opposite directions. |
 | `Crossing { zone_a, zone_b }` | No. The lane bands overlap in one zone on each path. |
 | `None` | No. The lane bands do not overlap. |
@@ -167,7 +169,9 @@ On the straight road, two actors on one path are `Parallel` with offset 0. Two a
 two paths (`road_fwd` and `road_bwd`) are `Opposing`. A pair atom is valid on both.
 On a `t_junction` road, the paths `left_turn` and `straight_sb` are
 `Crossing`, so a pair atom on the ego and the NPC stops generation. Use the zone atoms of
-[A junction scenario type](#a-junction-scenario-type-turn_across_path) for such a pair.
+[A junction scenario type](#a-junction-scenario-type-crossing_conflict-and-merge_conflict) for such a pair.
+The paths `left_turn` and `straight_nb` are `Merge`: a pair atom is valid there, but only after both
+actors pass the merge point.
 
 These atoms are pair atoms: `Ahead`, `DistanceGT`, `Ttcgt`, `Approaching`,
 `RectangularDistanceGT` and `RelativeVelocityGT` need a shared frame (`Parallel`, `Merge` or `Opposing`).
@@ -212,8 +216,8 @@ pair from `src/solver/measures.rs`. Do not write a second formula for it.
   - If `atoms` is empty (a pair field on a spec with one actor), all three modes add nothing.
 
   The caller reads the mode of the field from `spec.constraint_modes`. There are eight keys. The
-  keys `zone_order` and `pet` are the modes of `turn_across_path` (`zone_order()` and `pet()` on
-  `ConstraintModes`).
+  keys `zone_order` and `pet` are the modes of `crossing_conflict` and `merge_conflict`
+  (`zone_order()` and `pet()` on `ConstraintModes`).
 
   See [adversarial-generation.md](adversarial-generation.md) for what each mode means at the YAML
   level.
@@ -267,39 +271,60 @@ The mode `violate` applies to that pair only. See
 
 `longitudinal.rs` has no lane change.
 
-## A junction scenario type: `turn_across_path`
+## A junction scenario type: `crossing_conflict` and `merge_conflict`
 
-`src/scenarios/turn_across_path.rs` is the model of a pair of actors whose paths cross. It runs
-on the `t_junction` road only. The ego is on the path `left_turn` and the NPC is on the path
-`straight_sb`. The relation of the two paths is `Crossing`: each path has one conflict zone, and
-the two paths share no `s` frame. Thus the model uses no pair atom. It uses `InLane` on a zone.
+Two families run on the `t_junction` road. Each family is a model of a pair of actors. The YAML
+gives the `path:` of each actor and the roles `behavior.first` and `behavior.second` (D20). The
+type checks the relation of the two paths. The road has six paths. The relation of each pair is
+in the table of [`t_junction`](yaml-reference.md#t_junction).
+
+| Family | Source | Required relation | Measure |
+|--------|--------|-------------------|---------|
+| `crossing_conflict` | `src/scenarios/crossing_conflict.rs` | `Crossing` | Zone exclusion, zone order and PET. |
+| `merge_conflict` | `src/scenarios/merge_conflict.rs` | `Merge` | The same formulas on the overlap before the merge point. After the merge point: `min_distance` and the optional `min_ttc`. |
+
+Both models share the helpers `first_second_roles`, `first_leaves` and `nested_next`
+(`src/scenarios/mod.rs`). They use no pair atom on a pair with no shared frame. They use `InLane`
+on a zone.
 
 - **`InLane` on a zone.** `LaneRef::Named(name)` names a lane of the lane graph or a zone of the
   path of the actor. The name of a zone is `<path>~<other path>`, for example
   `left_turn~straight_sb`. The atom is true when `s` of the actor is in the `s` interval of the
-  zone, ends included (`src/ltl/encode.rs`, `encode_proposition`). `E` is `InLane` of the ego in
-  its zone and `N` is `InLane` of the NPC in its zone.
-- **Zone exclusion and order.** `constraint_modes.zone_order` governs `G ¬(E ∧ N)` and
-  `G (E → Past)`. `Past` is `InLane` of the NPC on one of the lanes of its path after its zone.
+  zone, ends included (`src/ltl/encode.rs`, `encode_proposition`). `B` is `InLane` of the
+  second actor in its zone and `A` is `InLane` of the first actor in its zone.
+- **Zone exclusion and order.** `constraint_modes.zone_order` governs `G ¬(B ∧ A)` and
+  `G (B → Past)`. `Past` is `InLane` of the first actor on one of the lanes of its path after its
+  zone (for `merge_conflict`: from its merge point).
 - **PET.** The PET is a whole number of steps. `pet.min` gives `k` steps, and the formula is
-  `G ((N ∧ X ¬N) → X(¬E ∧ X(¬E ∧ …)))` with `k` nested `X`. `constraint_modes.pet` governs it.
-  If `pet.max` gives `m` steps, `generate_ltl` adds `G ((N ∧ X ¬N) → X(E ∨ X(E ∨ …)))` with
+  `G ((A ∧ X ¬A) → X(¬B ∧ X(¬B ∧ …)))` with `k` nested `X`. `constraint_modes.pet` governs it.
+  If `pet.max` gives `m` steps, `generate_ltl` adds `G ((A ∧ X ¬A) → X(B ∨ X(B ∨ …)))` with
   `m + 1` nested `X`. The encoding is in [z3_constraints.md](z3_constraints.md#14-post-encroachment-time-pet).
 - **`F` on both zones.** `generate_ltl` requires that both actors reach their zones. Without this,
   an actor that stops before its zone makes each `G` true and gives no conflict.
-- **Rejected keys.** `validate` rejects `min_lateral_distance` and `max_relative_velocity`,
-  because the paths have no shared frame. It also requires exactly one ego, one NPC and a `pet`
-  key. The model calls `push_constraint` for the zone formulas and `push_speed_bounds` for the
-  speed keys.
-- **Curve speed cap.** Both encoders cap the speed of a vehicle on the arc of the left turn. The
+- **Rejected keys.** `validate` rejects `min_lateral_distance` and `max_relative_velocity` in both
+  families. It also requires exactly one ego, one NPC and a `pet` key. `merge_conflict` also
+  requires `min_distance`. `crossing_conflict` rejects `min_ttc` and `min_distance`. The models
+  call `push_constraint` for the zone formulas and `push_speed_bounds` for the speed keys.
+- **The merge measure (D22 (A)).** The PET of `merge_conflict` is on the overlap of the two lane
+  bands before the merge point (`LaneGraph::pre_merge_zones`). After both actors pass the merge
+  point, they share the frame `PairFrame::Merge`. There the model adds `G DistanceGT`. If the YAML
+  has `min_ttc`, it adds `G Ttcgt` and `G ((Past_first ∧ Past_second) → Approaching(second, first))`.
+  Without the `Approaching` conjunct, an `enforce`d `min_ttc` has no effect (see `cut_in_conflict`
+  in `src/scenarios/mod.rs`).
+- **Curve speed cap.** Both encoders cap the speed of a vehicle on an arc of a turn. The
   model does not state this cap. See
   [z3_constraints.md](z3_constraints.md#13-curve-speed-cap).
 
-The example is [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml). Run
-`python3 scripts/esmini_compare.py examples/turn_across_path.yaml` to compare the exported
+The examples of `crossing_conflict` are [`examples/crossing_left_turn_after_straight.yaml`](../examples/crossing_left_turn_after_straight.yaml)
+and [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](../examples/crossing_pass_straight_oncoming_turning_left.yaml).
+The examples of `merge_conflict` are
+[`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml)
+and [`examples/merge_right_turn_obj_from_left.yaml`](../examples/merge_right_turn_obj_from_left.yaml).
+The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight` (D19).
+Run `python3 scripts/esmini_compare.py examples/<file>.yaml` to compare the exported
 `.xosc` with the solver trajectory in esmini.
 
-## The six current scenario types
+## The seven current scenario types
 
 | Type | YAML value | One-line description |
 |------|------------|----------------------|
@@ -308,7 +333,8 @@ The example is [`examples/turn_across_path.yaml`](../examples/turn_across_path.y
 | `Pass` | `pass` | The passer (`behavior.passer`) starts behind the passed actor (`behavior.passed`), changes lane out and back, and ends ahead. The optional `behavior.oncoming` is an actor on the opposite path (relation `Opposing` with the passer). The other actors are traffic. |
 | `Longitudinal` | `longitudinal` | The ego follows or approaches an object in its lane. No actor changes lane. |
 | `PedestrianCrossing` | `pedestrian_crossing` | A pedestrian crosses the road perpendicular to the ego's path while the ego approaches. |
-| `TurnAcrossPath` | `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. A PET bound separates the two. |
+| `CrossingConflict` | `crossing_conflict` | On a `t_junction` road, the paths of two actors cross (relation `Crossing`). `behavior.first` passes its conflict zone first. A PET bound separates the two. |
+| `MergeConflict` | `merge_conflict` | On a `t_junction` road, the paths of two actors merge (relation `Merge`). A PET bound on the overlap before the merge point and a gap bound after it. |
 
 ## Step-by-step: adding a new scenario type
 
@@ -403,7 +429,8 @@ pub enum ScenarioType {
     Pass,
     Longitudinal,
     PedestrianCrossing,
-    TurnAcrossPath,
+    CrossingConflict,
+    MergeConflict,
     LaneChange, // new: YAML value `lane_change` via #[serde(rename_all = "snake_case")]
 }
 ```

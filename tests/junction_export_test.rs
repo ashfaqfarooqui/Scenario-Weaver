@@ -28,7 +28,7 @@ const TOL: f64 = 1e-9;
 
 fn junction_xodr() -> OpenDrive {
     let scenario = Scenario::new(
-        "turn_across_path".to_string(),
+        "crossing_conflict".to_string(),
         0.1,
         5.0,
         RoadSpec::TJunction(TJunctionSpec {
@@ -93,7 +93,7 @@ fn junction_xodr_links_meet_at_the_lane_centres() {
     assert_eq!(doc.junction.len(), 1, "one <junction>");
     let junction = &doc.junction[0];
     let connecting: Vec<&Road> = doc.road.iter().filter(|r| r.junction != "-1").collect();
-    assert_eq!(connecting.len(), 3, "a connecting road for each path");
+    assert_eq!(connecting.len(), 6, "a connecting road for each path");
 
     for road in &connecting {
         assert_eq!(road.junction, junction.id, "road {}", road.id);
@@ -186,7 +186,7 @@ fn junction_xodr_links_meet_at_the_lane_centres() {
 /// one yet. The actor is small, so the lanes alone fix the bounds of the drawing.
 fn junction_scenario() -> Scenario {
     let mut scenario = Scenario::new(
-        "turn_across_path".to_string(),
+        "crossing_conflict".to_string(),
         0.1,
         0.2,
         RoadSpec::TJunction(TJunctionSpec {
@@ -233,7 +233,8 @@ fn road_surface(svg: &str) -> (f64, f64, f64, f64) {
     (x0, y0, x1, y1)
 }
 
-/// Every point of the nine lane outlines of the SVG of a junction, as `(x, y)`.
+/// Every point of the twelve lane outlines of the SVG of a junction, as `(x, y)`: six arm
+/// lanes and six connecting lanes.
 fn lane_points(svg: &str) -> Vec<(f64, f64)> {
     let lane_paths: Vec<&str> = svg
         .split("<path ")
@@ -241,7 +242,7 @@ fn lane_points(svg: &str) -> Vec<(f64, f64)> {
         .map(|chunk| chunk.split("/>").next().expect("an element"))
         .filter(|element| element.contains("id=\"lane_"))
         .collect();
-    assert_eq!(lane_paths.len(), 9, "one path for each lane");
+    assert_eq!(lane_paths.len(), 12, "one path for each lane");
     let mut points = Vec::new();
     for path in lane_paths {
         let data = path
@@ -259,13 +260,13 @@ fn lane_points(svg: &str) -> Vec<(f64, f64)> {
     points
 }
 
-/// The SVG of a junction draws one outline for each of the nine lanes of the T-junction. The
+/// The SVG of a junction draws one outline for each of the twelve lanes of the T-junction. The
 /// view holds the actors and the conflict zones only, so the outlines go beyond it: the group of
 /// the outlines has the clip path `road_clip`, and that path is the road surface.
 #[test]
 fn junction_svg_clips_the_lane_outlines_to_the_road_surface() {
     let svg = export_scenario_to_svg(&junction_scenario()).expect("junction SVG");
-    assert!(!lane_points(&svg).is_empty(), "nine lane outlines");
+    assert!(!lane_points(&svg).is_empty(), "twelve lane outlines");
     assert!(
         svg.contains("<g clip-path=\"url(#road_clip)\" id=\"lane_markings\">"),
         "the lane outlines have no clip path"
@@ -341,12 +342,13 @@ fn junction_svg_metrics_line_shows_pet_not_ttc() {
     assert!(!metrics.contains("Min Distance"), "a distance in {metrics}");
 }
 
-/// A solved `turn_across_path` has two paths that cross. The SVG draws the zone of each path
+/// A solved `crossing_conflict` has two paths that cross. The SVG draws the zone of each path
 /// as an element `conflict_zone_<path>` and has a legend row for it. The straight road
 /// has no zone element and no legend row.
 #[test]
 fn junction_svg_draws_the_conflict_zone_of_each_crossing_path() {
-    let yaml = std::fs::read_to_string("examples/turn_across_path.yaml").expect("the example");
+    let yaml = std::fs::read_to_string("examples/crossing_left_turn_after_straight.yaml")
+        .expect("the example");
     let svg = export_scenario_to_svg(&scenario_weaver::generate_single_scenario(&yaml).unwrap())
         .expect("junction SVG");
     assert_eq!(svg.matches("id=\"conflict_zone_").count(), 2);
@@ -383,24 +385,27 @@ fn gif_and_openlabel_export_a_junction() {
     assert_eq!(openlabel["tags"], serde_json::json!({}), "no tag");
 }
 
-/// A `turn_across_path` spec that solves, with a duration long enough for the ego to leave the
+/// A `crossing_conflict` spec that solves, with a duration long enough for the ego to leave the
 /// junction by the north arm.
-const TURN_ACROSS_PATH_YAML: &str = r#"
-scenario_type: turn_across_path
+const CROSSING_CONFLICT_YAML: &str = r#"
+scenario_type: crossing_conflict
 time_step: 0.25
 duration: 12.0
 num_scenarios: 1
 road:
   t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
 pet: { min: 1.0 }
+behavior: { first: npc, second: ego }
 actors:
   - id: ego
     role: ego
+    path: left_turn
     distance_to_zone: [8.0, 15.0]
     initial_speed: [5.0, 7.0]
     acceleration: [-3.0, 2.0]
   - id: npc
     role: npc
+    path: straight_sb
     distance_to_zone: [5.0, 15.0]
     initial_speed: [6.0, 9.0]
     acceleration: [-3.0, 2.0]
@@ -449,7 +454,7 @@ fn roads_of_trajectories(xosc: &str) -> Vec<(String, Vec<String>)> {
     actors
 }
 
-/// The XOSC of a solved `turn_across_path` scenario puts each vertex on the road of its path at
+/// The XOSC of a solved `crossing_conflict` scenario puts each vertex on the road of its path at
 /// that `s` (D2 b): the ego drives the stem (road 1), the left-turn connecting road (4) and
 /// the north arm (3); the NPC drives the north arm (3), the south-bound connecting road (6)
 /// and the south arm (2). The ids are those of the junction XODR (`T_JUNCTION_ROADS`). The
@@ -457,9 +462,9 @@ fn roads_of_trajectories(xosc: &str) -> Vec<(String, Vec<String>)> {
 #[test]
 fn junction_xosc_names_the_roads_of_each_path_in_order() {
     let scenario =
-        scenario_weaver::generate_single_scenario(TURN_ACROSS_PATH_YAML).expect("the spec solves");
+        scenario_weaver::generate_single_scenario(CROSSING_CONFLICT_YAML).expect("the spec solves");
     let xosc = export_scenario_to_xosc(&scenario).expect("junction XOSC");
-    common::artifacts::assert_valid_xosc(&xosc, &scenario, "turn_across_path");
+    common::artifacts::assert_valid_xosc(&xosc, &scenario, "crossing_conflict");
     assert_eq!(
         roads_of_trajectories(&xosc),
         [
@@ -471,11 +476,14 @@ fn junction_xosc_names_the_roads_of_each_path_in_order() {
 
 /// The legend must not hide a drawn point. For each example, the box of the trajectory points
 /// (the dots and the violation rings) does not overlap the legend rectangle. On
-/// `turn_across_path_pet_violate` the junction view fills the road area, and the legend once
+/// `crossing_left_turn_after_straight_pet_violate` the junction view fills the road area, and the legend once
 /// covered the end of the ego trajectory.
 #[test]
 fn svg_legend_does_not_cover_a_trajectory_point() {
-    for name in ["turn_across_path_pet_violate", "cut_in_left"] {
+    for name in [
+        "crossing_left_turn_after_straight_pet_violate",
+        "cut_in_left",
+    ] {
         let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
         let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
         let svg = export_scenario_to_svg(&scenario).expect("SVG");
@@ -561,7 +569,10 @@ fn svg_draws_the_npc_between_the_first_and_the_last_step() {
 /// the ego and the NPC once overlapped at the end of the trajectories.
 #[test]
 fn svg_end_labels_do_not_overlap() {
-    for name in ["cut_in_left", "turn_across_path_pet_violate"] {
+    for name in [
+        "cut_in_left",
+        "crossing_left_turn_after_straight_pet_violate",
+    ] {
         let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
         let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
         let svg = export_scenario_to_svg(&scenario).expect("SVG");

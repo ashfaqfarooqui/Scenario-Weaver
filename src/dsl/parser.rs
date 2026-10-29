@@ -54,9 +54,14 @@ fn is_junction(document: &serde_json::Value) -> bool {
 /// Reject a `constraint_modes` mapping of a `t_junction` document that gives `min_ttc` or
 /// `min_distance`, also with the value `enforce`. The mode types have a default for each key,
 /// thus the types cannot tell an absent key from an `enforce` key. A bulk string sets all keys,
-/// thus only a mapping can misname.
+/// thus only a mapping can misname. A `merge_conflict` document takes both keys: its two
+/// actors share a frame after the merge point.
 fn reject_junction_mode_keys(document: &serde_json::Value) -> Result<()> {
-    if !is_junction(document) {
+    let merge = document
+        .get("scenario_type")
+        .and_then(serde_json::Value::as_str)
+        == Some("merge_conflict");
+    if !is_junction(document) || merge {
         return Ok(());
     }
     let Some(modes) = document
@@ -147,6 +152,10 @@ const REMOVED_CUT_IN_TYPES: [&str; 2] = ["cut_in_left", "cut_in_right"];
 /// name the two roles.
 const REMOVED_PASS_TYPES: [&str; 2] = ["overtake_left", "head_on"];
 
+/// The scenario type that `crossing_conflict` replaced (D12 (a)). The `path:` key of each actor
+/// gives its path, and `behavior.first` and `behavior.second` name the two roles.
+const REMOVED_CROSSING_TYPE: &str = "turn_across_path";
+
 /// Reject a document whose `scenario_type` is a removed name, with a message that names the
 /// replacement. serde would only list the present names.
 fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
@@ -166,6 +175,10 @@ fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
                  `behavior.passer` and `behavior.passed`"
             )))
         }
+        Some(old) if old == REMOVED_CROSSING_TYPE => Err(ScenarioGenError::InvalidSpec(format!(
+            "scenario_type `{old}` was removed; use `crossing_conflict`, give each actor a \
+             `path`, and name the two actors with `behavior.first` and `behavior.second`"
+        ))),
         _ => Ok(()),
     }
 }
@@ -613,6 +626,7 @@ num_scenarios: 1
             ("cut_in_right", "enter_lead"),
             ("overtake_left", "pass"),
             ("head_on", "pass"),
+            ("turn_across_path", "crossing_conflict"),
         ] {
             let scenario = IMPORT_SCENARIO.replacen(
                 "scenario_type: enter_lead",
