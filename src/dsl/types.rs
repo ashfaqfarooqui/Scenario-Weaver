@@ -2199,6 +2199,39 @@ impl ScenarioSpec {
         Ok(())
     }
 
+    /// Reject an actor whose lowest start position is past the end of its path. The solver
+    /// bounds `s[horizon]` by the length of the path (SWP-38), thus such a start has no
+    /// solution. The road length comes from the rules, so this runs after `rules.validate`.
+    fn check_starts_within_paths(&self) -> Result<(), String> {
+        let graph = crate::road::lane_graph(self).map_err(|e| format!("road: {e}"))?;
+        let paths = self.scenario_type.get_model().actor_paths(self);
+        for actor in self
+            .actors
+            .iter()
+            .filter(|a| a.role != ActorRole::Pedestrian)
+        {
+            let Some(path) = paths.get(&actor.id).and_then(|id| graph.path(id)) else {
+                continue;
+            };
+            let (start, _) = crate::solver::encoder_utils::position_on_path(
+                &graph,
+                &path.id,
+                actor.position.min(),
+                actor.position.max(),
+            );
+            if start > path.length() {
+                return Err(format!(
+                    "actor {} starts at s = {start} m on the path `{}`, past its end at {} m. \
+                     Move the start position, or make the road longer",
+                    actor.id,
+                    path.id,
+                    path.length()
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Validate the specification
     pub fn validate(&self) -> Result<(), String> {
         // Ensure road specification is present
@@ -2393,6 +2426,7 @@ impl ScenarioSpec {
         }
 
         self.rules.validate()?;
+        self.check_starts_within_paths()?;
 
         // Generation parameters
         if self.num_scenarios == 0 {
@@ -3548,6 +3582,34 @@ actors:
                 "lane past the road",
                 |s| s.actors[1].lane = 5,
                 "lane 5 exceeds num_lanes 2",
+            ),
+            (
+                "start past the end of a forward path",
+                |s| {
+                    s.road = Some(RoadSpec::Straight(StraightRoadSpec {
+                        num_lanes: 2,
+                        lane_width: 3.5,
+                        lane_directions: vec![1, 1],
+                        road_length: Some(100.0),
+                    }));
+                    s.actors[1].position = ValueOrRange::Range([120.0, 130.0]);
+                },
+                "actor npc starts at s = 120 m on the path `road_fwd`, past its end at 100 m",
+            ),
+            (
+                "start past the end of a backward path",
+                |s| {
+                    s.road = Some(RoadSpec::Straight(StraightRoadSpec {
+                        num_lanes: 2,
+                        lane_width: 3.5,
+                        lane_directions: vec![1, -1],
+                        road_length: Some(100.0),
+                    }));
+                    s.actors[1].lane = 1;
+                    s.actors[1].lane_changes.clear();
+                    s.actors[1].position = ValueOrRange::Value(-5.0);
+                },
+                "actor npc starts at s = 105 m on the path `road_bwd`, past its end at 100 m",
             ),
             (
                 "path against the start lane",
