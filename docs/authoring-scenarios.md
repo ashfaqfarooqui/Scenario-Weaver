@@ -262,7 +262,7 @@ proven bound, not just the best of a sample) see [optimizer.md](optimizer.md).
 The cut-in has a straight road. This example has a T-junction.
 
 The ego comes from the stem and turns left onto the north arm. The NPC drives from north to
-south. The two paths cross in one conflict zone. The scenario type is `turn_across_path`. The
+south. The two paths cross in one conflict zone. The scenario type is `crossing_conflict`. The
 file is [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml).
 
 ```yaml
@@ -301,16 +301,16 @@ Five things differ from the straight road:
 - **The road.** `t_junction` takes three values: `lane_width`, `corner` and `arm_length`. You do
   not draw lines or arcs.
 - **The start of an actor.** An actor has `distance_to_zone`, the distance along its path from
-  its start to its conflict zone. It has no `lane` and no `position`. The
-  scenario type gives the path of each actor. A range gives the solver a spawn window, as on a
+  its start to its conflict zone. It has no `lane` and no `position`. The actor key `path:` gives
+  its path (one of the six paths of the preset). A range gives the solver a spawn window, as on a
   straight road.
 - **The safety margin.** The key `pet` replaces `min_ttc` and `min_distance`. The PET is the
-  time from the step at which the NPC is out of its zone to the step at which the ego is in its
-  zone. The solver counts it in whole time steps: `min: 0.5` at `time_step: 0.25` gives 2 steps
+  time from the step at which `behavior.first` is out of its zone to the step at which
+  `behavior.second` is in its zone. The solver counts it in whole time steps: `min: 0.5` at `time_step: 0.25` gives 2 steps
   or more, and `max: 1.5` gives 6 steps or less. Set `constraint_modes: { pet: violate }` to get
   a PET outside the range. Add `optimize: { minimize: pet, actors: [ego, npc] }` to get the
   smallest PET.
-- **The speed on the arc.** The solver caps the speed of the ego on the arc of the left turn.
+- **The speed on the arc.** The solver caps the speed of a vehicle on the arc of a turn.
   The ego starts slow in the example, so it can brake to the cap before the arc. Give each actor
   a `speed_limits` floor, so that no actor stops in the junction.
 - **The outputs.** You get all six files. The OpenLABEL file has no tags. To compare the `.xosc` with the solver trajectory in esmini, run
@@ -318,8 +318,13 @@ Five things differ from the straight road:
   ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)).
 
 The keys `lane_changes`, `min_ttc`, `min_distance`, `max_relative_velocity` and
-`min_lateral_distance` have no meaning on this road. The parser rejects each of them with an
+`min_lateral_distance` have no meaning with `crossing_conflict`. The parser rejects each of them with an
 error that gives the reason.
+
+Two paths of the T can also merge. The scenario type `merge_conflict` takes such a pair, for
+example the ego on `left_turn` and the NPC on `straight_nb`. It requires `pet` and `min_distance`,
+and it takes an optional `min_ttc` for the part after the merge point. See
+[`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml).
 
 ## Common pitfalls
 

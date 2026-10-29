@@ -47,20 +47,20 @@ in the file (or, for `road`, arrive through an import – see [Imports](#imports
 
 | Key | Type | Required | Default | Meaning |
 |---|---|---|---|---|
-| `scenario_type` | enum | yes | n/a | Which behavioral model to generate. One of `enter_lead`, `exit_lead`, `pass`, `longitudinal`, `pedestrian_crossing`, `turn_across_path`. A removed name (`cut_in_left`, `cut_in_right`, `overtake_left`, `head_on`) gives a parse error that names the replacement. See [Scenario types](#scenario-types). |
+| `scenario_type` | enum | yes | n/a | Which behavioral model to generate. One of `enter_lead`, `exit_lead`, `pass`, `longitudinal`, `pedestrian_crossing`, `crossing_conflict`, `merge_conflict`. A removed name (`cut_in_left`, `cut_in_right`, `overtake_left`, `head_on`, `turn_across_path`) gives a parse error that names the replacement. See [Scenario types](#scenario-types). |
 | `time_step` | float (s) | yes | n/a | Discretization interval. Must be at least `0.001`, and `duration / time_step` must not exceed 100000 steps. Smaller steps give smoother trajectories at the cost of solve time. |
 | `duration` | float (s) | yes | n/a | Total scenario length. Must be positive, at most `3600.0`, and at least `time_step`. |
 | `actors` | list of `ActorSpec` | yes | n/a | Every actor in the scenario. Exactly one must have `role: ego`, and at least one NPC or pedestrian must be present. |
-| `min_ttc` | float (s) | straight road: yes | n/a | Minimum time-to-collision threshold. Must be positive. How it is applied is governed by `constraint_modes.min_ttc`. A `t_junction` road takes no `min_ttc`: use `pet`. |
-| `min_distance` | float (m) | straight road: yes | n/a | Minimum longitudinal distance threshold. Must be positive. Governed by `constraint_modes.min_distance`. A `t_junction` road takes no `min_distance`: the zone formulas take its place (`constraint_modes.zone_order`). |
+| `min_ttc` | float (s) | straight road: yes | n/a | Minimum time-to-collision threshold. Must be positive. How it is applied is governed by `constraint_modes.min_ttc`. A `t_junction` road takes no `min_ttc`, except for `merge_conflict` (optional). Use `pet` for `crossing_conflict`. |
+| `min_distance` | float (m) | straight road: yes | n/a | Minimum longitudinal distance threshold. Must be positive. Governed by `constraint_modes.min_distance`. A `t_junction` road takes no `min_distance`, except for `merge_conflict` (required). For `crossing_conflict` the zone formulas take its place (`constraint_modes.zone_order`). |
 | `num_scenarios` | integer | yes | n/a | How many distinct scenarios to generate. Must be at least 1. Values above 1 stratify every declared `position:`/`initial_speed:` range (any actor, ego included) into that many strata and assign one scenario per stratum, seeded by the CLI's `--seed`; a blocking clause still rules out near duplicates (0.5 m / 0.2 m/s at `t = 0`) underneath; see [z3_constraints.md](z3_constraints.md#6-multi-scenario-blocking-clauses). A spec with no ranges – every value fixed – produces one scenario regardless of this field. See [architecture.md](architecture.md#constraint-modes-and-multi-scenario-diversity). |
 | `road` | `RoadSpec` | effectively yes | none | The road geometry. See [`RoadSpec`](#roadspec). Validation rejects a spec with no road, so this must be present either inline or via `imports`. |
 | `coordinate_system` | enum | no | `cartesian` | Motion model: `cartesian` (2D point mass) or `bicycle` (kinematic bicycle with heading and steering). See [coordinate-systems.md](coordinate-systems.md). |
 | `constraint_modes` | shorthand or mapping | no | `enforce_all` | How each safety constraint is treated. See [Constraint modes](#constraint-modes). |
 | `optimization_target` | enum | no | `none` | When set, the solver searches for an optimal scenario rather than any satisfying one. See [Optimization target](#optimization-target). |
 | `optimize` | mapping | no | none | Optimizer target for one pair of actors: `{ minimize: <measure>, actors: [<id>, <id>] }`. Do not set it together with `optimization_target`. See [Optimization target](#optimization-target). |
-| `behavior` | `ScenarioBehavior` | `pass`: yes | none | The roles of the actors: `passer`, `passed` and the optional `oncoming`. See [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass). Every other scenario type rejects it. |
-| `pet` | `PetSpec` | `turn_across_path`: yes | none | The post-encroachment time of the two actors whose paths cross. See [`pet`](#pet). Every other scenario type rejects it. |
+| `behavior` | `ScenarioBehavior` | `pass`, `crossing_conflict` and `merge_conflict`: yes | none | The roles of the actors. `pass` reads `passer`, `passed` and the optional `oncoming` (see [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass)). `crossing_conflict` and `merge_conflict` read `first` and `second` (see [Roles of the junction types](#roles-of-the-junction-types)). Every other scenario type rejects these keys. |
+| `pet` | `PetSpec` | `crossing_conflict` and `merge_conflict`: yes | none | The post-encroachment time of the two actors whose paths cross or merge. See [`pet`](#pet). Every other scenario type rejects it. |
 | `max_lateral_acceleration` | float (m/s²) | no | `2.0` | Comfort bound on lateral acceleration during lane changes. This is a genuine solver constraint. Must be positive. |
 | `max_velocity` | float (m/s) | no | none | Optional upper speed bound. Must be positive if set. Governed by `constraint_modes.max_velocity`. |
 | `min_velocity` | float (m/s) | no | none | Optional lower speed bound. Must be non-negative if set. Governed by `constraint_modes.min_velocity`. |
@@ -209,37 +209,77 @@ road:
 | `corner` | float (m) | yes | Distance from the far edge of the stem to the edge of the junction area. The left turn is a quarter arc with the radius `1.5 * lane_width + corner`. Must be finite and positive. |
 | `arm_length` | float (m) | yes | Length of each arm outside the junction area. Must be finite and positive. |
 
-The road compiler makes three paths from the preset:
+The road compiler makes six paths from the preset:
 
-- `left_turn`: from the stem to the north arm.
-- `straight_nb`: from south to north.
-- `straight_sb`: from north to south.
+| Path | Route |
+|---|---|
+| `left_turn` | from the stem to the north arm |
+| `right_turn` | from the stem to the south arm |
+| `straight_nb` | from south to north |
+| `straight_sb` | from north to south |
+| `south_left` | from the south arm to the stem |
+| `north_right` | from the north arm to the stem |
 
-The `left_turn` path crosses the `straight_sb` path in the junction area.
+Each path has one lane across it. The preset sets the relation of each pair of paths. The
+table has the relation of each pair (`w` is `lane_width`, `c` is `corner`, `L` is `arm_length`):
 
-Only the scenario type `turn_across_path` accepts a `t_junction` road, and it accepts no other
-road. Any other pair gives a validation error that names the scenario type and the road form.
-The example [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml) uses this road.
+| | `straight_nb` | `straight_sb` | `right_turn` | `south_left` | `north_right` |
+|---|---|---|---|---|---|
+| `left_turn` | `Merge` | `Crossing` | `Split` (at `L`, `L`) | `Crossing` | `None` (the bands touch) |
+| `straight_nb` | | `None` | `None` | `Split` (at `L`, `L`) | `None` |
+| `straight_sb` | | | `Merge` | `Crossing` | `Split` (at `L`, `L`) |
+| `right_turn` | | | | `None` (the bands touch) | `None` |
+| `south_left` | | | | | `Merge` |
+
+- `Crossing`: the lane bands overlap in one conflict zone on each path. The two paths have no
+  shared frame.
+- `Merge`: the two paths share their lanes from a merge point on each path to the end. They have
+  a shared frame from the merge points on. Before the merge points, the bands can overlap.
+- `Split`: the two paths share their first lane and then part. The relation has no pair frame.
+  A pair atom on a `Split` pair is an error.
+- `None`: the bands do not overlap.
+
+An actor on a `t_junction` road must have a `path:` key. The error for a missing key lists the
+known paths.
+
+Two scenario types accept a `t_junction` road: `crossing_conflict` (pair relation `Crossing`) and
+`merge_conflict` (pair relation `Merge`). No other type accepts it. Any other pair gives a
+validation error that names the scenario type and the road form.
+
+| Example | Type | Paths |
+|---|---|---|
+| [`examples/turn_across_path.yaml`](../examples/turn_across_path.yaml) | `crossing_conflict` | `left_turn` and `straight_sb` |
+| [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](../examples/crossing_pass_straight_oncoming_turning_left.yaml) | `crossing_conflict` | `straight_sb` and `south_left` |
+| [`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml) | `merge_conflict` | `left_turn` and `straight_nb` |
+| [`examples/merge_right_turn_obj_from_left.yaml`](../examples/merge_right_turn_obj_from_left.yaml) | `merge_conflict` | `right_turn` and `straight_sb` |
+
+The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight` (D19).
+The ego turns left from the stem. It crosses the car from the left on `straight_sb`, and it
+merges with the car from the right on `straight_nb`.
 
 A `t_junction` spec rejects these keys:
 
-- On an actor: `lane`, `position` and `lane_changes`. The scenario type gives the
-  path of each actor, and the path has one lane across it. Give `distance_to_zone` in place of
-  `lane` and `position`. The key `path` is allowed only with the path that the scenario type gives.
-- At the top level: `min_ttc`, `min_distance`, `max_relative_velocity` and
-  `min_lateral_distance`. The two paths cross and have no shared frame. A `t_junction` road
-  takes no `min_ttc` and no `min_distance`. The scenario type `turn_across_path` rejects
-  `max_relative_velocity` and `min_lateral_distance`.
-- In `constraint_modes`: the keys `min_ttc` and `min_distance`. Use `pet` and `zone_order`.
+- On an actor: `lane`, `position` and `lane_changes`. The path has one lane across it. Give
+  `distance_to_zone` in place of `lane` and `position`. The key `path` is mandatory.
+- At the top level, for `crossing_conflict`: `min_ttc`, `min_distance`, `max_relative_velocity`
+  and `min_lateral_distance`. The two paths cross and have no shared frame. Give the time margin
+  of the pair as `pet`.
+- At the top level, for `merge_conflict`: `min_lateral_distance` and `max_relative_velocity`.
+  The type takes `min_distance` (required) and `min_ttc` (optional), because the two paths
+  share a frame after the merge point.
+- In `constraint_modes`, for `crossing_conflict`: the keys `min_ttc` and `min_distance`. Use
+  `pet` and `zone_order`.
 
-The solver caps the speed of a vehicle on the arc of the left turn. The key
+The solver caps the speed of a vehicle on an arc of a turn. The key
 `rules.curve_lateral_acceleration` sets the cap (see [`RulesSpec`](#rulesspec)).
 
 ### `pet`
 
-The top-level key `pet` sets the post-encroachment time (PET) of `turn_across_path`. The PET is
-a whole number of steps of `time_step`. The solver counts the steps from the first step at which
-the NPC is out of its zone. It stops at the first step at which the ego is in its zone.
+The top-level key `pet` sets the post-encroachment time (PET) of `crossing_conflict` and
+`merge_conflict`. The PET is a whole number of steps of `time_step`. The solver counts the steps
+from the first step at which the actor `behavior.first` is out of its zone. It stops at the first
+step at which the actor `behavior.second` is in its zone. For `merge_conflict`, the zone is the
+overlap of the two lane bands before the merge point.
 
 ```yaml skip
 pet: { min: 0.5, max: 1.5 }
@@ -250,7 +290,7 @@ pet: { min: 0.5, max: 1.5 }
 | `min` | float (s) | yes | The smallest PET. The solver requires `ceil(min / time_step)` steps or more. Must be finite and positive. |
 | `max` | float (s) | no | The largest PET. The solver permits `floor(max / time_step)` steps or less. It must give at least as many steps as `min`. |
 
-The scenario type `turn_across_path` requires `pet`. Every other type rejects it. The mode key
+The scenario types `crossing_conflict` and `merge_conflict` require `pet`. Every other type rejects it. The mode key
 `constraint_modes.pet` governs the minimum. The output has the PET in
 [`validation.pet`](output-formats.md#json-json).
 
@@ -270,11 +310,15 @@ satisfy the scenario's constraints.
 | `initial_speed` | ValueOrRange (m/s) | yes | n/a | Speed at `t = 0`, as a magnitude. Must be non-negative. For a vehicle, it is a start state only: see [`speed_limits`](#speed_limits). For a pedestrian, it is the start range of the crossing speed. Its maximum is also the ceiling of that speed at every step. |
 | `speed_limits` | number or `[min, max]` (m/s) | no | none | Vehicles only. The along-track speed stays inside this range at every step. One number `v` means `[v, v]`. `initial_speed` must be inside it. Rejected on a pedestrian. See [`speed_limits`](#speed_limits). |
 | `acceleration` | ValueOrRange (m/s²) | yes | n/a | Acceleration bound along the direction of travel of this actor, in the frame of its path. It holds for every actor and for both coordinate systems. This is the real per-actor acceleration constraint the solver enforces. |
-| `path` | string | no | from the lane | The path of the actor. On a straight road: `road_fwd` or `road_bwd`. See [Path of an actor](#path-of-an-actor). A `t_junction` road takes this key only when it names the path that the scenario type gives. |
+| `path` | string | no | from the lane | The path of the actor. On a straight road: `road_fwd` or `road_bwd`. See [Path of an actor](#path-of-an-actor). On a `t_junction` road the key is required: it is one of the six paths of the preset. |
 | `behavior` | map | no | `{}` | Scenario-specific behavior parameters. Only two keys are accepted; see [Behavior keys](#behavior-keys). |
 | `lane_changes` | list of `LaneChangeConfig` | no | `[]` | Zero or more lane changes, applied in order. Presence in the list means enabled, with no separate on/off flag. A `t_junction` road takes no `lane_changes`. |
 | `bicycle_params` | `BicycleParams` | no | none | Per-actor bicycle parameters, overriding `bicycle_config`. Only valid under `coordinate_system: bicycle`; rejected otherwise. See [`BicycleParams`](#bicycleparams). |
 | `dimensions` | `{length, width, height}` (m) | no | vehicle 4.5 × 1.8 × 1.4; pedestrian 0.6 × 0.6 × 1.8 | The size of the actor. Each value must be finite and above 0. The `.xosc` export writes it as the `BoundingBox`, and the JSON output shows it. The solver does not read it: `min_distance` stays a distance from centre to centre. |
+
+The lowest start position of a vehicle must not be past the end of its path. A spec with such a
+start gives a validation error that names the actor, the path and the length of the path. The
+solver keeps each vehicle on its path to the horizon, so such a start has no solution.
 
 ### Path of an actor
 
@@ -291,7 +335,7 @@ The direction of travel of an actor is the choice of a path. The straight road h
   a `+1` lane is an error. Move the actor to a lane in the direction of the path, or remove `path`.
 - A name other than a path of the road is an error. The message lists the known paths.
 - A pedestrian takes only `road_fwd`.
-- A scenario type can fix the path of an actor. A `path` key with another value is an error.
+- On a `t_junction` road each actor needs a `path`. See [`t_junction`](#t_junction).
 
 The actor key `direction` does not exist now. A file that still sets it gives the parse error "the path of
 the actor gives the direction of travel; remove `direction`, or set `path:`".
@@ -469,7 +513,7 @@ longitudinal divisor.
 
 ## Scenario types
 
-The `scenario_type` field selects one of six behavioral models. Each generates
+The `scenario_type` field selects one of seven behavioral models. Each generates
 its own LTL and validation rules. A scenario type is one interaction pattern: the LTL
 skeleton, the measure and the pair relation that it requires. The YAML gives the road, the path
 of each actor, the side and the ranges.
@@ -481,11 +525,13 @@ of each actor, the side and the ranges.
 | `pass` | The passer starts behind the passed actor in the same lane, changes lane out and back (two `lane_changes`), and ends ahead of the passed actor. The other actors are traffic. | `Parallel` for the passer and the passed actor. |
 | `longitudinal` | The ego follows or approaches an object ahead in its lane. No actor changes lane. The speed ranges and the modes of `min_ttc` and `min_distance` give follow, approach or a static object. | `Parallel`. An `Opposing` pair gives an error that names `pass` with `behavior.oncoming`. |
 | `pedestrian_crossing` | A pedestrian crosses the road while the ego approaches. | Not applicable. |
-| `turn_across_path` | On a `t_junction` road, the ego turns left from the stem across the path of an NPC that drives from north to south. The NPC passes the conflict zone first. The spec must have `pet`. | `Crossing`. |
+| `crossing_conflict` | On a `t_junction` road, the paths of two actors cross. `behavior.first` passes its conflict zone first. `behavior.second` enters its zone a PET later. The spec must have `pet`. | `Crossing` for the paths of the two actors. |
+| `merge_conflict` | On a `t_junction` road, the paths of two actors merge. `behavior.first` passes the merge point first. `behavior.second` enters the overlap before the point a PET later, and then follows. The spec must have `pet` and `min_distance`. | `Merge` for the paths of the two actors. |
 
 A pair relation is a property of two paths. `Parallel` is one path. `Opposing` is the two paths
 of one road in opposite directions (`road_fwd` and `road_bwd`). `Crossing` is two paths that
-cross, with no shared frame. A spec whose actors have another relation gives a validation error
+cross, with no shared frame. `Merge` is two paths that share their lanes from a merge point on.
+A spec whose actors have another relation gives a validation error
 that names the relation.
 
 An old name gives a parse error that names the replacement:
@@ -494,6 +540,7 @@ An old name gives a parse error that names the replacement:
 |---|---|
 | `cut_in_left`, `cut_in_right` | `enter_lead` |
 | `overtake_left`, `head_on` | `pass`, with `behavior.passer` and `behavior.passed` |
+| `turn_across_path` | `crossing_conflict`, with `path:` on each actor and `behavior.first` and `behavior.second` |
 
 ### Roles of the scenario type `pass`
 
@@ -529,6 +576,44 @@ The key `oncoming` changes only the safety set of `min_ttc` and `min_distance`:
 
 The four head-on examples (`head_on_collision.yaml`, `head_on_near_miss.yaml`,
 `head_on_near_miss_bicycle.yaml` and `overtake_with_opposite.yaml`) set `oncoming`.
+
+### Roles of the junction types
+
+The top-level key `behavior` names the order of the two actors of `crossing_conflict` and
+`merge_conflict`. Each value is an actor `id`. Both types require `first` and `second`. Each
+key must name a different actor. Every other scenario type rejects these two keys.
+
+```yaml skip
+behavior: { first: npc, second: ego }
+```
+
+| Key | Meaning |
+|---|---|
+| `first` | The actor that passes its conflict zone first (`crossing_conflict`), or the merge point first (`merge_conflict`). |
+| `second` | The actor that enters its zone a PET after `first` has left its zone. In `merge_conflict`, it then follows `first`. |
+
+The two actors can be the ego and the NPC in either order. The type does not fix which one is
+first.
+
+`crossing_conflict` has these rules:
+
+- The spec must have `pet`, and exactly two actors: one ego and one NPC.
+- The spec must not have `min_lateral_distance` or `max_relative_velocity`. The two paths have no
+  shared frame.
+- The zone formulas keep the two actors out of their zones together, and keep `second` behind
+  `first` (`constraint_modes.zone_order`). The PET is the gap between the two (`constraint_modes.pet`).
+
+`merge_conflict` has these rules:
+
+- The spec must have `pet` and `min_distance`. The key `min_ttc` is optional.
+- The spec must not have `min_lateral_distance` or `max_relative_velocity`.
+- The PET is the time gap on the overlap of the two lane bands before the merge point. The solver
+  measures the gap and the TTC on the shared frame after both actors pass the merge point.
+- If the spec has `min_ttc`, the solver forces `second` to close on `first` after the merge
+  point. Without this, the bound on the TTC has no effect.
+
+The two examples of `merge_conflict` are `examples/merge_left_turn_obj_from_right.yaml` and
+`examples/merge_right_turn_obj_from_left.yaml`.
 
 ### Notes on `enter_lead`, `exit_lead` and `longitudinal`
 
@@ -580,8 +665,8 @@ The eight controllable constraints are:
 | `min_velocity` | the optional `min_velocity` bound |
 | `min_lateral_distance` | the optional `min_lateral_distance` bound |
 | `max_relative_velocity` | the optional `max_relative_velocity` bound |
-| `zone_order` | `turn_across_path`: the two actors are never in their zones together, and the ego enters its zone after the NPC passed its own |
-| `pet` | `turn_across_path`: the PET minimum of the [`pet`](#pet) key |
+| `zone_order` | `crossing_conflict` and `merge_conflict`: the two actors are never in their zones together, and `behavior.second` enters its zone after `behavior.first` passed its own |
+| `pet` | `crossing_conflict` and `merge_conflict`: the PET minimum of the [`pet`](#pet) key |
 
 A mode keyed to an optional scalar that is not set is inert. Four of these
 constraints (`max_velocity`, `min_velocity`, `min_lateral_distance`, and
@@ -590,8 +675,9 @@ Setting `min_velocity: violate` in `constraint_modes` does nothing unless you
 also give a `min_velocity` value for it to act on. The default when the whole
 block is omitted is `enforce_all`.
 
-The keys `zone_order` and `pet` apply to `turn_across_path` only. On a `t_junction` road, the
-mapping must not have the keys `min_ttc` and `min_distance`. They have no meaning there. The
+The keys `zone_order` and `pet` apply to `crossing_conflict` and `merge_conflict` only. For
+`crossing_conflict`, the mapping must not have the keys `min_ttc` and `min_distance`. They have no
+meaning there. `merge_conflict` takes both keys. The
 error message names the replacement: `pet` for `min_ttc`, `zone_order` for `min_distance`. A bulk string sets all keys.
 
 The shorthand form is validated strictly: a typo such as `violate-all` (with a
@@ -676,10 +762,13 @@ actors:
 
 The measure must fit the relation of the paths of the pair:
 
-- `pet` needs a pair whose paths cross, for example the ego and the NPC of `turn_across_path`.
+- `pet` needs a pair whose paths cross or merge, for example the ego and the NPC of `crossing_conflict`
+  or `merge_conflict`.
 - `gap`, `ttc` and `relative_speed` need a pair with a shared frame. Validation stops with an
   error if the paths of the pair cross. This rule also applies to each value of
   `optimization_target`.
+- A pair whose paths split after a shared first lane (`Split`) has no pair frame and no PET. Every
+  measure on such a pair is an error.
 
 A spec cannot set both `optimize` and `optimization_target`.
 

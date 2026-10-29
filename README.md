@@ -19,7 +19,7 @@ Automatically generate diverse, safety-critical driving test scenarios from high
 - **Six output formats** — JSON, OpenSCENARIO, OpenDRIVE, SVG, GIF, OpenLabel
 - **Scenario families** — `enter_lead`, `exit_lead`, `pass`, `longitudinal` and `pedestrian_crossing` on a straight road. A family is one interaction pattern. The YAML gives the side, the paths and the ranges
 - **Direction of travel** — the straight road has two paths, `road_fwd` and `road_bwd`. The optional actor key `path:` chooses one. Without it, the direction of the start lane chooses
-- **T-junction** — the `t_junction` road and `turn_across_path`: an ego turns left across an NPC path, with a PET bound
+- **T-junction** — the `t_junction` road has six paths. `crossing_conflict` takes two paths that cross, and `merge_conflict` takes two paths that merge. Each has a PET bound, and the YAML gives the order of the two actors (`behavior.first`, `behavior.second`)
 
 ## Requirements
 
@@ -131,12 +131,13 @@ Road definitions can be shared across files using `imports: [roads/3_lane_highwa
 ## T-junction
 
 The road key `t_junction` builds a T-junction from three values: `lane_width`, `corner` and `arm_length`.
-The scenario type `turn_across_path` is the only type that accepts this road.
+The scenario types `crossing_conflict` and `merge_conflict` are the only types that accept this road.
+Each actor gives one of the six paths (`left_turn`, `right_turn`, `straight_nb`, `straight_sb`, `south_left`, `north_right`) with `path:`.
 
-The ego comes from the stem and turns left onto the north arm. The NPC drives from north to south. The two paths cross in one conflict zone.
+In the first example, the ego comes from the stem and turns left onto the north arm. The NPC drives from north to south. The two paths cross in one conflict zone.
 
 - The key `pet: { min, max }` sets the post-encroachment time (PET) of the two actors, in whole time steps.
-- The solver caps the speed of a vehicle on the arc of the left turn.
+- The solver caps the speed of a vehicle on the arc of a turn.
 - Each actor gives `distance_to_zone`, the distance from its start to its conflict zone. This key replaces `lane` and `position`.
 
 ```bash
@@ -145,6 +146,8 @@ python3 scripts/esmini_compare.py examples/turn_across_path.yaml
 ```
 
 - [`examples/turn_across_path.yaml`](examples/turn_across_path.yaml) is the example spec.
+- [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](examples/crossing_pass_straight_oncoming_turning_left.yaml) is a `crossing_conflict` spec: the ego goes straight and an oncoming NPC turns left.
+- [`examples/merge_left_turn_obj_from_right.yaml`](examples/merge_left_turn_obj_from_right.yaml) and [`examples/merge_right_turn_obj_from_left.yaml`](examples/merge_right_turn_obj_from_left.yaml) are `merge_conflict` specs. The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight`.
 - [`scripts/esmini_compare.py`](scripts/esmini_compare.py) runs the exported `.xosc` in esmini. It compares each pose of esmini with the solver trajectory.
 - A junction scenario writes all six files. The OpenLABEL file of a junction has no tags.
 - The YAML keys are in [docs/yaml-reference.md](docs/yaml-reference.md#t_junction). The exports are in [docs/output-formats.md](docs/output-formats.md#t-junction-roads).

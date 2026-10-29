@@ -1,6 +1,6 @@
 # Examples
 
-This directory contains 35 YAML scenario specifications covering the full range of ScenarioWeaver features.
+This directory contains 38 YAML scenario specifications covering the full range of ScenarioWeaver features.
 
 ## Running an Example
 
@@ -23,7 +23,8 @@ Each example has one `scenario_type`. The examples that map to a CRUISE base sce
 | `pass` | `overtake_left.yaml` (`passing_l`), `overtake_with_opposite.yaml`, `head_on_collision.yaml`, `head_on_near_miss.yaml`, `head_on_near_miss_bicycle.yaml` (passing with oncoming traffic), `pass_oncoming_overtakes.yaml` (the oncoming car passes and enters the ego lane) |
 | `longitudinal` | `longitudinal_follow_lead.yaml` (`follow_lead`), `longitudinal_approach_lead.yaml` (`approach_lead`), `longitudinal_approach_static.yaml` (`approach_static`) |
 | `pedestrian_crossing` | `pedestrian_crossing.yaml` (`approach_lat_crossing_traffic_area_from_right`), `pedestrian_crossing_from_left.yaml` (`approach_lat_crossing_traffic_area_from_left`) |
-| `turn_across_path` | the five `turn_across_path*.yaml` files |
+| `crossing_conflict` | the five `turn_across_path*.yaml` files (the file names keep the old type name), `crossing_pass_straight_oncoming_turning_left.yaml` |
+| `merge_conflict` | `merge_left_turn_obj_from_right.yaml` (CRUISE `left_turn_with_obj_from_right_passing_straight`, D19), `merge_right_turn_obj_from_left.yaml` (`right_turn_with_obj_from_left_passing_straight`) |
 
 The direction of travel of an actor is the choice of a path (`road_fwd` or `road_bwd`). The
 optional actor key `path:` states it. Without it, the direction of the start lane gives the path.
@@ -109,7 +110,7 @@ cargo run --release -- -i examples/pedestrian_wide_road.yaml -o output/
 ```
 
 ### turn_across_path.yaml
-At a T-junction, the ego turns left from the stem. The NPC drives straight through from north to south, across the path of the ego. The post-encroachment time (PET) is from 0.5 s to 1.5 s. A junction run writes all six files. `scripts/esmini_compare.py` runs the export in esmini and compares the positions and the headings with the solver trajectory.
+`scenario_type: crossing_conflict`. The file name keeps the old type name. At a T-junction, the ego turns left from the stem across the path of an NPC that drives straight through from north to south. The NPC passes its zone first (`behavior: { first: npc, second: ego }`). The post-encroachment time (PET) is from 0.5 s to 1.5 s. `scripts/esmini_compare.py` compares the esmini run of the export with the solver trajectory.
 ```bash
 cargo run --release -- -i examples/turn_across_path.yaml -o output/
 python3 scripts/esmini_compare.py examples/turn_across_path.yaml
@@ -140,6 +141,27 @@ python3 scripts/esmini_compare.py examples/turn_across_path_bicycle.yaml
 The same junction with `num_scenarios: 4`. The solver writes four different scenarios (`scenario_0` to `scenario_3`). `scripts/esmini_compare.py` needs one scenario, so it does not run on this file.
 ```bash
 cargo run --release -- -i examples/turn_across_path_batch.yaml -o output/
+```
+
+### crossing_pass_straight_oncoming_turning_left.yaml
+`scenario_type: crossing_conflict`, CRUISE `pass_straight_with_oncoming_obj_turning_left`. The ego goes straight from north to south on `straight_sb`. An oncoming NPC turns left from the south arm into the stem on `south_left`. The roles are `behavior: { first: ego, second: npc }`: the ego passes its zone first, and the NPC yields. The PET is from 0.5 s to 1.5 s.
+```bash
+cargo run --release -- -i examples/crossing_pass_straight_oncoming_turning_left.yaml -o output/
+python3 scripts/esmini_compare.py examples/crossing_pass_straight_oncoming_turning_left.yaml
+```
+
+### merge_left_turn_obj_from_right.yaml
+`scenario_type: merge_conflict`, CRUISE `left_turn_with_obj_from_right_passing_straight` (D19). The ego turns left from the stem on `left_turn`. The NPC comes from the south arm on `straight_nb`. The two paths merge on the north arm. The NPC is first (`behavior: { first: npc, second: ego }`). The PET before the merge point is from 0.5 s to 1.5 s, and `min_distance: 10.0` applies after it.
+```bash
+cargo run --release -- -i examples/merge_left_turn_obj_from_right.yaml -o output/
+python3 scripts/esmini_compare.py examples/merge_left_turn_obj_from_right.yaml
+```
+
+### merge_right_turn_obj_from_left.yaml
+`scenario_type: merge_conflict`, CRUISE `right_turn_with_obj_from_left_passing_straight`. The ego turns right from the stem on `right_turn`. The NPC comes from the north arm on `straight_sb`. The two paths merge on the south arm. The spec adds `min_ttc: 2.0`, so the ego closes on the NPC after the merge point.
+```bash
+cargo run --release -- -i examples/merge_right_turn_obj_from_left.yaml -o output/
+python3 scripts/esmini_compare.py examples/merge_right_turn_obj_from_left.yaml
 ```
 
 ---
