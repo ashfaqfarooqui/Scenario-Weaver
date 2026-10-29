@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::dsl::types::{ActorRole, ConstraintMode, ScenarioSpec};
+use crate::dsl::types::{ActorRole, ActorSpec, ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 
@@ -480,10 +480,26 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
 pub(super) fn first_second_roles<'a>(
     family: &str,
     spec: &'a ScenarioSpec,
-) -> Result<(
-    &'a crate::dsl::types::ActorSpec,
-    &'a crate::dsl::types::ActorSpec,
-)> {
+) -> Result<(&'a ActorSpec, &'a ActorSpec)> {
+    two_roles(
+        family,
+        spec,
+        ("first", spec.behavior.first.as_ref()),
+        ("second", spec.behavior.second.as_ref()),
+    )
+}
+
+/// The two actors that fill two role keys of `behavior`. Each role is a pair of the key name and
+/// the actor id that the key holds. `family` is the scenario type name for the error text.
+///
+/// # Errors
+/// `InvalidSpec` if an id is missing, names no actor, or both roles name one actor.
+pub(super) fn two_roles<'a>(
+    family: &str,
+    spec: &'a ScenarioSpec,
+    (key_a, id_a): (&str, Option<&String>),
+    (key_b, id_b): (&str, Option<&String>),
+) -> Result<(&'a ActorSpec, &'a ActorSpec)> {
     let role = |key: &str, id: Option<&String>| {
         let id = id.ok_or_else(|| {
             ScenarioGenError::InvalidSpec(format!(
@@ -496,16 +512,16 @@ pub(super) fn first_second_roles<'a>(
             ))
         })
     };
-    let first = role("first", spec.behavior.first.as_ref())?;
-    let second = role("second", spec.behavior.second.as_ref())?;
-    if first.id == second.id {
+    let a = role(key_a, id_a)?;
+    let b = role(key_b, id_b)?;
+    if a.id == b.id {
         return Err(ScenarioGenError::InvalidSpec(format!(
-            "{family}: `behavior.first` and `behavior.second` are both `{}`; they must \
+            "{family}: `behavior.{key_a}` and `behavior.{key_b}` are both `{}`; they must \
              name two actors",
-            first.id
+            a.id
         )));
     }
-    Ok((first, second))
+    Ok((a, b))
 }
 
 /// `F ∧ X ¬F`: the first actor is in its zone at this step and out of it at the next step.
