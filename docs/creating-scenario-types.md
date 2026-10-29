@@ -44,8 +44,9 @@ pub trait ScenarioModel: Send + Sync {
 ```
 
 Only `generate_ltl` is required. Most scenario types implement `validate` and `generate_ltl` and
-take the default `generate_safety`; `add_z3_constraints` is rarely needed at all – none of the
-seven current types override it.
+take the default `generate_safety`; `add_z3_constraints` is rarely needed at all. Only
+`pedestrian_crossing` overrides it. It fixes the lane of the pedestrian to 0, and it stops the
+ego from passing through the sampled safety box between two steps.
 
 Two more methods have defaults that fit a straight road:
 
