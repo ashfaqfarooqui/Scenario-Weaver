@@ -3,7 +3,7 @@
 .claude
 /output/
 /sdb_upload/
-
+scripts/__pycache__/
 # cargo-mutants run artifacts (SW-07)
 mutants.out/
 mutants.out.old/
