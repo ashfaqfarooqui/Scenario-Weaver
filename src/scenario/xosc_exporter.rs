@@ -8,13 +8,16 @@ use crate::error::Result;
 use crate::road::{compile, LaneGraph, RoadNetwork as LaneRoadNetwork};
 use crate::scenario::lane_ids::{lane_index_to_xodr_id, XodrMap, XODR_ROAD_ID};
 use crate::scenario::model::{ActorTrajectory, Scenario, State};
+use crate::scenario::visualization_common::vehicle_heading;
 use crate::scenario::xodr_exporter::compute_road_geometry;
 use openscenario_rs::builder::actions::trajectory::TrajectoryBuilder;
 use openscenario_rs::builder::init::InitActionBuilder;
 use openscenario_rs::builder::StoryboardBuilder;
 use openscenario_rs::types::basic::{Double, OSString, Value};
 use openscenario_rs::types::catalogs::locations::CatalogLocations;
+use openscenario_rs::types::entities::EntityObjectChoice;
 use openscenario_rs::types::enums::ReferenceContext;
+use openscenario_rs::types::geometry::Center;
 use openscenario_rs::types::positions::{LanePosition, Orientation, Position};
 use openscenario_rs::types::road::RoadNetwork;
 use openscenario_rs::ScenarioBuilder;
@@ -161,6 +164,27 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
             e
         ))
     })?;
+
+    // The solver position is the centre of the body, and `BoundingBox/Center` is relative to the
+    // reference point of the entity (ASAM OpenSCENARIO 1.x). The builder of openscenario-rs
+    // 0.6.0 has no setter for the centre, and its `car()` preset keeps `x = 1.4`. The centre is
+    // thus set on the typed structure, before the serialisation.
+    let mut openscenario = openscenario;
+    if let Some(entities) = openscenario.entities.as_mut() {
+        for object in &mut entities.scenario_objects {
+            let bounding_box = match &mut object.entity {
+                EntityObjectChoice::Vehicle(vehicle) => Some(&mut vehicle.bounding_box),
+                EntityObjectChoice::Pedestrian(pedestrian) => Some(&mut pedestrian.bounding_box),
+                _ => None,
+            };
+            if let Some(bounding_box) = bounding_box {
+                let height = bounding_box.dimensions.height.as_literal().copied();
+                if let Some(height) = height {
+                    bounding_box.center = Center::new(0.0, 0.0, height / 2.0);
+                }
+            }
+        }
+    }
 
     // Serialize to XML string
     let xml = openscenario_rs::serialize_to_string(&openscenario).map_err(|e| {
@@ -316,7 +340,7 @@ impl RoadFrame {
                 state.cartesian.lane,
                 state.position().x,
                 state.position().y,
-                compute_heading(state),
+                vehicle_heading(state),
                 *start_x,
             )),
             RoadFrame::Junction { map, graph } => junction_lane_position(map, graph, state),
@@ -386,16 +410,6 @@ fn build_scenario_description(scenario: &Scenario) -> String {
     desc
 }
 
-/// Compute heading angle from velocity vector
-///
-/// Uses atan2(vy, vx) to compute heading in radians.
-/// Heading follows OpenSCENARIO convention:
-/// - 0 radians = East (+X direction)
-/// - π/2 radians = North (+Y direction)
-fn compute_heading(state: &State) -> f64 {
-    state.velocity().vy.atan2(state.velocity().vx)
-}
-
 /// Build init actions for all actors (position + speed)
 ///
 /// Creates Init section with Private actions for each actor:
@@ -436,57 +450,78 @@ mod tests {
     use super::*;
     use crate::scenario::model::{Acceleration, ActorTrajectory, Position, Velocity};
 
+    /// The values of the attribute `attr` of each element `element` of `xml`, in document order.
+    fn attribute_values(xml: &str, element: &str, attr: &str) -> Vec<f64> {
+        let mut reader = quick_xml::Reader::from_str(xml);
+        let mut values = Vec::new();
+        loop {
+            match reader.read_event().expect("the xosc is well-formed XML") {
+                quick_xml::events::Event::Eof => break,
+                quick_xml::events::Event::Start(e) | quick_xml::events::Event::Empty(e)
+                    if e.name().as_ref() == element =>
+                {
+                    let value = e
+                        .attributes()
+                        .map(|a| a.expect("a well-formed attribute"))
+                        .find(|a| a.key.as_ref() == attr)
+                        .map(|a| a.value.parse::<f64>().expect("a number"));
+                    values.extend(value);
+                }
+                _ => {}
+            }
+        }
+        values
+    }
+
+    /// The `Orientation/@h` of the init teleport and of each trajectory vertex is the heading of
+    /// the actor in the world frame. A pedestrian that crosses `left_to_right` has `+pi/2`, also
+    /// at the time steps where it stands still (the heading does not fall to `0` there).
     #[test]
-    fn test_compute_heading() {
-        // East (along X axis)
-        let state = State::new(
-            0.0,
-            Position::new(0.0, 0.0),
-            Velocity::new(15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        );
-        assert!((compute_heading(&state) - 0.0).abs() < 1e-10);
+    fn test_export_to_xosc_keeps_heading_of_stopped_actor() {
+        use crate::scenario::model::FrenetState;
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
+            num_lanes: 2,
+            lane_width: 3.5,
+            lane_directions: vec![1, 1],
+            road_length: None,
+        });
+        let mut scenario = Scenario::new("pedestrian_crossing".to_string(), 0.5, 1.0, road);
+        let mut ped = ActorTrajectory::new("ped".to_string(), "pedestrian".to_string());
+        ped.role = ActorRole::Pedestrian;
+        // The pedestrian walks at 1.5 m/s along +y, then stops.
+        for (time, y, speed) in [(0.0, 0.0, 1.5), (0.5, 0.75, 1.5), (1.0, 1.5, 0.0)] {
+            let mut state = State::new(
+                time,
+                Position::new(20.0, y),
+                Velocity::new(0.0, speed),
+                Acceleration::new(0.0, 0.0),
+                0,
+            );
+            state.frenet = Some(FrenetState {
+                path: "road_fwd".to_string(),
+                s: 20.0,
+                d: y,
+                s_dot: 0.0,
+                d_dot: speed,
+                s_ddot: 0.0,
+                d_ddot: 0.0,
+                heading: std::f64::consts::FRAC_PI_2,
+            });
+            ped.add_state(state);
+        }
+        scenario.add_actor(ped);
 
-        // North (along Y axis)
-        let state = State::new(
-            0.0,
-            Position::new(0.0, 0.0),
-            Velocity::new(0.0, 15.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        );
-        assert!((compute_heading(&state) - std::f64::consts::FRAC_PI_2).abs() < 1e-10);
+        let xml = export_to_xosc(&scenario).expect("export should succeed");
 
-        // West (negative X)
-        let state = State::new(
-            0.0,
-            Position::new(0.0, 0.0),
-            Velocity::new(-15.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        );
-        assert!((compute_heading(&state) - std::f64::consts::PI).abs() < 1e-10);
-
-        // South (negative Y)
-        let state = State::new(
-            0.0,
-            Position::new(0.0, 0.0),
-            Velocity::new(0.0, -15.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        );
-        assert!((compute_heading(&state) + std::f64::consts::FRAC_PI_2).abs() < 1e-10);
-
-        // Northeast (45 degrees)
-        let state = State::new(
-            0.0,
-            Position::new(0.0, 0.0),
-            Velocity::new(10.0, 10.0),
-            Acceleration::new(0.0, 0.0),
-            1,
-        );
-        assert!((compute_heading(&state) - std::f64::consts::FRAC_PI_4).abs() < 1e-10);
+        let headings = attribute_values(&xml, "Orientation", "h");
+        // One init teleport and three trajectory vertices.
+        assert_eq!(headings.len(), 4, "xosc: {xml}");
+        for h in headings {
+            assert!(
+                (h - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
+                "heading {h} must be pi/2 at every vertex"
+            );
+        }
     }
 
     /// The exported trajectory and initial teleport reference a
@@ -688,6 +723,17 @@ mod tests {
                 assert!(
                     xml.contains(&format!("{key}=\"{value}\"")),
                     "row '{name}': BoundingBox must have {key}=\"{value}\""
+                );
+            }
+
+            // ASAM OpenSCENARIO 1.x: `Center` is relative to the reference point of the entity.
+            // The solver position is the centre of the body, so the offset is zero in `x` and
+            // `y`, and half of the height in `z`.
+            for (axis, expected) in [("x", 0.0), ("y", 0.0), ("z", size.height / 2.0)] {
+                assert_eq!(
+                    attribute_values(&xml, "Center", axis),
+                    vec![expected],
+                    "row '{name}': BoundingBox/Center {axis}"
                 );
             }
         }
