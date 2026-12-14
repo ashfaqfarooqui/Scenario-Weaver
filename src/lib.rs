@@ -67,6 +67,9 @@ pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
 /// The function validates the spec before it generates. All generation paths use the
 /// same validation.
 ///
+/// On a `t_junction` road the function sets the start `position` of each actor from its
+/// `distance_to_zone`. A change to `distance_to_zone` after the parse has an effect.
+///
 /// The function always gives one scenario. It does not read `spec.num_scenarios` for
 /// the count. Validation still rejects a value of 0.
 ///
@@ -78,7 +81,8 @@ pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
 ///   [`ScenarioGenError::ActorNotFound`] or [`ScenarioGenError::ValidationFailed`] if
 ///   the scenario-specific encoding or the extraction of the Z3 model fails. These are
 ///   internal errors.
-pub fn generate_single_scenario_from_spec(spec: dsl::types::ScenarioSpec) -> Result<Scenario> {
+pub fn generate_single_scenario_from_spec(mut spec: dsl::types::ScenarioSpec) -> Result<Scenario> {
+    dsl::parser::place_at_zone_distance(&mut spec)?;
     let scenario_model = spec.scenario_type.get_model();
 
     // Validation is intentionally omitted here; LTLGenerator::generate is the
@@ -305,7 +309,7 @@ where
 ///   the scenario-specific encoding, a blocking clause or the extraction of the Z3 model
 ///   fails. These are internal errors.
 pub fn generate_multiple_scenarios_from_spec_seeded<F>(
-    spec: dsl::types::ScenarioSpec,
+    mut spec: dsl::types::ScenarioSpec,
     num_scenarios: usize,
     seed: u64,
     callback: Option<F>,
@@ -313,6 +317,7 @@ pub fn generate_multiple_scenarios_from_spec_seeded<F>(
 where
     F: FnMut(usize, &Scenario) -> Result<()>,
 {
+    dsl::parser::place_at_zone_distance(&mut spec)?;
     let ltl_formula = ltl::generator::LTLGenerator::generate(&spec)?;
     solver::multi_solve::generate_scenarios(&spec, &ltl_formula, num_scenarios, seed, callback)
 }

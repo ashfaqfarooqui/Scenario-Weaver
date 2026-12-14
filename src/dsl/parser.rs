@@ -82,12 +82,16 @@ fn reject_junction_mode_keys(document: &serde_json::Value) -> Result<()> {
 }
 
 /// Set the `position` of each actor that has `distance_to_zone` to the `s` on its path at that
-/// distance before its conflict zone. An actor on a straight road has no `distance_to_zone`.
+/// distance before its conflict zone. A spec with a straight road is not changed: its actors
+/// have no `distance_to_zone`. A second call gives the same positions.
 ///
 /// # Errors
 /// `InvalidSpec` if the spec is not valid, if the scenario type gives the actor no zone, or if
 /// the distance is not positive or is longer than the path before the zone.
-fn place_at_zone_distance(spec: &mut ScenarioSpec) -> Result<()> {
+pub(crate) fn place_at_zone_distance(spec: &mut ScenarioSpec) -> Result<()> {
+    if !matches!(spec.road, Some(RoadSpec::TJunction(_))) {
+        return Ok(());
+    }
     // The road, the scenario type and the paths must be valid before the zones exist.
     spec.validate().map_err(ScenarioGenError::InvalidSpec)?;
     let zones = spec.scenario_type.get_model().actor_zones(spec)?;
@@ -222,9 +226,7 @@ fn finish_spec(mut spec: ScenarioSpec) -> Result<ScenarioSpec> {
     spec.validate().map_err(ScenarioGenError::InvalidSpec)?;
 
     // An actor on a junction gives the distance to its zone. Its start is on its path.
-    if matches!(spec.road, Some(RoadSpec::TJunction(_))) {
-        place_at_zone_distance(&mut spec)?;
-    }
+    place_at_zone_distance(&mut spec)?;
 
     // Calculate and store road length for consistency
     if let Some(RoadSpec::Straight(road)) = &mut spec.road {

@@ -480,3 +480,30 @@ fn the_validator_reads_the_speed_along_the_path() {
         );
     }
 }
+
+/// A spec that the code changes after the parse starts each actor at the `s` that its
+/// `distance_to_zone` gives, as a spec from `parse_yaml` does. The zone of `straight_sb`
+/// against `left_turn` starts at `arm_length` (`junction_zone`), thus an NPC at 12 m before the
+/// zone starts at `s = 50 - 12 = 38`. The parse of the YAML places the NPC at 35 to 45 m
+/// (`distance_to_zone: [5.0, 15.0]`); the change to 12 m must move the start.
+#[test]
+fn a_spec_changed_after_the_parse_starts_at_its_distance_to_zone() {
+    use scenario_weaver::dsl::types::ValueOrRange;
+
+    let mut spec = scenario_weaver::dsl::parser::parse_yaml(&spec_yaml("")).expect("a valid spec");
+    let npc = spec
+        .actors
+        .iter_mut()
+        .find(|actor| actor.id == "npc")
+        .expect("an NPC");
+    npc.distance_to_zone = Some(ValueOrRange::Value(12.0));
+
+    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec).expect("a scenario");
+    let state = &scenario.get_actor("npc").expect("an NPC").states[0];
+    let start = state.frenet.as_ref().expect("a path frame").s;
+    let (zone_start, _) = junction_zone(&JUNCTION, STRAIGHT_SB, LEFT_TURN).expect("a zone");
+    assert!(
+        (start - (zone_start - 12.0)).abs() < 1e-6,
+        "the NPC starts at s = {start}, not 12 m before the zone at {zone_start}"
+    );
+}
