@@ -49,7 +49,7 @@ actors:
     initial_speed: [12.0, 14.0]
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [2.5, 7.5]
         duration: [3.0, 4.0]
 
@@ -87,7 +87,7 @@ actors:
     initial_speed: [18.0, 22.0]
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [2.5, 7.5]
         duration: [3.0, 4.0]
 

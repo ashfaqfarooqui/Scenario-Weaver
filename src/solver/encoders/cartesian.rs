@@ -328,7 +328,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         // Get source lane from step before transition starts
         let source_lane = &self.lanes[actor_id][start_step.saturating_sub(1)];
 
-        // The target lane, from the path of the actor: `Right` is the lane at the larger
+        // The target lane, from the path of the actor: `Left` is the lane at the larger
         // `d` on the path (`LateralFrame::lane_change_delta`).
         let lane_delta = frame.lane_change_delta(direction);
         let target_lane_int = source_lane.add(&Int::from_i64(lane_delta));
@@ -1123,7 +1123,8 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let mut spec = create_test_spec();
-            // Single actor with a lane change from lane 0 to lane 1 (Right for direction=1)
+            // Single actor on `road_fwd` with a lane change from lane 0 to lane 1: `Left`, to
+            // `+y`.
             spec.actors = vec![ActorSpec {
                 id: "lc".to_string(),
                 distance_to_zone: None,
@@ -1136,7 +1137,7 @@ mod tests {
                 path: None,
                 behavior: HashMap::new(),
                 lane_changes: vec![LaneChangeConfig {
-                    direction: LaneChangeDirection::Right,
+                    direction: LaneChangeDirection::Left,
                     start_time: ValueOrRange::Value(1.0),
                     duration: ValueOrRange::Value(3.0),
                 }],

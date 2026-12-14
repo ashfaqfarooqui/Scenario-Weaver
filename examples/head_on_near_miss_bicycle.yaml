@@ -19,7 +19,7 @@
 #
 # Actors:
 #   - ego: lane 0, 12 m/s forward, starting at 0m
-#         performs overtake: right lane change (lane 0 -> 1), left lane change (lane 1 -> 0)
+#         performs overtake: left lane change (lane 0 -> 1), right lane change (lane 1 -> 0)
 #   - slow_npc: lane 0, 6-8 m/s forward, starting at 30-50m (ahead of ego)
 #         speed_limits [6, 8]: it stays in that range at every step
 #   - oncoming_npc: lane 1 (backward), 10-12 m/s, starting at 250-280m
@@ -82,11 +82,11 @@ actors:
       # First: enter oncoming lane (overtake). Timing window matches the
       # 3.0-4.0s durations already proven SAT under the bicycle model's
       # heading-coupling by bicycle_lane_change.yaml / cut_in_right_bicycle.yaml.
-      - direction: right
+      - direction: left
         start_time: [1.5, 2.0]
         duration: [3.0, 4.0]
       # Second: return to own lane
-      - direction: left
+      - direction: right
         start_time: [6.5, 7.5]
         duration: [3.0, 4.0]
 

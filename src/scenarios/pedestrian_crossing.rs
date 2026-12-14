@@ -42,7 +42,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         }
 
         // Validate roles
-        let _ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
+        let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
         let pedestrian = &spec.npcs()[0];
 
         if pedestrian.role != ActorRole::Pedestrian {
@@ -64,12 +64,32 @@ impl ScenarioModel for PedestrianCrossingModel {
             })?;
 
         match direction {
-            "left_to_right" | "right_to_left" => Ok(()),
-            _ => Err(ScenarioGenError::InvalidSpec(format!(
-                "Invalid direction '{}': must be 'left_to_right' or 'right_to_left'",
-                direction
-            ))),
+            "left_to_right" | "right_to_left" => {}
+            _ => {
+                return Err(ScenarioGenError::InvalidSpec(format!(
+                    "Invalid direction '{}': must be 'left_to_right' or 'right_to_left'",
+                    direction
+                )))
+            }
         }
+
+        // The `direction` names the sides as the ego sees them, and the pedestrian crosses the
+        // cross-section of `road_fwd` (`start_lane_path`). Thus the ego must drive on
+        // `road_fwd`. On `road_bwd` the left of the ego is `-y`, and each side word would name
+        // the wrong kerb (D1 (a)).
+        let ego_path = self.actor_paths(spec).remove(&ego.id);
+        if ego_path.as_deref() == Some(crate::road::STRAIGHT_BWD) {
+            return Err(ScenarioGenError::InvalidSpec(format!(
+                "pedestrian_crossing needs the ego `{}` in a forward lane (path `{}`): the \
+                 `direction` of the pedestrian names the sides as the ego sees them on that \
+                 path, but lane {} is a backward lane (path `{}`)",
+                ego.id,
+                crate::road::STRAIGHT_FWD,
+                ego.lane,
+                crate::road::STRAIGHT_BWD
+            )));
+        }
+        Ok(())
     }
 
     fn generate_safety(&self, spec: &ScenarioSpec) -> Result<LTLFormula> {
@@ -262,9 +282,15 @@ impl ScenarioModel for PedestrianCrossingModel {
                 )
             })?;
 
+        // The far kerb. `Proposition::OnSidewalk` names a kerb by the sign of `d` on
+        // `road_fwd`, not by the side that the ego sees: its "left" is the kerb at `d < 0`,
+        // and its "right" the kerb at `d > road_width` (`ltl::encode`). The ego drives on
+        // `road_fwd` (`validate`), thus its "left" is on the ego right.
         let opposite_side = match direction {
-            "left_to_right" => "right",
-            "right_to_left" => "left",
+            // From the ego left to the ego right: the far kerb is at `d < 0`.
+            "left_to_right" => "left",
+            // From the ego right to the ego left: the far kerb is at `d > road_width`.
+            "right_to_left" => "right",
             _ => {
                 return Err(ScenarioGenError::InvalidSpec(format!(
                     "Invalid direction '{}': must be 'left_to_right' or 'right_to_left'",
@@ -469,27 +495,23 @@ impl ScenarioModel for PedestrianCrossingModel {
         // the liveness goal, a hard requirement that the last `SETTLE_TAIL_STEPS`
         // steps lie *past the kerb centre* on the far sidewalk:
         //
-        // In the frame of the ego path, `d > 0` is the left of the ego:
-        //   left_to_right  → far = kerb on the ego left (d > 0):  road_width + SIDEWALK/2 <= d <= road_width + SIDEWALK
-        //   right_to_left  → far = kerb on the ego right (d < 0): -SIDEWALK <= d <= -SIDEWALK/2
+        // In the frame of the ego path (`road_fwd`), `d > 0` is the left of the ego:
+        //   right_to_left  → far = kerb on the ego left (d > road_width): road_width + SIDEWALK/2 <= d <= road_width + SIDEWALK
+        //   left_to_right  → far = kerb on the ego right (d < 0):         -SIDEWALK <= d <= -SIDEWALK/2
         //
         // The kerb-centre margin (`SIDEWALK/2`) is symmetric with where the
         // pedestrian's *start* is seated on the near kerb, and folds in the
         // "arrives by a hair and hovers" case. All bounds are linear on the
         // existing `d` variables, so this stays in QF_LRA.
-        let direction = pedestrian
-            .behavior
-            .get("direction")
-            .and_then(|v| v.as_str())
-            .unwrap_or("left_to_right");
-        let crosses_left_to_right = direction != "right_to_left";
+        let toward_larger_d =
+            crate::solver::encoders::pedestrian::pedestrian_crosses_toward_larger_d(pedestrian);
 
         let road_width = encoder
             .road_graph()
             .cross_section_width(crate::road::STRAIGHT_FWD);
         let sidewalk = spec.rules.sidewalk_width;
         // Far-kerb band [lo, hi], past the kerb centre in the crossing direction.
-        let (lo, hi) = if crosses_left_to_right {
+        let (lo, hi) = if toward_larger_d {
             (road_width + sidewalk / 2.0, road_width + sidewalk)
         } else {
             (-sidewalk, -sidewalk / 2.0)
@@ -569,6 +591,12 @@ mod tests {
                         .insert("direction".to_string(), serde_json::json!("diagonal"));
                 },
                 "Invalid direction 'diagonal'",
+            ),
+            (
+                // The ego starts in the backward lane 0, thus it drives on `road_bwd`.
+                "ego on road_bwd",
+                &|s| s.road = Some(crate::test_support::road(vec![-1, -1])),
+                "needs the ego `ego` in a forward lane",
             ),
         ];
         for (name, mutate, needle) in rows {

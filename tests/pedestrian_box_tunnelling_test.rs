@@ -44,7 +44,7 @@ actors:
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: walk
-      direction: left_to_right
+      direction: right_to_left
 constraint_modes:
   min_ttc: ignore
   min_distance: MODE

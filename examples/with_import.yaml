@@ -4,7 +4,7 @@
 #
 # Actors:
 #   - ego: lane 1 (forward), 15 m/s, fixed position at 50m
-#   - npc: lane 0 (forward), 12-14 m/s, right lane change at 2.5-4.0s over 3-4s
+#   - npc: lane 0 (forward), 12-14 m/s, left lane change at 2.5-4.0s over 3-4s
 #         speed_limits [12, 14]: it stays in that range at every step
 #
 # Road: 4 lanes, 3.5m wide, lanes 0-1 forward, lanes 2-3 backward (imported)
@@ -49,7 +49,7 @@ actors:
     speed_limits: [12.0, 14.0]
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [2.5, 4.0]
         duration: [3.0, 4.0]
 

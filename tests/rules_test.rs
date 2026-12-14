@@ -145,7 +145,7 @@ actors:
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: {walking_mode}
-      direction: left_to_right
+      direction: right_to_left
 constraint_modes:
   min_ttc: ignore
   min_distance: ignore
@@ -157,7 +157,7 @@ num_scenarios: 1
     )
 }
 
-/// An NPC cuts in from the left lane with a lane change of `lane_change_duration`
+/// An NPC cuts in from the right lane (lane 0, -y) with a lane change of `lane_change_duration`
 /// seconds. The ego can brake and speed up.
 fn cut_in_yaml(npc_speed: &str, npc_position: &str, lane_change_duration: &str) -> String {
     format!(
@@ -184,7 +184,7 @@ actors:
     speed_limits: {npc_speed}
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [1.4, 3.5]
         duration: {lane_change_duration}
 min_ttc: 3.0
@@ -194,7 +194,8 @@ num_scenarios: 1
     )
 }
 
-/// The bicycle-model cut-in of `examples/cut_in_right_bicycle.yaml`, with a coarser step.
+/// A bicycle-model cut-in from the left: the npc changes right from lane 2 (+y) into the ego lane 1.
+/// `examples/cut_in_right_bicycle.yaml` is its mirror, with a finer step.
 const BICYCLE_CUT_IN: &str = r#"
 scenario_type: enter_lead
 coordinate_system: bicycle
@@ -223,7 +224,7 @@ actors:
     speed_limits: [16.0, 20.0]
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: left
+      - direction: right
         start_time: [2.5, 3.5]
         duration: [3.0, 4.0]
 min_ttc: 3.0
@@ -256,7 +257,7 @@ actors:
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: walk
-      direction: left_to_right
+      direction: right_to_left
 constraint_modes:
   min_ttc: ignore
   min_distance: enforce

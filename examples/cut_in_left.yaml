@@ -4,8 +4,8 @@
 # CRUISE base scenario: enter_lead_l (the NPC enters the ego lane from the left).
 #
 # Actors:
-#   - ego: lane 1, 14-16 m/s forward, position 0-55m
-#   - npc: lane 0 (left), 16-20 m/s forward, position 20-80m
+#   - ego: lane 0 (right), 14-16 m/s forward, position 0-55m
+#   - npc: lane 1 (left, +y), 16-20 m/s forward, position 20-80m
 #         speed_limits [16, 20]: it stays in that range at every step
 #
 # Road: 3 lanes, 3.5m wide, directions [forward, forward, backward]
@@ -49,7 +49,7 @@ actors:
   # Ego vehicle (controlled by AV under test)
   - id: ego
     role: ego
-    lane: 1  # right lane
+    lane: 0  # right lane
     position: [0.0, 55.0]
     initial_speed: [14.0, 16.0]
     acceleration: [-8.0, 3.0]
@@ -57,7 +57,7 @@ actors:
   # NPC vehicle (background actor)
   - id: npc
     role: npc
-    lane: 0  # left lane
+    lane: 1  # left lane
     position: [20.0, 80.0]
     initial_speed: [16.0, 20.0]
     speed_limits: [16.0, 20.0]
@@ -65,7 +65,7 @@ actors:
 
     # Lane changes configuration (replaces behavior.cut_in_time)
     lane_changes:
-      - direction: right         # NPC cuts from left (lane 0) to right (lane 1)
+      - direction: right         # NPC cuts from the left (lane 1) into the ego lane (lane 0)
         start_time: [1.4, 3.5]  # Lane change starts between 1.4-3.5 seconds
         duration: [3.0, 4.0]    # Lane change takes 3-4 seconds (smooth transition)
 

@@ -27,7 +27,7 @@ fn test_generate_single_scenario_integration() {
 
     // Verify ego initial conditions (should be within ranges)
     let ego_initial = &ego.states[0];
-    assert_eq!(ego_initial.lane(), 1);
+    assert_eq!(ego_initial.lane(), 0);
     assert!(
         ego_initial.position().x >= 0.0 && ego_initial.position().x <= 55.0,
         "Ego position {} should be in range [0.0, 55.0]",
@@ -46,7 +46,7 @@ fn test_generate_single_scenario_integration() {
 
     // Verify NPC initial conditions
     let npc_initial = &npc.states[0];
-    assert_eq!(npc_initial.lane(), 0);
+    assert_eq!(npc_initial.lane(), 1);
     assert!(npc_initial.position().x >= 20.0 && npc_initial.position().x <= 80.0);
     assert!(npc_initial.velocity().vx >= 16.0 && npc_initial.velocity().vx <= 20.0);
 
@@ -56,12 +56,12 @@ fn test_generate_single_scenario_integration() {
     // Verify NPC eventually changes to lane 1
     let mut found_lane_change = false;
     for state in &npc.states {
-        if state.lane() == 1 {
+        if state.lane() == 0 {
             found_lane_change = true;
             break;
         }
     }
-    assert!(found_lane_change, "NPC should eventually change to lane 1");
+    assert!(found_lane_change, "NPC should eventually change to lane 0");
 
     // Both metrics must be measured on this spec, and satisfy the declared bounds
     // (3.0 s, 5.0 m) up to the rational-to-double rounding of `common::TOL`.
@@ -129,12 +129,12 @@ fn test_generate_multiple_scenarios_integration() {
         // Verify NPC eventually changes lanes
         let mut found_lane_change = false;
         for state in &npc.states {
-            if state.lane() == 1 {
+            if state.lane() == 0 {
                 found_lane_change = true;
                 break;
             }
         }
-        assert!(found_lane_change, "NPC should change to lane 1");
+        assert!(found_lane_change, "NPC should change to lane 0");
 
         // Verify NPC is ahead initially
         assert!(npc_initial.position().x > ego_initial.position().x);

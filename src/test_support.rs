@@ -90,7 +90,12 @@ fn lane_change(
     }
 }
 
-/// Ego in lane 1; the npc starts in lane 0 and changes right. Two-lane road.
+/// Ego in lane 1; the npc starts in lane 0 and changes left into lane 1. Two-lane road, both
+/// lanes forward.
+///
+/// The name is older than D1 (a). On `road_fwd` lane 0 is on the right of lane 1, thus this is
+/// a cut-in from the right. The lanes stay: many tests read the ego in lane 1 and the npc in
+/// lane 0.
 pub(crate) fn cut_in_left_spec() -> ScenarioSpec {
     let ego = actor(
         "ego",
@@ -101,7 +106,7 @@ pub(crate) fn cut_in_left_spec() -> ScenarioSpec {
     );
     let npc = ActorSpec {
         lane_changes: vec![lane_change(
-            LaneChangeDirection::Right,
+            LaneChangeDirection::Left,
             [2.5, 7.5],
             [3.0, 4.0],
         )],
@@ -119,12 +124,14 @@ pub(crate) fn cut_in_left_spec() -> ScenarioSpec {
     }
 }
 
-/// Ego in lane 0; the npc starts in lane 1 and changes left. Two-lane road.
+/// Ego in lane 0; the npc starts in lane 1 and changes right into lane 0. Two-lane road, both
+/// lanes forward. The name is older than D1 (a): lane 1 is on the left of lane 0, thus this is
+/// a cut-in from the left (see [`cut_in_left_spec`]).
 pub(crate) fn cut_in_right_spec() -> ScenarioSpec {
     let mut spec = cut_in_left_spec();
     spec.actors[0].lane = 0;
     spec.actors[1].lane = 1;
-    spec.actors[1].lane_changes[0].direction = LaneChangeDirection::Left;
+    spec.actors[1].lane_changes[0].direction = LaneChangeDirection::Right;
     spec
 }
 
@@ -137,8 +144,8 @@ fn pass_roles(passer: &str, passed: &str) -> ScenarioBehavior {
     }
 }
 
-/// `pass`: ego and a faster npc behind it in lane 1; the npc (the passer) changes left, then
-/// right.
+/// `pass`: ego and a faster npc behind it in lane 1; the npc (the passer) changes right to
+/// lane 0, then left back to lane 1. On `road_fwd` this is a pass on the right.
 pub(crate) fn pass_spec() -> ScenarioSpec {
     let ego = ActorSpec {
         acceleration: ValueOrRange::Range([-3.0, 2.0]),
@@ -153,8 +160,8 @@ pub(crate) fn pass_spec() -> ScenarioSpec {
     let npc = ActorSpec {
         acceleration: ValueOrRange::Range([-3.0, 4.0]),
         lane_changes: vec![
-            lane_change(LaneChangeDirection::Left, [2.0, 3.0], [1.5, 2.0]),
-            lane_change(LaneChangeDirection::Right, [6.0, 7.0], [1.5, 2.0]),
+            lane_change(LaneChangeDirection::Right, [2.0, 3.0], [1.5, 2.0]),
+            lane_change(LaneChangeDirection::Left, [6.0, 7.0], [1.5, 2.0]),
         ],
         ..actor(
             "npc",
@@ -172,14 +179,15 @@ pub(crate) fn pass_spec() -> ScenarioSpec {
     }
 }
 
-/// `pass`: an ego (the passer) that changes lane twice, a slow npc ahead in its lane, and an
-/// oncoming npc in lane 1 (`behavior.oncoming`). The road has lane directions `[1, -1]`.
+/// `pass`: an ego (the passer) that changes left into lane 1 and then right back to lane 0, a
+/// slow npc ahead in its lane, and an oncoming npc in lane 1 (`behavior.oncoming`). The road
+/// has lane directions `[1, -1]`.
 pub(crate) fn pass_with_oncoming_spec() -> ScenarioSpec {
     let ego = ActorSpec {
         acceleration: ValueOrRange::Range([-5.0, 3.0]),
         lane_changes: vec![
-            lane_change(LaneChangeDirection::Right, [2.0, 3.0], [2.0, 3.0]),
-            lane_change(LaneChangeDirection::Left, [6.0, 7.0], [2.0, 3.0]),
+            lane_change(LaneChangeDirection::Left, [2.0, 3.0], [2.0, 3.0]),
+            lane_change(LaneChangeDirection::Right, [6.0, 7.0], [2.0, 3.0]),
         ],
         ..actor(
             "ego",
@@ -220,7 +228,8 @@ pub(crate) fn pass_with_oncoming_spec() -> ScenarioSpec {
     }
 }
 
-/// An ego and a pedestrian that crosses from left to right. Two-lane road.
+/// An ego and a pedestrian that crosses from the right of the ego to its left
+/// (`right_to_left`: from `d < 0` to `d > road_width` on `road_fwd`). Two-lane road.
 pub(crate) fn pedestrian_crossing_spec() -> ScenarioSpec {
     let ego = ActorSpec {
         acceleration: ValueOrRange::Range([-3.0, 2.0]),
@@ -234,7 +243,7 @@ pub(crate) fn pedestrian_crossing_spec() -> ScenarioSpec {
     };
     let pedestrian = ActorSpec {
         acceleration: ValueOrRange::Range([-1.0, 1.0]),
-        behavior: HashMap::from([("direction".to_string(), serde_json::json!("left_to_right"))]),
+        behavior: HashMap::from([("direction".to_string(), serde_json::json!("right_to_left"))]),
         ..actor(
             "pedestrian",
             ActorRole::Pedestrian,

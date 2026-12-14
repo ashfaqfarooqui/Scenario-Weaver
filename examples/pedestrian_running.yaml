@@ -5,8 +5,8 @@
 #
 # CRUISE base scenario: approach_lat_crossing_traffic_area_from_right
 # The runner starts on the ego right (d < 0) and ends on the ego left (d > 0).
-# The key `direction: left_to_right` keeps its name; on the path frame it is a
-# move from the ego right side to the ego left side.
+# The key `direction: right_to_left` names these sides as the ego sees them on
+# its path.
 #
 # Actors:
 #   - ego: lane 0, 10-14 m/s forward
@@ -46,7 +46,7 @@ actors:
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: run
-      direction: left_to_right
+      direction: right_to_left
 
 constraint_modes:
   min_ttc: ignore

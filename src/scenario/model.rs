@@ -115,7 +115,8 @@ pub struct FrenetState {
     ///
     /// If `s_dot` and `d_dot` are both zero, the cartesian model and the pedestrian use the
     /// travel direction of the actor relative to the tangent: `0` for a vehicle, `π/2` for a
-    /// pedestrian that crosses `left_to_right` and `-π/2` for `right_to_left`.
+    /// pedestrian that crosses `right_to_left` (toward `+d`, the left of an ego on `road_fwd`)
+    /// and `-π/2` for `left_to_right`.
     pub heading: f64,
 }
 

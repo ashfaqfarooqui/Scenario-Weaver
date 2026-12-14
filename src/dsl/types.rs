@@ -371,23 +371,28 @@ pub enum CoordinateSystem {
     Bicycle,
 }
 
-/// Direction of a lane change maneuver relative to the actor's current lane.
+/// The side of a lane change: the left or the right of the direction of travel of the actor.
+///
+/// The side is physical and agrees with OpenDRIVE. In OpenDRIVE the `t` axis is positive to the
+/// left of the reference line (ASAM OpenDRIVE, §8.3), and the lanes on the left have positive
+/// ids (§11.3). In the frame of the path of an actor, `d` is positive to the left. Thus left is
+/// `+d` on each path:
+///
+/// - On the path `road_fwd` (travel in `+x`), left is `+y`.
+/// - On the path `road_bwd` (travel in `-x`), left is `-y`.
+///
+/// The lane index does not follow the side. Lane 0 is always the lane with the lowest `y`, at
+/// `y = lane * lane_width + lane_width / 2`. Thus on `road_fwd` a `Left` lane change goes to
+/// the next higher lane index, and on `road_bwd` to the next lower lane index
+/// (`LateralFrame::lane_change_delta`).
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LaneChangeDirection {
-    /// Move to the lane with a lower index (lower y-coordinate), for an actor on the
-    /// path `road_fwd`. Lane position
-    /// is `y = lane * lane_width + lane_width / 2`
-    /// (`cartesian.rs::encode_lane_position_coupling_at_time`), so lane index
-    /// and y-coordinate move together — index 0 is always the lower-y lane.
-    /// For an actor on the path `road_bwd` this flips, since the actor's own
-    /// "left" is the opposite road-frame direction (see
-    /// `LateralFrame::lane_change_delta`).
+    /// Move to the lane on the left of the actor (`+d` on its path). On `road_fwd` this is the
+    /// lane with the next higher index (higher `y`).
     Left,
-    /// Move to the lane with a higher index (higher y-coordinate), for an
-    /// actor on the path `road_fwd`. See [`Left`](LaneChangeDirection::Left) for
-    /// the y-coordinate formula and the `road_bwd` caveat
-    /// (`LateralFrame::lane_change_delta`).
+    /// Move to the lane on the right of the actor (`-d` on its path). On `road_fwd` this is the
+    /// lane with the next lower index (lower `y`).
     Right,
 }
 
@@ -2652,7 +2657,7 @@ impl ScenarioSpec {
                         self.duration
                     ));
                 }
-                // Right is +1 lane on `road_fwd`, Left is -1; on `road_bwd` that is
+                // Left is +1 lane on `road_fwd`, Right is -1; on `road_bwd` that is
                 // mirrored in the road frame. Same rule as the encoders and
                 // `EnterLeadModel::generate_ltl`.
                 let delta = lane_frame.map_or(0, |frame| frame.lane_change_delta(lc.direction));
@@ -2831,18 +2836,18 @@ mod tests {
     ///
     /// `bicycle.rs` clamps the target with
     /// `(current_lane + lane_delta).clamp(0, num_lanes - 1)`, so `direction:
-    /// left` from lane 0 used to become a "transition" from lane 0 to lane 0 —
+    /// right` from lane 0 on `road_fwd` used to become a "transition" from lane 0 to lane 0 —
     /// the requested manoeuvre silently disappeared and the scenario was
     /// emitted as though it had been performed.
     #[test]
     fn test_validate_rejects_lane_change_off_the_road() {
         let mut spec = create_valid_spec();
         spec.actors[1].lane = 0;
-        spec.actors[1].lane_changes[0].direction = LaneChangeDirection::Left;
+        spec.actors[1].lane_changes[0].direction = LaneChangeDirection::Right;
 
         let err = spec
             .validate()
-            .expect_err("left from lane 0 leaves the road");
+            .expect_err("right from lane 0 on `road_fwd` leaves the road");
         assert!(
             err.contains("leaves the road") && err.contains("npc"),
             "error must name the actor and the problem, got: {err}"

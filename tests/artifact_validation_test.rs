@@ -815,3 +815,72 @@ fn every_example_exports_valid_artifacts() {
         failures.join("\n")
     );
 }
+
+// ---------------------------------------------------------------------------
+// JSON: the physical side of the second actor (SWA-01, D1 (a))
+// ---------------------------------------------------------------------------
+
+/// The side of the second actor relative to the ego, from the world positions of the exported
+/// JSON at the first and the last step: `1` is on the left of the ego, `-1` on the right, `0`
+/// in the lane of the ego (`|dy|` is not more than half a lane width).
+///
+/// The expected signs are fixed values. They come from the file name of the example and from
+/// the OpenDRIVE convention: the `t` axis is positive to the left of the reference line (ASAM
+/// OpenDRIVE, §8.3). `pedestrian_crossing` names no side. Its header gives the CRUISE row
+/// `approach_lat_crossing_traffic_area_from_right`. The ego of each row drives on `road_fwd`
+/// in `+x`, thus its left is `+y`.
+#[test]
+fn second_actor_is_on_the_side_that_the_example_names() {
+    // (example, second actor, side at the first step, side at the last step)
+    let rows: [(&str, &str, i8, i8); 7] = [
+        ("cut_in_left.yaml", "npc", 1, 0),
+        ("cut_in_right.yaml", "npc", -1, 0),
+        ("cut_in_right_bicycle.yaml", "npc", -1, 0),
+        ("exit_lead_left.yaml", "lead", 0, 1),
+        ("exit_lead_right.yaml", "lead", 0, -1),
+        ("pedestrian_crossing.yaml", "pedestrian", -1, 1),
+        ("pedestrian_crossing_from_left.yaml", "pedestrian", 1, -1),
+    ];
+    let mut failures = Vec::new();
+    for (name, other, first, last) in rows {
+        let scenario = common::generate_example(name);
+        let half_lane = scenario
+            .road
+            .as_straight()
+            .expect("a straight road")
+            .lane_width
+            / 2.0;
+        let json = serde_json::to_value(&scenario).expect("the scenario serialises to JSON");
+        let world_y = |id: &str, last: bool| -> f64 {
+            let actor = json["actors"]
+                .as_array()
+                .expect("`actors` is an array")
+                .iter()
+                .find(|a| a["id"] == id)
+                .unwrap_or_else(|| panic!("{name}: no actor `{id}` in the JSON"));
+            let states = actor["states"].as_array().expect("`states` is an array");
+            let state = if last { states.last() } else { states.first() };
+            state.expect("at least one state")["cartesian"]["position"]["y"]
+                .as_f64()
+                .expect("`cartesian.position.y` is a number")
+        };
+        let side = |last: bool| -> i8 {
+            let dy = world_y(other, last) - world_y("ego", last);
+            if dy > half_lane {
+                1
+            } else if dy < -half_lane {
+                -1
+            } else {
+                0
+            }
+        };
+        let actual = (side(false), side(true));
+        if actual != (first, last) {
+            failures.push(format!(
+                "{name}: `{other}` relative to the ego at the first and the last step is \
+                 {actual:?}, expected ({first}, {last}) (1 = left, -1 = right, 0 = same lane)"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -44,10 +44,10 @@ actors:
     initial_speed: [8.0, 10.0]
     acceleration: [-5.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [2.0, 3.0]
         duration: [2.0, 3.0]
-      - direction: left
+      - direction: right
         start_time: [6.0, 7.0]
         duration: [2.0, 3.0]
   - id: slow_npc

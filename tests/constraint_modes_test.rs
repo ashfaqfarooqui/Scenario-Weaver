@@ -253,7 +253,7 @@ actors:
     initial_speed: 15.0
     acceleration: 0.0
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [1.0, 1.0]
         duration: [4.0, 4.0]
 min_ttc: 1.0
@@ -681,7 +681,7 @@ actors:
     acceleration: [-1.0, 1.0]
     behavior:
       walking_mode: walk
-      direction: left_to_right
+      direction: right_to_left
 constraint_modes:
   min_ttc: ignore
   min_distance: ignore
@@ -799,7 +799,7 @@ fn test_min_distance_is_lane_guarded() {
         initial_speed: [20.0, 22.0]
         acceleration: [-0.5, 0.5]
         lane_changes:
-          - direction: right
+          - direction: left
             start_time: [14.0, 14.0]
             duration: [2.0, 2.0]
 

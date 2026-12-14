@@ -817,10 +817,10 @@ mod tests {
         delta.unwrap()
     }
 
-    /// `LaneChangeDirection::Right`/`Left` are relative to the
-    /// actor's own heading, not an absolute lane-index step (see the doc
-    /// comment on `LaneChangeDirection` and `LateralFrame::lane_change_delta`:
-    /// `Right` is the lane at the larger `d` on the path of the actor).
+    /// `LaneChangeDirection::Right`/`Left` are the physical sides of the
+    /// actor, not an absolute lane-index step (see the doc comment on
+    /// `LaneChangeDirection` and `LateralFrame::lane_change_delta`: `Right` is
+    /// the lane at the smaller `d` on the path of the actor).
     /// `backward_lane_change_spec` puts `npc` on `road_bwd`, performing a
     /// `Right` lane change on the *same* YAML under both coordinate systems;
     /// the two must move it the same way in the world.
@@ -828,13 +828,13 @@ mod tests {
     fn test_backward_actor_lane_change_direction_matches_across_coordinate_systems() {
         let cartesian_delta =
             backward_lane_change_delta(crate::dsl::types::CoordinateSystem::Cartesian);
-        // A backward actor's "Right" is the opposite road-frame direction,
-        // so this must be a *decrease* in lane index (one `lane_width` of
-        // -3.5 m in the world `y`), not an increase.
+        // The actor drives in `-x` (heading π). Its right is the heading
+        // minus π/2, thus `+y`. A `Right` lane change is one `lane_width` of
+        // +3.5 m in the world `y`: an *increase* of the lane index (1 to 2).
         assert!(
-            (cartesian_delta - (-3.5)).abs() < 1e-6,
-            "cartesian: backward actor's Right lane change should step lane index down \
-             (delta -3.5), got {cartesian_delta}"
+            (cartesian_delta - 3.5).abs() < 1e-6,
+            "cartesian: backward actor's Right lane change should move to +y \
+             (delta +3.5), got {cartesian_delta}"
         );
 
         let bicycle_delta =
@@ -843,7 +843,7 @@ mod tests {
             (bicycle_delta - cartesian_delta).abs() < 1e-6,
             "bicycle's lane-change delta ({bicycle_delta}) must agree with cartesian's \
              ({cartesian_delta}) for the same backward-actor Right lane change: both must \
-             treat Right/Left as relative to the actor's own heading"
+             treat Right/Left as the physical sides of the actor"
         );
     }
 

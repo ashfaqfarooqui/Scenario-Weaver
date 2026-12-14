@@ -16,8 +16,8 @@
 //!   acceleration (SW-09);
 //! - the pedestrian and the ego never meet;
 //! - a declared braking manoeuvre can end at rest (SW-40);
-//! - the `right_to_left` direction and the `hesitate` walking mode, which no
-//!   example uses.
+//! - the `left_to_right` direction on the spec of `pedestrian_crossing.yaml`,
+//!   and the `hesitate` walking mode, which no example uses.
 
 mod common;
 
@@ -70,11 +70,12 @@ fn test_pedestrian_crossing_speed_is_the_lateral_crossing_speed() {
 
     // The crossing speed lives on vy: it never exceeds the authored max (it
     // used to sit at the 2.0 walk cap, above the authored 1.5), and the sign
-    // follows the left_to_right crossing direction (vy ≥ 0 — never backwards).
+    // follows the right_to_left crossing direction, toward the ego left at +y
+    // (vy ≥ 0 — never backwards).
     for s in &ped.states {
         assert!(
             s.velocity().vy >= -common::TOL,
-            "left_to_right crossing must not move backwards: vy={:.6} at t={:.2}",
+            "right_to_left crossing must not move backwards: vy={:.6} at t={:.2}",
             s.velocity().vy,
             s.time
         );
@@ -122,8 +123,8 @@ fn test_pedestrian_arrives_and_settles_on_the_far_kerb() {
     ] {
         let (scenario, spec) = generate_from_file(file);
         let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
-        // All three examples cross left_to_right, so the far kerb is the right
-        // one and the kerb centre is at road_width + SIDEWALK/2.
+        // All three examples cross right_to_left, so the far kerb is on the ego
+        // left (+y) and the kerb centre is at road_width + SIDEWALK/2.
         let kerb_centre = road_width + SIDEWALK_WIDTH / 2.0;
 
         let ped = scenario.get_actor(ped_id).expect("pedestrian actor");
@@ -392,7 +393,7 @@ actors:
     acceleration: [-0.8, 0.8]
     behavior:
       walking_mode: walk
-      direction: left_to_right
+      direction: right_to_left
 min_ttc: 1.5
 min_distance: 1.5
 num_scenarios: 1
@@ -466,12 +467,18 @@ fn pedestrian_crossing_with(
 /// a local `slow_threshold`, not a public constant.
 const HESITATE_SLOW_SPEED: f64 = 0.2;
 
-/// The crossing-direction and walking-mode branches that no example reaches.
+/// The crossing direction on the spec of `pedestrian_crossing.yaml`, and the
+/// walking mode that no example reaches.
 ///
-/// - `right_to_left`: the pedestrian starts on the right kerb, so `vy <= 0` at
-///   every step and it ends past the centre of the left sidewalk. The three
-///   examples all cross `left_to_right`, so without this row the other sign of
-///   the `vy` bound in `encoders/pedestrian.rs` never runs.
+/// The ego drives on `road_fwd` in `+x`, thus its left is `+y` (D1 (a)).
+///
+/// - `left_to_right`: from the ego left to the ego right. The pedestrian starts
+///   on the kerb at `+y`, so `vy <= 0` at every step and it ends past the
+///   centre of the sidewalk at `-y`. `pedestrian_crossing.yaml` crosses
+///   `right_to_left`, so this row runs the other sign of the `vy` bound in
+///   `encoders/pedestrian.rs` on the same spec.
+/// - `right_to_left`: from the ego right to the ego left, `vy >= 0`, and it
+///   ends past the centre of the sidewalk at `+y`.
 /// - `hesitate`: at one step in the 40 % to 60 % window of the horizon, both
 ///   velocity components are under `HESITATE_SLOW_SPEED`. That is the pause the
 ///   mode promises.
@@ -479,16 +486,16 @@ const HESITATE_SLOW_SPEED: f64 = 0.2;
 fn test_crossing_direction_and_walking_mode_are_honoured() {
     use scenario_weaver::SIDEWALK_WIDTH;
 
-    for (direction, walking_mode) in [("right_to_left", "walk"), ("left_to_right", "hesitate")] {
+    for (direction, walking_mode) in [("left_to_right", "walk"), ("right_to_left", "hesitate")] {
         let row = format!("{direction}/{walking_mode}");
         let (scenario, spec) = pedestrian_crossing_with(direction, walking_mode);
         let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");
         let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
-        let left_to_right = direction == "left_to_right";
+        let toward_ego_left = direction == "right_to_left";
 
         for s in &ped.states {
             let vy = s.velocity().vy;
-            let backwards = if left_to_right {
+            let backwards = if toward_ego_left {
                 vy < -common::TOL
             } else {
                 vy > common::TOL
@@ -501,7 +508,7 @@ fn test_crossing_direction_and_walking_mode_are_honoured() {
         }
 
         let py_end = ped.states.last().expect("states").position().y;
-        let arrived = if left_to_right {
+        let arrived = if toward_ego_left {
             py_end >= road_width + SIDEWALK_WIDTH / 2.0 - common::TOL
         } else {
             py_end <= -SIDEWALK_WIDTH / 2.0 + common::TOL

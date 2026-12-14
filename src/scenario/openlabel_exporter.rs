@@ -339,38 +339,45 @@ fn simple_tag(name: &str) -> OpenLabelTag {
     }
 }
 
-/// Returns true if any actor moves to a lower-numbered lane (a **left**
-/// change).
+/// The lateral movement of each lane change of each actor, in `d` on the path of the actor.
+/// `d` is positive to the left of the path (ASAM OpenDRIVE, §8.3: `t` is positive to the
+/// left). Thus a positive movement is a lane change to the left, and a negative movement a lane
+/// change to the right. The lane index does not give the side: on `road_fwd` a higher index is
+/// on the left, on `road_bwd` it is on the right.
 ///
-/// Calling an *increasing* lane index "left" would disagree with both the
-/// DSL and the encoder. `RoadSpec` lane index counts up with y
-/// (`cartesian.rs`'s `encode_lane_position_coupling_at_time`: `py = lane *
-/// lane_width + lane_width / 2`, so lane 0 is at `y = 1.7` and lane 1 is at
-/// `y = 5.2` for a 3.5 m lane — verified, not assumed), and `cartesian.rs`'s
-/// `encode_smooth_lane_transition` maps `LaneChangeDirection::Right` to
-/// `lane_delta = actor_direction` — `+1` for the default forward-travelling
-/// actor — i.e. **`Right` increases the lane index**. `types.rs`'s
-/// `LaneChangeDirection` doc comment agrees, and this function must agree
-/// with the encoder it exists to describe.
-fn has_lane_change_left(scenario: &Scenario) -> bool {
-    scenario.actors.iter().any(|actor| {
-        actor
-            .states
-            .windows(2)
-            .any(|w| w[1].get_lane() < w[0].get_lane())
+/// A lane change is a change of the lane index between two states. Its movement is the change
+/// of `d` from the first state of the run of states in the old lane to the last state of the
+/// run in the new lane. The two states of the step with the change are not sufficient: the
+/// lane index can change while `d` stays on the line between the two lanes. A state with no
+/// path state (`frenet`) gives no movement.
+fn lane_change_movements(scenario: &Scenario) -> impl Iterator<Item = f64> + '_ {
+    scenario.actors.iter().flat_map(|actor| {
+        // Each run of states in one lane: (index of its first state, index of its last state).
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for (i, state) in actor.states.iter().enumerate() {
+            match runs.last_mut() {
+                Some((_, last)) if actor.states[*last].lane() == state.lane() => *last = i,
+                _ => runs.push((i, i)),
+            }
+        }
+        runs.windows(2)
+            .filter_map(|pair| {
+                let from = actor.states[pair[0].0].frenet.as_ref()?;
+                let to = actor.states[pair[1].1].frenet.as_ref()?;
+                Some(to.d - from.d)
+            })
+            .collect::<Vec<_>>()
     })
 }
 
-/// Returns true if any actor moves to a higher-numbered lane (a **right**
-/// change). See [`has_lane_change_left`] for why this is the increasing
-/// direction.
+/// Returns true if an actor changes to the lane on its left (see [`lane_change_movements`]).
+fn has_lane_change_left(scenario: &Scenario) -> bool {
+    lane_change_movements(scenario).any(|movement| movement > 0.0)
+}
+
+/// Returns true if an actor changes to the lane on its right (see [`lane_change_movements`]).
 fn has_lane_change_right(scenario: &Scenario) -> bool {
-    scenario.actors.iter().any(|actor| {
-        actor
-            .states
-            .windows(2)
-            .any(|w| w[1].get_lane() > w[0].get_lane())
-    })
+    lane_change_movements(scenario).any(|movement| movement < 0.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -461,7 +468,8 @@ mod tests {
     use super::*;
     use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::scenario::model::{
-        Acceleration, ActorTrajectory, Position, Scenario, State, ValidationInfo, Velocity,
+        Acceleration, ActorTrajectory, FrenetState, Position, Scenario, State, ValidationInfo,
+        Velocity,
     };
 
     fn make_scenario(all_satisfied: bool) -> Scenario {
@@ -507,45 +515,51 @@ mod tests {
         scenario
     }
 
-    /// `to_higher_lane`: whether the npc's lane index increases (`0 -> 1`,
-    /// which E5 fixed to be a *right* change, matching `cartesian.rs`) or
-    /// decreases (`1 -> 0`, a *left* change).
-    fn make_scenario_with_lane_change(to_higher_lane: bool) -> Scenario {
-        let road = RoadSpec::Straight(StraightRoadSpec {
-            num_lanes: 2,
-            lane_width: 3.5,
-            lane_directions: vec![1, 1],
-            road_length: None,
-        });
-        let mut scenario = Scenario::new("cut_in_left".to_string(), 0.1, 5.0, road);
-        scenario.validation = ValidationInfo {
-            min_ttc: Some(3.0),
-            min_distance: Some(10.0),
-            all_constraints_satisfied: true,
-            safety_violations: vec![],
-            violations: vec![],
-            max_acceleration: 2.0,
-            max_deceleration: -3.0,
-            acceleration_violations: vec![],
-            pet: vec![],
+    /// A scenario on a straight road of 3 lanes with one npc on `path`, with one state for each
+    /// `(lane, d)` of `states`. The world `y` is `d` on `road_fwd` and `-d` on `road_bwd`
+    /// (`FrenetState`).
+    fn make_scenario_with_lane_change(path: &str, states: &[(usize, f64)]) -> Scenario {
+        let sign: i8 = if path == crate::road::STRAIGHT_BWD {
+            -1
+        } else {
+            1
         };
-
+        let length = 300.0;
+        let road = RoadSpec::Straight(StraightRoadSpec {
+            num_lanes: 3,
+            lane_width: 3.5,
+            lane_directions: vec![i32::from(sign); 3],
+            road_length: Some(length),
+        });
+        let mut scenario = Scenario::new("enter_lead".to_string(), 0.1, 5.0, road);
         let mut npc = ActorTrajectory::new("npc".to_string(), "npc".to_string());
-        let (start_lane, end_lane) = if to_higher_lane { (0, 1) } else { (1, 0) };
-        npc.add_state(State::new(
-            0.0,
-            Position::new(70.0, 1.75),
-            Velocity::new(18.0, 0.0),
-            Acceleration::new(0.0, 0.0),
-            start_lane,
-        ));
-        npc.add_state(State::new(
-            0.1,
-            Position::new(71.8, 3.5),
-            Velocity::new(18.0, 1.0),
-            Acceleration::new(0.0, 0.0),
-            end_lane,
-        ));
+        let sign = f64::from(sign);
+        for (step, &(lane, d)) in (0_u32..).zip(states) {
+            let s = 70.0 + 1.8 * f64::from(step);
+            let x = if sign > 0.0 { s } else { length - s };
+            let mut state = State::new(
+                0.1 * f64::from(step),
+                Position::new(x, sign * d),
+                Velocity::new(sign * 18.0, 0.0),
+                Acceleration::new(0.0, 0.0),
+                lane,
+            );
+            state.frenet = Some(FrenetState {
+                path: path.to_string(),
+                s,
+                d,
+                s_dot: 18.0,
+                d_dot: 0.0,
+                s_ddot: 0.0,
+                d_ddot: 0.0,
+                heading: if sign > 0.0 {
+                    0.0
+                } else {
+                    std::f64::consts::PI
+                },
+            });
+            npc.add_state(state);
+        }
         scenario.add_actor(npc);
         scenario
     }
@@ -917,48 +931,59 @@ mod tests {
         assert!(!types.contains(&"safety_critical"));
     }
 
+    /// The side of the lane-change tag is the physical side: the sign of the movement in `d` on
+    /// the path of the actor, positive to the left (ASAM OpenDRIVE, §8.3). On `road_fwd` the
+    /// left is `+y`, on `road_bwd` it is `-y`. Thus a higher lane index is a change to the left
+    /// on `road_fwd` and a change to the right on `road_bwd`.
     #[test]
-    fn test_lane_change_to_higher_index_tags_right() {
-        // Increasing lane index matches `cartesian.rs`'s
-        // `LaneChangeDirection::Right` (a forward actor's `Right => lane+1`),
-        // so it must produce `MotionLaneChangeRight`, not Left.
-        let scenario = make_scenario_with_lane_change(true);
-        let result = export_to_openlabel(&scenario).unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
-
-        let tags = parsed["openlabel"]["tags"].as_object().unwrap();
-        let types: Vec<&str> = tags.values().map(|t| t["type"].as_str().unwrap()).collect();
-        assert!(types.contains(&"MotionLaneChangeRight"));
-        assert!(!types.contains(&"MotionLaneChangeLeft"));
-    }
-
-    #[test]
-    fn test_lane_change_to_lower_index_tags_left() {
-        let scenario = make_scenario_with_lane_change(false);
-        let result = export_to_openlabel(&scenario).unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
-
-        let tags = parsed["openlabel"]["tags"].as_object().unwrap();
-        let types: Vec<&str> = tags.values().map(|t| t["type"].as_str().unwrap()).collect();
-        assert!(types.contains(&"MotionLaneChangeLeft"));
-        assert!(!types.contains(&"MotionLaneChangeRight"));
-    }
-
-    /// `examples/cut_in_left.yaml` declares
-    /// `direction: right` for the npc's only lane change (lane 0 -> lane 1,
-    /// per its own comment). The exported `.ol.json` for that scenario must
-    /// tag `MotionLaneChangeRight`, not `MotionLaneChangeLeft`.
-    #[test]
-    fn test_cut_in_left_yaml_direction_right_tags_right() {
-        let scenario = make_scenario_with_lane_change(true);
-        let result = export_to_openlabel(&scenario).unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
-        let tags = parsed["openlabel"]["tags"].as_object().unwrap();
-        let types: Vec<&str> = tags.values().map(|t| t["type"].as_str().unwrap()).collect();
-        assert!(
-            types.contains(&"MotionLaneChangeRight"),
-            "direction: right (lane 0 -> 1) must tag MotionLaneChangeRight, not Left"
-        );
+    fn test_lane_change_tag_is_the_side_on_the_path_of_the_actor() {
+        type Row<'a> = (&'a str, &'a str, &'a [(usize, f64)], (bool, bool));
+        // (case, path, (lane, d) of each state, (MotionLaneChangeLeft, MotionLaneChangeRight))
+        let rows: [Row<'_>; 5] = [
+            (
+                "road_fwd, to +y",
+                "road_fwd",
+                &[(0, 1.75), (1, 5.25)],
+                (true, false),
+            ),
+            (
+                "road_fwd, to -y",
+                "road_fwd",
+                &[(1, 5.25), (0, 1.75)],
+                (false, true),
+            ),
+            (
+                "road_bwd, to +y",
+                "road_bwd",
+                &[(0, -1.75), (1, -5.25)],
+                (false, true),
+            ),
+            (
+                "road_bwd, to -y",
+                "road_bwd",
+                &[(1, -5.25), (0, -1.75)],
+                (true, false),
+            ),
+            // The lane index changes from step 1 to step 2 while `d` stays on the lane line.
+            (
+                "road_fwd, to +y, index changes on the lane line",
+                "road_fwd",
+                &[(0, 1.75), (0, 3.5), (1, 3.5), (1, 5.25)],
+                (true, false),
+            ),
+        ];
+        for (case, path, states, expected) in rows {
+            let scenario = make_scenario_with_lane_change(path, states);
+            let result = export_to_openlabel(&scenario).unwrap();
+            let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
+            let tags = parsed["openlabel"]["tags"].as_object().unwrap();
+            let has = |tag: &str| tags.values().any(|t| t["type"] == tag);
+            assert_eq!(
+                (has("MotionLaneChangeLeft"), has("MotionLaneChangeRight")),
+                expected,
+                "{case}"
+            );
+        }
     }
 
     #[test]
@@ -1106,7 +1131,7 @@ mod tests {
 
     #[test]
     fn test_frames_carry_per_timestep_positions() {
-        let scenario = make_scenario_with_lane_change(true); // 2 states, "npc"
+        let scenario = make_scenario_with_lane_change("road_fwd", &[(0, 1.75), (1, 3.5)]);
         let result = export_to_openlabel(&scenario).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
         let frames = parsed["openlabel"]["frames"].as_object().unwrap();

@@ -134,13 +134,13 @@ mod tests {
         }
     }
 
-    /// Ego and npc in lane 1 of a two-lane road, the npc ahead. The npc changes left to lane 0.
+    /// Ego and npc in lane 1 of a two-lane road, the npc ahead. The npc changes right to lane 0.
     fn exit_lead_spec() -> ScenarioSpec {
         let mut spec = ScenarioSpec {
             scenario_type: ScenarioType::ExitLead,
             ..two_actor_same_lane_spec()
         };
-        spec.actors[1].lane_changes = vec![lane_change(LaneChangeDirection::Left)];
+        spec.actors[1].lane_changes = vec![lane_change(LaneChangeDirection::Right)];
         spec
     }
 
@@ -171,7 +171,7 @@ mod tests {
             ),
             (
                 "ego with a lane change",
-                &|s| s.actors[0].lane_changes = vec![lane_change(LaneChangeDirection::Left)],
+                &|s| s.actors[0].lane_changes = vec![lane_change(LaneChangeDirection::Right)],
                 &["no lane_changes for the ego `ego`, but it has 1"],
             ),
             (
@@ -189,12 +189,12 @@ mod tests {
                 &["lead `npc` to start in the lane of the ego `ego`: lane 0 is not lane 1"],
             ),
             (
-                // Left to lane 0, then right back to lane 1.
+                // Right to lane 0, then left back to lane 1.
                 "lane changes end in the ego lane",
                 &|s| {
                     s.actors[1]
                         .lane_changes
-                        .push(lane_change(LaneChangeDirection::Right));
+                        .push(lane_change(LaneChangeDirection::Left));
                 },
                 &["end in lane 1, the lane of the ego `ego`"],
             ),

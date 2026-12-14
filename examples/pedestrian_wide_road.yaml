@@ -4,8 +4,8 @@
 # in the middle lane. Tests pedestrian dynamics over a wider crossing distance.
 #
 # CRUISE base scenario: approach_lat_crossing_traffic_area_from_right
-# The key `direction: left_to_right` keeps its name; on the path frame it is a
-# move from the ego right side to the ego left side.
+# The key `direction: right_to_left` names the sides as the ego sees them on
+# its path: from the ego right side to the ego left side.
 #
 # Actors:
 #   - ego: lane 1 (middle), 8-12 m/s forward
@@ -45,7 +45,7 @@ actors:
     acceleration: [-0.8, 0.8]
     behavior:
       walking_mode: walk
-      direction: left_to_right
+      direction: right_to_left
 
 constraint_modes:
   min_ttc: ignore

@@ -127,7 +127,7 @@ mod tests {
 
     fn one_lane_change() -> Vec<LaneChangeConfig> {
         vec![LaneChangeConfig {
-            direction: LaneChangeDirection::Left,
+            direction: LaneChangeDirection::Right,
             start_time: ValueOrRange::Value(1.0),
             duration: ValueOrRange::Value(2.0),
         }]

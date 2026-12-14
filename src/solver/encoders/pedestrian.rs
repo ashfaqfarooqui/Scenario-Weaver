@@ -47,14 +47,22 @@ fn pedestrian_accel_range(actor: &ActorSpec, rules: &RulesSpec) -> (f64, f64) {
     )
 }
 
-/// Whether the pedestrian crosses the road in the `left_to_right` sense — from
-/// the left kerb (`d < 0`) towards the right kerb (`d > road_width`), i.e.
-/// increasing `d`. Read from `behavior.direction`, the crossing-direction
-/// field the scenario model and the start-kerb placement both use; absent it,
-/// default to `left_to_right`. This is **not** `actor.direction`, which is the
-/// along-road heading and says nothing about the crossing.
-fn pedestrian_crosses_left_to_right(actor: &ActorSpec) -> bool {
-    actor.behavior.get("direction").and_then(|v| v.as_str()) != Some("right_to_left")
+/// Whether the pedestrian crosses the road toward the larger `d`: from the kerb at `d < 0` to
+/// the kerb at `d > road_width`. Read from `behavior.direction`, the crossing-direction field
+/// that the scenario model and the start-kerb placement both use.
+///
+/// The key names the sides as the ego sees them on its path (D1 (a)). The pedestrian crosses
+/// the cross-section of `road_fwd`, and the ego of a `pedestrian_crossing` drives on `road_fwd`
+/// (`PedestrianCrossingModel::validate`). There `d = y` is positive to the left of the ego.
+/// Thus:
+///
+/// - `left_to_right` goes from the ego left (`d > road_width`) to the ego right (`d < 0`),
+///   toward the smaller `d`.
+/// - `right_to_left` goes from the ego right to the ego left, toward the larger `d`.
+///
+/// Without the key, the pedestrian crosses toward the larger `d`, as for `right_to_left`.
+pub(crate) fn pedestrian_crosses_toward_larger_d(actor: &ActorSpec) -> bool {
+    actor.behavior.get("direction").and_then(|v| v.as_str()) != Some("left_to_right")
 }
 
 /// The authored crossing speed, capped by the walking/running limit. This is
@@ -71,9 +79,10 @@ fn pedestrian_crossing_speed_band(actor: &ActorSpec, rules: &RulesSpec) -> (f64,
 /// Encode the initial state constraints for a pedestrian at t=0.
 ///
 /// - `s[0]`: range or fixed from `actor.position`
-/// - `d[0]`: the kerb the pedestrian crosses *from* — the left sidewalk
-///   (`d = -SIDEWALK_WIDTH / 2`) for a `left_to_right` crossing, the right
-///   sidewalk (`d = road_width + SIDEWALK_WIDTH / 2`) for `right_to_left`.
+/// - `d[0]`: the kerb the pedestrian crosses *from* — the sidewalk on the ego
+///   right (`d = -SIDEWALK_WIDTH / 2`) for a `right_to_left` crossing, the
+///   sidewalk on the ego left (`d = road_width + SIDEWALK_WIDTH / 2`) for
+///   `left_to_right` ([`pedestrian_crosses_toward_larger_d`]).
 ///   A pedestrian has no lane, so its `d` is not a lane centre.
 /// - `s_dot[0]`: pinned to `0` — the along-road velocity of a *crossing*
 ///   pedestrian is ≈0; the authored `initial_speed:` is the crossing speed, not an
@@ -117,12 +126,13 @@ pub fn encode_pedestrian_initial_state<B: Z3Backend>(
     // d[0]: the kerb the pedestrian steps off, NOT a lane centre — a
     // pedestrian has no lane. It starts on the sidewalk opposite the side it
     // crosses towards, so the generated crossing traverses the whole road:
-    // a `left_to_right` crossing starts on the left sidewalk (d < 0), a
-    // `right_to_left` one on the right sidewalk (d > road_width). The sign
-    // is read from `behavior.direction`, the same field the scenario model
-    // uses to pick the target sidewalk; absent it, default to the left kerb.
-    let crosses_left_to_right = pedestrian_crosses_left_to_right(actor);
-    let py_initial = if crosses_left_to_right {
+    // a crossing toward the larger `d` (`right_to_left`) starts on the
+    // sidewalk at d < 0, the ego right; a `left_to_right` one on the sidewalk
+    // at d > road_width, the ego left. The sign is read from
+    // `behavior.direction`, the same field the scenario model uses to pick
+    // the target sidewalk; absent it, the crossing starts at d < 0.
+    let toward_larger_d = pedestrian_crosses_toward_larger_d(actor);
+    let py_initial = if toward_larger_d {
         -rules.sidewalk_width / 2.0
     } else {
         road_width + rules.sidewalk_width / 2.0
@@ -138,7 +148,7 @@ pub fn encode_pedestrian_initial_state<B: Z3Backend>(
     // motion across the road at walking speed" — the affordance the old free
     // d_dot[0] provided, now pinned to the authored speed rather than the raw cap.
     let (speed_lo, speed_hi) = pedestrian_crossing_speed_band(actor, rules);
-    let (vy_min, vy_max) = if crosses_left_to_right {
+    let (vy_min, vy_max) = if toward_larger_d {
         (speed_lo, speed_hi)
     } else {
         (-speed_hi, -speed_lo)
@@ -282,8 +292,8 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
     //     speed, not merely the walk/run cap, so `initial_speed:` governs the crossing
     //     across the whole horizon rather than only at t=0.
     //
-    // The signed bound keeps a slack end at 0 (`d_dot >= 0` for left-to-right,
-    // `d_dot <= 0` for right-to-left) rather than pinning `|d_dot|` into the band:
+    // The signed bound keeps a slack end at 0 (`d_dot >= 0` for right-to-left,
+    // `d_dot <= 0` for left-to-right) rather than pinning `|d_dot|` into the band:
     // the pedestrian must still be able to decelerate to a stop as it settles
     // on the far kerb, which a hard lower bound would forbid. All four are
     // linear bounds on existing variables, so this stays in QF_LRA.
@@ -292,7 +302,7 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
 
     let (_, authored_max) = pedestrian_crossing_speed_band(actor, rules);
     let authored_max_real = real_from_f64(authored_max);
-    if pedestrian_crosses_left_to_right(actor) {
+    if pedestrian_crosses_toward_larger_d(actor) {
         backend.assert(&vy_t.ge(&zero));
         backend.assert(&vy_t.le(&authored_max_real));
     } else {
@@ -349,7 +359,7 @@ pub fn extract_pedestrian_trajectory(
 ) -> Result<ActorTrajectory> {
     let mut trajectory = ActorTrajectory::new(actor.id.clone(), "pedestrian".to_string());
     trajectory.dimensions = actor.resolved_dimensions();
-    let at_rest = if pedestrian_crosses_left_to_right(actor) {
+    let at_rest = if pedestrian_crosses_toward_larger_d(actor) {
         std::f64::consts::FRAC_PI_2
     } else {
         -std::f64::consts::FRAC_PI_2
@@ -502,12 +512,13 @@ mod tests {
                 px_val
             );
 
-            // py is the left kerb (-SIDEWALK_WIDTH/2 = -1.0) with no explicit
-            // direction: not the lane 1 centre it used to be pinned to.
+            // py is the kerb at d < 0 (-SIDEWALK_WIDTH/2 = -1.0), the ego right,
+            // with no explicit direction: not the lane 1 centre it used to be
+            // pinned to.
             let py_val = eval_real_val(&model, &py[0]);
             assert!(
                 (py_val + 1.0).abs() < 0.01,
-                "py should be -1.0 (left kerb), got {}",
+                "py should be -1.0 (the kerb on the ego right), got {}",
                 py_val
             );
 
@@ -522,7 +533,7 @@ mod tests {
             );
 
             // vy carries the authored crossing speed, signed +ve for the
-            // default (left_to_right) direction. `make_pedestrian` declares
+            // default direction (toward the larger d). `make_pedestrian` declares
             // [0.5, 1.0], inside the walking cap, so that is the band.
             let vy_val = eval_real_val(&model, &vy[0]);
             assert!(
@@ -580,29 +591,30 @@ mod tests {
                 px_val
             );
 
-            // py is the left kerb (-SIDEWALK_WIDTH/2 = -1.0), independent of the
-            // px range and of the (ignored) lane.
+            // py is the kerb at d < 0 (-SIDEWALK_WIDTH/2 = -1.0), the ego right,
+            // independent of the px range and of the (ignored) lane.
             let py_val = eval_real_val(&model, &py[0]);
             assert!(
                 (py_val + 1.0).abs() < 0.01,
-                "py should be -1.0 (left kerb), got {}",
+                "py should be -1.0 (the kerb on the ego right), got {}",
                 py_val
             );
         });
     }
 
     #[test]
-    fn test_initial_state_right_to_left_starts_on_right_kerb() {
+    fn test_initial_state_left_to_right_starts_on_the_kerb_on_the_ego_left() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let backend = SolverBackend::new();
             let mut actor = make_pedestrian("ped1", 0, ValueOrRange::Value(10.0));
             actor.behavior.insert(
                 "direction".to_string(),
-                serde_json::Value::String("right_to_left".to_string()),
+                serde_json::Value::String("left_to_right".to_string()),
             );
-            // Two 3.5 m lanes: the road spans py in [0, 7], so the right kerb
-            // centre is road_width + SIDEWALK_WIDTH/2 = 7 + 1 = 8.0.
+            // Two 3.5 m lanes: the road spans py in [0, 7]. The ego drives on
+            // `road_fwd` in +x, thus its left is +y (D1 (a)), and the kerb on
+            // its left has the centre road_width + SIDEWALK_WIDTH/2 = 7 + 1 = 8.0.
             let road_width = 7.0;
 
             let px = vec![Real::new_const("px_0")];
@@ -631,7 +643,7 @@ mod tests {
             let py_val = eval_real_val(&model, &py[0]);
             assert!(
                 (py_val - 8.0).abs() < 0.01,
-                "py should be 8.0 (right kerb), got {}",
+                "py should be 8.0 (the kerb on the ego left), got {}",
                 py_val
             );
         });

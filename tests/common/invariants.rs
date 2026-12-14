@@ -1653,11 +1653,17 @@ fn check_pet_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<V
 /// pedestrian satisfies perfectly. This check is deliberately narrower and
 /// scenario-type-specific — it reads the pedestrian's declared `direction`
 /// (via its spec entry, the same field `pedestrian_crossing.rs::generate_ltl`
-/// reads) and requires `py` to enter the region [`OnSidewalk`]'s encoding
-/// defines for the *opposite* side at at least one time step, mirroring the
-/// encoder's own region boundaries (`src/ltl/encode.rs`,
-/// `Proposition::OnSidewalk`) exactly: `[-SIDEWALK_WIDTH, 0)` for "left",
-/// `(road_width, road_width + SIDEWALK_WIDTH]` for "right".
+/// reads) and requires `py` to enter the sidewalk on the far side at at least
+/// one time step, with the region boundaries of the encoder
+/// (`src/ltl/encode.rs`, `Proposition::OnSidewalk`).
+///
+/// The `direction` names the sides as the ego sees them (D1 (a)). The ego of
+/// a `pedestrian_crossing` drives on `road_fwd` in `+x`, thus its left is
+/// `+y` (ASAM OpenDRIVE, §8.3: `t` is positive to the left). The far side is:
+///
+/// - for `left_to_right`, the ego right: `py` in `[-SIDEWALK_WIDTH, 0)`;
+/// - for `right_to_left`, the ego left: `py` in
+///   `(road_width, road_width + SIDEWALK_WIDTH]`.
 ///
 /// Only scoped to `ScenarioType::PedestrianCrossing`: it is the only scenario
 /// type whose `generate_ltl` asserts this goal at all, and the only one
@@ -1686,15 +1692,16 @@ fn check_pedestrian_crossing_liveness(
         let Some(direction) = actor.behavior.get("direction").and_then(|v| v.as_str()) else {
             continue;
         };
-        let opposite_side = match direction {
-            "left_to_right" => "right",
-            "right_to_left" => "left",
+        // The far side, as the ego on `road_fwd` sees it.
+        let far_side_is_ego_right = match direction {
+            "left_to_right" => true,
+            "right_to_left" => false,
             _ => continue,
         };
 
         let reached = traj.states.iter().any(|s| {
             let py = s.position().y;
-            if opposite_side == "left" {
+            if far_side_is_ego_right {
                 py < -TOL && py >= -sidewalk - TOL
             } else {
                 py > road_width + TOL && py <= road_width + sidewalk + TOL
@@ -1705,17 +1712,20 @@ fn check_pedestrian_crossing_liveness(
             let py_values: Vec<f64> = traj.states.iter().map(|s| s.position().y).collect();
             let py_min = py_values.iter().copied().fold(f64::INFINITY, f64::min);
             let py_max = py_values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            let region = if opposite_side == "left" {
-                format!("[{:.9}, 0)", -sidewalk)
+            let (far_side, region) = if far_side_is_ego_right {
+                ("ego right", format!("[{:.9}, 0)", -sidewalk))
             } else {
-                format!("({road_width:.9}, {:.9}]", road_width + sidewalk)
+                (
+                    "ego left",
+                    format!("({road_width:.9}, {:.9}]", road_width + sidewalk),
+                )
             };
             push(
                 out,
                 Invariant::Liveness,
                 format!(
-                    "{}: direction={direction:?} so it must reach the \"{opposite_side}\" \
-                     sidewalk (py in {region}) at some point, but py stayed in \
+                    "{}: direction={direction:?} so it must reach the sidewalk on the \
+                     {far_side} (py in {region}) at some point, but py stayed in \
                      [{py_min:.9}, {py_max:.9}] over the whole trajectory — it never crossed",
                     traj.id
                 ),

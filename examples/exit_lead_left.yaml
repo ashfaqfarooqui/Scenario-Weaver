@@ -9,10 +9,10 @@
 # min_distance are enforced.
 #
 # Actors:
-#   - ego: lane 1 (right), 20-24 m/s forward, position 0 m
-#   - lead: lane 1 (right), 12-15 m/s forward, position 40-60 m (ahead of the ego)
+#   - ego: lane 0 (right), 20-24 m/s forward, position 0 m
+#   - lead: lane 0 (right), 12-15 m/s forward, position 40-60 m (ahead of the ego)
 #         speed_limits [12, 15]: it stays in that range at every step
-#         one lane change to the left (lane 0), start 2-4 s, duration 2-3 s
+#         one lane change to the left (lane 1, +y), start 2-4 s, duration 2-3 s
 #
 # Road: 2 lanes, 3.5 m wide, both forward
 # Duration: 10.0 s at 0.5 s time steps
@@ -37,14 +37,14 @@ road:
 actors:
   - id: ego
     role: ego
-    lane: 1
+    lane: 0
     position: 0.0
     initial_speed: [20.0, 24.0]
     acceleration: [-6.0, 1.0]
 
   - id: lead
     role: npc
-    lane: 1
+    lane: 0
     position: [40.0, 60.0]
     initial_speed: [12.0, 15.0]
     speed_limits: [12.0, 15.0]

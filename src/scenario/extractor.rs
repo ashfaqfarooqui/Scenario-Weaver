@@ -85,19 +85,19 @@ mod tests {
         spec.actors[1].initial_speed = ValueOrRange::Value(9.0);
         // Two lane changes that cancel. `EnterLeadModel::validate` requires
         // the npc to declare at least one, and also requires them to *end*
-        // in the ego's lane. A single `Left` change would satisfy the first
-        // rule and violate the second: it would take the npc to lane 0 and
-        // leave it there, so the pair this test measures would never share
-        // a lane after t = 0 — the metrics it asserts on would be computed
-        // from the t = 0 sample alone.
+        // in the ego's lane. A single `Right` change would satisfy the first
+        // rule and violate the second: it would take the npc to lane 0 (on
+        // `road_fwd` the right is `-y`) and leave it there, so the pair this
+        // test measures would never share a lane after t = 0 — the metrics it
+        // asserts on would be computed from the t = 0 sample alone.
         spec.actors[1].lane_changes = vec![
             LaneChangeConfig {
-                direction: LaneChangeDirection::Left,
+                direction: LaneChangeDirection::Right,
                 start_time: ValueOrRange::Value(2.0),
                 duration: ValueOrRange::Value(3.0),
             },
             LaneChangeConfig {
-                direction: LaneChangeDirection::Right,
+                direction: LaneChangeDirection::Left,
                 start_time: ValueOrRange::Value(6.0),
                 duration: ValueOrRange::Value(3.0),
             },

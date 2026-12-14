@@ -358,9 +358,9 @@ mod tests {
                 &["exactly 2 lane_changes on the passer `npc` (out and back), found 1"],
             ),
             (
-                "left then left",
-                &|s| s.actors[1].lane_changes[1].direction = LaneChangeDirection::Left,
-                &["must go back to its lane", "(Left), not Left"],
+                "right then right",
+                &|s| s.actors[1].lane_changes[1].direction = LaneChangeDirection::Right,
+                &["must go back to its lane", "(Right), not Right"],
             ),
             (
                 // The first ends at max 3 + 2 = 5; the second starts at min 4.
@@ -394,9 +394,10 @@ mod tests {
         }
     }
 
-    /// The side is data: one skeleton for a pass on the left (`pass_spec`, the npc passes
-    /// from lane 1 through lane 0) and on the right (`pass_with_oncoming_spec`, the ego passes
-    /// from lane 0 through lane 1). The oncoming actor is traffic and is not in the formula.
+    /// The side is data: one skeleton for a pass on the right (`pass_spec`, the npc passes
+    /// from lane 1 through lane 0, at `-y` on `road_fwd`) and on the left
+    /// (`pass_with_oncoming_spec`, the ego passes from lane 0 through lane 1, at `+y`). The
+    /// oncoming actor is traffic and is not in the formula.
     #[test]
     fn test_pass_generate_ltl_fills_in_roles_and_lanes() {
         let in_lane = |actor: &str, lane: usize| {

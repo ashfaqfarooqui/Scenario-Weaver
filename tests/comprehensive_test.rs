@@ -31,14 +31,14 @@ road:
 actors:
   - id: ego
     role: ego
-    lane: 0
+    lane: 1
     position: [45.0, 55.0]
     initial_speed: [14.0, 16.0]
     acceleration: [-8.0, 3.0]
 
   - id: npc
     role: npc
-    lane: 1
+    lane: 0
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
     acceleration: [-8.0, 3.0]
@@ -58,10 +58,11 @@ num_scenarios: 1
     assert!(scenario.actors.len() >= 2, "Need at least ego + npc");
 
     let npc = scenario.get_actor("npc").expect("npc actor");
-    // NPC starts in lane 1, should eventually reach lane 0
-    assert_eq!(npc.states[0].lane(), 1, "NPC should start in lane 1");
-    let reached_lane_0 = npc.states.iter().any(|s| s.lane() == 0);
-    assert!(reached_lane_0, "NPC should eventually change to lane 0");
+    // On `road_fwd` the right of the ego is -y, the lower lane index (D1 (a)).
+    // The NPC starts in lane 0 and changes left into the ego lane 1.
+    assert_eq!(npc.states[0].lane(), 0, "NPC should start in lane 0");
+    let reached_lane_1 = npc.states.iter().any(|s| s.lane() == 1);
+    assert!(reached_lane_1, "NPC should eventually change to lane 1");
 
     println!(
         "cut_in_right: min_ttc={:?}, min_dist={:?}",
@@ -77,11 +78,12 @@ fn test_overtake_left_scenario() {
     assert!(scenario.actors.len() >= 2);
 
     let npc = scenario.get_actor("npc").expect("npc actor");
-    // The manoeuvre is two lane changes: out into lane 0, then back into lane 1.
-    let visited_lane_0 = npc.states.iter().any(|s| s.lane() == 0);
+    // The manoeuvre is two lane changes: out into lane 2, then back into lane 1. A pass on
+    // the left on `road_fwd` goes to +y, the higher lane index (D1 (a)).
+    let visited_lane_2 = npc.states.iter().any(|s| s.lane() == 2);
     assert!(
-        visited_lane_0,
-        "NPC should enter the passing lane during an overtake"
+        visited_lane_2,
+        "NPC should enter the passing lane 2 on the left of the ego during an overtake"
     );
     let returned_lane_1 = npc.states.iter().rev().take(3).any(|s| s.lane() == 1);
     assert!(
@@ -100,7 +102,7 @@ fn test_bicycle_lane_change_scenario() {
 
     assert!(scenario.actors.len() >= 2);
     let npc = scenario.get_actor("npc").expect("npc");
-    // The spec has the NPC start in lane 0 and change right into lane 1, and the
+    // The spec has the NPC start in lane 0 and change left into lane 1, and the
     // change ends at 7.5 s at the latest, inside the 10 s horizon.
     assert_eq!(npc.states[0].lane(), 0, "NPC should start in lane 0");
     assert_eq!(
@@ -170,7 +172,7 @@ actors:
     initial_speed: [12.0, 22.0]
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [1.0, 2.0]
         duration: [2.0, 3.0]
 
@@ -222,7 +224,7 @@ actors:
     initial_speed: 18.0
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [1.0, 2.0]
         duration: [2.0, 3.0]
 
@@ -279,7 +281,7 @@ actors:
     initial_speed: 15.0
     acceleration: [-1.0, 1.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [0.5, 1.0]
         duration: [1.0, 2.0]
 
@@ -324,7 +326,7 @@ actors:
     initial_speed: 15.0
     acceleration: [-8.0, 3.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [0.0, 0.0]
         duration: [0.0, 0.0]
 
@@ -364,14 +366,14 @@ road:
 actors:
   - id: ego
     role: ego
-    lane: 0
+    lane: 1
     position: [45.0, 55.0]
     initial_speed: [14.0, 16.0]
     acceleration: [-8.0, 3.0]
 
   - id: npc
     role: npc
-    lane: 1
+    lane: 0
     position: [60.0, 80.0]
     initial_speed: [12.0, 14.0]
     acceleration: [-8.0, 3.0]

@@ -4,7 +4,7 @@
 #
 # Actors:
 #   - ego: lane 1, 15-20 m/s forward, mild acceleration
-#   - npc: lane 0, 15-20 m/s forward, right lane change at 4.0-5.5s over 3-4s
+#   - npc: lane 0, 15-20 m/s forward, left lane change at 4.0-5.5s over 3-4s
 #         speed_limits [15, 20]: it stays in that range at every step
 #
 # Road: 2 lanes, 3.5m wide, all forward
@@ -12,7 +12,7 @@
 # Duration: 10.0s at 0.5s time steps
 #
 # Key Features:
-#   - NPC performs right lane change into ego's lane
+#   - NPC performs a left lane change into the ego lane, from the right of the ego
 #   - Lateral distance constraint (1.5m) set to violate mode (adversarial):
 #     at one step the pair is closer than 1.5m laterally and less than
 #     W = max(min_ttc * ego top speed, min_distance / 2) = 60m apart
@@ -48,7 +48,7 @@ actors:
     speed_limits: [15.0, 20.0]
     acceleration: [-4.0, 2.0]
     lane_changes:
-      - direction: right
+      - direction: left
         start_time: [4.0, 5.5]
         duration: [3.0, 4.0]
 

@@ -58,18 +58,19 @@ pub(crate) fn lateral_frame(graph: &LaneGraph, path: &Path) -> LateralFrame {
 }
 
 impl LateralFrame {
-    /// The change of the lane index for one lane change in `direction`. A `Right` lane change
-    /// moves the actor to the lane at the larger `d` on its path, and a `Left` lane change to
-    /// the lane at the smaller `d`. Thus `Right` is the next lane index on `road_fwd` and the
-    /// lane index before on `road_bwd`. A path with one band has no lane change, and the
-    /// change is 0.
+    /// The change of the lane index for one lane change in `direction`. `d` is positive to the
+    /// left of the path (ASAM OpenDRIVE, §8.3: `t` is positive to the left). Thus a `Left` lane
+    /// change moves the actor to the lane at the larger `d` on its path, and a `Right` lane
+    /// change to the lane at the smaller `d`. `Left` is the next lane index on `road_fwd`
+    /// (`+y`) and the lane index before on `road_bwd` (`-y`). A path with one band has no lane
+    /// change, and the change is 0.
     pub(crate) fn lane_change_delta(self, direction: LaneChangeDirection) -> i64 {
         let LateralFrame::SideBySide { step, .. } = self else {
             return 0;
         };
         let toward_larger_d = match direction {
-            LaneChangeDirection::Right => 1,
-            LaneChangeDirection::Left => -1,
+            LaneChangeDirection::Left => 1,
+            LaneChangeDirection::Right => -1,
         };
         if step > 0.0 {
             toward_larger_d

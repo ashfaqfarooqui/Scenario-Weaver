@@ -26,8 +26,8 @@ fn test_bicycle_cut_in_right_generation() {
     assert_eq!(scenario.actors.len(), 2, "Should have ego + npc");
 
     let npc = scenario.get_actor("npc").expect("npc actor");
-    // NPC starts in lane 2, should change to lane 1
-    assert_eq!(npc.states[0].lane(), 2, "NPC should start in lane 2");
+    // NPC starts in lane 0 (on the right of the ego), and changes left to lane 1
+    assert_eq!(npc.states[0].lane(), 0, "NPC should start in lane 0");
     let reached_lane_1 = npc.states.iter().any(|s| s.lane() == 1);
     assert!(reached_lane_1, "NPC should perform lane change to lane 1");
 }

@@ -4,7 +4,7 @@
 #
 # Actors:
 #   - ego: lane 1, 14-16 m/s forward, position 40-60m
-#   - npc: lane 2 (right of ego), 16-20 m/s forward, position 50-80m, cuts left into lane 1
+#   - npc: lane 0 (right of ego, -y), 16-20 m/s forward, position 50-80m, cuts left into lane 1
 #         speed_limits [16, 20]: it stays in that range at every step
 #
 # Road: 3 lanes, 3.5m wide, all forward
@@ -50,14 +50,14 @@ actors:
 
   - id: npc
     role: npc
-    lane: 2                    # right of ego
+    lane: 0                    # right of ego
     position: [50.0, 80.0]
     initial_speed: [16.0, 20.0]
     speed_limits: [16.0, 20.0]
     acceleration: [-8.0, 3.0]
 
     lane_changes:
-      - direction: left         # NPC cuts from lane 2 into lane 1 (ego's lane)
+      - direction: left         # NPC cuts from lane 0 into lane 1 (ego's lane)
         start_time: [2.5, 3.5]
         duration: [3.0, 4.0]
 
