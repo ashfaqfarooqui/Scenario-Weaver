@@ -48,7 +48,7 @@ use openscenario_rs::types::entities::EntityObjectChoice;
 use openscenario_rs::types::geometry::shapes::ShapeChoice;
 use openscenario_rs::types::scenario::story::{StoryActionChoice, StoryPrivateActionChoice};
 use scenario_weaver::dsl::types::ActorRole;
-use scenario_weaver::dsl::types::RulesSpec;
+use scenario_weaver::dsl::types::ScenarioSpec;
 use scenario_weaver::scenario::model::Scenario;
 use scenario_weaver::{export_scenario_to_svg, export_scenario_to_xodr, export_scenario_to_xosc};
 
@@ -438,8 +438,8 @@ fn check_junction_positions_on_xodr_roads(
 // .xodr: structural walk
 // ---------------------------------------------------------------------------
 
-fn xodr_for(scenario: &Scenario, label: &str) -> opendrive::core::OpenDrive {
-    let xodr = export_scenario_to_xodr(scenario, &RulesSpec::default())
+fn xodr_for(scenario: &Scenario, spec: &ScenarioSpec, label: &str) -> opendrive::core::OpenDrive {
+    let xodr = export_scenario_to_xodr(scenario, spec)
         .unwrap_or_else(|e| panic!("{label}: xodr export failed: {e}"));
     opendrive::core::OpenDrive::from_xml_str(&xodr)
         .unwrap_or_else(|e| panic!("{label}: xodr did not parse: {e}"))
@@ -508,7 +508,7 @@ fn check_xodr_structure(name: &str, doc: &opendrive::core::OpenDrive) {
 #[test]
 fn xodr_driving_lane_ids_match_lane_ids_helper() {
     for name in ["simple_bidirectional.yaml", "cut_in_left.yaml"] {
-        let scenario = common::generate_example(name);
+        let (scenario, spec) = common::generate_example_with_spec(name);
         let road = scenario.road.as_straight().expect("a straight road");
         assert!(
             road.lane_directions.len() >= 2,
@@ -516,7 +516,7 @@ fn xodr_driving_lane_ids_match_lane_ids_helper() {
             road.lane_directions
         );
 
-        let doc = xodr_for(&scenario, name);
+        let doc = xodr_for(&scenario, &spec, name);
         let lane_section = doc.road[0].lanes.lane_section.first();
 
         // Driving lane ids on the right, in document order — SW-16's
@@ -788,12 +788,12 @@ fn check_svg_viewbox_contains_actor_markers(name: &str, svg: &str) {
 fn every_example_exports_valid_artifacts() {
     let mut failures = Vec::new();
     for (name, spec) in common::solvable_examples() {
-        let (scenario, _spec) = common::generate_spec_with_spec(spec);
+        let (scenario, spec) = common::generate_spec_with_spec(spec);
         let xosc = export_scenario_to_xosc(&scenario)
             .unwrap_or_else(|e| panic!("{name}: xosc export failed: {e}"));
         let svg = export_scenario_to_svg(&scenario)
             .unwrap_or_else(|e| panic!("{name}: svg export failed: {e}"));
-        let xodr = xodr_for(&scenario, name);
+        let xodr = xodr_for(&scenario, &spec, name);
 
         if let Err(msg) = validate_against_xsd(&xosc, name) {
             failures.push(format!("{name}: xosc XSD validation: {msg}"));

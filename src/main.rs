@@ -142,8 +142,9 @@ fn main() -> Result<()> {
     }
 
     let num_scenarios = cli.num.unwrap_or(spec.num_scenarios);
-    // The XODR export reads `rules:`. `spec` moves into the generator below.
-    let rules = spec.rules.clone();
+    // The XODR export reads `rules:` and `max_velocity`. `spec` moves into the
+    // generator below.
+    let export_spec = spec.clone();
 
     tracing::info!("Generating {} scenario(s)...", num_scenarios);
 
@@ -152,11 +153,11 @@ fn main() -> Result<()> {
         vec![scenario_weaver::generate_single_scenario_from_spec(spec)?]
     } else {
         let output_dir = output.clone();
-        let callback_rules = rules.clone();
+        let callback_spec = export_spec.clone();
         let callback = |i: usize,
                         scenario: &scenario_weaver::scenario::model::Scenario|
          -> scenario_weaver::error::Result<()> {
-            write_scenario(scenario, &callback_rules, &output_dir, i, num_scenarios)
+            write_scenario(scenario, &callback_spec, &output_dir, i, num_scenarios)
                 .map_err(|e| scenario_weaver::error::ScenarioGenError::OutputWrite(e.to_string()))
         };
         // Cloned rather than moved: `spec` is needed again below (the
@@ -186,7 +187,7 @@ fn main() -> Result<()> {
 
     // Write output for single scenario (multiple scenarios written via callback)
     if num_scenarios == 1 {
-        write_scenarios(&scenarios, &rules, &output)?;
+        write_scenarios(&scenarios, &export_spec, &output)?;
     } else {
         // For multiple scenarios, print summary since files already written via callback
         tracing::info!(
@@ -213,7 +214,7 @@ fn main() -> Result<()> {
 /// Write a single scenario to a directory
 fn write_scenario(
     scenario: &scenario_weaver::scenario::model::Scenario,
-    rules: &scenario_weaver::dsl::types::RulesSpec,
+    spec: &scenario_weaver::dsl::types::ScenarioSpec,
     output_dir: &PathBuf,
     index: usize,
     total_scenarios: usize,
@@ -236,7 +237,7 @@ fn write_scenario(
     // Write XODR first so the filename is ready for the XOSC reference
     let xodr_filename = format!("{}.xodr", base);
     let xodr_path = output_dir.join(&xodr_filename);
-    let xodr_xml = scenario_weaver::export_scenario_to_xodr(scenario, rules)?;
+    let xodr_xml = scenario_weaver::export_scenario_to_xodr(scenario, spec)?;
     std::fs::write(&xodr_path, xodr_xml)?;
     tracing::debug!("Wrote XODR to: {:?}", xodr_path);
 
@@ -270,11 +271,11 @@ const WRITTEN_FORMATS: &str = "JSON+XOSC+XODR+SVG+GIF+OL";
 /// Write scenarios to a directory (handles both single and multiple scenarios)
 fn write_scenarios(
     scenarios: &[scenario_weaver::scenario::model::Scenario],
-    rules: &scenario_weaver::dsl::types::RulesSpec,
+    spec: &scenario_weaver::dsl::types::ScenarioSpec,
     output_dir: &PathBuf,
 ) -> Result<()> {
     for (i, scenario) in scenarios.iter().enumerate() {
-        write_scenario(scenario, rules, output_dir, i, scenarios.len())?;
+        write_scenario(scenario, spec, output_dir, i, scenarios.len())?;
     }
 
     tracing::info!(

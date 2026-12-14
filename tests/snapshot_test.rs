@@ -42,8 +42,6 @@ mod common;
 
 use insta::assert_snapshot;
 
-use scenario_weaver::dsl::types::RulesSpec;
-use scenario_weaver::scenario::model::Scenario;
 use scenario_weaver::{export_scenario_to_xodr, export_scenario_to_xosc};
 
 /// Build the insta settings that redact the two nondeterministic patterns
@@ -73,7 +71,7 @@ fn redacted_settings() -> insta::Settings {
 fn snapshot_example(file: &str, snapshot_name: &str) {
     let settings = redacted_settings();
     settings.bind(|| {
-        let scenario: Scenario = common::generate_example(file);
+        let (scenario, spec) = common::generate_example_with_spec(file);
 
         let json = serde_json::to_string_pretty(&scenario)
             .unwrap_or_else(|e| panic!("{file}: failed to serialize scenario to JSON: {e}"));
@@ -83,7 +81,7 @@ fn snapshot_example(file: &str, snapshot_name: &str) {
             .unwrap_or_else(|e| panic!("{file}: xosc export failed: {e}"));
         assert_snapshot!(format!("{snapshot_name}_xosc"), xosc);
 
-        let xodr = export_scenario_to_xodr(&scenario, &RulesSpec::default())
+        let xodr = export_scenario_to_xodr(&scenario, &spec)
             .unwrap_or_else(|e| panic!("{file}: xodr export failed: {e}"));
         assert_snapshot!(format!("{snapshot_name}_xodr"), xodr);
     });

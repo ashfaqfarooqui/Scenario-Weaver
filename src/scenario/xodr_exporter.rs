@@ -70,14 +70,29 @@ use vec1::{vec1, Size0Error, Vec1};
 /// `rules` is the `rules:` block of the spec that made the scenario. The sidewalk
 /// width and the fallback road length read it.
 ///
+/// `max_velocity` is the top-level `max_velocity` of the spec: the speed limit
+/// that the validator checks. When it is `Some(v)`, each road has
+/// `<speed max="v">`. When it is `None`, the limit comes from the trajectories.
+/// A straight road rounds up the fastest `|vx|` to a multiple of 5 m/s, with a
+/// floor of 30 m/s. A junction road does the same with the fastest
+/// `hypot(vx, vy)`.
+///
 /// # Errors
 /// Returns an error if XML serialization fails, or if the junction road does not
 /// compile.
-pub fn export_to_xodr(scenario: &Scenario, rules: &RulesSpec) -> Result<String> {
+pub fn export_to_xodr(
+    scenario: &Scenario,
+    rules: &RulesSpec,
+    max_velocity: Option<f64>,
+) -> Result<String> {
     let road = match &scenario.road {
         RoadSpec::Straight(road) => road,
         RoadSpec::TJunction(junction) => {
-            return export_junction(scenario, &JunctionLayout::t_junction(junction)?);
+            return export_junction(
+                scenario,
+                &JunctionLayout::t_junction(junction)?,
+                max_velocity,
+            );
         }
     };
     let (start_x, road_length) = road_geometry(scenario, rules.road_length_per_second);
@@ -119,6 +134,7 @@ pub fn export_to_xodr(scenario: &Scenario, rules: &RulesSpec) -> Result<String> 
         .flat_map(|a| a.states.iter())
         .map(|s| s.cartesian.velocity.vx.abs())
         .fold(0.0_f64, f64::max);
+    let speed_limit = speed_limit(max_velocity, max_speed);
 
     let road = Road {
         id: "0".to_string(),
@@ -127,7 +143,7 @@ pub fn export_to_xodr(scenario: &Scenario, rules: &RulesSpec) -> Result<String> 
         name: Some(scenario.scenario_type.clone()),
         rule: None,
         link: None,
-        r#type: vec![road_type(max_speed)],
+        r#type: vec![road_type(speed_limit)],
         plan_view,
         elevation_profile: None,
         lateral_profile: None,
@@ -179,15 +195,21 @@ fn to_xml(opendrive: &OpenDrive) -> Result<String> {
 ///   starts at its incoming road. Its `<laneLink>` goes from the lane of the
 ///   incoming road to lane -1.
 ///
-/// The speed limit of each road comes from the fastest speed of any actor, as
-/// on the straight road. A junction road has no sidewalk.
-fn export_junction(scenario: &Scenario, layout: &JunctionLayout) -> Result<String> {
+/// The speed limit of each road is `max_velocity` when the spec sets it. Else it
+/// comes from the fastest speed of any actor, as on the straight road. A
+/// junction road has no sidewalk.
+fn export_junction(
+    scenario: &Scenario,
+    layout: &JunctionLayout,
+    max_velocity: Option<f64>,
+) -> Result<String> {
     let max_speed = scenario
         .actors
         .iter()
         .flat_map(|a| a.states.iter())
         .map(|s| s.cartesian.velocity.vx.hypot(s.cartesian.velocity.vy))
         .fold(0.0_f64, f64::max);
+    let max_speed = speed_limit(max_velocity, max_speed);
 
     let mut opendrive = OpenDrive {
         header: header(scenario),
@@ -241,7 +263,7 @@ fn export_junction(scenario: &Scenario, layout: &JunctionLayout) -> Result<Strin
 }
 
 /// One `<road>` of a junction XODR. See [`export_junction`].
-fn junction_road(road: &JunctionRoad, max_speed: f64) -> Result<Road> {
+fn junction_road(road: &JunctionRoad, speed_limit: f64) -> Result<Road> {
     let mut s = 0.0;
     let geometry: Vec<Geometry> = road
         .reference
@@ -348,7 +370,7 @@ fn junction_road(road: &JunctionRoad, max_speed: f64) -> Result<Road> {
         name: Some(road.name.to_string()),
         rule: None,
         link: (link.predecessor.is_some() || link.successor.is_some()).then_some(link),
-        r#type: vec![road_type(max_speed)],
+        r#type: vec![road_type(speed_limit)],
         plan_view: PlanView {
             geometry,
             additional_data: AdditionalData::default(),
@@ -424,9 +446,9 @@ fn road_geometry(scenario: &Scenario, road_length_per_second: f64) -> (f64, f64)
 
     let span = (max_x - min_x).max(0.0);
     let margin = (span * 0.2).max(1.0);
-    // Never push the start past the origin for an all-forward, all-positive-x
-    // scenario — this keeps existing (non-negative) examples' geometry
-    // starting at x=0, matching prior output.
+    // The start is never after the origin: `.min(0.0)`. The margin is at least
+    // 1 m, so a scenario with an actor at x = 0 starts at `-margin`, not at
+    // x = 0. A scenario whose actors all stay at `x > margin` starts at x = 0.
     let start_x = (min_x - margin).min(0.0);
     let end_x = max_x + margin;
     let trajectory_length = end_x - start_x;
@@ -470,15 +492,18 @@ fn sidewalk_widths(scenario: &Scenario, sidewalk_width: f64) -> (f64, f64) {
     )
 }
 
-/// Build the `<type>` element carrying the road's speed limit.
+/// The speed limit of a road, in m/s.
 ///
-/// `max_speed` is the fastest speed any actor actually reaches: the
-/// longitudinal speed on the straight road, the speed on a junction. The limit
-/// is that speed rounded up to the next 5 m/s (minimum 30 m/s), so the
-/// exported limit is never lower than what the trajectories require.
-fn road_type(max_speed: f64) -> RoadType {
-    let limit = ((max_speed / 5.0).ceil() * 5.0).max(30.0);
+/// `max_velocity` is the `max_velocity` of the spec, the value that the
+/// validator checks. When it is `None`, the limit is `observed_max_speed`
+/// rounded up to the next 5 m/s (minimum 30 m/s), so the exported limit is never
+/// lower than what the trajectories require.
+fn speed_limit(max_velocity: Option<f64>, observed_max_speed: f64) -> f64 {
+    max_velocity.unwrap_or_else(|| ((observed_max_speed / 5.0).ceil() * 5.0).max(30.0))
+}
 
+/// Build the `<type>` element carrying the road's speed limit `limit` (m/s).
+fn road_type(limit: f64) -> RoadType {
     RoadType {
         speed: Some(Speed {
             max: MaxSpeed::Limit(limit),
@@ -711,7 +736,7 @@ mod tests {
     /// Parses the exported XML back with `opendrive` and returns
     /// `(road length, right driving lane ids, left driving lane ids)`.
     fn parse_driving_lanes(scenario: &Scenario) -> (f64, Vec<i64>, Vec<i64>) {
-        let xml = export_to_xodr(scenario, &RulesSpec::default()).expect("export succeeded");
+        let xml = export_to_xodr(scenario, &RulesSpec::default(), None).expect("export succeeded");
         let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
         let road = &doc.road[0];
         let section = road.lanes.lane_section.first();
@@ -796,7 +821,7 @@ mod tests {
         );
 
         // The exported geometry's x must match start_x exactly (s=0 there).
-        let xml = export_to_xodr(&scenario, &RulesSpec::default()).expect("export succeeded");
+        let xml = export_to_xodr(&scenario, &RulesSpec::default(), None).expect("export succeeded");
         let doc =
             opendrive::core::OpenDrive::from_xml_str(&xml).expect("xodr round-trips through parse");
         let geom_x = doc.road[0].plan_view.geometry[0]
@@ -842,6 +867,58 @@ mod tests {
         assert!((right_width - SIDEWALK_WIDTH).abs() < 1e-9);
     }
 
+    /// The `<speed max>` of every road is the spec's `max_velocity` when it is
+    /// set (ASAM OpenDRIVE 1.7 `t_road_type_speed`: the `max` limit of the road),
+    /// and the rounded fastest trajectory speed when it is not. The actor drives
+    /// 25 m/s, above a 22 m/s limit, as in `examples/speed_limit_violation.yaml`.
+    #[test]
+    fn test_speed_limit_is_max_velocity_or_the_trajectory_speed() {
+        use crate::dsl::types::TJunctionSpec;
+        use crate::scenario::model::{Acceleration, ActorTrajectory, Position, State, Velocity};
+
+        let straight = make_scenario(vec![1, 1], Some(100.0));
+        let junction = Scenario::new(
+            "crossing_conflict".to_string(),
+            0.1,
+            10.0,
+            RoadSpec::TJunction(TJunctionSpec {
+                lane_width: 3.5,
+                corner: 2.0,
+                arm_length: 50.0,
+            }),
+        );
+        let cases = [
+            ("straight, limit set", straight.clone(), Some(22.0), 22.0),
+            ("straight, no limit", straight, None, 30.0),
+            ("junction, limit set", junction.clone(), Some(22.0), 22.0),
+            ("junction, no limit", junction, None, 30.0),
+        ];
+        for (label, mut scenario, max_velocity, expected) in cases {
+            let mut car = ActorTrajectory::new("car".to_string(), "car".to_string());
+            car.add_state(State::new(
+                0.0,
+                Position::new(10.0, 1.75),
+                Velocity::new(25.0, 0.0),
+                Acceleration::new(0.0, 0.0),
+                0,
+            ));
+            scenario.add_actor(car);
+
+            let xml = export_to_xodr(&scenario, &RulesSpec::default(), max_velocity)
+                .expect("export succeeded");
+            let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
+            for road in &doc.road {
+                let speed = road.r#type[0].speed.as_ref().expect("a speed element");
+                assert!(
+                    matches!(speed.max, MaxSpeed::Limit(v) if (v - expected).abs() < 1e-9),
+                    "{label}: road {} has {:?}, expected {expected}",
+                    road.id,
+                    speed.max
+                );
+            }
+        }
+    }
+
     /// `rules.sidewalk_width` sets the exported sidewalk width, and
     /// `rules.road_length_per_second` sets the fallback road length.
     #[test]
@@ -852,7 +929,7 @@ mod tests {
             road_length_per_second: 20.0,
             ..RulesSpec::default()
         };
-        let xml = export_to_xodr(&scenario, &rules).expect("export succeeded");
+        let xml = export_to_xodr(&scenario, &rules, None).expect("export succeeded");
         let doc = OpenDrive::from_xml_str(&xml).expect("xodr parses");
         let road = &doc.road[0];
         let section = road.lanes.lane_section.first();

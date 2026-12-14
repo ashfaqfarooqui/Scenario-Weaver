@@ -13,7 +13,7 @@ use opendrive::core::OpenDrive;
 use opendrive::junction::contact_point::ContactPoint;
 use opendrive::road::element_type::ElementType;
 use opendrive::road::Road;
-use scenario_weaver::dsl::types::{RoadSpec, RulesSpec, TJunctionSpec};
+use scenario_weaver::dsl::types::{RoadSpec, TJunctionSpec};
 use scenario_weaver::scenario::model::{
     Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
 };
@@ -37,7 +37,10 @@ fn junction_xodr() -> OpenDrive {
             arm_length: 50.0,
         }),
     );
-    let xodr = export_scenario_to_xodr(&scenario, &RulesSpec::default()).expect("junction XODR");
+    // The exporter reads `rules:` and `max_velocity` of the spec; the road comes
+    // from the scenario above.
+    let spec = common::parse_example("crossing_left_turn_after_straight.yaml");
+    let xodr = export_scenario_to_xodr(&scenario, &spec).expect("junction XODR");
     common::artifacts::assert_valid_xodr(&xodr, "t_junction");
     OpenDrive::from_xml_str(&xodr).expect("the junction XODR parses")
 }

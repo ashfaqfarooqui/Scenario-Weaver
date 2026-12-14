@@ -420,17 +420,22 @@ pub fn export_scenario_to_gif_with_resolution(
 /// road gives three arm roads, three connecting roads (roads `"1"` to `"6"`)
 /// and one junction (junction `"100"`).
 ///
-/// Pass the `rules:` block of the spec that made the scenario (`spec.rules`).
-/// `rules.sidewalk_width` sets the floor of the sidewalk width. When the road has
-/// no `road_length`, `rules.road_length_per_second` sets the fallback length.
+/// Pass the spec that made the scenario. The exporter reads these keys of it:
+/// - `rules.sidewalk_width` sets the floor of the sidewalk width.
+/// - `rules.road_length_per_second` sets the fallback length, when the road has
+///   no `road_length`.
+/// - `max_velocity` sets `<speed max="...">` of each road. This is the limit that
+///   the validator checks. When the spec has no `max_velocity`, the limit comes
+///   from the trajectories: the fastest speed of any actor, rounded up to a
+///   multiple of 5 m/s, with a floor of 30 m/s.
 ///
 /// # Errors
 /// Returns an error if XML serialization fails.
 pub fn export_scenario_to_xodr(
     scenario: &Scenario,
-    rules: &dsl::types::RulesSpec,
+    spec: &dsl::types::ScenarioSpec,
 ) -> Result<String> {
-    scenario::export_to_xodr(scenario, rules)
+    scenario::export_to_xodr(scenario, &spec.rules, spec.max_velocity)
 }
 
 /// Export a scenario to OpenLabel 1.0.0 JSON format

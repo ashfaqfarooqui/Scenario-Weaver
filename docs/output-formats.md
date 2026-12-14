@@ -249,9 +249,8 @@ use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
-let rules = spec.rules.clone();
-let scenario = generate_single_scenario_from_spec(spec)?;
-let xodr_xml = export_scenario_to_xodr(&scenario, &rules)?;
+let scenario = generate_single_scenario_from_spec(spec.clone())?;
+let xodr_xml = export_scenario_to_xodr(&scenario, &spec)?;
 std::fs::write("scenario.xodr", xodr_xml)?;
 # Ok(())
 # }
