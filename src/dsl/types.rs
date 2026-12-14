@@ -2757,6 +2757,7 @@ impl ScenarioSpec {
                     }
                 }
             }
+            self.check_turn_radii()?;
         }
 
         // Validate bicycle params are only used with bicycle coordinate system
@@ -2776,6 +2777,54 @@ impl ScenarioSpec {
             }
         }
 
+        Ok(())
+    }
+
+    /// Reject an actor whose path has a curve that is tighter than its bicycle model can turn
+    /// (F3).
+    ///
+    /// The kinematic bicycle model turns on a radius of `R_min = L / tan(δ_max)` or more
+    /// ([`BicycleParams::min_turn_radius`]). The encoding bounds the steering relative to the
+    /// path tangent, and the curvature of the path is not part of that bound. Thus a segment
+    /// of the path with `|κ| · R_min > 1` gives an error. The parameters are the ones that the
+    /// bicycle encoder uses ([`Self::get_bicycle_params`]). On a junction path the actor stays
+    /// on the centre of the band, which is the reference line. Thus the radius of a curve is
+    /// `1 / |κ|`. Call this after the bicycle parameters are validated, and only for a spec
+    /// with `coordinate_system: bicycle`.
+    fn check_turn_radii(&self) -> Result<(), String> {
+        let graph = crate::road::lane_graph(self).map_err(|e| format!("road: {e}"))?;
+        let paths = self.scenario_type.get_model().actor_paths(self);
+        for actor in &self.actors {
+            if actor.role == ActorRole::Pedestrian {
+                continue;
+            }
+            let Some(params) = self.get_bicycle_params(actor) else {
+                continue;
+            };
+            let Some(path) = paths.get(&actor.id).and_then(|id| graph.path(id)) else {
+                continue;
+            };
+            let r_min = params.min_turn_radius();
+            let curvature = path
+                .curvature_profile()
+                .iter()
+                .map(|(_, kappa)| kappa.abs())
+                .fold(0.0, f64::max);
+            if curvature * r_min > 1.0 {
+                return Err(format!(
+                    "actor `{}` cannot drive path `{}`: the path has a curve of radius {:.2} m, \
+                     but the bicycle model of the actor cannot turn on a radius less than \
+                     {:.1} m (wheelbase {} m / tan(max_steering_angle {} rad)). Use a shorter \
+                     wheelbase or a larger max_steering_angle",
+                    actor.id,
+                    path.id,
+                    1.0 / curvature,
+                    r_min,
+                    params.wheelbase,
+                    params.max_steering_angle,
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -4249,6 +4298,52 @@ num_scenarios: 1
                 msg.contains(expected),
                 "{yaml:?}: the error must contain {expected:?}, got: {msg}"
             );
+        }
+    }
+
+    /// F3: the kinematic bicycle model cannot turn on a radius less than
+    /// `R_min = wheelbase / tan(max_steering_angle)`. A path with a curve of a smaller radius
+    /// is an invalid spec, and the parse says so before any solve. The message names the
+    /// actor, the path, the radius of the curve and `R_min`.
+    ///
+    /// The spec is the F3 reproducer: `examples/merge_right_turn_obj_from_left.yaml` with a
+    /// bicycle model of wheelbase 2.7 m. The ego drives `right_turn`. Its arc has the radius
+    /// `lane_width / 2 + corner = 3.5 / 2 + 2.0 = 3.75` m. The NPC drives `straight_sb`, which
+    /// has no curve. The rows put `R_min` far above 3.75 m, just above it and just below it.
+    #[test]
+    fn test_a_curve_tighter_than_the_turn_radius_is_an_invalid_spec() {
+        let example = include_str!("../../examples/merge_right_turn_obj_from_left.yaml");
+        // (max_steering_angle in rad, `R_min = 2.7 / tan(angle)` as the message gives it, or
+        // `None` if the ego can drive the arc)
+        let rows = [
+            // 2.7 / tan(0.05) = 53.95 m.
+            (0.05, Some("54.0")),
+            // 2.7 / tan(0.62) = 3.782 m.
+            (0.62, Some("3.8")),
+            // 2.7 / tan(0.63) = 3.703 m.
+            (0.63, None),
+        ];
+        for (angle, expected) in rows {
+            let yaml = format!(
+                "coordinate_system: bicycle\nbicycle_config: {{ default_wheelbase: 2.7, \
+                 default_max_steering_angle: {angle}, default_max_steering_rate: 0.5 }}\n{example}"
+            );
+            match (expected, crate::dsl::parser::parse_yaml(&yaml)) {
+                (None, Ok(_)) => {}
+                (Some(r_min), Err(crate::error::ScenarioGenError::InvalidSpec(message))) => {
+                    let r_min = format!("{r_min} m");
+                    for part in ["`ego`", "`right_turn`", "3.75 m", r_min.as_str()] {
+                        assert!(
+                            message.contains(part),
+                            "angle {angle}: `{part}` is not in the message: {message}"
+                        );
+                    }
+                }
+                (expected, result) => panic!(
+                    "angle {angle}: expected R_min {expected:?}, got {:?}",
+                    result.map(|_| ())
+                ),
+            }
         }
     }
 }
