@@ -11,15 +11,17 @@ use crate::scenario::model::{ActorTrajectory, Scenario, State};
 use crate::scenario::visualization_common::vehicle_heading;
 use crate::scenario::xodr_exporter::compute_road_geometry;
 use openscenario_rs::builder::actions::trajectory::TrajectoryBuilder;
+use openscenario_rs::builder::conditions::{TimeConditionBuilder, TriggerBuilder};
 use openscenario_rs::builder::init::InitActionBuilder;
 use openscenario_rs::builder::StoryboardBuilder;
 use openscenario_rs::types::basic::{Double, OSString, Value};
 use openscenario_rs::types::catalogs::locations::CatalogLocations;
 use openscenario_rs::types::entities::EntityObjectChoice;
-use openscenario_rs::types::enums::ReferenceContext;
+use openscenario_rs::types::enums::{ConditionEdge, ReferenceContext, Rule};
 use openscenario_rs::types::geometry::Center;
 use openscenario_rs::types::positions::{LanePosition, Orientation, Position};
 use openscenario_rs::types::road::RoadNetwork;
+use openscenario_rs::types::scenario::triggers::Trigger;
 use openscenario_rs::ScenarioBuilder;
 
 /// The OpenSCENARIO revision this project targets, declared explicitly.
@@ -116,7 +118,8 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
         let trajectory_action = maneuver
             .create_follow_trajectory_action()
             .with_trajectory(trajectory)
-            .following_mode_follow();
+            .following_mode_follow()
+            .with_trigger(start_at_time_zero()?);
 
         // Attach action to maneuver (detached pattern)
         trajectory_action
@@ -192,6 +195,29 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     })?;
 
     Ok(xml)
+}
+
+/// The start trigger of each trajectory event: `SimulationTime >= 0` with the edge `none`.
+///
+/// The condition is true at its first check, at t = 0, thus the trajectory starts at its first
+/// vertex. ASAM OpenSCENARIO 1.3, §7.6.4: a condition with an edge is false at its first check,
+/// thus a `rising` condition cannot start an event at t = 0. §7.6.2.4: a condition with the edge
+/// `none` is the value of its logical expression. The default trigger of the builder is `> 0`
+/// with the edge `rising`. It starts the event one step late, and in that step the `SpeedAction`
+/// of `Init` moves each entity along its lane (F11).
+fn start_at_time_zero() -> Result<Trigger> {
+    let error = |e: openscenario_rs::builder::BuilderError| {
+        crate::error::ScenarioGenError::XoscExport(format!("Failed to build start trigger: {e}"))
+    };
+    let mut condition = TimeConditionBuilder::new()
+        .time_rule(0.0, Rule::GreaterOrEqual)
+        .build()
+        .map_err(error)?;
+    condition.condition_edge = Value::Literal(ConditionEdge::None);
+    TriggerBuilder::new()
+        .add_condition(condition)
+        .build()
+        .map_err(error)
 }
 
 /// Build a trajectory from an actor's state sequence
@@ -351,8 +377,14 @@ impl RoadFrame {
 /// The `LanePosition` of a state on a junction path (D2 b).
 ///
 /// The state is at `(s, d)` on its path (`State.frenet`). The lane of the path at `s` gives
-/// the road and the lane id of the XODR (`XodrMap::lane_position`), and the offset is `d`
-/// from the centre of the lane band. The heading is the heading of the path frame.
+/// the road and the lane id of the XODR (`XodrMap::lane_position`). The heading is the heading
+/// of the path frame.
+///
+/// The offset is along `t` of the road: ASAM OpenSCENARIO 1.3 §6.3.3 puts the `t` axis of a lane
+/// to the left of the `s` axis of the road, and OpenDRIVE 1.7 §6.3 puts `+t` to the left of the
+/// reference line. `d` is positive to the left of the path. Lane -1 of a junction road runs along
+/// the reference line and lane +1 runs against it (`JunctionRoad`). Thus the offset is `d` from
+/// the centre of the lane band on lane -1, and `-d` from it on lane +1 (F16).
 ///
 /// At the join of two lanes, the lane that ends there takes the point, except at the end of
 /// the path.
@@ -375,12 +407,18 @@ fn junction_lane_position(map: &XodrMap, graph: &LaneGraph, state: &State) -> Re
         .lane_position(&band.lane, frenet.s - band.s.lo)
         .ok_or_else(|| error(format!("the XODR has no lane `{}`", band.lane)))?;
     let centre = f64::midpoint(band.d.lo, band.d.hi);
+    // `centre - d` and not `-(d - centre)`: at `d = centre` the offset is `0`, not `-0`.
+    let offset = if at.lane_id < 0 {
+        frenet.d - centre
+    } else {
+        centre - frenet.d
+    };
 
     Ok(Position::lane(LanePosition {
         road_id: OSString::literal(at.road_id),
         lane_id: OSString::literal(at.lane_id.to_string()),
         s: Double::literal(at.s),
-        offset: Some(Double::literal(frenet.d - centre)),
+        offset: Some(Double::literal(offset)),
         orientation: Some(Orientation {
             h: Some(Double::literal(frenet.heading)),
             p: None,
@@ -471,6 +509,191 @@ mod tests {
             }
         }
         values
+    }
+
+    /// The `(conditionEdge, delay, rule, value)` of each `SimulationTimeCondition` in each
+    /// `StartTrigger` of `xml`, in document order.
+    fn start_conditions(xml: &str) -> Vec<(String, f64, String, f64)> {
+        let mut reader = quick_xml::Reader::from_str(xml);
+        let mut in_start_trigger = false;
+        let mut edge_and_delay = None;
+        let mut conditions = Vec::new();
+        let attribute = |e: &quick_xml::events::BytesStart<'_>, key: &str| {
+            e.attributes()
+                .map(|a| a.expect("a well-formed attribute"))
+                .find(|a| a.key.as_ref() == key)
+                .map_or_else(|| panic!("`{key}` is missing"), |a| a.value.into_owned())
+        };
+        loop {
+            match reader.read_event().expect("the xosc is well-formed XML") {
+                quick_xml::events::Event::Eof => break,
+                quick_xml::events::Event::Start(e) if e.name().as_ref() == "StartTrigger" => {
+                    in_start_trigger = true;
+                }
+                quick_xml::events::Event::End(e) if e.name().as_ref() == "StartTrigger" => {
+                    in_start_trigger = false;
+                }
+                quick_xml::events::Event::Start(e)
+                    if in_start_trigger && e.name().as_ref() == "Condition" =>
+                {
+                    let delay = attribute(&e, "delay").parse().expect("a number");
+                    edge_and_delay = Some((attribute(&e, "conditionEdge"), delay));
+                }
+                quick_xml::events::Event::Empty(e)
+                    if in_start_trigger && e.name().as_ref() == "SimulationTimeCondition" =>
+                {
+                    let (edge, delay) = edge_and_delay.take().expect("a Condition around it");
+                    let value = attribute(&e, "value").parse().expect("a number");
+                    conditions.push((edge, delay, attribute(&e, "rule"), value));
+                }
+                _ => {}
+            }
+        }
+        conditions
+    }
+
+    /// Each trajectory event starts at the first check of its trigger, at simulation time 0.
+    /// The rules are from ASAM OpenSCENARIO 1.3:
+    /// - §7.6.4: a condition with an edge is `false` at its first check. Thus a `rising`
+    ///   condition cannot start an event at t = 0, and it never starts an event on an
+    ///   expression that is `true` from the start.
+    /// - §7.6.2.4: a condition with the edge `none` is the value of its logical expression.
+    /// - A `delay` above 0 moves the start by that time.
+    ///
+    /// Thus each condition has the edge `none` and the delay 0, and its
+    /// `SimulationTimeCondition` holds at t = 0. The default trigger of the builder
+    /// (`> 0`, `rising`) starts the event one step late (F11).
+    #[test]
+    fn test_export_to_xosc_starts_each_trajectory_at_time_zero() {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
+            num_lanes: 2,
+            lane_width: 3.5,
+            lane_directions: vec![1, 1],
+            road_length: None,
+        });
+        let mut scenario = Scenario::new("cut_in_left".to_string(), 0.5, 0.5, road);
+        for (id, y) in [("ego", 1.75), ("npc", 5.25)] {
+            let mut actor = ActorTrajectory::new(id.to_string(), id.to_string());
+            for (time, x) in [(0.0, 0.0), (0.5, 7.5)] {
+                actor.add_state(State::new(
+                    time,
+                    Position::new(x, y),
+                    Velocity::new(15.0, 0.0),
+                    Acceleration::new(0.0, 0.0),
+                    usize::from(y > 3.5),
+                ));
+            }
+            scenario.add_actor(actor);
+        }
+
+        let xml = export_to_xosc(&scenario).expect("export should succeed");
+
+        let conditions = start_conditions(&xml);
+        // One event for each actor.
+        assert_eq!(conditions.len(), 2, "xosc: {xml}");
+        for (edge, delay, rule, value) in conditions {
+            let holds_at_zero = match rule.as_str() {
+                "greaterThan" => 0.0 > value,
+                "greaterOrEqual" => 0.0 >= value,
+                "equalTo" => 0.0 == value,
+                "lessThan" => 0.0 < value,
+                "lessOrEqual" => 0.0 <= value,
+                "notEqualTo" => 0.0 != value,
+                other => panic!("`{other}` is not a rule of OpenSCENARIO 1.3"),
+            };
+            assert!(
+                edge == "none" && delay == 0.0 && holds_at_zero,
+                "the condition (edge {edge}, delay {delay}, time {rule} {value}) is false at t = 0"
+            );
+        }
+    }
+
+    /// ASAM OpenSCENARIO 1.3 §6.3.3: the `offset` of a `LanePosition` is along the `t` axis of
+    /// the lane, which points to the left of the `s` axis of the road. OpenDRIVE 1.7 §6.3: `t`
+    /// is positive to the left of the reference line. §9: lane ids ascend in `+t`, thus lane
+    /// +1 is to the left of the reference line and lane -1 to the right.
+    ///
+    /// The T-junction (`RoadNetwork::t_junction`) has `w = 3.5`, `c = 2`, `L = 50`, thus the
+    /// arm lanes end at `e = w + c = 5.5` from the centre. In the XODR, lane -1 of each arm
+    /// runs along the reference line and lane +1 runs against it; the reference line is the
+    /// line between the two lanes (`JunctionRoad`). Each actor is `d = 0.5` to the left of
+    /// its path, at `s = 10` on the first lane of the path.
+    ///
+    /// - `straight_nb` starts on `south_in`: `x = w/2`, to the north. The south arm (road 2)
+    ///   has its reference line on `x = 0`, to the north, thus `t = -x`, and its lane -1 has
+    ///   its centre at `t = -w/2`. To the left of a north-bound actor is `-x`: the actor is at
+    ///   `x = w/2 - 0.5`, thus `t = -w/2 + 0.5` and the offset is `+0.5`.
+    /// - `straight_sb` starts on `north_in`: `x = -w/2`, to the south. The north arm (road 3)
+    ///   has its reference line on `x = 0`, to the north (along `north_out`), thus `t = -x`,
+    ///   and its lane +1 has its centre at `t = +w/2`. To the left of a south-bound actor is
+    ///   `+x`: the actor is at `x = -w/2 + 0.5`, thus `t = w/2 - 0.5` and the offset is `-0.5`.
+    #[test]
+    fn test_junction_lane_position_offset_is_along_the_t_axis_of_the_road() {
+        use crate::dsl::types::TJunctionSpec;
+        use crate::scenario::model::FrenetState;
+        use std::f64::consts::FRAC_PI_2;
+        let (w, edge, arm) = (3.5, 5.5, 50.0);
+        let (s, d) = (10.0, 0.5);
+        // (path, world (x, y) at `s`, heading, (road id, lane id, offset))
+        let rows = [
+            (
+                "straight_nb",
+                (w / 2.0 - d, -edge - arm + s),
+                FRAC_PI_2,
+                (2.0, -1.0, 0.5),
+            ),
+            (
+                "straight_sb",
+                (-w / 2.0 + d, edge + arm - s),
+                -FRAC_PI_2,
+                (3.0, 1.0, -0.5),
+            ),
+        ];
+        for (path, (x, y), heading, (road_id, lane_id, offset)) in rows {
+            let road = crate::dsl::types::RoadSpec::TJunction(TJunctionSpec {
+                lane_width: w,
+                corner: 2.0,
+                arm_length: arm,
+            });
+            let mut scenario = Scenario::new("crossing_conflict".to_string(), 0.1, 0.1, road);
+            let mut actor = ActorTrajectory::new("ego".to_string(), "ego".to_string());
+            let along = (heading.cos(), heading.sin());
+            for (time, ds) in [(0.0, 0.0), (0.1, 1.0)] {
+                let mut state = State::new(
+                    time,
+                    Position::new(x + ds * along.0, y + ds * along.1),
+                    Velocity::new(10.0 * along.0, 10.0 * along.1),
+                    Acceleration::new(0.0, 0.0),
+                    0,
+                );
+                state.frenet = Some(FrenetState {
+                    path: path.to_string(),
+                    s: s + ds,
+                    d,
+                    s_dot: 10.0,
+                    d_dot: 0.0,
+                    s_ddot: 0.0,
+                    d_ddot: 0.0,
+                    heading,
+                });
+                actor.add_state(state);
+            }
+            scenario.add_actor(actor);
+
+            let xml = export_to_xosc(&scenario).expect("export should succeed");
+
+            // The init teleport and two trajectory vertices.
+            for (attr, expected) in [("roadId", road_id), ("laneId", lane_id), ("offset", offset)] {
+                let values = attribute_values(&xml, "LanePosition", attr);
+                assert_eq!(values.len(), 3, "path `{path}`: xosc: {xml}");
+                for value in values {
+                    assert!(
+                        (value - expected).abs() < 1e-9,
+                        "path `{path}`: LanePosition/@{attr} is {value}, must be {expected}"
+                    );
+                }
+            }
+        }
     }
 
     /// The `Orientation/@h` of the init teleport and of each trajectory vertex is the heading of
