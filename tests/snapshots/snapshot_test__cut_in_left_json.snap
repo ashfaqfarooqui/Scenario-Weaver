@@ -31,26 +31,26 @@ expression: json
           "time": 0.0,
           "cartesian": {
             "position": {
-              "x": 48.472625,
-              "y": 5.25
+              "x": 0.0,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0,
+              "vx": 15.41,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": -8.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 48.472625,
-            "d": 5.25,
-            "s_dot": 16.0,
+            "s": 0.0,
+            "d": 1.75,
+            "s_dot": 15.41,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": -8.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -59,24 +59,24 @@ expression: json
           "time": 0.1,
           "cartesian": {
             "position": {
-              "x": 50.087625,
-              "y": 5.25
+              "x": 1.501,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.3,
+              "vx": 14.61,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 50.087625,
-            "d": 5.25,
-            "s_dot": 16.3,
+            "s": 1.501,
+            "d": 1.75,
+            "s_dot": 14.61,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -87,24 +87,24 @@ expression: json
           "time": 0.2,
           "cartesian": {
             "position": {
-              "x": 51.732625,
-              "y": 5.25
+              "x": 2.977,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.6,
+              "vx": 14.91,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 51.732625,
-            "d": 5.25,
-            "s_dot": 16.6,
+            "s": 2.977,
+            "d": 1.75,
+            "s_dot": 14.91,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -115,24 +115,24 @@ expression: json
           "time": 0.30000000000000004,
           "cartesian": {
             "position": {
-              "x": 53.407625,
-              "y": 5.25
+              "x": 4.483,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.9,
+              "vx": 15.21,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 53.407625,
-            "d": 5.25,
-            "s_dot": 16.9,
+            "s": 4.483,
+            "d": 1.75,
+            "s_dot": 15.21,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -143,24 +143,24 @@ expression: json
           "time": 0.4,
           "cartesian": {
             "position": {
-              "x": 55.112625,
-              "y": 5.25
+              "x": 6.019,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.2,
+              "vx": 15.51,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 55.112625,
-            "d": 5.25,
-            "s_dot": 17.2,
+            "s": 6.019,
+            "d": 1.75,
+            "s_dot": 15.51,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -171,24 +171,24 @@ expression: json
           "time": 0.5,
           "cartesian": {
             "position": {
-              "x": 56.847625,
-              "y": 5.25
+              "x": 7.585,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.5,
+              "vx": 15.81,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 56.847625,
-            "d": 5.25,
-            "s_dot": 17.5,
+            "s": 7.585,
+            "d": 1.75,
+            "s_dot": 15.81,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -199,24 +199,24 @@ expression: json
           "time": 0.6000000000000001,
           "cartesian": {
             "position": {
-              "x": 58.612625,
-              "y": 5.25
+              "x": 9.181,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.8,
+              "vx": 16.11,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 58.612625,
-            "d": 5.25,
-            "s_dot": 17.8,
+            "s": 9.181,
+            "d": 1.75,
+            "s_dot": 16.11,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -227,24 +227,24 @@ expression: json
           "time": 0.7000000000000001,
           "cartesian": {
             "position": {
-              "x": 60.407625,
-              "y": 5.25
+              "x": 10.807,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.1,
+              "vx": 16.41,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 60.407625,
-            "d": 5.25,
-            "s_dot": 18.1,
+            "s": 10.807,
+            "d": 1.75,
+            "s_dot": 16.41,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -255,24 +255,24 @@ expression: json
           "time": 0.8,
           "cartesian": {
             "position": {
-              "x": 62.232625,
-              "y": 5.25
+              "x": 12.463,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.4,
+              "vx": 16.71,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 3.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 62.232625,
-            "d": 5.25,
-            "s_dot": 18.4,
+            "s": 12.463,
+            "d": 1.75,
+            "s_dot": 16.71,
             "d_dot": 0.0,
             "s_ddot": 3.0,
             "d_ddot": 0.0,
@@ -283,26 +283,26 @@ expression: json
           "time": 0.9,
           "cartesian": {
             "position": {
-              "x": 64.087625,
-              "y": 5.25
+              "x": 14.149,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.7,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 64.087625,
-            "d": 5.25,
-            "s_dot": 18.7,
+            "s": 14.149,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -311,26 +311,26 @@ expression: json
           "time": 1.0,
           "cartesian": {
             "position": {
-              "x": 65.972625,
-              "y": 5.25
+              "x": 15.85,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.0,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 65.972625,
-            "d": 5.25,
-            "s_dot": 19.0,
+            "s": 15.85,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -339,26 +339,26 @@ expression: json
           "time": 1.1,
           "cartesian": {
             "position": {
-              "x": 67.887625,
-              "y": 5.25
+              "x": 17.551,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.3,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 67.887625,
-            "d": 5.25,
-            "s_dot": 19.3,
+            "s": 17.551,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -367,26 +367,26 @@ expression: json
           "time": 1.2000000000000002,
           "cartesian": {
             "position": {
-              "x": 69.832625,
-              "y": 5.25
+              "x": 19.252,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.6,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 69.832625,
-            "d": 5.25,
-            "s_dot": 19.6,
+            "s": 19.252,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -395,26 +395,26 @@ expression: json
           "time": 1.3,
           "cartesian": {
             "position": {
-              "x": 71.807625,
-              "y": 5.25
+              "x": 20.953,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.9,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 71.807625,
-            "d": 5.25,
-            "s_dot": 19.9,
+            "s": 20.953,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -423,26 +423,26 @@ expression: json
           "time": 1.4000000000000001,
           "cartesian": {
             "position": {
-              "x": 73.812625,
-              "y": 5.25
+              "x": 22.654,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.2,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 73.812625,
-            "d": 5.25,
-            "s_dot": 20.2,
+            "s": 22.654,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -451,26 +451,26 @@ expression: json
           "time": 1.5,
           "cartesian": {
             "position": {
-              "x": 75.847625,
-              "y": 5.25
+              "x": 24.355,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.5,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 75.847625,
-            "d": 5.25,
-            "s_dot": 20.5,
+            "s": 24.355,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -479,26 +479,26 @@ expression: json
           "time": 1.6,
           "cartesian": {
             "position": {
-              "x": 77.912625,
-              "y": 5.25
+              "x": 26.056,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.8,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 77.912625,
-            "d": 5.25,
-            "s_dot": 20.8,
+            "s": 26.056,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -507,26 +507,26 @@ expression: json
           "time": 1.7000000000000002,
           "cartesian": {
             "position": {
-              "x": 80.007625,
-              "y": 5.25
+              "x": 27.757,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 21.1,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 80.007625,
-            "d": 5.25,
-            "s_dot": 21.1,
+            "s": 27.757,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -535,26 +535,26 @@ expression: json
           "time": 1.8,
           "cartesian": {
             "position": {
-              "x": 82.132625,
-              "y": 5.25
+              "x": 29.458,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 21.4,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 82.132625,
-            "d": 5.25,
-            "s_dot": 21.4,
+            "s": 29.458,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -563,26 +563,26 @@ expression: json
           "time": 1.9000000000000001,
           "cartesian": {
             "position": {
-              "x": 84.287625,
-              "y": 5.25
+              "x": 31.159,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 21.7,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 84.287625,
-            "d": 5.25,
-            "s_dot": 21.7,
+            "s": 31.159,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -591,26 +591,26 @@ expression: json
           "time": 2.0,
           "cartesian": {
             "position": {
-              "x": 86.472625,
-              "y": 5.25
+              "x": 32.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 22.0,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 86.472625,
-            "d": 5.25,
-            "s_dot": 22.0,
+            "s": 32.86,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -619,26 +619,26 @@ expression: json
           "time": 2.1,
           "cartesian": {
             "position": {
-              "x": 88.687625,
-              "y": 5.25
+              "x": 34.561,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 22.3,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 88.687625,
-            "d": 5.25,
-            "s_dot": 22.3,
+            "s": 34.561,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -647,26 +647,26 @@ expression: json
           "time": 2.2,
           "cartesian": {
             "position": {
-              "x": 90.932625,
-              "y": 5.25
+              "x": 36.262,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 22.6,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 90.932625,
-            "d": 5.25,
-            "s_dot": 22.6,
+            "s": 36.262,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -675,26 +675,26 @@ expression: json
           "time": 2.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 93.207625,
-              "y": 5.25
+              "x": 37.963,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 22.9,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 93.207625,
-            "d": 5.25,
-            "s_dot": 22.9,
+            "s": 37.963,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -703,26 +703,26 @@ expression: json
           "time": 2.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 95.512625,
-              "y": 5.25
+              "x": 39.664,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 23.2,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 95.512625,
-            "d": 5.25,
-            "s_dot": 23.2,
+            "s": 39.664,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -731,26 +731,26 @@ expression: json
           "time": 2.5,
           "cartesian": {
             "position": {
-              "x": 97.847625,
-              "y": 5.25
+              "x": 41.365,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 23.5,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 97.847625,
-            "d": 5.25,
-            "s_dot": 23.5,
+            "s": 41.365,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -759,26 +759,26 @@ expression: json
           "time": 2.6,
           "cartesian": {
             "position": {
-              "x": 100.212625,
-              "y": 5.25
+              "x": 43.066,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 23.8,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 100.212625,
-            "d": 5.25,
-            "s_dot": 23.8,
+            "s": 43.066,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -787,26 +787,26 @@ expression: json
           "time": 2.7,
           "cartesian": {
             "position": {
-              "x": 102.607625,
-              "y": 5.25
+              "x": 44.767,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 24.1,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 102.607625,
-            "d": 5.25,
-            "s_dot": 24.1,
+            "s": 44.767,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -815,26 +815,26 @@ expression: json
           "time": 2.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 105.032625,
-              "y": 5.25
+              "x": 46.468,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 24.4,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 105.032625,
-            "d": 5.25,
-            "s_dot": 24.4,
+            "s": 46.468,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -843,26 +843,26 @@ expression: json
           "time": 2.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 107.487625,
-              "y": 5.25
+              "x": 48.169,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 24.7,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 107.487625,
-            "d": 5.25,
-            "s_dot": 24.7,
+            "s": 48.169,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -871,26 +871,26 @@ expression: json
           "time": 3.0,
           "cartesian": {
             "position": {
-              "x": 109.972625,
-              "y": 5.25
+              "x": 49.87,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 25.0,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 109.972625,
-            "d": 5.25,
-            "s_dot": 25.0,
+            "s": 49.87,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -899,26 +899,26 @@ expression: json
           "time": 3.1,
           "cartesian": {
             "position": {
-              "x": 112.487625,
-              "y": 5.25
+              "x": 51.571,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 25.3,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 112.487625,
-            "d": 5.25,
-            "s_dot": 25.3,
+            "s": 51.571,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -927,26 +927,26 @@ expression: json
           "time": 3.2,
           "cartesian": {
             "position": {
-              "x": 115.032625,
-              "y": 5.25
+              "x": 53.272,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 25.6,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 115.032625,
-            "d": 5.25,
-            "s_dot": 25.6,
+            "s": 53.272,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -955,26 +955,26 @@ expression: json
           "time": 3.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 117.607625,
-              "y": 5.25
+              "x": 54.973,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 25.9,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 117.607625,
-            "d": 5.25,
-            "s_dot": 25.9,
+            "s": 54.973,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -983,26 +983,26 @@ expression: json
           "time": 3.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 120.212625,
-              "y": 5.25
+              "x": 56.674,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 26.2,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 120.212625,
-            "d": 5.25,
-            "s_dot": 26.2,
+            "s": 56.674,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1011,26 +1011,26 @@ expression: json
           "time": 3.5,
           "cartesian": {
             "position": {
-              "x": 122.847625,
-              "y": 5.25
+              "x": 58.375,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 26.5,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 122.847625,
-            "d": 5.25,
-            "s_dot": 26.5,
+            "s": 58.375,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1039,26 +1039,26 @@ expression: json
           "time": 3.6,
           "cartesian": {
             "position": {
-              "x": 125.457625,
-              "y": 5.25
+              "x": 60.076,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 25.7,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 125.457625,
-            "d": 5.25,
-            "s_dot": 25.7,
+            "s": 60.076,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1067,26 +1067,26 @@ expression: json
           "time": 3.7,
           "cartesian": {
             "position": {
-              "x": 127.987625,
-              "y": 5.25
+              "x": 61.777,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 24.9,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 127.987625,
-            "d": 5.25,
-            "s_dot": 24.9,
+            "s": 61.777,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1095,26 +1095,26 @@ expression: json
           "time": 3.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 130.437625,
-              "y": 5.25
+              "x": 63.478,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 24.1,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 130.437625,
-            "d": 5.25,
-            "s_dot": 24.1,
+            "s": 63.478,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1123,26 +1123,26 @@ expression: json
           "time": 3.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 132.807625,
-              "y": 5.25
+              "x": 65.179,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 23.3,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 132.807625,
-            "d": 5.25,
-            "s_dot": 23.3,
+            "s": 65.179,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1151,26 +1151,26 @@ expression: json
           "time": 4.0,
           "cartesian": {
             "position": {
-              "x": 135.097625,
-              "y": 5.25
+              "x": 66.88,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 22.5,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 135.097625,
-            "d": 5.25,
-            "s_dot": 22.5,
+            "s": 66.88,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1179,26 +1179,26 @@ expression: json
           "time": 4.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 137.307625,
-              "y": 5.25
+              "x": 68.581,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 21.7,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 137.307625,
-            "d": 5.25,
-            "s_dot": 21.7,
+            "s": 68.581,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1207,26 +1207,26 @@ expression: json
           "time": 4.2,
           "cartesian": {
             "position": {
-              "x": 139.437625,
-              "y": 5.25
+              "x": 70.282,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.9,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 139.437625,
-            "d": 5.25,
-            "s_dot": 20.9,
+            "s": 70.282,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1235,26 +1235,26 @@ expression: json
           "time": 4.3,
           "cartesian": {
             "position": {
-              "x": 141.487625,
-              "y": 5.25
+              "x": 71.983,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.1,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 141.487625,
-            "d": 5.25,
-            "s_dot": 20.1,
+            "s": 71.983,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1263,26 +1263,26 @@ expression: json
           "time": 4.4,
           "cartesian": {
             "position": {
-              "x": 143.457625,
-              "y": 5.25
+              "x": 73.684,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.3,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 143.457625,
-            "d": 5.25,
-            "s_dot": 19.3,
+            "s": 73.684,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1291,26 +1291,26 @@ expression: json
           "time": 4.5,
           "cartesian": {
             "position": {
-              "x": 145.347625,
-              "y": 5.25
+              "x": 75.385,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.5,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 145.347625,
-            "d": 5.25,
-            "s_dot": 18.5,
+            "s": 75.385,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1319,26 +1319,26 @@ expression: json
           "time": 4.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 147.157625,
-              "y": 5.25
+              "x": 77.086,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.7,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 147.157625,
-            "d": 5.25,
-            "s_dot": 17.7,
+            "s": 77.086,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1347,26 +1347,26 @@ expression: json
           "time": 4.7,
           "cartesian": {
             "position": {
-              "x": 148.887625,
-              "y": 5.25
+              "x": 78.787,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.9,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 148.887625,
-            "d": 5.25,
-            "s_dot": 16.9,
+            "s": 78.787,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1375,26 +1375,26 @@ expression: json
           "time": 4.800000000000001,
           "cartesian": {
             "position": {
-              "x": 150.537625,
-              "y": 5.25
+              "x": 80.488,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.1,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -0.675,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 150.537625,
-            "d": 5.25,
-            "s_dot": 16.1,
+            "s": 80.488,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -0.675,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1403,24 +1403,24 @@ expression: json
           "time": 4.9,
           "cartesian": {
             "position": {
-              "x": 152.14425,
-              "y": 5.25
+              "x": 82.189,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 152.14425,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 82.189,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1431,24 +1431,24 @@ expression: json
           "time": 5.0,
           "cartesian": {
             "position": {
-              "x": 153.7475,
-              "y": 5.25
+              "x": 83.89,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 153.7475,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 83.89,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1459,24 +1459,24 @@ expression: json
           "time": 5.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 155.35075,
-              "y": 5.25
+              "x": 85.591,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 155.35075,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 85.591,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1487,24 +1487,24 @@ expression: json
           "time": 5.2,
           "cartesian": {
             "position": {
-              "x": 156.954,
-              "y": 5.25
+              "x": 87.292,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 156.954,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 87.292,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1515,24 +1515,24 @@ expression: json
           "time": 5.300000000000001,
           "cartesian": {
             "position": {
-              "x": 158.55725,
-              "y": 5.25
+              "x": 88.993,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 158.55725,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 88.993,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1543,24 +1543,24 @@ expression: json
           "time": 5.4,
           "cartesian": {
             "position": {
-              "x": 160.1605,
-              "y": 5.25
+              "x": 90.694,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 160.1605,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 90.694,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1571,24 +1571,24 @@ expression: json
           "time": 5.5,
           "cartesian": {
             "position": {
-              "x": 161.76375,
-              "y": 5.25
+              "x": 92.395,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 161.76375,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 92.395,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1599,24 +1599,24 @@ expression: json
           "time": 5.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 163.367,
-              "y": 5.25
+              "x": 94.096,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 163.367,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 94.096,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -1627,26 +1627,26 @@ expression: json
           "time": 5.7,
           "cartesian": {
             "position": {
-              "x": 164.97025,
-              "y": 5.25
+              "x": 95.797,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 164.97025,
-            "d": 5.25,
-            "s_dot": 16.0325,
+            "s": 95.797,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1655,26 +1655,26 @@ expression: json
           "time": 5.800000000000001,
           "cartesian": {
             "position": {
-              "x": 166.5885,
-              "y": 5.25
+              "x": 97.498,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.3325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 166.5885,
-            "d": 5.25,
-            "s_dot": 16.3325,
+            "s": 97.498,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1683,26 +1683,26 @@ expression: json
           "time": 5.9,
           "cartesian": {
             "position": {
-              "x": 168.23675,
-              "y": 5.25
+              "x": 99.199,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.6325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 168.23675,
-            "d": 5.25,
-            "s_dot": 16.6325,
+            "s": 99.199,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1711,26 +1711,26 @@ expression: json
           "time": 6.0,
           "cartesian": {
             "position": {
-              "x": 169.915,
-              "y": 5.25
+              "x": 100.9,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.9325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 169.915,
-            "d": 5.25,
-            "s_dot": 16.9325,
+            "s": 100.9,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1739,26 +1739,26 @@ expression: json
           "time": 6.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 171.62325,
-              "y": 5.25
+              "x": 102.601,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.2325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 171.62325,
-            "d": 5.25,
-            "s_dot": 17.2325,
+            "s": 102.601,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1767,26 +1767,26 @@ expression: json
           "time": 6.2,
           "cartesian": {
             "position": {
-              "x": 173.3615,
-              "y": 5.25
+              "x": 104.302,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.5325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 173.3615,
-            "d": 5.25,
-            "s_dot": 17.5325,
+            "s": 104.302,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1795,26 +1795,26 @@ expression: json
           "time": 6.300000000000001,
           "cartesian": {
             "position": {
-              "x": 175.12975,
-              "y": 5.25
+              "x": 106.003,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.8325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 175.12975,
-            "d": 5.25,
-            "s_dot": 17.8325,
+            "s": 106.003,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1823,26 +1823,26 @@ expression: json
           "time": 6.4,
           "cartesian": {
             "position": {
-              "x": 176.928,
-              "y": 5.25
+              "x": 107.704,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.1325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 176.928,
-            "d": 5.25,
-            "s_dot": 18.1325,
+            "s": 107.704,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1851,26 +1851,26 @@ expression: json
           "time": 6.5,
           "cartesian": {
             "position": {
-              "x": 178.75625,
-              "y": 5.25
+              "x": 109.405,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.4325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 178.75625,
-            "d": 5.25,
-            "s_dot": 18.4325,
+            "s": 109.405,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1879,26 +1879,26 @@ expression: json
           "time": 6.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 180.6145,
-              "y": 5.25
+              "x": 111.106,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.7325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 180.6145,
-            "d": 5.25,
-            "s_dot": 18.7325,
+            "s": 111.106,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1907,26 +1907,26 @@ expression: json
           "time": 6.7,
           "cartesian": {
             "position": {
-              "x": 182.50275,
-              "y": 5.25
+              "x": 112.807,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 182.50275,
-            "d": 5.25,
-            "s_dot": 19.0325,
+            "s": 112.807,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1935,26 +1935,26 @@ expression: json
           "time": 6.800000000000001,
           "cartesian": {
             "position": {
-              "x": 184.421,
-              "y": 5.25
+              "x": 114.508,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.3325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 184.421,
-            "d": 5.25,
-            "s_dot": 19.3325,
+            "s": 114.508,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1963,26 +1963,26 @@ expression: json
           "time": 6.9,
           "cartesian": {
             "position": {
-              "x": 186.36925,
-              "y": 5.25
+              "x": 116.209,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.6325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 186.36925,
-            "d": 5.25,
-            "s_dot": 19.6325,
+            "s": 116.209,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -1991,26 +1991,26 @@ expression: json
           "time": 7.0,
           "cartesian": {
             "position": {
-              "x": 188.3475,
-              "y": 5.25
+              "x": 117.91,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.9325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 188.3475,
-            "d": 5.25,
-            "s_dot": 19.9325,
+            "s": 117.91,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2019,26 +2019,26 @@ expression: json
           "time": 7.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 190.35575,
-              "y": 5.25
+              "x": 119.611,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.2325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 190.35575,
-            "d": 5.25,
-            "s_dot": 20.2325,
+            "s": 119.611,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2047,26 +2047,26 @@ expression: json
           "time": 7.2,
           "cartesian": {
             "position": {
-              "x": 192.394,
-              "y": 5.25
+              "x": 121.312,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.5325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 192.394,
-            "d": 5.25,
-            "s_dot": 20.5325,
+            "s": 121.312,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2075,26 +2075,26 @@ expression: json
           "time": 7.300000000000001,
           "cartesian": {
             "position": {
-              "x": 194.46225,
-              "y": 5.25
+              "x": 123.013,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.8325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 194.46225,
-            "d": 5.25,
-            "s_dot": 20.8325,
+            "s": 123.013,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2103,26 +2103,26 @@ expression: json
           "time": 7.4,
           "cartesian": {
             "position": {
-              "x": 196.5605,
-              "y": 5.25
+              "x": 124.714,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 21.1325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 196.5605,
-            "d": 5.25,
-            "s_dot": 21.1325,
+            "s": 124.714,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2131,26 +2131,26 @@ expression: json
           "time": 7.5,
           "cartesian": {
             "position": {
-              "x": 198.63375,
-              "y": 5.25
+              "x": 126.415,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.3325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 198.63375,
-            "d": 5.25,
-            "s_dot": 20.3325,
+            "s": 126.415,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2159,24 +2159,24 @@ expression: json
           "time": 7.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 200.652,
-              "y": 5.25
+              "x": 128.116,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 200.652,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 128.116,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2187,24 +2187,24 @@ expression: json
           "time": 7.7,
           "cartesian": {
             "position": {
-              "x": 202.65525,
-              "y": 5.25
+              "x": 129.817,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 202.65525,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 129.817,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2215,24 +2215,24 @@ expression: json
           "time": 7.800000000000001,
           "cartesian": {
             "position": {
-              "x": 204.6585,
-              "y": 5.25
+              "x": 131.518,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 204.6585,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 131.518,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2243,24 +2243,24 @@ expression: json
           "time": 7.9,
           "cartesian": {
             "position": {
-              "x": 206.66175,
-              "y": 5.25
+              "x": 133.219,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 206.66175,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 133.219,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2271,24 +2271,24 @@ expression: json
           "time": 8.0,
           "cartesian": {
             "position": {
-              "x": 208.665,
-              "y": 5.25
+              "x": 134.92,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 208.665,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 134.92,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2299,24 +2299,24 @@ expression: json
           "time": 8.1,
           "cartesian": {
             "position": {
-              "x": 210.66825,
-              "y": 5.25
+              "x": 136.621,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 210.66825,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 136.621,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2327,24 +2327,24 @@ expression: json
           "time": 8.200000000000001,
           "cartesian": {
             "position": {
-              "x": 212.6715,
-              "y": 5.25
+              "x": 138.322,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 212.6715,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 138.322,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2355,24 +2355,24 @@ expression: json
           "time": 8.3,
           "cartesian": {
             "position": {
-              "x": 214.67475,
-              "y": 5.25
+              "x": 140.023,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 214.67475,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 140.023,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2383,24 +2383,24 @@ expression: json
           "time": 8.4,
           "cartesian": {
             "position": {
-              "x": 216.678,
-              "y": 5.25
+              "x": 141.724,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 216.678,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 141.724,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2411,24 +2411,24 @@ expression: json
           "time": 8.5,
           "cartesian": {
             "position": {
-              "x": 218.68125,
-              "y": 5.25
+              "x": 143.425,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 218.68125,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 143.425,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2439,24 +2439,24 @@ expression: json
           "time": 8.6,
           "cartesian": {
             "position": {
-              "x": 220.6845,
-              "y": 5.25
+              "x": 145.126,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 220.6845,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 145.126,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2467,24 +2467,24 @@ expression: json
           "time": 8.700000000000001,
           "cartesian": {
             "position": {
-              "x": 222.68775,
-              "y": 5.25
+              "x": 146.827,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 222.68775,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 146.827,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2495,24 +2495,24 @@ expression: json
           "time": 8.8,
           "cartesian": {
             "position": {
-              "x": 224.691,
-              "y": 5.25
+              "x": 148.528,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 224.691,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 148.528,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2523,24 +2523,24 @@ expression: json
           "time": 8.9,
           "cartesian": {
             "position": {
-              "x": 226.69425,
-              "y": 5.25
+              "x": 150.229,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 226.69425,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 150.229,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2551,24 +2551,24 @@ expression: json
           "time": 9.0,
           "cartesian": {
             "position": {
-              "x": 228.6975,
-              "y": 5.25
+              "x": 151.93,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 228.6975,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 151.93,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2579,24 +2579,24 @@ expression: json
           "time": 9.1,
           "cartesian": {
             "position": {
-              "x": 230.70075,
-              "y": 5.25
+              "x": 153.631,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 230.70075,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 153.631,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2607,24 +2607,24 @@ expression: json
           "time": 9.200000000000001,
           "cartesian": {
             "position": {
-              "x": 232.704,
-              "y": 5.25
+              "x": 155.332,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 232.704,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 155.332,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2635,24 +2635,24 @@ expression: json
           "time": 9.3,
           "cartesian": {
             "position": {
-              "x": 234.70725,
-              "y": 5.25
+              "x": 157.033,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 234.70725,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 157.033,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2663,24 +2663,24 @@ expression: json
           "time": 9.4,
           "cartesian": {
             "position": {
-              "x": 236.7105,
-              "y": 5.25
+              "x": 158.734,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 236.7105,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 158.734,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2691,26 +2691,26 @@ expression: json
           "time": 9.5,
           "cartesian": {
             "position": {
-              "x": 238.71375,
-              "y": 5.25
+              "x": 160.435,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 238.71375,
-            "d": 5.25,
-            "s_dot": 20.0325,
+            "s": 160.435,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2719,26 +2719,26 @@ expression: json
           "time": 9.600000000000001,
           "cartesian": {
             "position": {
-              "x": 240.677,
-              "y": 5.25
+              "x": 162.136,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.2325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 240.677,
-            "d": 5.25,
-            "s_dot": 19.2325,
+            "s": 162.136,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2747,26 +2747,26 @@ expression: json
           "time": 9.700000000000001,
           "cartesian": {
             "position": {
-              "x": 242.56025,
-              "y": 5.25
+              "x": 163.837,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.4325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 242.56025,
-            "d": 5.25,
-            "s_dot": 18.4325,
+            "s": 163.837,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2775,26 +2775,26 @@ expression: json
           "time": 9.8,
           "cartesian": {
             "position": {
-              "x": 244.3635,
-              "y": 5.25
+              "x": 165.538,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.6325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 244.3635,
-            "d": 5.25,
-            "s_dot": 17.6325,
+            "s": 165.538,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2803,26 +2803,26 @@ expression: json
           "time": 9.9,
           "cartesian": {
             "position": {
-              "x": 246.14175,
-              "y": 5.25
+              "x": 167.239,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.9325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 246.14175,
-            "d": 5.25,
-            "s_dot": 17.9325,
+            "s": 167.239,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -2831,24 +2831,24 @@ expression: json
           "time": 10.0,
           "cartesian": {
             "position": {
-              "x": 247.95,
-              "y": 5.25
+              "x": 168.94,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.2325,
+              "vx": 17.01,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 247.95,
-            "d": 5.25,
-            "s_dot": 18.2325,
+            "s": 168.94,
+            "d": 1.75,
+            "s_dot": 17.01,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -2870,8 +2870,8 @@ expression: json
           "time": 0.0,
           "cartesian": {
             "position": {
-              "x": 80.0,
-              "y": 1.75
+              "x": 20.0,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -2881,12 +2881,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 80.0,
-            "d": 1.75,
+            "s": 20.0,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -2898,8 +2898,8 @@ expression: json
           "time": 0.1,
           "cartesian": {
             "position": {
-              "x": 81.6,
-              "y": 1.75
+              "x": 21.6,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -2909,12 +2909,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 81.6,
-            "d": 1.75,
+            "s": 21.6,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -2926,8 +2926,8 @@ expression: json
           "time": 0.2,
           "cartesian": {
             "position": {
-              "x": 83.2,
-              "y": 1.75
+              "x": 23.2,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -2937,12 +2937,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 83.2,
-            "d": 1.75,
+            "s": 23.2,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -2954,8 +2954,8 @@ expression: json
           "time": 0.30000000000000004,
           "cartesian": {
             "position": {
-              "x": 84.8,
-              "y": 1.75
+              "x": 24.8,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -2965,12 +2965,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 84.8,
-            "d": 1.75,
+            "s": 24.8,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -2982,8 +2982,8 @@ expression: json
           "time": 0.4,
           "cartesian": {
             "position": {
-              "x": 86.4,
-              "y": 1.75
+              "x": 26.4,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -2993,12 +2993,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 86.4,
-            "d": 1.75,
+            "s": 26.4,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3010,8 +3010,8 @@ expression: json
           "time": 0.5,
           "cartesian": {
             "position": {
-              "x": 88.0,
-              "y": 1.75
+              "x": 28.0,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3021,12 +3021,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 88.0,
-            "d": 1.75,
+            "s": 28.0,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3038,8 +3038,8 @@ expression: json
           "time": 0.6000000000000001,
           "cartesian": {
             "position": {
-              "x": 89.6,
-              "y": 1.75
+              "x": 29.6,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3049,12 +3049,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 89.6,
-            "d": 1.75,
+            "s": 29.6,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3066,8 +3066,8 @@ expression: json
           "time": 0.7000000000000001,
           "cartesian": {
             "position": {
-              "x": 91.2,
-              "y": 1.75
+              "x": 31.2,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3077,12 +3077,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 91.2,
-            "d": 1.75,
+            "s": 31.2,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3094,8 +3094,8 @@ expression: json
           "time": 0.8,
           "cartesian": {
             "position": {
-              "x": 92.8,
-              "y": 1.75
+              "x": 32.8,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3105,12 +3105,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 92.8,
-            "d": 1.75,
+            "s": 32.8,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3122,8 +3122,8 @@ expression: json
           "time": 0.9,
           "cartesian": {
             "position": {
-              "x": 94.4,
-              "y": 1.75
+              "x": 34.4,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3133,12 +3133,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 94.4,
-            "d": 1.75,
+            "s": 34.4,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3150,8 +3150,8 @@ expression: json
           "time": 1.0,
           "cartesian": {
             "position": {
-              "x": 96.0,
-              "y": 1.75
+              "x": 36.0,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3161,12 +3161,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 96.0,
-            "d": 1.75,
+            "s": 36.0,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3178,8 +3178,8 @@ expression: json
           "time": 1.1,
           "cartesian": {
             "position": {
-              "x": 97.6,
-              "y": 1.75
+              "x": 37.6,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3189,12 +3189,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 97.6,
-            "d": 1.75,
+            "s": 37.6,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3206,8 +3206,8 @@ expression: json
           "time": 1.2000000000000002,
           "cartesian": {
             "position": {
-              "x": 99.2,
-              "y": 1.75
+              "x": 39.2,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3217,12 +3217,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 99.2,
-            "d": 1.75,
+            "s": 39.2,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3234,8 +3234,8 @@ expression: json
           "time": 1.3,
           "cartesian": {
             "position": {
-              "x": 100.8,
-              "y": 1.75
+              "x": 40.8,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3245,12 +3245,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 100.8,
-            "d": 1.75,
+            "s": 40.8,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3262,8 +3262,8 @@ expression: json
           "time": 1.4000000000000001,
           "cartesian": {
             "position": {
-              "x": 102.4,
-              "y": 1.75
+              "x": 42.4,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3273,12 +3273,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 102.4,
-            "d": 1.75,
+            "s": 42.4,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3290,8 +3290,8 @@ expression: json
           "time": 1.5,
           "cartesian": {
             "position": {
-              "x": 104.0,
-              "y": 1.75
+              "x": 44.0,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3301,12 +3301,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 104.0,
-            "d": 1.75,
+            "s": 44.0,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3318,8 +3318,8 @@ expression: json
           "time": 1.6,
           "cartesian": {
             "position": {
-              "x": 105.6,
-              "y": 1.75
+              "x": 45.6,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3329,12 +3329,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 105.6,
-            "d": 1.75,
+            "s": 45.6,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3346,8 +3346,8 @@ expression: json
           "time": 1.7000000000000002,
           "cartesian": {
             "position": {
-              "x": 107.2,
-              "y": 1.75
+              "x": 47.2,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3357,12 +3357,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 107.2,
-            "d": 1.75,
+            "s": 47.2,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3374,8 +3374,8 @@ expression: json
           "time": 1.8,
           "cartesian": {
             "position": {
-              "x": 108.8,
-              "y": 1.75
+              "x": 48.8,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3385,12 +3385,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 108.8,
-            "d": 1.75,
+            "s": 48.8,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3402,8 +3402,8 @@ expression: json
           "time": 1.9000000000000001,
           "cartesian": {
             "position": {
-              "x": 110.4,
-              "y": 1.75
+              "x": 50.4,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3413,12 +3413,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 110.4,
-            "d": 1.75,
+            "s": 50.4,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3430,8 +3430,8 @@ expression: json
           "time": 2.0,
           "cartesian": {
             "position": {
-              "x": 112.0,
-              "y": 1.75
+              "x": 52.0,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3441,12 +3441,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 112.0,
-            "d": 1.75,
+            "s": 52.0,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3458,8 +3458,8 @@ expression: json
           "time": 2.1,
           "cartesian": {
             "position": {
-              "x": 113.6,
-              "y": 1.75
+              "x": 53.6,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3469,12 +3469,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 113.6,
-            "d": 1.75,
+            "s": 53.6,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3486,8 +3486,8 @@ expression: json
           "time": 2.2,
           "cartesian": {
             "position": {
-              "x": 115.2,
-              "y": 1.75
+              "x": 55.2,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3497,12 +3497,12 @@ expression: json
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 115.2,
-            "d": 1.75,
+            "s": 55.2,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3514,8 +3514,8 @@ expression: json
           "time": 2.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 116.8,
-              "y": 1.75
+              "x": 56.8,
+              "y": 5.25
             },
             "velocity": {
               "vx": 16.0,
@@ -3525,12 +3525,12 @@ expression: json
               "ax": 0.0,
               "ay": 2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 116.8,
-            "d": 1.75,
+            "s": 56.8,
+            "d": 5.25,
             "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
@@ -3542,8 +3542,8 @@ expression: json
           "time": 2.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 118.4,
-              "y": 1.76
+              "x": 58.4,
+              "y": 5.26
             },
             "velocity": {
               "vx": 16.0,
@@ -3553,12 +3553,12 @@ expression: json
               "ax": 0.0,
               "ay": 2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 118.4,
-            "d": 1.76,
+            "s": 58.4,
+            "d": 5.26,
             "s_dot": 16.0,
             "d_dot": 0.2,
             "s_ddot": 0.0,
@@ -3570,8 +3570,8 @@ expression: json
           "time": 2.5,
           "cartesian": {
             "position": {
-              "x": 120.0,
-              "y": 1.79
+              "x": 60.0,
+              "y": 5.29
             },
             "velocity": {
               "vx": 16.0,
@@ -3581,12 +3581,12 @@ expression: json
               "ax": 0.0,
               "ay": 2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 120.0,
-            "d": 1.79,
+            "s": 60.0,
+            "d": 5.29,
             "s_dot": 16.0,
             "d_dot": 0.4,
             "s_ddot": 0.0,
@@ -3598,8 +3598,8 @@ expression: json
           "time": 2.6,
           "cartesian": {
             "position": {
-              "x": 121.6,
-              "y": 1.84
+              "x": 61.6,
+              "y": 5.34
             },
             "velocity": {
               "vx": 16.0,
@@ -3607,18 +3607,18 @@ expression: json
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": 1.8181818181818181
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 121.6,
-            "d": 1.84,
+            "s": 61.6,
+            "d": 5.34,
             "s_dot": 16.0,
             "d_dot": 0.6,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
+            "d_ddot": 1.8181818181818181,
             "heading": 0.037482436691661486
           }
         },
@@ -3626,950 +3626,950 @@ expression: json
           "time": 2.7,
           "cartesian": {
             "position": {
-              "x": 123.2,
-              "y": 1.91
+              "x": 63.2,
+              "y": 5.409090909090909
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.8
+              "vy": 0.7818181818181819
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 123.2,
-            "d": 1.91,
+            "s": 63.2,
+            "d": 5.409090909090909,
             "s_dot": 16.0,
-            "d_dot": 0.8,
+            "d_dot": 0.7818181818181819,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.049958395721942765
+            "d_ddot": -2.0,
+            "heading": 0.048824802147544796
           }
         },
         {
           "time": 2.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 124.8,
-              "y": 2.0
+              "x": 64.8,
+              "y": 5.4772727272727275
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.0
+              "vy": 0.5818181818181818
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 124.8,
-            "d": 2.0,
+            "s": 64.8,
+            "d": 5.4772727272727275,
             "s_dot": 16.0,
-            "d_dot": 1.0,
+            "d_dot": 0.5818181818181818,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.06241880999595735
+            "d_ddot": -2.0,
+            "heading": 0.036347621019020664
           }
         },
         {
           "time": 2.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 126.4,
-              "y": 2.11
+              "x": 66.4,
+              "y": 5.525454545454545
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.2
+              "vy": 0.38181818181818183
             },
             "acceleration": {
               "ax": 0.0,
               "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 126.4,
-            "d": 2.11,
+            "s": 66.4,
+            "d": 5.525454545454545,
             "s_dot": 16.0,
-            "d_dot": 1.2,
+            "d_dot": 0.38181818181818183,
             "s_ddot": 0.0,
             "d_ddot": -2.0,
-            "heading": 0.07485984771076686
+            "heading": 0.023859108010819658
           }
         },
         {
           "time": 3.0,
           "cartesian": {
             "position": {
-              "x": 128.0,
-              "y": 2.22
+              "x": 68.0,
+              "y": 5.553636363636364
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.0
+              "vy": 0.18181818181818182
             },
             "acceleration": {
               "ax": 0.0,
               "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 128.0,
-            "d": 2.22,
+            "s": 68.0,
+            "d": 5.553636363636364,
             "s_dot": 16.0,
-            "d_dot": 1.0,
+            "d_dot": 0.18181818181818182,
             "s_ddot": 0.0,
             "d_ddot": -2.0,
-            "heading": 0.06241880999595735
+            "heading": 0.011363147264290729
           }
         },
         {
           "time": 3.1,
           "cartesian": {
             "position": {
-              "x": 129.6,
-              "y": 2.31
+              "x": 69.6,
+              "y": 5.5618181818181816
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.8
+              "vy": -0.01818181818181818
             },
             "acceleration": {
               "ax": 0.0,
               "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 129.6,
-            "d": 2.31,
+            "s": 69.6,
+            "d": 5.5618181818181816,
             "s_dot": 16.0,
-            "d_dot": 0.8,
+            "d_dot": -0.01818181818181818,
             "s_ddot": 0.0,
             "d_ddot": -2.0,
-            "heading": 0.049958395721942765
+            "heading": -0.001136363147226775
           }
         },
         {
           "time": 3.2,
           "cartesian": {
             "position": {
-              "x": 131.2,
-              "y": 2.38
+              "x": 71.2,
+              "y": 5.55
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.6
+              "vy": -0.21818181818181817
             },
             "acceleration": {
               "ax": 0.0,
               "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 131.2,
-            "d": 2.38,
+            "s": 71.2,
+            "d": 5.55,
             "s_dot": 16.0,
-            "d_dot": 0.6,
+            "d_dot": -0.21818181818181817,
             "s_ddot": 0.0,
             "d_ddot": -2.0,
-            "heading": 0.037482436691661486
+            "heading": -0.013635518501502525
           }
         },
         {
           "time": 3.3000000000000003,
           "cartesian": {
             "position": {
-              "x": 132.8,
-              "y": 2.43
+              "x": 72.8,
+              "y": 5.5181818181818185
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.4
+              "vy": -0.41818181818181815
             },
             "acceleration": {
               "ax": 0.0,
               "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 132.8,
-            "d": 2.43,
+            "s": 72.8,
+            "d": 5.5181818181818185,
             "s_dot": 16.0,
-            "d_dot": 0.4,
+            "d_dot": -0.41818181818181815,
             "s_ddot": 0.0,
             "d_ddot": -2.0,
-            "heading": 0.02499479361892016
+            "heading": -0.02613041474162012
           }
         },
         {
           "time": 3.4000000000000004,
           "cartesian": {
             "position": {
-              "x": 134.4,
-              "y": 2.46
+              "x": 74.4,
+              "y": 5.466363636363637
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.2
+              "vy": -0.6181818181818182
             },
             "acceleration": {
               "ax": 0.0,
               "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 134.4,
-            "d": 2.46,
+            "s": 74.4,
+            "d": 5.466363636363637,
             "s_dot": 16.0,
-            "d_dot": 0.2,
+            "d_dot": -0.6181818181818182,
             "s_ddot": 0.0,
             "d_ddot": -2.0,
-            "heading": 0.012499349019361679
+            "heading": -0.03861715578706775
           }
         },
         {
           "time": 3.5,
           "cartesian": {
             "position": {
-              "x": 136.0,
-              "y": 2.47
+              "x": 76.0,
+              "y": 5.3945454545454545
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.0
+              "vy": -0.8181818181818182
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 0.375
+              "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 136.0,
-            "d": 2.47,
+            "s": 76.0,
+            "d": 5.3945454545454545,
             "s_dot": 16.0,
-            "d_dot": 0.0,
+            "d_dot": -0.8181818181818182,
             "s_ddot": 0.0,
-            "d_ddot": 0.375,
-            "heading": 0.0
+            "d_ddot": -2.0,
+            "heading": -0.05109186080752198
           }
         },
         {
           "time": 3.6,
           "cartesian": {
             "position": {
-              "x": 137.6,
-              "y": 2.471875
+              "x": 77.6,
+              "y": 5.302727272727273
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.0375
+              "vy": -1.018181818181818
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 137.6,
-            "d": 2.471875,
+            "s": 77.6,
+            "d": 5.302727272727273,
             "s_dot": 16.0,
-            "d_dot": 0.0375,
+            "d_dot": -1.018181818181818,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.0023437457084797206
+            "d_ddot": -2.0,
+            "heading": -0.06355067142545728
           }
         },
         {
           "time": 3.7,
           "cartesian": {
             "position": {
-              "x": 139.2,
-              "y": 2.485625
+              "x": 79.2,
+              "y": 5.1909090909090905
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.2375
+              "vy": -1.2181818181818183
             },
             "acceleration": {
-              "ax": 0.0,
-              "ay": 2.0
+              "ax": 3.0,
+              "ay": -1.8181818181818181
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 139.2,
-            "d": 2.485625,
+            "s": 79.2,
+            "d": 5.1909090909090905,
             "s_dot": 16.0,
-            "d_dot": 0.2375,
-            "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.01484265993541588
+            "d_dot": -1.2181818181818183,
+            "s_ddot": 3.0,
+            "d_ddot": -1.8181818181818181,
+            "heading": -0.07598975881433298
           }
         },
         {
           "time": 3.8000000000000003,
           "cartesian": {
             "position": {
-              "x": 140.8,
-              "y": 2.519375
+              "x": 80.815,
+              "y": 5.06
             },
             "velocity": {
-              "vx": 16.0,
-              "vy": 0.4375
+              "vx": 16.3,
+              "vy": -1.4
             },
             "acceleration": {
-              "ax": 0.0,
-              "ay": 2.0
+              "ax": 3.0,
+              "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 140.8,
-            "d": 2.519375,
-            "s_dot": 16.0,
-            "d_dot": 0.4375,
-            "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.027336938257824413
+            "s": 80.815,
+            "d": 5.06,
+            "s_dot": 16.3,
+            "d_dot": -1.4,
+            "s_ddot": 3.0,
+            "d_ddot": -2.0,
+            "heading": -0.08567929750453272
           }
         },
         {
           "time": 3.9000000000000004,
           "cartesian": {
             "position": {
-              "x": 142.4,
-              "y": 2.573125
+              "x": 82.46,
+              "y": 4.91
             },
             "velocity": {
-              "vx": 16.0,
-              "vy": 0.6375
+              "vx": 16.6,
+              "vy": -1.6
             },
             "acceleration": {
-              "ax": 0.0,
-              "ay": 2.0
+              "ax": -6.0,
+              "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 142.4,
-            "d": 2.573125,
-            "s_dot": 16.0,
-            "d_dot": 0.6375,
-            "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.03982268575174346
+            "s": 82.46,
+            "d": 4.91,
+            "s_dot": 16.6,
+            "d_dot": -1.6,
+            "s_ddot": -6.0,
+            "d_ddot": -2.0,
+            "heading": -0.0960887155173669
           }
         },
         {
           "time": 4.0,
           "cartesian": {
             "position": {
-              "x": 144.0,
-              "y": 2.646875
+              "x": 84.09,
+              "y": 4.74
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.8375
+              "vy": -1.8
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": -2.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 144.0,
-            "d": 2.646875,
+            "s": 84.09,
+            "d": 4.74,
             "s_dot": 16.0,
-            "d_dot": 0.8375,
+            "d_dot": -1.8,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.05229602344274741
+            "d_ddot": -2.0,
+            "heading": -0.11202896242598788
           }
         },
         {
           "time": 4.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 145.6,
-              "y": 2.740625
+              "x": 85.69,
+              "y": 4.55
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.0375
+              "vy": -2.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 145.6,
-            "d": 2.740625,
+            "s": 85.69,
+            "d": 4.55,
             "s_dot": 16.0,
-            "d_dot": 1.0375,
+            "d_dot": -2.0,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.0647530954999085
+            "d_ddot": 0.0,
+            "heading": -0.12435499454676144
           }
         },
         {
           "time": 4.2,
           "cartesian": {
             "position": {
-              "x": 147.2,
-              "y": 2.854375
+              "x": 87.29,
+              "y": 4.35
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.2375
+              "vy": -2.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 147.2,
-            "d": 2.854375,
+            "s": 87.29,
+            "d": 4.35,
             "s_dot": 16.0,
-            "d_dot": 1.2375,
+            "d_dot": -2.0,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.07719007632216765
+            "d_ddot": 0.0,
+            "heading": -0.12435499454676144
           }
         },
         {
           "time": 4.3,
           "cartesian": {
             "position": {
-              "x": 148.8,
-              "y": 2.988125
+              "x": 88.89,
+              "y": 4.15
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.4375
+              "vy": -2.0
             },
             "acceleration": {
-              "ax": 0.0,
-              "ay": 1.625
+              "ax": 3.0,
+              "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 148.8,
-            "d": 2.988125,
+            "s": 88.89,
+            "d": 4.15,
             "s_dot": 16.0,
-            "d_dot": 1.4375,
-            "s_ddot": 0.0,
-            "d_ddot": 1.625,
-            "heading": 0.08960317748487175
+            "d_dot": -2.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": -0.12435499454676144
           }
         },
         {
           "time": 4.4,
           "cartesian": {
             "position": {
-              "x": 150.4,
-              "y": 3.14
+              "x": 90.505,
+              "y": 3.95
             },
             "velocity": {
-              "vx": 16.0,
-              "vy": 1.6
+              "vx": 16.3,
+              "vy": -2.0
             },
             "acceleration": {
-              "ax": 0.0,
-              "ay": 2.0
+              "ax": 3.0,
+              "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 150.4,
-            "d": 3.14,
-            "s_dot": 16.0,
-            "d_dot": 1.6,
-            "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.09966865249116204
+            "s": 90.505,
+            "d": 3.95,
+            "s_dot": 16.3,
+            "d_dot": -2.0,
+            "s_ddot": 3.0,
+            "d_ddot": 0.0,
+            "heading": -0.12208913739729797
           }
         },
         {
           "time": 4.5,
           "cartesian": {
             "position": {
-              "x": 152.0,
-              "y": 3.31
+              "x": 92.15,
+              "y": 3.75
             },
             "velocity": {
-              "vx": 16.0,
-              "vy": 1.8
+              "vx": 16.6,
+              "vy": -2.0
             },
             "acceleration": {
-              "ax": 0.0,
-              "ay": 2.0
+              "ax": 2.0,
+              "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 152.0,
-            "d": 3.31,
-            "s_dot": 16.0,
-            "d_dot": 1.8,
-            "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.11202896242598788
+            "s": 92.15,
+            "d": 3.75,
+            "s_dot": 16.6,
+            "d_dot": -2.0,
+            "s_ddot": 2.0,
+            "d_ddot": 0.0,
+            "heading": -0.11990398536502389
           }
         },
         {
           "time": 4.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 153.6,
-              "y": 3.5
+              "x": 93.82,
+              "y": 3.55
             },
             "velocity": {
-              "vx": 16.0,
-              "vy": 2.0
+              "vx": 16.8,
+              "vy": -2.0
             },
             "acceleration": {
-              "ax": 0.0,
-              "ay": -2.0
+              "ax": -8.0,
+              "ay": 0.0
             },
-            "lane": 0
+            "lane": 1
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 153.6,
-            "d": 3.5,
-            "s_dot": 16.0,
-            "d_dot": 2.0,
-            "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.12435499454676144
+            "s": 93.82,
+            "d": 3.55,
+            "s_dot": 16.8,
+            "d_dot": -2.0,
+            "s_ddot": -8.0,
+            "d_ddot": 0.0,
+            "heading": -0.11848995915813776
           }
         },
         {
           "time": 4.7,
           "cartesian": {
             "position": {
-              "x": 155.2,
-              "y": 3.69
+              "x": 95.46,
+              "y": 3.35
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.8
+              "vy": -2.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": 2.0
+              "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 155.2,
-            "d": 3.69,
+            "s": 95.46,
+            "d": 3.35,
             "s_dot": 16.0,
-            "d_dot": 1.8,
+            "d_dot": -2.0,
             "s_ddot": 0.0,
-            "d_ddot": 2.0,
-            "heading": 0.11202896242598788
+            "d_ddot": 0.0,
+            "heading": -0.12435499454676144
           }
         },
         {
           "time": 4.800000000000001,
           "cartesian": {
             "position": {
-              "x": 156.8,
-              "y": 3.88
+              "x": 97.06,
+              "y": 3.15
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 2.0
+              "vy": -2.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 156.8,
-            "d": 3.88,
+            "s": 97.06,
+            "d": 3.15,
             "s_dot": 16.0,
-            "d_dot": 2.0,
+            "d_dot": -2.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
-            "heading": 0.12435499454676144
+            "heading": -0.12435499454676144
           }
         },
         {
           "time": 4.9,
           "cartesian": {
             "position": {
-              "x": 158.4,
-              "y": 4.08
+              "x": 98.66,
+              "y": 2.95
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 2.0
+              "vy": -2.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 158.4,
-            "d": 4.08,
+            "s": 98.66,
+            "d": 2.95,
             "s_dot": 16.0,
-            "d_dot": 2.0,
+            "d_dot": -2.0,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.12435499454676144
+            "d_ddot": 0.0,
+            "heading": -0.12435499454676144
           }
         },
         {
           "time": 5.0,
           "cartesian": {
             "position": {
-              "x": 160.0,
-              "y": 4.27
+              "x": 100.26,
+              "y": 2.75
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.8
+              "vy": -2.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -1.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 160.0,
-            "d": 4.27,
+            "s": 100.26,
+            "d": 2.75,
             "s_dot": 16.0,
-            "d_dot": 1.8,
+            "d_dot": -2.0,
             "s_ddot": 0.0,
-            "d_ddot": -1.0,
-            "heading": 0.11202896242598788
+            "d_ddot": 2.0,
+            "heading": -0.12435499454676144
           }
         },
         {
           "time": 5.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 161.6,
-              "y": 4.445
+              "x": 101.86,
+              "y": 2.56
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.7
+              "vy": -1.8
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -1.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 161.6,
-            "d": 4.445,
+            "s": 101.86,
+            "d": 2.56,
             "s_dot": 16.0,
-            "d_dot": 1.7,
+            "d_dot": -1.8,
             "s_ddot": 0.0,
-            "d_ddot": -1.0,
-            "heading": 0.10585286555117299
+            "d_ddot": 2.0,
+            "heading": -0.11202896242598788
           }
         },
         {
           "time": 5.2,
           "cartesian": {
             "position": {
-              "x": 163.2,
-              "y": 4.61
+              "x": 103.46,
+              "y": 2.39
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.6
+              "vy": -1.6
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 163.2,
-            "d": 4.61,
+            "s": 103.46,
+            "d": 2.39,
             "s_dot": 16.0,
-            "d_dot": 1.6,
+            "d_dot": -1.6,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.09966865249116204
+            "d_ddot": 2.0,
+            "heading": -0.09966865249116204
           }
         },
         {
           "time": 5.300000000000001,
           "cartesian": {
             "position": {
-              "x": 164.8,
-              "y": 4.76
+              "x": 105.06,
+              "y": 2.24
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.4
+              "vy": -1.4
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 164.8,
-            "d": 4.76,
+            "s": 105.06,
+            "d": 2.24,
             "s_dot": 16.0,
-            "d_dot": 1.4,
+            "d_dot": -1.4,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.08727771294946145
+            "d_ddot": 2.0,
+            "heading": -0.08727771294946145
           }
         },
         {
           "time": 5.4,
           "cartesian": {
             "position": {
-              "x": 166.4,
-              "y": 4.89
+              "x": 106.66,
+              "y": 2.11
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.2
+              "vy": -1.2
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 166.4,
-            "d": 4.89,
+            "s": 106.66,
+            "d": 2.11,
             "s_dot": 16.0,
-            "d_dot": 1.2,
+            "d_dot": -1.2,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.07485984771076686
+            "d_ddot": 2.0,
+            "heading": -0.07485984771076686
           }
         },
         {
           "time": 5.5,
           "cartesian": {
             "position": {
-              "x": 168.0,
-              "y": 5.0
+              "x": 108.26,
+              "y": 2.0
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 1.0
+              "vy": -1.0
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 168.0,
-            "d": 5.0,
+            "s": 108.26,
+            "d": 2.0,
             "s_dot": 16.0,
-            "d_dot": 1.0,
+            "d_dot": -1.0,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.06241880999595735
+            "d_ddot": 2.0,
+            "heading": -0.06241880999595735
           }
         },
         {
           "time": 5.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 169.6,
-              "y": 5.09
+              "x": 109.86,
+              "y": 1.91
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.8
+              "vy": -0.8
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 169.6,
-            "d": 5.09,
+            "s": 109.86,
+            "d": 1.91,
             "s_dot": 16.0,
-            "d_dot": 0.8,
+            "d_dot": -0.8,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.049958395721942765
+            "d_ddot": 2.0,
+            "heading": -0.049958395721942765
           }
         },
         {
           "time": 5.7,
           "cartesian": {
             "position": {
-              "x": 171.2,
-              "y": 5.16
+              "x": 111.46,
+              "y": 1.84
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.6
+              "vy": -0.6
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 171.2,
-            "d": 5.16,
+            "s": 111.46,
+            "d": 1.84,
             "s_dot": 16.0,
-            "d_dot": 0.6,
+            "d_dot": -0.6,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.037482436691661486
+            "d_ddot": 2.0,
+            "heading": -0.037482436691661486
           }
         },
         {
           "time": 5.800000000000001,
           "cartesian": {
             "position": {
-              "x": 172.8,
-              "y": 5.21
+              "x": 113.06,
+              "y": 1.79
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.4
+              "vy": -0.4
             },
             "acceleration": {
               "ax": 0.0,
-              "ay": -2.0
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 172.8,
-            "d": 5.21,
+            "s": 113.06,
+            "d": 1.79,
             "s_dot": 16.0,
-            "d_dot": 0.4,
+            "d_dot": -0.4,
             "s_ddot": 0.0,
-            "d_ddot": -2.0,
-            "heading": 0.02499479361892016
+            "d_ddot": 2.0,
+            "heading": -0.02499479361892016
           }
         },
         {
           "time": 5.9,
           "cartesian": {
             "position": {
-              "x": 174.4,
-              "y": 5.24
+              "x": 114.66,
+              "y": 1.76
             },
             "velocity": {
               "vx": 16.0,
-              "vy": 0.2
+              "vy": -0.2
             },
             "acceleration": {
-              "ax": 3.0,
-              "ay": -2.0
+              "ax": 0.0,
+              "ay": 2.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 174.4,
-            "d": 5.24,
+            "s": 114.66,
+            "d": 1.76,
             "s_dot": 16.0,
-            "d_dot": 0.2,
-            "s_ddot": 3.0,
-            "d_ddot": -2.0,
-            "heading": 0.012499349019361679
+            "d_dot": -0.2,
+            "s_ddot": 0.0,
+            "d_ddot": 2.0,
+            "heading": -0.012499349019361679
           }
         },
         {
           "time": 6.0,
           "cartesian": {
             "position": {
-              "x": 176.015,
-              "y": 5.25
+              "x": 116.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.3,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 176.015,
-            "d": 5.25,
-            "s_dot": 16.3,
+            "s": 116.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4578,26 +4578,26 @@ expression: json
           "time": 6.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 177.66,
-              "y": 5.25
+              "x": 117.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.6,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 177.66,
-            "d": 5.25,
-            "s_dot": 16.6,
+            "s": 117.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4606,26 +4606,26 @@ expression: json
           "time": 6.2,
           "cartesian": {
             "position": {
-              "x": 179.335,
-              "y": 5.25
+              "x": 119.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 16.9,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 179.335,
-            "d": 5.25,
-            "s_dot": 16.9,
+            "s": 119.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4634,26 +4634,26 @@ expression: json
           "time": 6.300000000000001,
           "cartesian": {
             "position": {
-              "x": 181.04,
-              "y": 5.25
+              "x": 121.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.2,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 181.04,
-            "d": 5.25,
-            "s_dot": 17.2,
+            "s": 121.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4662,26 +4662,26 @@ expression: json
           "time": 6.4,
           "cartesian": {
             "position": {
-              "x": 182.775,
-              "y": 5.25
+              "x": 122.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.5,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 182.775,
-            "d": 5.25,
-            "s_dot": 17.5,
+            "s": 122.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4690,26 +4690,26 @@ expression: json
           "time": 6.5,
           "cartesian": {
             "position": {
-              "x": 184.54,
-              "y": 5.25
+              "x": 124.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.8,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 184.54,
-            "d": 5.25,
-            "s_dot": 17.8,
+            "s": 124.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4718,26 +4718,26 @@ expression: json
           "time": 6.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 186.335,
-              "y": 5.25
+              "x": 125.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.1,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 186.335,
-            "d": 5.25,
-            "s_dot": 18.1,
+            "s": 125.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4746,26 +4746,26 @@ expression: json
           "time": 6.7,
           "cartesian": {
             "position": {
-              "x": 188.16,
-              "y": 5.25
+              "x": 127.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.4,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 188.16,
-            "d": 5.25,
-            "s_dot": 18.4,
+            "s": 127.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4774,26 +4774,26 @@ expression: json
           "time": 6.800000000000001,
           "cartesian": {
             "position": {
-              "x": 190.015,
-              "y": 5.25
+              "x": 129.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.7,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 190.015,
-            "d": 5.25,
-            "s_dot": 18.7,
+            "s": 129.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4802,26 +4802,26 @@ expression: json
           "time": 6.9,
           "cartesian": {
             "position": {
-              "x": 191.9,
-              "y": 5.25
+              "x": 130.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 191.9,
-            "d": 5.25,
-            "s_dot": 19.0,
+            "s": 130.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4830,26 +4830,26 @@ expression: json
           "time": 7.0,
           "cartesian": {
             "position": {
-              "x": 193.815,
-              "y": 5.25
+              "x": 132.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.3,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 193.815,
-            "d": 5.25,
-            "s_dot": 19.3,
+            "s": 132.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4858,26 +4858,26 @@ expression: json
           "time": 7.1000000000000005,
           "cartesian": {
             "position": {
-              "x": 195.76,
-              "y": 5.25
+              "x": 133.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.6,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 195.76,
-            "d": 5.25,
-            "s_dot": 19.6,
+            "s": 133.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4886,26 +4886,26 @@ expression: json
           "time": 7.2,
           "cartesian": {
             "position": {
-              "x": 197.735,
-              "y": 5.25
+              "x": 135.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.9,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 1.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 197.735,
-            "d": 5.25,
-            "s_dot": 19.9,
+            "s": 135.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 1.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -4914,24 +4914,24 @@ expression: json
           "time": 7.300000000000001,
           "cartesian": {
             "position": {
-              "x": 199.73,
-              "y": 5.25
+              "x": 137.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 199.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 137.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -4942,24 +4942,24 @@ expression: json
           "time": 7.4,
           "cartesian": {
             "position": {
-              "x": 201.73,
-              "y": 5.25
+              "x": 138.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 201.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 138.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -4970,24 +4970,24 @@ expression: json
           "time": 7.5,
           "cartesian": {
             "position": {
-              "x": 203.73,
-              "y": 5.25
+              "x": 140.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 203.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 140.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -4998,24 +4998,24 @@ expression: json
           "time": 7.6000000000000005,
           "cartesian": {
             "position": {
-              "x": 205.73,
-              "y": 5.25
+              "x": 141.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 205.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 141.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5026,24 +5026,24 @@ expression: json
           "time": 7.7,
           "cartesian": {
             "position": {
-              "x": 207.73,
-              "y": 5.25
+              "x": 143.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 207.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 143.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5054,24 +5054,24 @@ expression: json
           "time": 7.800000000000001,
           "cartesian": {
             "position": {
-              "x": 209.73,
-              "y": 5.25
+              "x": 145.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 209.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 145.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5082,24 +5082,24 @@ expression: json
           "time": 7.9,
           "cartesian": {
             "position": {
-              "x": 211.73,
-              "y": 5.25
+              "x": 146.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 211.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 146.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5110,24 +5110,24 @@ expression: json
           "time": 8.0,
           "cartesian": {
             "position": {
-              "x": 213.73,
-              "y": 5.25
+              "x": 148.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 213.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 148.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5138,24 +5138,24 @@ expression: json
           "time": 8.1,
           "cartesian": {
             "position": {
-              "x": 215.73,
-              "y": 5.25
+              "x": 149.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 215.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 149.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5166,24 +5166,24 @@ expression: json
           "time": 8.200000000000001,
           "cartesian": {
             "position": {
-              "x": 217.73,
-              "y": 5.25
+              "x": 151.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 217.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 151.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5194,24 +5194,24 @@ expression: json
           "time": 8.3,
           "cartesian": {
             "position": {
-              "x": 219.73,
-              "y": 5.25
+              "x": 153.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 219.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 153.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5222,24 +5222,24 @@ expression: json
           "time": 8.4,
           "cartesian": {
             "position": {
-              "x": 221.73,
-              "y": 5.25
+              "x": 154.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 221.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 154.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5250,24 +5250,24 @@ expression: json
           "time": 8.5,
           "cartesian": {
             "position": {
-              "x": 223.73,
-              "y": 5.25
+              "x": 156.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 223.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 156.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5278,24 +5278,24 @@ expression: json
           "time": 8.6,
           "cartesian": {
             "position": {
-              "x": 225.73,
-              "y": 5.25
+              "x": 157.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 225.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 157.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5306,24 +5306,24 @@ expression: json
           "time": 8.700000000000001,
           "cartesian": {
             "position": {
-              "x": 227.73,
-              "y": 5.25
+              "x": 159.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 227.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 159.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5334,24 +5334,24 @@ expression: json
           "time": 8.8,
           "cartesian": {
             "position": {
-              "x": 229.73,
-              "y": 5.25
+              "x": 161.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 229.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 161.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5362,24 +5362,24 @@ expression: json
           "time": 8.9,
           "cartesian": {
             "position": {
-              "x": 231.73,
-              "y": 5.25
+              "x": 162.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 231.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 162.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5390,24 +5390,24 @@ expression: json
           "time": 9.0,
           "cartesian": {
             "position": {
-              "x": 233.73,
-              "y": 5.25
+              "x": 164.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 233.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 164.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5418,24 +5418,24 @@ expression: json
           "time": 9.1,
           "cartesian": {
             "position": {
-              "x": 235.73,
-              "y": 5.25
+              "x": 165.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 235.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 165.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5446,24 +5446,24 @@ expression: json
           "time": 9.200000000000001,
           "cartesian": {
             "position": {
-              "x": 237.73,
-              "y": 5.25
+              "x": 167.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 237.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 167.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5474,24 +5474,24 @@ expression: json
           "time": 9.3,
           "cartesian": {
             "position": {
-              "x": 239.73,
-              "y": 5.25
+              "x": 169.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 239.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 169.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5502,24 +5502,24 @@ expression: json
           "time": 9.4,
           "cartesian": {
             "position": {
-              "x": 241.73,
-              "y": 5.25
+              "x": 170.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 241.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 170.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5530,26 +5530,26 @@ expression: json
           "time": 9.5,
           "cartesian": {
             "position": {
-              "x": 243.73,
-              "y": 5.25
+              "x": 172.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 20.0,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 243.73,
-            "d": 5.25,
-            "s_dot": 20.0,
+            "s": 172.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -5558,26 +5558,26 @@ expression: json
           "time": 9.600000000000001,
           "cartesian": {
             "position": {
-              "x": 245.69,
-              "y": 5.25
+              "x": 173.86,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 19.2,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 245.69,
-            "d": 5.25,
-            "s_dot": 19.2,
+            "s": 173.86,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -5586,26 +5586,26 @@ expression: json
           "time": 9.700000000000001,
           "cartesian": {
             "position": {
-              "x": 247.57,
-              "y": 5.25
+              "x": 175.46,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.4,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": -8.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 247.57,
-            "d": 5.25,
-            "s_dot": 18.4,
+            "s": 175.46,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": -8.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -5614,26 +5614,26 @@ expression: json
           "time": 9.8,
           "cartesian": {
             "position": {
-              "x": 249.37,
-              "y": 5.25
+              "x": 177.06,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.6,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 249.37,
-            "d": 5.25,
-            "s_dot": 17.6,
+            "s": 177.06,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -5642,26 +5642,26 @@ expression: json
           "time": 9.9,
           "cartesian": {
             "position": {
-              "x": 251.145,
-              "y": 5.25
+              "x": 178.66,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 17.9,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
-              "ax": 3.0,
+              "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 251.145,
-            "d": 5.25,
-            "s_dot": 17.9,
+            "s": 178.66,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
-            "s_ddot": 3.0,
+            "s_ddot": 0.0,
             "d_ddot": 0.0,
             "heading": 0.0
           }
@@ -5670,24 +5670,24 @@ expression: json
           "time": 10.0,
           "cartesian": {
             "position": {
-              "x": 252.95,
-              "y": 5.25
+              "x": 180.26,
+              "y": 1.75
             },
             "velocity": {
-              "vx": 18.2,
+              "vx": 16.0,
               "vy": 0.0
             },
             "acceleration": {
               "ax": 0.0,
               "ay": 0.0
             },
-            "lane": 1
+            "lane": 0
           },
           "frenet": {
             "path": "road_fwd",
-            "s": 252.95,
-            "d": 5.25,
-            "s_dot": 18.2,
+            "s": 180.26,
+            "d": 1.75,
+            "s_dot": 16.0,
             "d_dot": 0.0,
             "s_ddot": 0.0,
             "d_ddot": 0.0,
@@ -5698,8 +5698,8 @@ expression: json
     }
   ],
   "validation": {
-    "min_ttc": 4.564679911699778,
-    "min_distance": 5.0,
+    "min_ttc": 11.207920792079184,
+    "min_distance": 11.319999999999993,
     "all_constraints_satisfied": true,
     "safety_violations": [],
     "max_acceleration": 3.0,
