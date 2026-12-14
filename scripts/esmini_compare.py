@@ -177,6 +177,10 @@ def main() -> int:
             f"esmini binary not found: {args.esmini} (set ESMINI_BIN)", file=sys.stderr
         )
         return 2
+    for option, path in (("--xosc", args.xosc), ("--json", args.json)):
+        if path is not None and not path.is_file():
+            print(f"{option} file not found: {path}", file=sys.stderr)
+            return 2
 
     subprocess.run(
         [
