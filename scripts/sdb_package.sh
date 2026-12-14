@@ -61,8 +61,12 @@ ZIP_DIR_ABS="$(cd "$ZIP_DIR" && pwd)"
 STAGE_ROOT="$(mktemp -d)"
 trap 'command rm -rf "$STAGE_ROOT"' EXIT
 
+# Remove the old ZIP files of ZIP_DIR, so an upload does not send stale ZIPs.
+find "$ZIP_DIR_ABS" -maxdepth 1 -type f -name '*.zip' -delete
+
 PACKED=0
 WARNED=0
+declare -A ZIP_SOURCE=()   # ZIP name -> source folder, to find equal names
 
 while IFS= read -r -d '' xosc; do
     dir="$(dirname "$xosc")"
@@ -75,6 +79,12 @@ while IFS= read -r -d '' xosc; do
     else
         name="${example}_${stem#scenario_}"   # batch: one of several
     fi
+
+    if [[ -n "${ZIP_SOURCE[$name]:-}" ]]; then
+        echo "error: two folders give the ZIP name $name.zip: '${ZIP_SOURCE[$name]}' and '$dir'" >&2
+        exit 1
+    fi
+    ZIP_SOURCE[$name]="$dir"
 
     stage="$STAGE_ROOT/$name"
     mkdir -p "$stage"
@@ -119,7 +129,6 @@ while IFS= read -r -d '' xosc; do
     fi
 
     zip_file="$ZIP_DIR_ABS/$name.zip"
-    command rm -f "$zip_file"
     # -X: no extra file attributes. Run from the stage folder so the .xosc is
     # at the root of the ZIP.
     (cd "$stage" && zip -q -X -r "$zip_file" .)

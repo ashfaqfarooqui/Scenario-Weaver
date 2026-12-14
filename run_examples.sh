@@ -29,6 +29,23 @@ EXAMPLES_DIR="examples"
 OUTPUT_DIR="output"
 BINARY="./target/release/scenario-weaver"
 
+# ── Helpers ───────────────────────────────────────────────────────────────────
+# Count the scenarios of one output folder: scenario.json and scenario_<n>.json.
+# The OpenLABEL files (*.ol.json) are not scenarios.
+count_scenarios() {
+    find "$1" -maxdepth 1 -type f -name 'scenario*.json' ! -name '*.ol.json' | wc -l | tr -d ' '
+}
+
+# Remove the old output of one example. Never remove with an empty name.
+clear_output() {
+    local dir="$1"
+    if [[ -z "$dir" || "$dir" == "/" || "$dir" == "$OUTPUT_DIR" || "$dir" == "$OUTPUT_DIR/" ]]; then
+        fail "Refusing to clear '$dir'"
+        exit 1
+    fi
+    command rm -rf -- "$dir"
+}
+
 # ── Colour helpers ────────────────────────────────────────────────────────────
 GREEN='\033[0;32m'
 RED='\033[0;31m'
@@ -98,6 +115,7 @@ fi
 # ── Run each example ──────────────────────────────────────────────────────────
 PASS=0
 FAIL=0
+TOTAL=0
 FAIL_NAMES=()
 
 echo ""
@@ -107,6 +125,7 @@ echo ""
 for yaml in "${EXAMPLES[@]}"; do
     name=$(basename "$yaml" .yaml)
     out="$OUTPUT_DIR/$name"
+    clear_output "$out"
     mkdir -p "$out"
 
     printf "  %-45s" "$name"
@@ -114,8 +133,9 @@ for yaml in "${EXAMPLES[@]}"; do
     start=$SECONDS
     if "$BINARY" -i "$yaml" -o "$out/" > "$out/run.log" 2>&1; then
         elapsed=$(( SECONDS - start ))
-        count=$(ls "$out"/*.json 2>/dev/null | wc -l | tr -d ' ')
+        count=$(count_scenarios "$out")
         ok "${count} scenario(s) in ${elapsed}s"
+        TOTAL=$(( TOTAL + count ))
         PASS=$(( PASS + 1 ))
     else
         elapsed=$(( SECONDS - start ))
@@ -131,12 +151,15 @@ done
 # differ: YAML is snake_case (`minimize_ttc`), the CLI is kebab-case (`min-ttc`).
 # `max-severity` maximises the highest same-lane closing speed — see docs/optimizer.md.
 
-OPTIMIZER_EXAMPLES=(
-    "cut_in_left_optimize_min_distance:min-distance"
-    "cut_in_left_optimize_min_ttc:min-ttc"
-    "cut_in_left_optimize_max_severity:max-severity"
-    "cut_in_left_optimize_max_ttc:max-ttc"
-)
+# The examples come from the file names: examples/*_optimize_*.yaml. The CLI
+# target is the part after "_optimize_", with "_" changed to "-".
+OPTIMIZER_EXAMPLES=()
+for yaml in "$EXAMPLES_DIR"/*_optimize_*.yaml; do
+    [[ -f "$yaml" ]] || continue
+    name=$(basename "$yaml" .yaml)
+    target="${name##*_optimize_}"
+    OPTIMIZER_EXAMPLES+=("${name}:${target//_/-}")
+done
 
 # Only run optimizer examples if running all, or if a selected example matches
 RUN_OPTIMIZER=false
@@ -179,6 +202,7 @@ if $RUN_OPTIMIZER; then
         fi
 
         out="$OUTPUT_DIR/${name}"
+        clear_output "$out"
         mkdir -p "$out"
 
         printf "  %-45s" "$name (optimize: $target)"
@@ -186,8 +210,9 @@ if $RUN_OPTIMIZER; then
         start=$SECONDS
         if "$BINARY" -i "$yaml" -o "$out/" --optimize "$target" > "$out/run.log" 2>&1; then
             elapsed=$(( SECONDS - start ))
-            count=$(ls "$out"/*.json 2>/dev/null | wc -l | tr -d ' ')
+            count=$(count_scenarios "$out")
             ok "${count} scenario(s) in ${elapsed}s"
+            TOTAL=$(( TOTAL + count ))
             PASS=$(( PASS + 1 ))
         else
             elapsed=$(( SECONDS - start ))
@@ -201,7 +226,7 @@ fi
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo "──────────────────────────────────────────"
-info "Results: ${PASS} passed, ${FAIL} failed"
+info "Results: ${PASS} passed, ${FAIL} failed, ${TOTAL} scenario(s)"
 if [[ ${#FAIL_NAMES[@]} -gt 0 ]]; then
     for n in "${FAIL_NAMES[@]}"; do
         fail "  $n"
