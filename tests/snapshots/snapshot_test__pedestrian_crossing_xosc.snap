@@ -453,11 +453,11 @@ Duration: 10s, Time step: 0.3s"
                       /></FollowTrajectoryAction></RoutingAction></PrivateAction></Action><StartTrigger
               ><ConditionGroup><Condition
                     name="TimeCondition"
-                    conditionEdge="rising"
+                    conditionEdge="none"
                     delay="0"
                   ><ByValueCondition><SimulationTimeCondition
                         value="0"
-                        rule="greaterThan"
+                        rule="greaterOrEqual"
                       /></ByValueCondition></Condition></ConditionGroup></StartTrigger></Event></Maneuver></ManeuverGroup></Act><Act
         name="pedestrian_trajectory_act"
       ><ManeuverGroup
@@ -830,11 +830,11 @@ Duration: 10s, Time step: 0.3s"
                       /></FollowTrajectoryAction></RoutingAction></PrivateAction></Action><StartTrigger
               ><ConditionGroup><Condition
                     name="TimeCondition"
-                    conditionEdge="rising"
+                    conditionEdge="none"
                     delay="0"
                   ><ByValueCondition><SimulationTimeCondition
                         value="0"
-                        rule="greaterThan"
+                        rule="greaterOrEqual"
                       /></ByValueCondition></Condition></ConditionGroup></StartTrigger></Event></Maneuver></ManeuverGroup></Act></Story><StopTrigger
     ><ConditionGroup><Condition
           name="TimeCondition"
