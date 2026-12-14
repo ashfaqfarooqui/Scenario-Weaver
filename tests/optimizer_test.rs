@@ -130,7 +130,7 @@ fn test_optimizer_minimal_horizon_is_rejected_by_validation() {
 /// from an extracted `Scenario`.
 ///
 /// Mirrored from the objective region of `src/solver/encoder.rs`:
-/// `solver::measures::same_lane_gap`, `same_lane_relative_speed`,
+/// `solver::measures::same_lane_gap`, `same_lane_closing_speed`,
 /// `collect_directed_conflicts`, `DEFAULT_TTC_LEVELS` and the `9999` sentinel returned
 /// for a pair that is not in the same lane. **If an objective's definition
 /// changes, this module must move with it** — it is the only check that the
@@ -189,14 +189,27 @@ mod objective {
         }
     }
 
-    /// `|vx_a - vx_b|` when same-lane, else 0 — the encoder's severity term.
+    /// The closing speed that the `max-severity` objective scores at one step: `vx` of
+    /// the rear actor minus `vx` of the front actor, when the two are in one lane, the
+    /// rear actor is strictly behind the front actor and it gains
+    /// by strictly more than `CLOSING_SPEED_EPSILON`. Else 0. A pair that moves apart scores 0.
     fn effective_closing_speed(scenario: &Scenario, a: usize, b: usize, t: usize) -> f64 {
-        if same_lane(scenario, a, b, t) {
-            let (s1, s2) = (&scenario.actors[a].states[t], &scenario.actors[b].states[t]);
-            (s1.velocity().vx - s2.velocity().vx).abs()
-        } else {
-            0.0
+        if !same_lane(scenario, a, b, t) {
+            return 0.0;
         }
+        let (sa, sb) = (&scenario.actors[a].states[t], &scenario.actors[b].states[t]);
+        [(sa, sb), (sb, sa)]
+            .into_iter()
+            .map(|(rear, front)| {
+                let gap = front.position().x - rear.position().x;
+                let closing = rear.velocity().vx - front.velocity().vx;
+                if gap > 0.0 && closing > CLOSING_SPEED_EPSILON {
+                    closing
+                } else {
+                    0.0
+                }
+            })
+            .fold(0.0, f64::max)
     }
 
     /// The smallest TTC over every directed conflict in the scenario, or `INFINITY`
@@ -220,7 +233,7 @@ mod objective {
                         let sl = &scenario.actors[lead].states[t];
                         let gap = sl.position().x - sf.position().x;
                         let closing = sf.velocity().vx - sl.velocity().vx;
-                        if gap > 0.0 && closing >= CLOSING_SPEED_EPSILON {
+                        if gap > 0.0 && closing > CLOSING_SPEED_EPSILON {
                             best = best.min(gap / closing);
                         }
                     }
@@ -469,6 +482,71 @@ fn test_reported_optimal_value_matches_the_extracted_scenario() {
         failures.len(),
         ALL_TARGETS.len(),
         failures.join("\n  ")
+    );
+}
+
+/// `max-severity` scores a pair that closes and scores 0 for a pair that moves apart.
+///
+/// The speed ranges make "apart" the larger speed difference. The front actor `lead` can
+/// drive 20 m/s faster than `ego` (30 m/s against 10 m/s). The rear actor `ego` gains on
+/// `lead` by 5 m/s at the most (15 m/s against 10 m/s). An objective that scores `|dv|` in
+/// one lane reports 20 m/s at a step where the pair moves apart. The closing-speed
+/// objective reports 5 m/s at the most. The extracted scenario must support the reported
+/// value under the closing rule. `road_length` is 300 m: the default for 3 s is 90 m, and a
+/// fast `lead` would leave the road.
+#[test]
+fn test_max_severity_scores_closing_pairs_only() {
+    let yaml = "\
+scenario_type: longitudinal
+time_step: 0.5
+duration: 3.0
+road:
+  num_lanes: 1
+  lane_width: 3.5
+  lane_directions: [1]
+  road_length: 300.0
+actors:
+  - id: ego
+    role: ego
+    lane: 0
+    position: [0.0, 10.0]
+    initial_speed: [10.0, 15.0]
+    speed_limits: [10.0, 15.0]
+    acceleration: [-8.0, 3.0]
+  - id: lead
+    role: npc
+    lane: 0
+    position: [60.0, 100.0]
+    initial_speed: [10.0, 30.0]
+    speed_limits: [10.0, 30.0]
+    acceleration: [-8.0, 3.0]
+min_ttc: 3.0
+min_distance: 1.0
+num_scenarios: 1
+constraint_modes:
+  min_ttc: ignore
+  min_distance: enforce
+";
+    let mut spec = scenario_weaver::dsl::parser::parse_yaml(yaml)
+        .unwrap_or_else(|e| panic!("the inline spec must parse: {e}"));
+    spec.optimization_target = OptimizationTarget::MaximizeSeverity;
+
+    let scenario = common::generate_spec_or_fail(spec);
+    let reported = scenario
+        .optimization
+        .as_ref()
+        .and_then(|o| o.optimal_value)
+        .expect("MaximizeSeverity should report an optimal value");
+    let recomputed = objective::value(&scenario, OptimizationTarget::MaximizeSeverity);
+
+    assert!(
+        (reported - recomputed).abs() <= common::TOL,
+        "optimization.optimal_value = {reported:.9} but the extracted trajectories give \
+         {recomputed:.9}"
+    );
+    assert!(
+        reported <= 5.0 + common::TOL,
+        "the rear actor gains 5 m/s at the most, but the reported severity is {reported:.9}"
     );
 }
 
