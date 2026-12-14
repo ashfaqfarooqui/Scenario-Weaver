@@ -29,6 +29,14 @@ difference between the two coordinate systems, see
   `libclang-dev` is necessary for the bindgen of `libxml` (through `openscenario-rs`).
   `libxml2-dev` is necessary for the same crate. On macOS, `brew install z3` covers the solver, though you may
   still need Xcode's command-line tools for the rest of the toolchain.
+- Z3 4.13.3 or later. The `z3-sys` 0.13.1 crate sets this minimum (`MIN_SUPPORTED` in its `version.rs`).
+  The `libz3-dev` package of Ubuntu 24.04 is version 4.8.12, which is below the minimum.
+  The `apt` line above gives the other tools, but not a Z3 that is new enough. Use one of these ways:
+  - Run `nix develop`. The flake of this repository gives a newer Z3.
+  - Download a Z3 release from [github.com/Z3Prover/z3/releases](https://github.com/Z3Prover/z3/releases).
+    Set `Z3_SYS_Z3_HEADER` to the path of its `z3.h`. Set `Z3_LIBRARY_PATH_OVERRIDE` to the folder of its
+    library. Set `LD_LIBRARY_PATH` to the same folder at run time.
+  - Build Z3 from source ([github.com/Z3Prover/z3](https://github.com/Z3Prover/z3)), then set the same variables.
 - Rust 1.90+ and Cargo. Install from
   [doc.rust-lang.org/cargo/getting-started/installation.html](https://doc.rust-lang.org/cargo/getting-started/installation.html).
 

@@ -25,6 +25,10 @@ Automatically generate diverse, safety-critical driving test scenarios from high
 
 - `C` toolchain, Z3 and libxml2 (install on Ubuntu 24.04 via `sudo apt install build-essential clang libclang-dev pkg-config libz3-dev libxml2-dev`)
   - `libclang-dev` is necessary for the bindgen of `libxml`, which `openscenario-rs` uses. `libxml2-dev` is necessary for the same crate.
+- Z3 4.13.3 or later. The `z3-sys` 0.13.1 crate sets this minimum (`MIN_SUPPORTED` in its `version.rs`). The `libz3-dev` package of Ubuntu 24.04 is version 4.8.12, which is below the minimum. Use one of these ways to get a newer Z3:
+  - Run `nix develop`. The flake of this repository gives a newer Z3.
+  - Download a Z3 release from <https://github.com/Z3Prover/z3/releases>. Set `Z3_SYS_Z3_HEADER` to the path of its `z3.h`. Set `Z3_LIBRARY_PATH_OVERRIDE` to the folder of its library. Set `LD_LIBRARY_PATH` to the same folder at run time.
+  - Build Z3 from source (<https://github.com/Z3Prover/z3>), then set the same variables.
 - The program links to the Z3 shared library (`libz3.so`) at run time. If you ship a binary, ship `libz3` with it.
 - The full prerequisite text is in [docs/user-guide.md](docs/user-guide.md#prerequisites).
 - Rust 1.90+ and Cargo (install from <https://doc.rust-lang.org/cargo/getting-started/installation.html>)
@@ -155,7 +159,6 @@ python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yam
 ## Output Formats
 
 Outputs JSON, OpenSCENARIO (.xosc), OpenDRIVE (.xodr), SVG, GIF, and OpenLabel (.ol.json) automatically.
-A `t_junction` road gives the first four only (see [T-junction](#t-junction)).
 See [docs/output-formats.md](docs/output-formats.md) for format details and programmatic Rust API.
 
 ### Upload to ScenarioDB
