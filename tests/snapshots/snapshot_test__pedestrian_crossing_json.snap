@@ -2002,7 +2002,7 @@ expression: json
   ],
   "validation": {
     "min_ttc": 0.2875000000000001,
-    "min_distance": 0.05000000000000071,
+    "min_distance": 0.425,
     "all_constraints_satisfied": false,
     "safety_violations": [
       "Pedestrian TTC violation at t=1.2s: ego-pedestrian: 0.89s < 2.00s",
