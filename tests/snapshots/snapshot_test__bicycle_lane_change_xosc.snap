@@ -14,9 +14,9 @@ Duration: 10s, Time step: 0.1s"
   /><CatalogLocations /><RoadNetwork /><Entities><ScenarioObject
       name="ego"
     ><Vehicle name="PassengerCar" vehicleCategory="car"><BoundingBox><Center
-            x="1.4"
+            x="0"
             y="0"
-            z="0.9"
+            z="0.7"
           /><Dimensions
             width="1.8"
             length="4.5"
@@ -40,9 +40,9 @@ Duration: 10s, Time step: 0.1s"
           /></Axles></Vehicle></ScenarioObject><ScenarioObject
       name="npc"
     ><Vehicle name="PassengerCar" vehicleCategory="car"><BoundingBox><Center
-            x="1.4"
+            x="0"
             y="0"
-            z="0.9"
+            z="0.7"
           /><Dimensions
             width="1.8"
             length="4.5"
@@ -1469,7 +1469,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="109.6"
                                     offset="0.010000000000000009"
                                   ><Orientation
-                                      h="0.012499349019361679"
+                                      h="0.011111111111111112"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.2"
@@ -1479,7 +1479,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="111.2"
                                     offset="0.040000000000000036"
                                   ><Orientation
-                                      h="0.02499479361892016"
+                                      h="0.022222222222222223"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.3000000000000003"
@@ -1489,7 +1489,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="112.8"
                                     offset="0.09000000000000008"
                                   ><Orientation
-                                      h="0.037482436691661486"
+                                      h="0.03333333333333333"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.4000000000000004"
@@ -1499,7 +1499,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="114.4"
                                     offset="0.15999999999999992"
                                   ><Orientation
-                                      h="0.049958395721942765"
+                                      h="0.044444444444444446"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.5"
@@ -1509,7 +1509,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="116"
                                     offset="0.25"
                                   ><Orientation
-                                      h="0.06241880999595735"
+                                      h="0.05555555555555555"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.6"
@@ -1519,7 +1519,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="117.6"
                                     offset="0.33999999999999986"
                                   ><Orientation
-                                      h="0.049958395721942765"
+                                      h="0.044444444444444446"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.7"
@@ -1529,7 +1529,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="119.2"
                                     offset="0.41000000000000014"
                                   ><Orientation
-                                      h="0.037482436691661486"
+                                      h="0.03333333333333333"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.8000000000000003"
@@ -1539,7 +1539,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="120.8"
                                     offset="0.45999999999999996"
                                   ><Orientation
-                                      h="0.02499479361892016"
+                                      h="0.022222222222222223"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="3.9000000000000004"
@@ -1549,7 +1549,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="122.4"
                                     offset="0.4900000000000002"
                                   ><Orientation
-                                      h="0.012499349019361679"
+                                      h="0.011111111111111112"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4"
@@ -1559,7 +1559,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="124"
                                     offset="0.52"
                                   ><Orientation
-                                      h="0.02499479361892016"
+                                      h="0.022222222222222223"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.1000000000000005"
@@ -1569,7 +1569,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="125.6"
                                     offset="0.5699999999999998"
                                   ><Orientation
-                                      h="0.037482436691661486"
+                                      h="0.03333333333333333"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.2"
@@ -1579,7 +1579,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="127.2"
                                     offset="0.6400000000000001"
                                   ><Orientation
-                                      h="0.049958395721942765"
+                                      h="0.044444444444444446"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.3"
@@ -1589,7 +1589,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="128.8"
                                     offset="0.7288888888888887"
                                   ><Orientation
-                                      h="0.06103520658968899"
+                                      h="0.05432098765432099"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.4"
@@ -1599,7 +1599,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="130.4"
                                     offset="0.8166666666666669"
                                   ><Orientation
-                                      h="0.0485728753061326"
+                                      h="0.043209876543209874"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.5"
@@ -1609,7 +1609,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="132"
                                     offset="0.8844444444444446"
                                   ><Orientation
-                                      h="0.03609542693579678"
+                                      h="0.03209876543209877"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.6000000000000005"
@@ -1619,7 +1619,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="133.6"
                                     offset="0.9500000000000002"
                                   ><Orientation
-                                      h="0.04580127978157396"
+                                      h="0.040740740740740744"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.7"
@@ -1629,7 +1629,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="135.2"
                                     offset="1.0333333333333332"
                                   ><Orientation
-                                      h="0.0582673029695334"
+                                      h="0.05185185185185185"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.800000000000001"
@@ -1639,7 +1639,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="136.8"
                                     offset="1.1366666666666667"
                                   ><Orientation
-                                      h="0.07071522321994635"
+                                      h="0.06296296296296296"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="4.9"
@@ -1649,7 +1649,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="138.4"
                                     offset="1.2599999999999998"
                                   ><Orientation
-                                      h="0.08314123188844122"
+                                      h="0.07407407407407407"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5"
@@ -1659,7 +1659,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="140"
                                     offset="1.4033333333333333"
                                   ><Orientation
-                                      h="0.09554156077690333"
+                                      h="0.08518518518518518"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.1000000000000005"
@@ -1669,7 +1669,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="141.6"
                                     offset="1.5666666666666669"
                                   ><Orientation
-                                      h="0.10791248881667652"
+                                      h="0.0962962962962963"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.2"
@@ -1679,7 +1679,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="143.2"
                                     offset="1.75"
                                   ><Orientation
-                                      h="0.12025034853771445"
+                                      h="0.10740740740740741"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.300000000000001"
@@ -1689,7 +1689,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="144.8"
                                     offset="-1.5666666666666669"
                                   ><Orientation
-                                      h="0.10791248881667652"
+                                      h="0.0962962962962963"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.4"
@@ -1699,7 +1699,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="146.4"
                                     offset="-1.3900000000000001"
                                   ><Orientation
-                                      h="0.11202896242598788"
+                                      h="0.1"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.5"
@@ -1709,7 +1709,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="148.015"
                                     offset="-1.2000000000000002"
                                   ><Orientation
-                                      h="0.12208913739729797"
+                                      h="0.1111111111111111"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.6000000000000005"
@@ -1719,7 +1719,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="149.66"
                                     offset="-1"
                                   ><Orientation
-                                      h="0.11990398536502389"
+                                      h="0.1111111111111111"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.7"
@@ -1729,7 +1729,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="151.335"
                                     offset="-0.8099999999999996"
                                   ><Orientation
-                                      h="0.10610884448217234"
+                                      h="0.1"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.800000000000001"
@@ -1739,7 +1739,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="152.985"
                                     offset="-0.6399999999999997"
                                   ><Orientation
-                                      h="0.09905364641863895"
+                                      h="0.08888888888888889"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="5.9"
@@ -1749,7 +1749,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="154.59"
                                     offset="-0.4900000000000002"
                                   ><Orientation
-                                      h="0.08727771294946145"
+                                      h="0.07777777777777778"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6"
@@ -1759,7 +1759,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="156.19"
                                     offset="-0.3600000000000003"
                                   ><Orientation
-                                      h="0.07485984771076686"
+                                      h="0.06666666666666667"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.1000000000000005"
@@ -1769,7 +1769,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="157.79"
                                     offset="-0.25"
                                   ><Orientation
-                                      h="0.06241880999595735"
+                                      h="0.05555555555555555"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.2"
@@ -1779,7 +1779,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="159.39"
                                     offset="-0.16000000000000014"
                                   ><Orientation
-                                      h="0.049958395721942765"
+                                      h="0.044444444444444446"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.300000000000001"
@@ -1789,7 +1789,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="160.99"
                                     offset="-0.08999999999999986"
                                   ><Orientation
-                                      h="0.037482436691661486"
+                                      h="0.03333333333333333"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.4"
@@ -1799,7 +1799,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="162.59"
                                     offset="-0.040000000000000036"
                                   ><Orientation
-                                      h="0.02499479361892016"
+                                      h="0.022222222222222223"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.5"
@@ -1809,7 +1809,7 @@ Duration: 10s, Time step: 0.1s"
                                     s="164.19"
                                     offset="-0.009999999999999787"
                                   ><Orientation
-                                      h="0.012499349019361679"
+                                      h="0.011111111111111112"
                                       type="absolute"
                                     /></LanePosition></Position></Vertex><Vertex
                                 time="6.6000000000000005"

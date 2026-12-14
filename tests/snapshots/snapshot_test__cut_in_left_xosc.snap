@@ -14,9 +14,9 @@ Duration: 10s, Time step: 0.1s"
   /><CatalogLocations /><RoadNetwork /><Entities><ScenarioObject
       name="ego"
     ><Vehicle name="PassengerCar" vehicleCategory="car"><BoundingBox><Center
-            x="1.4"
+            x="0"
             y="0"
-            z="0.9"
+            z="0.7"
           /><Dimensions
             width="1.8"
             length="4.5"
@@ -40,9 +40,9 @@ Duration: 10s, Time step: 0.1s"
           /></Axles></Vehicle></ScenarioObject><ScenarioObject
       name="npc"
     ><Vehicle name="PassengerCar" vehicleCategory="car"><BoundingBox><Center
-            x="1.4"
+            x="0"
             y="0"
-            z="0.9"
+            z="0.7"
           /><Dimensions
             width="1.8"
             length="4.5"
