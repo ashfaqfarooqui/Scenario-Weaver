@@ -717,14 +717,11 @@ impl<'a> GifAnimator<'a> {
                     continue;
                 }
 
-                let state1 = &self.scenario.actors[i].states[frame_idx];
-                let state2 = &self.scenario.actors[j].states[frame_idx];
-
                 // The validator formula, so the overlay agrees with `scenario.validation`.
                 let step = crate::scenario::metrics::pair_step_metrics(
-                    state1,
-                    state2,
-                    self.scenario.road.lane_width(),
+                    [&self.scenario.actors[i], &self.scenario.actors[j]],
+                    frame_idx,
+                    &self.scenario.road,
                 );
                 if let Some(d) = step.distance {
                     min_distance = Some(min_distance.map_or(d, |m: f64| m.min(d)));

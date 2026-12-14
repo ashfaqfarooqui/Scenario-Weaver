@@ -485,21 +485,18 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     // SW-44. A `pedestrian_crossing` spec is checked against the constraints it
     // was actually given, which are not the two scalars below.
     //
-    // `validation.min_ttc` and `validation.min_distance` are accumulated by
-    // `compute_validation_metrics` from a `same_lane`-gated *longitudinal*
-    // reading, for every pair including a pedestrian's. For a perpendicular
-    // crossing that reading means nothing — and it is never empty either, since
-    // `pedestrian_crossing.rs::add_z3_constraints` pins the pedestrian's lane to
-    // 0 and the ego is usually in lane 0, so `same_lane` is structurally true
-    // and every step contributes. `metrics.rs` says so itself, in the doc note
-    // on its pedestrian branch: "the generic `distance < min_distance` reading
-    // has no bearing on whether the box the encoder actually asserted was
-    // satisfied", which is why SW-31 stopped *reporting* it for these pairs.
-    // What `pedestrian_crossing.rs::generate_safety` asserts instead is
-    // `RectangularDistanceGT` for `min_distance` and `PedestrianTTCGT` for
-    // `min_ttc`, and `compute_validation_metrics` measures exactly those.
+    // For a pair with a pedestrian, `validation.min_distance` is the clearance
+    // of the two bodies, and `validation.min_ttc` is the TTC of
+    // `PedestrianTTCGT` ([`pedestrian_reading`]). The clearance is not the
+    // constraint that `min_distance` gives. What
+    // `pedestrian_crossing.rs::generate_safety` asserts for `min_distance` is
+    // `RectangularDistanceGT`, a box on the distance of the two reference
+    // points, and `compute_validation_metrics` measures that box. Thus a
+    // comparison of the scalar with `min_distance` does not tell if the box held.
     //
-    // Applying the scalar check here was therefore a false positive waiting for
+    // Until SWA-15 the two scalars were a `same_lane`-gated *longitudinal*
+    // reading for each pair, also for a pedestrian pair. Applying the scalar
+    // check here was therefore a false positive waiting for
     // the right model: an ego stopped 5.3 m to the side of a pedestrian on the
     // far sidewalk has a *longitudinal* separation of 0 m and is entirely safe
     // by every constraint the encoder asserted, and this invariant called it an
@@ -1264,6 +1261,8 @@ fn path_speed(state: &State) -> f64 {
 /// [`ROAD_FWD`] and [`ROAD_BWD`] (`Opposing`), and a pair of the T-junction that merges,
 /// after both merge points. A pair on two other paths has no gap and no TTC. On the
 /// T-junction a pair that crosses or merges has a PET: [`check_pet_agreement`].
+///
+/// A pair with a pedestrian has a different distance and TTC: [`pedestrian_reading`].
 fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     let mut min_ttc: Option<f64> = None;
     let mut min_distance: Option<f64> = None;
@@ -1271,6 +1270,25 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
     for (i, a1) in scenario.actors.iter().enumerate() {
         for a2 in scenario.actors.iter().skip(i + 1) {
             let steps = a1.states.len().min(a2.states.len());
+            if a1.role == ActorRole::Pedestrian || a2.role == ActorRole::Pedestrian {
+                let (pedestrian, other) = if a1.role == ActorRole::Pedestrian {
+                    (a1, a2)
+                } else {
+                    (a2, a1)
+                };
+                for t in 0..steps {
+                    // A state with no path frame is reported by `check_path_frame`.
+                    let Some((distance, ttc)) = pedestrian_reading(scenario, pedestrian, other, t)
+                    else {
+                        continue;
+                    };
+                    min_distance = Some(min_distance.map_or(distance, |m: f64| m.min(distance)));
+                    if let Some(ttc) = ttc {
+                        min_ttc = Some(min_ttc.map_or(ttc, |m: f64| m.min(ttc)));
+                    }
+                }
+                continue;
+            }
             for t in 0..steps {
                 // A state with no path frame is reported by `check_path_frame`.
                 let Some([(s1, s_dot1, d1), (s2, s_dot2, d2)]) =
@@ -1300,8 +1318,7 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
                 min_distance = Some(min_distance.map_or(distance, |m: f64| m.min(distance)));
 
                 // Mirrors the encoder: the actor behind must be closing on the
-                // actor ahead by more than `epsilon` for TTC to be defined.
-                let epsilon = 0.01;
+                // actor ahead by more than the floor for TTC to be defined.
                 let rel_vel = if s1 > s2 {
                     s_dot2 - s_dot1
                 } else if s2 > s1 {
@@ -1309,7 +1326,7 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
                 } else {
                     continue;
                 };
-                if rel_vel > epsilon {
+                if rel_vel > CLOSING_SPEED_FLOOR {
                     let ttc = distance / rel_vel;
                     min_ttc = Some(min_ttc.map_or(ttc, |m: f64| m.min(ttc)));
                 }
@@ -1415,6 +1432,103 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
             );
         }
     }
+}
+
+/// The closing speed (m/s) above which a TTC has a value: `TTC_CLOSING_SPEED_EPSILON` of
+/// `src/solver/encoder.rs`.
+const CLOSING_SPEED_FLOOR: f64 = 0.01;
+
+/// The distance and the TTC of a pair with a pedestrian at step `t`, from the JSON only.
+/// `None` if a state has no path frame, thus no heading.
+///
+/// The distance is the clearance of the two bodies ([`body_gap`]), at each step, with no lane
+/// test. The pedestrian crosses the road: a vehicle at the `x` of the pedestrian, with 0.4 m
+/// between the two bodies, does not touch it.
+///
+/// The TTC is the one that `PedestrianTTCGT` limits (`src/ltl/encode.rs`): the gap in `x`
+/// divided by `vx` of the other actor. It has a value only if the pedestrian is on the road
+/// (`0 ≤ y ≤ lane_width · num_lanes`), the other actor is behind it, and the `vx` of the other
+/// actor is above [`CLOSING_SPEED_FLOOR`].
+fn pedestrian_reading(
+    scenario: &Scenario,
+    pedestrian: &ActorTrajectory,
+    other: &ActorTrajectory,
+    t: usize,
+) -> Option<(f64, Option<f64>)> {
+    let (ped, veh) = (&pedestrian.states[t], &other.states[t]);
+    let distance = body_gap(&body_corners(pedestrian, ped)?, &body_corners(other, veh)?);
+    let Some(road) = scenario.road.as_straight() else {
+        return Some((distance, None));
+    };
+    let road_width = road.lane_width * road.num_lanes as f64;
+    let (ped_x, ped_y) = (ped.position().x, ped.position().y);
+    let (veh_x, veh_vx) = (veh.position().x, veh.velocity().vx);
+    let ttc =
+        ((0.0..=road_width).contains(&ped_y) && veh_x < ped_x && veh_vx > CLOSING_SPEED_FLOOR)
+            .then(|| (ped_x - veh_x) / veh_vx);
+    Some((distance, ttc))
+}
+
+/// The corners of the body of `traj` at `state`, counter-clockwise: the rectangle of
+/// `dimensions`, centred on the position, with the length along `frenet.heading`. `None` if
+/// the state has no path frame.
+fn body_corners(traj: &ActorTrajectory, state: &State) -> Option<[(f64, f64); 4]> {
+    let heading = state.frenet.as_ref()?.heading;
+    let (half_length, half_width) = (traj.dimensions.length / 2.0, traj.dimensions.width / 2.0);
+    // The unit vector along the heading, and the unit vector to its left.
+    let (ux, uy) = (heading.cos(), heading.sin());
+    let (lx, ly) = (-uy, ux);
+    let p = state.position();
+    Some(
+        [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(along, left)| {
+            let (a, l) = (along * half_length, left * half_width);
+            (p.x + a * ux + l * lx, p.y + a * uy + l * ly)
+        }),
+    )
+}
+
+/// The smallest distance between two rectangles with counter-clockwise corners, and 0 if they
+/// touch or overlap.
+///
+/// Two rectangles overlap if one holds a corner of the other, or if an edge of one crosses an
+/// edge of the other. Two rectangles that do not overlap have a corner of one as one of their
+/// two closest points. Thus the distance is the smallest distance from a corner of one to an
+/// edge of the other.
+fn body_gap(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> f64 {
+    type Point = (f64, f64);
+    let edges = |r: &[Point; 4]| -> [(Point, Point); 4] {
+        [(r[0], r[1]), (r[1], r[2]), (r[2], r[3]), (r[3], r[0])]
+    };
+    // > 0 if `p` is on the left of the line from `from` to `to`.
+    let side = |(from, to): (Point, Point), p: Point| {
+        (to.0 - from.0) * (p.1 - from.1) - (to.1 - from.1) * (p.0 - from.0)
+    };
+    let holds = |r: &[Point; 4], p: Point| edges(r).iter().all(|&e| side(e, p) >= 0.0);
+    let cross = |e: (Point, Point), f: (Point, Point)| {
+        side(e, f.0) * side(e, f.1) < 0.0 && side(f, e.0) * side(f, e.1) < 0.0
+    };
+    let overlap = a.iter().any(|&p| holds(b, p))
+        || b.iter().any(|&p| holds(a, p))
+        || edges(a)
+            .iter()
+            .any(|&e| edges(b).iter().any(|&f| cross(e, f)));
+    if overlap {
+        return 0.0;
+    }
+    let corner_to_edge = |p: Point, (from, to): (Point, Point)| {
+        let (ex, ey) = (to.0 - from.0, to.1 - from.1);
+        let k = (((p.0 - from.0) * ex + (p.1 - from.1) * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+        (p.0 - from.0 - k * ex).hypot(p.1 - from.1 - k * ey)
+    };
+    let mut gap = f64::INFINITY;
+    for (corners, other) in [(a, b), (b, a)] {
+        for &p in corners {
+            for e in edges(other) {
+                gap = gap.min(corner_to_edge(p, e));
+            }
+        }
+    }
+    gap
 }
 
 /// The path of the ego on the T-junction: from the stem, a left turn onto the

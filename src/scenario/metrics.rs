@@ -9,6 +9,7 @@
 
 use crate::road::{Interval, PairRelation};
 use crate::scenario::model::{PairPet, Violation, ViolationKind};
+use crate::scenario::visualization_common::vehicle_heading;
 use crate::scenarios::lateral_relevance_window;
 use crate::solver::backend::Z3Backend;
 use crate::solver::encoder::{
@@ -119,8 +120,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// | **`VelocityLT`** (`max_velocity`) | `scenarios/mod.rs:262`, all actors, unguarded | per-actor `\|s_dot\|` check | measured (a test-only re-derivation also exists in `tests/common/invariants.rs`) |
     /// | **`VelocityGT`** (`min_velocity`) | `scenarios/mod.rs:274`, all actors, unguarded | per-actor `\|s_dot\|` check | measured. No corpus example sets it; covered by a constructed test below |
     /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all pairs, no lane guard, negated polarity; `false` on a pair with no shared frame | per-pair `\|s_dot1-s_dot2\|` check, on a pair with a shared frame only | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field. A `Crossing` pair gets no check: the encoder does not bound it, and `crossing_conflict` rejects the key |
-    /// | **`RectangularDistanceGT`** (pedestrian `min_distance`) | `pedestrian_crossing.rs:75`, `Enforce` only | box check for pairs containing a pedestrian, rather than the generic `same_lane`-gated `\|dx\|` — a pedestrian's lane is pinned to 0 (`pedestrian_crossing.rs:232`) and so is the ego's, making `same_lane` structurally true | **measured differently from the generic pair check** — see doc note on the pedestrian branch below |
-    /// | **`PedestrianTTCGT`** (pedestrian `min_ttc`) | `pedestrian_crossing.rs:128`, `Enforce` only | guarded ego-behind/on-road TTC check, mirroring the encoder's own guard | **measured differently**, same root cause as the row above |
+    /// | **`RectangularDistanceGT`** (pedestrian `min_distance`) | `pedestrian_crossing.rs:75`, `Enforce` only | box check for pairs containing a pedestrian, rather than the generic `same_lane`-gated `\|dx\|` — a pedestrian's lane is pinned to 0 (`pedestrian_crossing.rs:232`) and so is the ego's, making `same_lane` structurally true. The scalar `min_distance` of the pair is the clearance of the bodies, not the box | **measured differently from the generic pair check** — see doc note on the pedestrian branch below |
+    /// | **`PedestrianTTCGT`** (pedestrian `min_ttc`) | `pedestrian_crossing.rs:128`, `Enforce` only | guarded ego-behind/on-road TTC check, mirroring the encoder's own guard. The scalar `min_ttc` of the pair is this TTC | **measured differently**, same root cause as the row above |
     ///
     /// `Distance2DGT`, `ManhattanDistanceGT`, `OnLeftOf`, and `OnRightOf` have no
     /// non-test caller in `src/scenarios/` and no validator check, so they are
@@ -159,17 +160,25 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// that would be a false positive, not just a blind spot. See
     /// `test_pedestrian_box_is_measured_not_the_longitudinal_proxy`.
     ///
-    /// This only changes which formula decides `safety_violations` /
-    /// `all_constraints_satisfied` for a pedestrian pair. The scalar
-    /// `scenario.validation.min_distance`/`min_ttc` fields still accumulate
-    /// from the generic same-lane longitudinal reading for *every* pair,
-    /// pedestrians included — changing that too would disagree with
-    /// `tests/common/invariants.rs::check_extraction_agreement`, which
-    /// independently re-derives those two scalars with the same generic
-    /// formula and asserts they match `scenario.validation` exactly. So for a
-    /// pure ego+pedestrian scenario the reported `min_distance` number is
-    /// still the longitudinal gap, not the box — a pre-existing scalar
-    /// ambiguity distinct from the violation-reporting gap this closes.
+    /// For a pedestrian pair, the scalars `scenario.validation.min_distance` and
+    /// `min_ttc` also have their own reading ([`pedestrian_step_metrics`]), not the
+    /// same-lane longitudinal reading of the other pairs:
+    ///
+    /// - `min_distance` is the smallest clearance of the two bodies: the rectangles of
+    ///   the `dimensions` of the actors, centred on their positions, along their
+    ///   headings ([`body_clearance`]). It is 0 if the bodies touch. The longitudinal
+    ///   gap is not a distance for a pedestrian that crosses the road: a vehicle at the
+    ///   `x` of the pedestrian can pass it with 0.4 m between the bodies.
+    /// - `min_ttc` is the smallest TTC of `PedestrianTTCGT`, the measure that the
+    ///   `min_ttc` of the spec limits for this pair, and that the `pedestrian_ttc`
+    ///   violations report.
+    ///
+    /// The clearance is not the box that `min_distance` gives in the encoder. The box
+    /// reads the reference points and no `dimensions`. Thus `min_distance` below the
+    /// `min_distance` of the spec is not a violation for a pedestrian pair, and a
+    /// clearance of 0 can occur with no `pedestrian_distance_box` violation.
+    /// `tests/common/invariants.rs::check_extraction_agreement` derives both scalars
+    /// again from the actor boxes of the JSON.
     fn compute_validation_metrics(
         &self,
         scenario: &mut crate::scenario::model::Scenario,
@@ -197,12 +206,6 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         // the predicate, with the rounding budget the exact side does not
         // need; see `encoder_utils::LANE_OVERLAP_EPS`.
         let lane_width = self.spec.get_lane_width();
-
-        // Road width for the pedestrian `ped_on_road` guard below — the same
-        // `lane_width * num_lanes` formula `OnSidewalk`/`CrossingRoad`/
-        // `PedestrianTTCGT` all use elsewhere in this file (encoder.rs), not a
-        // value owned by a fenced file.
-        let road_width = lane_width * self.spec.get_num_lanes() as f64;
 
         // The longitudinal window inside which `min_lateral_distance` is a
         // safety property for any pair, from the one definition the encoder
@@ -292,19 +295,16 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     // The longitudinal gap, with no lane test: the lateral check below reads it.
                     let distance = gap_f64(state1.position().x, state2.position().x);
 
-                    // `min_distance`/`min_ttc` are accumulated the same way
-                    // for every pair, pedestrians included — this is what
-                    // `tests/common/invariants.rs::check_extraction_agreement`
-                    // independently re-derives and compares against, so the
-                    // two scalar fields must keep meaning exactly what they
-                    // always have (a same-lane-gated longitudinal reading),
-                    // not the pedestrian box. What *does* change for a
-                    // pedestrian pair is which formula decides whether this
-                    // step is reported as a **violation** — see below.
                     // `pair_step_metrics` is the one per-step reading of the
                     // pair. The GIF overlay calls it too, so the two cannot
-                    // disagree.
-                    let step = pair_step_metrics(state1, state2, lane_width);
+                    // disagree. For a pedestrian pair it gives the clearance of
+                    // the two bodies and the TTC of `PedestrianTTCGT`
+                    // (`pedestrian_step_metrics`), not the longitudinal gap.
+                    // `tests/common/invariants.rs::check_extraction_agreement`
+                    // derives both again from the actor boxes of the JSON.
+                    // The distance violations of a pedestrian pair come from
+                    // the box below, not from the clearance.
+                    let step = pair_step_metrics([traj1, traj2], t, &scenario.road);
                     if let Some(d) = step.distance {
                         min_distance = Some(min_distance.map_or(d, |m: f64| m.min(d)));
                     }
@@ -430,20 +430,16 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                             }
                         }
 
-                        // PedestrianTTCGT: guarded by the pedestrian being on
-                        // the road and the other actor behind it and moving
-                        // forward — same guard as the encoder's `ped_on_road`
-                        // / `approaching`. `ttc_safe` there is non-strict
+                        // PedestrianTTCGT: `step.ttc` has a value only if the
+                        // pedestrian is on the road and the other actor is behind
+                        // it and moving forward — same guard as the encoder's
+                        // `ped_on_road` / `approaching` (`pedestrian_step_metrics`).
+                        // `ttc_safe` there is non-strict
                         // (`.ge`), matching this check's own boundary
                         // (`ttc < min_ttc - METRIC_TOL` calls `ttc == min_ttc`
                         // safe) the same way `.ge` does for the
                         // vehicle-vehicle `Ttcgt`.
-                        let ped_on_road =
-                            ped_state.position().y >= 0.0 && ped_state.position().y <= road_width;
-                        let ego_behind = other_state.position().x < ped_state.position().x;
-                        let ego_vx = other_state.velocity().vx;
-                        if ped_on_road && ego_behind && ego_vx > TTC_CLOSING_SPEED_EPSILON {
-                            let ttc = dx / ego_vx;
+                        if let Some(ttc) = step.ttc {
                             if ttc < ttc_limit - METRIC_TOL {
                                 let time = t as f64 * self.spec.time_step;
                                 violations.push(Violation {
@@ -751,18 +747,42 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
 /// The distance and the TTC of one actor pair at one time step.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct PairStepMetrics {
-    /// The longitudinal gap `|x1 - x2|`. `None` if the pair is not in the same lane.
+    /// For a pair with a pedestrian, the clearance of the two bodies ([`body_clearance`]).
+    /// For other pairs, the longitudinal gap `|x1 - x2|`, and `None` if the pair is not in
+    /// the same lane.
     pub(crate) distance: Option<f64>,
-    /// The gap divided by the closing speed of the rear actor. `None` if the pair is
-    /// not in the same lane, or if the rear actor does not close faster than
-    /// [`TTC_CLOSING_SPEED_EPSILON`].
+    /// For a pair with a pedestrian, the TTC of `PedestrianTTCGT`
+    /// ([`pedestrian_step_metrics`]). For other pairs, the gap divided by the closing speed
+    /// of the rear actor, and `None` if the pair is not in the same lane, or if the rear
+    /// actor does not close faster than [`TTC_CLOSING_SPEED_EPSILON`].
     pub(crate) ttc: Option<f64>,
 }
 
-/// Measures the distance and the TTC of one actor pair at one time step.
+/// Measures the distance and the TTC of the pair `actors` at step `t`.
 ///
 /// The validator (`compute_validation_metrics`) and the GIF overlay both use this
-/// function. "Same lane" is [`same_lane_f64`]: a lane match or a lateral overlap.
+/// function. A pair with a pedestrian gets [`pedestrian_step_metrics`]. Each other pair gets
+/// [`same_lane_step_metrics`].
+pub(crate) fn pair_step_metrics(
+    actors: [&crate::scenario::model::ActorTrajectory; 2],
+    t: usize,
+    road: &RoadSpec,
+) -> PairStepMetrics {
+    use crate::dsl::types::ActorRole;
+
+    let [actor1, actor2] = actors;
+    if actor1.role == ActorRole::Pedestrian {
+        return pedestrian_step_metrics(actor1, actor2, t, road);
+    }
+    if actor2.role == ActorRole::Pedestrian {
+        return pedestrian_step_metrics(actor2, actor1, t, road);
+    }
+    same_lane_step_metrics(&actor1.states[t], &actor2.states[t], road.lane_width())
+}
+
+/// The distance and the TTC of a pair of two vehicles at one time step.
+///
+/// "Same lane" is [`same_lane_f64`]: a lane match or a lateral overlap.
 /// The distance is [`gap_f64`] and the TTC is [`ttc_f64`], the `f64` forms of the
 /// measures of `src/solver/measures.rs`. If the two actors are at the same `x`, the pair
 /// has no TTC.
@@ -770,7 +790,7 @@ pub(crate) struct PairStepMetrics {
 /// The function reads the world values `x`, `y` and `vx`. On the straight road these are the
 /// values on `road_fwd` for an actor on each of its two paths. Thus an `Opposing` pair is
 /// already on one frame here, and the map of `measures::on_one_frame_f64` does not apply.
-pub(crate) fn pair_step_metrics(
+fn same_lane_step_metrics(
     state1: &crate::scenario::model::State,
     state2: &crate::scenario::model::State,
     lane_width: f64,
@@ -797,6 +817,112 @@ pub(crate) fn pair_step_metrics(
         distance: Some(distance),
         ttc,
     }
+}
+
+/// The distance and the TTC of the pair of `pedestrian` and `other` at step `t`.
+///
+/// The distance is the clearance of the two bodies ([`body_clearance`]), at each step. The
+/// lane does not gate it: the lane of a pedestrian is always 0 and tells nothing. The
+/// longitudinal gap is not the distance of a pedestrian pair, because the pedestrian crosses
+/// the road. A vehicle can be at the `x` of the pedestrian and pass it 0.4 m to the side.
+///
+/// The TTC is the TTC that `PedestrianTTCGT` limits (`src/ltl/encode.rs`), with the guard
+/// of that proposition: the gap in `x` divided by `vx` of the other actor. It has a value
+/// only if the pedestrian is on the road (`0 <= y <= lane_width * num_lanes`), the other
+/// actor is behind it, and the `vx` of the other actor is above
+/// [`TTC_CLOSING_SPEED_EPSILON`]. It is the time until the other actor gets to the `x` of
+/// the pedestrian. It is not the time until the two bodies touch. This TTC is the measure
+/// that the `min_ttc` of the spec limits for this pair. The `pedestrian_ttc` violations
+/// report it too, thus `min_ttc` and those violations give one measure. A time until the
+/// bodies touch has no constraint that limits it, and no value (`None`) would disagree with
+/// the `pedestrian_ttc` violations of the same scenario.
+///
+/// A road that is not straight has no TTC for the pair: the pedestrian crosses a straight
+/// road only.
+fn pedestrian_step_metrics(
+    pedestrian: &crate::scenario::model::ActorTrajectory,
+    other: &crate::scenario::model::ActorTrajectory,
+    t: usize,
+    road: &RoadSpec,
+) -> PairStepMetrics {
+    let (ped_state, other_state) = (&pedestrian.states[t], &other.states[t]);
+    let distance = body_clearance(
+        &body_corners(ped_state, &pedestrian.dimensions),
+        &body_corners(other_state, &other.dimensions),
+    );
+
+    let ttc = road.as_straight().and_then(|straight| {
+        let road_width = straight.lane_width * straight.num_lanes as f64;
+        let ped_on_road = ped_state.position().y >= 0.0 && ped_state.position().y <= road_width;
+        let other_behind = other_state.position().x < ped_state.position().x;
+        let other_vx = other_state.velocity().vx;
+        (ped_on_road && other_behind && other_vx > TTC_CLOSING_SPEED_EPSILON)
+            .then(|| (other_state.position().x - ped_state.position().x).abs() / other_vx)
+    });
+
+    PairStepMetrics {
+        distance: Some(distance),
+        ttc,
+    }
+}
+
+/// The corners of the body of an actor at `state`, in the world frame. The body is the
+/// rectangle of `dimensions`, centred on the position, with its length along the heading
+/// ([`vehicle_heading`]).
+fn body_corners(
+    state: &crate::scenario::model::State,
+    dimensions: &crate::dsl::types::ActorDimensions,
+) -> [(f64, f64); 4] {
+    let (sin, cos) = vehicle_heading(state).sin_cos();
+    let (half_length, half_width) = (dimensions.length / 2.0, dimensions.width / 2.0);
+    let position = state.position();
+    [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(along, across)| {
+        let (u, v) = (along * half_length, across * half_width);
+        (
+            position.x + u * cos - v * sin,
+            position.y + u * sin + v * cos,
+        )
+    })
+}
+
+/// The clearance of two bodies: the smallest distance from a point of one body to a point of
+/// the other. It is 0 if the bodies touch or overlap.
+///
+/// Two convex polygons do not overlap if the normal of an edge of one of them separates
+/// them: the separating axis theorem. If they do not overlap, a corner of one of them is one
+/// of the two closest points. Thus the clearance is the smallest distance from a corner of
+/// one body to an edge of the other.
+fn body_clearance(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> f64 {
+    let edges = |body: &[(f64, f64); 4]| [0, 1, 2, 3].map(|i| (body[i], body[(i + 1) % 4]));
+    let interval = |body: &[(f64, f64); 4], (nx, ny): (f64, f64)| {
+        body.iter()
+            .map(|&(x, y)| x * nx + y * ny)
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p), hi.max(p))
+            })
+    };
+    let separates = |(p, q): ((f64, f64), (f64, f64))| {
+        let normal = (q.1 - p.1, p.0 - q.0);
+        let ((lo_a, hi_a), (lo_b, hi_b)) = (interval(a, normal), interval(b, normal));
+        hi_a < lo_b || hi_b < lo_a
+    };
+    if !edges(a).into_iter().chain(edges(b)).any(separates) {
+        return 0.0;
+    }
+    let corner_to_edge = |(cx, cy): (f64, f64), ((px, py), (qx, qy)): ((f64, f64), (f64, f64))| {
+        let (ex, ey) = (qx - px, qy - py);
+        let k = (((cx - px) * ex + (cy - py) * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+        (cx - px - k * ex).hypot(cy - py - k * ey)
+    };
+    let mut clearance = f64::INFINITY;
+    for (corners, body) in [(a, b), (b, a)] {
+        for &corner in corners {
+            for edge in edges(body) {
+                clearance = clearance.min(corner_to_edge(corner, edge));
+            }
+        }
+    }
+    clearance
 }
 
 /// The distance and the TTC of a pair whose paths merge, at one time step (D22 (A)).
@@ -1717,37 +1843,54 @@ mod tests {
     }
 
     /// The one per-step reading of a pair, which the validator and the GIF overlay
-    /// share. Each row is `(name, (x1, y1, vx1, lane1), (x2, y2, vx2, lane2),
-    /// expected distance, expected ttc)`, with lane width 3.5 m.
+    /// share. Each row is `(name, actor 1, actor 2, expected distance, expected ttc)`.
+    /// An actor is `(role, x, y, vx, vy, lane)`, with the default `dimensions` of its
+    /// role: a vehicle is 4.5 m × 1.8 m and a pedestrian is 0.6 m × 0.6 m. The road has
+    /// 2 lanes of 3.5 m, thus it is 7 m wide. A state with no path frame has the heading
+    /// of its velocity, and 0 at rest.
+    ///
+    /// The expected clearance of a pedestrian pair comes from the rectangles, by hand.
+    /// The vehicle at (10, 1.75) with heading 0 covers x 7.75..12.25 and y 0.85..2.65.
     #[test]
-    fn test_pair_step_metrics_gates_on_same_lane_and_closing_speed() {
+    fn test_pair_step_metrics_of_vehicle_and_pedestrian_pairs() {
         use super::{pair_step_metrics, PairStepMetrics};
-        use crate::scenario::model::{Acceleration, Position, State, Velocity};
+        use crate::dsl::types::{RoadSpec, StraightRoadSpec};
+        use crate::scenario::model::{Acceleration, ActorTrajectory, Position, State, Velocity};
+        use ActorRole::{Ego, Npc, Pedestrian};
 
-        type Actor = (f64, f64, f64, usize);
-        let state = |(x, y, vx, lane): Actor| {
-            State::new(
+        type Actor = (ActorRole, f64, f64, f64, f64, usize);
+        type Row = (&'static str, Actor, Actor, Option<f64>, Option<f64>);
+        let road = RoadSpec::Straight(StraightRoadSpec {
+            num_lanes: 2,
+            lane_width: 3.5,
+            lane_directions: vec![1, 1],
+            road_length: None,
+        });
+        let trajectory = |(role, x, y, vx, vy, lane): Actor| {
+            let mut traj = ActorTrajectory::new(role.to_string(), role.to_string());
+            traj.add_state(State::new(
                 0.0,
                 Position::new(x, y),
-                Velocity::new(vx, 0.0),
+                Velocity::new(vx, vy),
                 Acceleration::new(0.0, 0.0),
                 lane,
-            )
+            ));
+            traj
         };
-        let rows: [(&str, Actor, Actor, Option<f64>, Option<f64>); 4] = [
+        let rows: [Row; 9] = [
             // Rear actor 2 is 5 m/s faster over a 20 m gap.
             (
                 "same lane, rear closes",
-                (40.0, 5.25, 10.0, 1),
-                (20.0, 5.25, 15.0, 1),
+                (Ego, 40.0, 5.25, 10.0, 0.0, 1),
+                (Npc, 20.0, 5.25, 15.0, 0.0, 1),
                 Some(20.0),
                 Some(4.0),
             ),
             // Rear actor 2 is 5 m/s slower: the gap opens, so there is no TTC.
             (
                 "same lane, move apart",
-                (40.0, 5.25, 15.0, 1),
-                (20.0, 5.25, 10.0, 1),
+                (Ego, 40.0, 5.25, 15.0, 0.0, 1),
+                (Npc, 20.0, 5.25, 10.0, 0.0, 1),
                 Some(20.0),
                 None,
             ),
@@ -1755,25 +1898,78 @@ mod tests {
             // Here actor 1 is the rear actor.
             (
                 "lateral overlap, rear closes",
-                (30.0, 4.75, 15.0, 0),
-                (40.0, 5.25, 10.0, 1),
+                (Ego, 30.0, 4.75, 15.0, 0.0, 0),
+                (Npc, 40.0, 5.25, 10.0, 0.0, 1),
                 Some(10.0),
                 Some(2.0),
             ),
             // Adjacent lane centres, |dy| = 3.5 m: not the same lane.
             (
                 "different lanes",
-                (40.0, 5.25, 10.0, 1),
-                (30.0, 1.75, 15.0, 0),
+                (Ego, 40.0, 5.25, 10.0, 0.0, 1),
+                (Npc, 30.0, 1.75, 15.0, 0.0, 0),
                 None,
                 None,
             ),
+            // The pedestrian covers y 3.075..3.675: the gap is 3.075 - 2.65 = 0.425 m, at
+            // a centre distance of 1.70 m. The vehicle is 0.5 m behind it at 10 m/s.
+            (
+                "pedestrian beside the vehicle",
+                (Ego, 10.0, 1.75, 10.0, 0.0, 0),
+                (Pedestrian, 10.5, 3.375, 0.0, 1.0, 0),
+                Some(0.425),
+                Some(0.05),
+            ),
+            // The pedestrian covers x 12.7..13.3 and y 3.45..4.05: the closest points are
+            // two corners, 0.45 m apart in x and 0.8 m in y. The order of the pair does
+            // not change the reading.
+            (
+                "pedestrian off a corner, pedestrian first",
+                (Pedestrian, 13.0, 3.75, 0.0, 1.0, 0),
+                (Ego, 10.0, 1.75, 10.0, 0.0, 0),
+                Some(0.45_f64.hypot(0.8)),
+                Some(0.3),
+            ),
+            // The pedestrian covers x 11.7..12.3 and y 1.7..2.3: the bodies overlap.
+            (
+                "bodies overlap",
+                (Ego, 10.0, 1.75, 10.0, 0.0, 0),
+                (Pedestrian, 12.0, 2.0, 0.0, 1.0, 0),
+                Some(0.0),
+                Some(0.2),
+            ),
+            // The pedestrian is on the sidewalk (y < 0) and in front of the vehicle: no
+            // TTC. It covers x 14.7..15.3 and y -1.3..-0.7: the gap is 2.45 m in x and
+            // 1.55 m in y.
+            (
+                "pedestrian on the sidewalk",
+                (Ego, 10.0, 1.75, 10.0, 0.0, 0),
+                (Pedestrian, 15.0, -1.0, 0.0, 1.0, 0),
+                Some(2.45_f64.hypot(1.55)),
+                None,
+            ),
+            // The vehicle heads along +y, thus it covers x 9.1..10.9: the gap to the
+            // pedestrian at x 11.2..11.8 is 0.3 m. With its length along x, the two bodies
+            // overlap. The vehicle does not move along x: no TTC.
+            (
+                "vehicle across the road",
+                (Npc, 10.0, 1.75, 0.0, 1.0, 0),
+                (Pedestrian, 11.5, 1.75, 0.0, 0.0, 0),
+                Some(0.3),
+                None,
+            ),
         ];
+        let close = |got: Option<f64>, want: Option<f64>| match (got, want) {
+            (Some(got), Some(want)) => (got - want).abs() <= 1e-12,
+            (got, want) => got == want,
+        };
         for (name, a1, a2, distance, ttc) in rows {
-            assert_eq!(
-                pair_step_metrics(&state(a1), &state(a2), 3.5),
-                PairStepMetrics { distance, ttc },
-                "{name}"
+            let (a1, a2) = (trajectory(a1), trajectory(a2));
+            let got = pair_step_metrics([&a1, &a2], 0, &road);
+            assert!(
+                close(got.distance, distance) && close(got.ttc, ttc),
+                "{name}: got {got:?}, want {:?}",
+                PairStepMetrics { distance, ttc }
             );
         }
     }
