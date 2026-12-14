@@ -3,6 +3,7 @@
 
 Usage:
     python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml [--xosc FILE] [--json FILE]
+        [--esmini FILE] [--max-position-error METRES]
 
 Steps:
 1. Build the release binary and run it on the YAML into a temporary folder.
@@ -14,13 +15,18 @@ Steps:
      (`frenet.heading`), wrapped to [-pi, pi].
 4. Print the worst distance and the worst heading difference of each actor. Exit 1 if a
    distance is above 0.5 m, if a heading difference is above 0.05 rad (about 3 degrees),
-   or if an actor has no compared step.
+   or if an actor has no compared step. With `--max-position-error M`, the limit of the
+   distance is M metres in place of 0.5 m.
+
+The esmini binary is the `--esmini` option, else the environment variable `ESMINI_BIN`,
+else `esmini-demo/bin/esmini` next to the repository. If esmini exits with a non-zero
+code, the script prints the esmini stderr and exits with code 2.
 
 `--xosc FILE` runs esmini on FILE in place of the exported XOSC, and `--json FILE`
 compares with FILE in place of the exported `scenario.json`. Use them to show that the
 check can fail: change an `s` value of the XOSC, or a heading of the JSON, by hand.
-esmini 3.8.1 does not read the `Orientation` of a `LanePosition` vertex: it takes the
-heading from the lane. Thus a changed `h` in the XOSC does not change the log.
+esmini 3.8.1 reads the heading of a vertex. A heading in the XOSC that jumps to 0 gives
+a jump in the esmini log (F10 of the audit of `eeadb5b`).
 
 The esmini options are from `esmini --help` of v3.8.1 (`esmini-demo/docs/commands.txt`).
 The CSV columns are from the header row that esmini writes (`CSV_Logger::Open` in
@@ -34,6 +40,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -41,7 +48,9 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_ESMINI = REPO.parent / "esmini-demo" / "bin" / "esmini"
+DEFAULT_ESMINI = Path(
+    os.environ.get("ESMINI_BIN") or REPO.parent / "esmini-demo" / "bin" / "esmini"
+)
 THRESHOLD_M = 0.5
 HEADING_THRESHOLD_RAD = 0.05
 TIME_TOL_S = 1e-6
@@ -119,7 +128,7 @@ def worst_errors(
     """For each actor: worst (distance, time), worst (heading difference, time), steps."""
     dt = scenario["time_step"]
     trajectories = solver_trajectories(scenario)
-    result = {actor: [(0.0, None), (0.0, None), 0] for actor in trajectories}
+    result = {actor: [(0.0, 0.0), (0.0, 0.0), 0] for actor in trajectories}
     for t, name, x, y, h in rows:
         states = trajectories.get(name)
         if states is None:
@@ -154,7 +163,20 @@ def main() -> int:
     parser.add_argument(
         "--esmini", type=Path, default=DEFAULT_ESMINI, help="esmini binary"
     )
+    parser.add_argument(
+        "--max-position-error",
+        type=float,
+        default=THRESHOLD_M,
+        metavar="M",
+        help="exit 1 if the worst position error is above M metres (default %(default)s)",
+    )
     args = parser.parse_args()
+
+    if not args.esmini.is_file():
+        print(
+            f"esmini binary not found: {args.esmini} (set ESMINI_BIN)", file=sys.stderr
+        )
+        return 2
 
     subprocess.run(
         [
@@ -181,7 +203,7 @@ def main() -> int:
         if args.xosc is not None:
             shutil.copyfile(args.xosc, out / "scenario.xosc")
         # The XOSC names its XODR with a relative path, so esmini runs in the output folder.
-        subprocess.run(
+        run = subprocess.run(
             [
                 str(args.esmini),
                 "--headless",
@@ -194,10 +216,16 @@ def main() -> int:
                 "--disable_log",
             ],
             cwd=out,
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            check=False,
+            capture_output=True,
+            text=True,
         )
+        if run.returncode != 0:
+            print(
+                f"esmini exited with code {run.returncode}:\n{run.stderr}{run.stdout}",
+                file=sys.stderr,
+            )
+            return 2
         rows = esmini_rows(out / "log.csv")
 
     failed = False
@@ -211,9 +239,11 @@ def main() -> int:
             f"worst heading difference {heading[0]:.4f} rad at t = {heading[1]:.2f} s, "
             f"over {n} steps"
         )
-        failed |= distance[0] > THRESHOLD_M or heading[0] > HEADING_THRESHOLD_RAD
+        failed |= (
+            distance[0] > args.max_position_error or heading[0] > HEADING_THRESHOLD_RAD
+        )
     print(
-        f"FAIL: a distance is above {THRESHOLD_M} m "
+        f"FAIL: a distance is above {args.max_position_error} m "
         f"or a heading difference is above {HEADING_THRESHOLD_RAD} rad"
         if failed
         else "PASS"
