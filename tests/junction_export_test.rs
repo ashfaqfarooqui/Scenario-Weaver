@@ -365,8 +365,9 @@ fn junction_svg_draws_the_conflict_zone_of_each_crossing_path() {
 }
 
 /// A junction writes a GIF and an OpenLABEL file. The GIF has more than one frame. The
-/// OpenLABEL file has the metadata of the straight road and no tag, because the tags describe a
-/// straight road.
+/// OpenLABEL file has the schema version 1.0.0 and the junction tag `IntersectionTJunction`.
+/// The unit test `test_t_junction_tags_are_the_junction_and_the_turn_of_each_path` in
+/// `src/scenario/openlabel_exporter.rs` checks the full tag set.
 #[test]
 fn gif_and_openlabel_export_a_junction() {
     let scenario = junction_scenario();
@@ -385,7 +386,12 @@ fn gif_and_openlabel_export_a_junction() {
     let file: serde_json::Value = serde_json::from_str(&json).expect("JSON");
     let openlabel = &file["openlabel"];
     assert_eq!(openlabel["metadata"]["schema_version"], "1.0.0");
-    assert_eq!(openlabel["tags"], serde_json::json!({}), "no tag");
+    let tags = openlabel["tags"].as_object().expect("a tags object");
+    assert!(
+        tags.contains_key("IntersectionTJunction"),
+        "the tags are {:?}",
+        tags.keys().collect::<Vec<_>>()
+    );
 }
 
 /// A `crossing_conflict` spec that solves, with a duration long enough for the ego to leave the

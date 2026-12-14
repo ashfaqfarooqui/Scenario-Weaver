@@ -1,13 +1,15 @@
 //! OpenLabel 1.0.0 export for scenario metadata and semantic tags
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::f64::consts::FRAC_PI_4;
 
 use chrono::Utc;
 use serde::Serialize;
 
-use crate::dsl::types::ActorRole;
+use crate::dsl::types::{ActorRole, RoadSpec, StraightRoadSpec, TJunctionSpec};
 use crate::error::{Result, ScenarioGenError};
-use crate::scenario::model::Scenario;
+use crate::road::{compile, Path, RoadNetwork};
+use crate::scenario::model::{Scenario, State};
 
 // ---------------------------------------------------------------------------
 // JSON structure
@@ -198,18 +200,11 @@ pub fn export_to_openlabel(scenario: &Scenario) -> Result<String> {
 /// Chosen above typical sensor noise floor to avoid tagging near-constant-speed trajectories.
 const ACCELERATION_TAG_THRESHOLD: f64 = 0.5;
 
-/// The tags describe a straight road (lane count, travel direction). A road of another form
-/// gets no tag.
+/// The tags of the scenario, from the ASAM OpenLABEL 1.0.0 scenario tag ontology
+/// (`openlabel_ontology_scenario_tags.ttl`). The tags of the actors and of their motion are the
+/// same on each road form. The road form adds its own tags: [`straight_road_tags`] and
+/// [`t_junction_tags`].
 fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
-    let Some(road) = scenario.road.as_straight() else {
-        return BTreeMap::new();
-    };
-    debug_assert_eq!(
-        road.num_lanes,
-        road.lane_directions.len(),
-        "RoadSpec invariant violated: num_lanes != lane_directions.len()"
-    );
-
     let mut tags: Vec<OpenLabelTag> = Vec::new();
 
     // Motion: map scenario type to ontology motion tag
@@ -230,7 +225,7 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
         tags.push(simple_tag("MotionLaneChangeRight"));
     }
 
-    // Motion: accelerate/decelerate detected from trajectory ax values
+    // Motion: accelerate/decelerate detected from the acceleration along the path
     if has_acceleration(scenario) {
         tags.push(simple_tag("MotionAccelerate"));
     }
@@ -258,6 +253,31 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
     {
         tags.push(simple_tag("HumanPedestrian"));
     }
+
+    // Special structure — pedestrian crossing
+    if scenario.scenario_type.contains("pedestrian") {
+        tags.push(simple_tag("SpecialStructurePedestrianCrossing"));
+    }
+
+    // ZoneSchool: emit when a school_zone scenario type is added
+
+    match &scenario.road {
+        RoadSpec::Straight(road) => tags.extend(straight_road_tags(road)),
+        RoadSpec::TJunction(junction) => tags.extend(t_junction_tags(scenario, junction)),
+    }
+
+    tags.into_iter().map(|t| (t.tag_type.clone(), t)).collect()
+}
+
+/// The tags of a straight road: the travel direction and the lane count.
+fn straight_road_tags(road: &StraightRoadSpec) -> Vec<OpenLabelTag> {
+    debug_assert_eq!(
+        road.num_lanes,
+        road.lane_directions.len(),
+        "RoadSpec invariant violated: num_lanes != lane_directions.len()"
+    );
+
+    let mut tags: Vec<OpenLabelTag> = Vec::new();
 
     // A `RoadTypeMotorway`/`RoadTypeDistributor`/`RoadTypeMinor` classification
     // inferred here from lane count and directionality alone would be pushed
@@ -289,13 +309,6 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
         }
     }
 
-    // Special structure — pedestrian crossing
-    if scenario.scenario_type.contains("pedestrian") {
-        tags.push(simple_tag("SpecialStructurePedestrianCrossing"));
-    }
-
-    // ZoneSchool: emit when a school_zone scenario type is added
-
     // Lane count with tag_data
     tags.push(OpenLabelTag {
         tag_type: "LaneSpecificationLaneCount".to_string(),
@@ -308,26 +321,94 @@ fn build_tags(scenario: &Scenario) -> BTreeMap<String, OpenLabelTag> {
         }),
     });
 
-    tags.into_iter().map(|t| (t.tag_type.clone(), t)).collect()
+    tags
 }
 
-/// Returns true if any actor has any state with ax > threshold (meaningful acceleration).
+/// The tags of a T-junction: `IntersectionTJunction` (BSI PAS 1883, 5.2.4.i), and the turn of
+/// the path of each actor ([`turn_tag`]). A scenario gets only the most specific tags (ASAM
+/// OpenLABEL 1.0.0, 8.2.1). Thus it does not get `JunctionIntersection` or `SceneryJunction`,
+/// which the ontology gives as superclasses of `IntersectionTJunction`.
+///
+/// The path of an actor is the `path` of its path states. An actor with no path state, or with
+/// a path that the junction does not have, gets no turn tag.
+fn t_junction_tags(scenario: &Scenario, junction: &TJunctionSpec) -> Vec<OpenLabelTag> {
+    let mut tags = vec![simple_tag("IntersectionTJunction")];
+    let Ok(graph) = compile(&RoadNetwork::t_junction(
+        junction.lane_width,
+        junction.corner,
+        junction.arm_length,
+    )) else {
+        return tags;
+    };
+    let paths: BTreeSet<&str> = scenario
+        .actors
+        .iter()
+        .flat_map(|actor| &actor.states)
+        .filter_map(|state| state.frenet.as_ref())
+        .map(|frenet| frenet.path.as_str())
+        .collect();
+    tags.extend(
+        paths
+            .into_iter()
+            .filter_map(|id| graph.path(id))
+            .filter_map(turn_tag)
+            .map(simple_tag),
+    );
+    tags
+}
+
+/// The turn tag of a path through an intersection. `MotionTurnLeft` is a turn that exits on a
+/// road to the left of the original road, `MotionTurnRight` on a road to the right (ASAM
+/// OpenLABEL 1.0.0 ontology).
+///
+/// The heading change of the path is the sum of curvature × length over the segments of its
+/// reference line, positive to the left (counter-clockwise). A change of more than π/4 to the
+/// left is a left turn, and more than π/4 to the right is a right turn. π/4 is halfway from
+/// straight on (0) to the right angle of a T-junction (π/2). A path with a smaller change goes
+/// straight on and gets no turn tag: the ontology has no tag for it.
+fn turn_tag(path: &Path) -> Option<&'static str> {
+    let heading_change: f64 = path
+        .reference
+        .iter()
+        .map(|segment| segment.curvature * segment.length)
+        .sum();
+    if heading_change > FRAC_PI_4 {
+        Some("MotionTurnLeft")
+    } else if heading_change < -FRAC_PI_4 {
+        Some("MotionTurnRight")
+    } else {
+        None
+    }
+}
+
+/// The acceleration of an actor along its path (m/s²): `s_ddot` of the path state. On an arc
+/// the world acceleration also has the centripetal part, which does not change the speed. A
+/// state with no path state gives `ax`, which is `s_ddot` on `road_fwd`
+/// ([`crate::scenario::model::FrenetState`]).
+fn path_acceleration(state: &State) -> f64 {
+    state
+        .frenet
+        .as_ref()
+        .map_or(state.cartesian.acceleration.ax, |frenet| frenet.s_ddot)
+}
+
+/// Returns true if any actor has any state with a [`path_acceleration`] above the threshold.
 fn has_acceleration(scenario: &Scenario) -> bool {
     scenario.actors.iter().any(|actor| {
         actor
             .states
             .iter()
-            .any(|s| s.cartesian.acceleration.ax > ACCELERATION_TAG_THRESHOLD)
+            .any(|s| path_acceleration(s) > ACCELERATION_TAG_THRESHOLD)
     })
 }
 
-/// Returns true if any actor has any state with ax < -threshold (meaningful deceleration).
+/// Returns true if any actor has any state with a [`path_acceleration`] below `-threshold`.
 fn has_deceleration(scenario: &Scenario) -> bool {
     scenario.actors.iter().any(|actor| {
         actor
             .states
             .iter()
-            .any(|s| s.cartesian.acceleration.ax < -ACCELERATION_TAG_THRESHOLD)
+            .any(|s| path_acceleration(s) < -ACCELERATION_TAG_THRESHOLD)
     })
 }
 
@@ -466,10 +547,10 @@ fn build_objects_and_frames(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{RoadSpec, StraightRoadSpec};
+    use crate::dsl::types::{RoadSpec, StraightRoadSpec, TJunctionSpec};
     use crate::scenario::model::{
-        Acceleration, ActorTrajectory, FrenetState, Position, Scenario, State, ValidationInfo,
-        Velocity,
+        path_state_to_world, Acceleration, ActorTrajectory, FrenetState, Position, Scenario, State,
+        ValidationInfo, Velocity,
     };
 
     fn make_scenario(all_satisfied: bool) -> Scenario {
@@ -561,6 +642,45 @@ mod tests {
             npc.add_state(state);
         }
         scenario.add_actor(npc);
+        scenario
+    }
+
+    /// A `crossing_conflict` scenario on the T-junction of the examples (lane width 3.5 m, corner
+    /// 2 m, arms of 50 m), with an ego on `ego_path` and an npc on `npc_path`. Each actor drives
+    /// at a constant 10 m/s on the centre of its path (`s_ddot = 0`). The junction area starts at
+    /// `s = 50` on each path. Each actor has a state before it (`s = 45`), in it (`s = 53`) and
+    /// after it (`s = 70`). The world state is the map of the path state. Thus on an arc the world
+    /// acceleration is the centripetal acceleration `v²/r`, and `ax` is not 0.
+    fn make_junction_scenario(ego_path: &str, npc_path: &str) -> Scenario {
+        let road = RoadSpec::TJunction(TJunctionSpec {
+            lane_width: 3.5,
+            corner: 2.0,
+            arm_length: 50.0,
+        });
+        let mut scenario = Scenario::new("crossing_conflict".to_string(), 0.1, 5.0, road);
+        for (id, path) in [("ego", ego_path), ("npc", npc_path)] {
+            let mut actor = ActorTrajectory::new(id.to_string(), id.to_string());
+            for s in [45.0, 53.0, 70.0] {
+                let mut frenet = FrenetState {
+                    path: path.to_string(),
+                    s,
+                    d: 0.0,
+                    s_dot: 10.0,
+                    d_dot: 0.0,
+                    s_ddot: 0.0,
+                    d_ddot: 0.0,
+                    heading: 0.0,
+                };
+                let (position, velocity, acceleration) =
+                    path_state_to_world(&scenario, &frenet).expect("a path of the T-junction");
+                frenet.heading = velocity.vy.atan2(velocity.vx);
+                let time = (s - 45.0) / 10.0;
+                let mut state = State::new(time, position, velocity, acceleration, 0);
+                state.frenet = Some(frenet);
+                actor.add_state(state);
+            }
+            scenario.add_actor(actor);
+        }
         scenario
     }
 
@@ -983,6 +1103,58 @@ mod tests {
                 expected,
                 "{case}"
             );
+        }
+    }
+
+    /// The tags of a T-junction, from the ASAM OpenLABEL 1.0.0 scenario tag ontology
+    /// (`openlabel_ontology_scenario_tags.ttl`): `IntersectionTJunction` for the road, the turn
+    /// of the path of each actor, and the tags that do not depend on the road. A scenario gets
+    /// only the most specific tags (OpenLABEL 1.0.0, 8.2.1), thus not `JunctionIntersection` or
+    /// `SceneryJunction`.
+    ///
+    /// `MotionTurnLeft` is a turn at an intersection that exits on a road to the left of the
+    /// original road. `MotionTurnRight` exits on a road to the right. The main road of the
+    /// T-junction goes from south to north, and the stem comes from the west (`TJunctionSpec`):
+    /// - `left_turn`: in from the stem to the east, out to the north, on the left.
+    /// - `right_turn`: in from the stem to the east, out to the south, on the right.
+    /// - `south_left`: in from the south to the north, out to the west, on the left.
+    /// - `north_right`: in from the north to the south, out to the west, on the right.
+    /// - `straight_nb`, `straight_sb`: out on the road opposite the road in. The ontology has no
+    ///   tag for this, and `MotionDrive` is the motion.
+    ///
+    /// The speed of each actor is constant. Thus no actor increases or decreases its speed, and
+    /// the scenario has no `MotionAccelerate` or `MotionDecelerate`, also with the centripetal
+    /// acceleration on an arc.
+    #[test]
+    fn test_t_junction_tags_are_the_junction_and_the_turn_of_each_path() {
+        type Row<'a> = (&'a str, &'a str, &'a [&'a str]);
+        // (path of the ego, path of the npc, turn tags)
+        let rows: [Row<'_>; 4] = [
+            ("left_turn", "straight_sb", &["MotionTurnLeft"]),
+            ("right_turn", "straight_sb", &["MotionTurnRight"]),
+            ("straight_nb", "straight_sb", &[]),
+            (
+                "south_left",
+                "north_right",
+                &["MotionTurnLeft", "MotionTurnRight"],
+            ),
+        ];
+        for (ego_path, npc_path, turns) in rows {
+            let scenario = make_junction_scenario(ego_path, npc_path);
+            let result = export_to_openlabel(&scenario).unwrap();
+            let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
+            let tags = parsed["openlabel"]["tags"].as_object().unwrap();
+            let types: std::collections::BTreeSet<&str> =
+                tags.values().map(|t| t["type"].as_str().unwrap()).collect();
+            // `crossing_conflict`: `MotionDrive`. A vehicle: `VehicleCar`. An ego: `HumanDriver`.
+            let mut expected = std::collections::BTreeSet::from([
+                "HumanDriver",
+                "IntersectionTJunction",
+                "MotionDrive",
+                "VehicleCar",
+            ]);
+            expected.extend(turns);
+            assert_eq!(types, expected, "ego on {ego_path}, npc on {npc_path}");
         }
     }
 
