@@ -36,7 +36,40 @@ mod docs_examples {
 use dsl::types::OptimizationTarget;
 use error::{Result, ScenarioGenError};
 use scenario::model::Scenario;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 use z3::SatResult;
+
+/// The time limit of each Z3 check in milliseconds. 0 is no limit.
+static SOLVER_TIMEOUT_MS: AtomicU32 = AtomicU32::new(0);
+
+/// Set the time limit of each Z3 check that the generate functions make, or remove it with
+/// `None`. The default is no limit.
+///
+/// The limit applies to each call of `check` on a solver or an optimizer: the diversity
+/// ladder of a batch can make more than one. A check that reaches the limit gives
+/// [`ScenarioGenError::SolverUnknown`] before the first scenario of a batch. After the first
+/// scenario, a batch returns the scenarios that it has. The limit is a process-wide value.
+/// It is rounded up to a whole millisecond, and a value above `u32::MAX` ms (about 49.7 days)
+/// is cut to `u32::MAX` ms, the largest value of the Z3 parameter `timeout`.
+pub fn set_solver_timeout(timeout: Option<Duration>) {
+    let ms = timeout.map_or(0, |limit| {
+        let ms = limit.as_nanos().div_ceil(1_000_000).max(1);
+        u32::try_from(ms).unwrap_or(u32::MAX)
+    });
+    SOLVER_TIMEOUT_MS.store(ms, Ordering::Relaxed);
+}
+
+/// The Z3 `Config` of each generate call: the `timeout` parameter is the limit that
+/// [`set_solver_timeout`] sets. With no limit the config has no parameter.
+pub(crate) fn solver_config() -> z3::Config {
+    let mut cfg = z3::Config::new();
+    let ms = SOLVER_TIMEOUT_MS.load(Ordering::Relaxed);
+    if ms > 0 {
+        cfg.set_timeout_msec(u64::from(ms));
+    }
+    cfg
+}
 
 /// Generate a single scenario from YAML specification
 ///
@@ -128,7 +161,7 @@ fn generate_with_solver(
     ltl_formula: &ltl::formula::LTLFormula,
     scenario_model: &dyn scenarios::ScenarioModel,
 ) -> Result<Scenario> {
-    let cfg = z3::Config::new();
+    let cfg = solver_config();
     z3::with_z3_config(&cfg, || {
         let mut encoder = solver::Z3Encoder::new(spec);
         solver::multi_solve::encode_standard_pipeline(&mut encoder, ltl_formula, scenario_model)?;
@@ -193,7 +226,7 @@ fn generate_with_optimizer(
         .as_ref()
         .map(|o| [o.actors[0].clone(), o.actors[1].clone()]);
 
-    let cfg = z3::Config::new();
+    let cfg = solver_config();
     z3::with_z3_config(&cfg, || {
         let backend = OptimizerBackend::new(backend_target);
         let mut encoder = solver::GenericEncoder::with_backend(spec, backend);

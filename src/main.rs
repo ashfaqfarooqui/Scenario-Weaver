@@ -21,6 +21,9 @@ enum OptimizeTarget {
     /// Maximize the smallest same-lane time-to-collision (safest scenario by TTC, which is
     /// not the same as the largest gap)
     MaxTtc,
+    /// Minimize the post-encroachment time of the pairs whose paths cross or merge (needs
+    /// such a pair, for example on a `t_junction` road)
+    MinPet,
 }
 
 #[derive(Parser)]
@@ -33,7 +36,13 @@ struct Cli {
     input: PathBuf,
 
     /// Output directory for generated scenarios
-    #[arg(short, long, value_name = "DIR", required_unless_present = "pin_check")]
+    #[arg(
+        short,
+        long,
+        value_name = "DIR",
+        required_unless_present = "pin_check",
+        conflicts_with = "pin_check"
+    )]
     output: Option<PathBuf>,
 
     /// Number of scenarios to generate (overrides YAML file)
@@ -52,14 +61,21 @@ struct Cli {
     #[arg(long, value_enum)]
     optimize: Option<OptimizeTarget>,
 
-    /// Seed for multi-scenario diversity (`-n` > 1).
+    /// Seed for multi-scenario diversity. It needs more than one scenario: with one
+    /// scenario the command stops with an error.
     ///
     /// Drives the Latin-hypercube strata that spread a batch across the spec's declared
     /// ranges. The same seed gives the same scenarios, identical apart from `scenario_id`.
     /// A different seed gives a different, equally valid batch. Defaults to a fixed
     /// constant.
-    #[arg(long, default_value_t = scenario_weaver::DEFAULT_DIVERSITY_SEED)]
-    seed: u64,
+    #[arg(long)]
+    seed: Option<u64>,
+
+    /// Time limit of each Z3 check, in seconds (for example `60` or `0.5`). A check that
+    /// reaches the limit gives the error "Z3 solver returned UNKNOWN". A batch that has one
+    /// or more scenarios when the limit is reached keeps them. Default: no limit.
+    #[arg(long, value_name = "SECONDS", value_parser = parse_timeout, conflicts_with = "pin_check")]
+    timeout: Option<std::time::Duration>,
 
     /// Check that the encoder of the input spec accepts the trajectories of a scenario JSON
     /// file. Prints `SAT` or `UNSAT` on stdout and exits with 0 for SAT, 3 for UNSAT and 1
@@ -72,6 +88,17 @@ struct Cli {
     /// applies. `-n`, `--optimize` and `--seed` do not.
     #[arg(long, value_name = "SCENARIO_JSON", hide = true)]
     pin_check: Option<PathBuf>,
+}
+
+/// Parse the value of `--timeout`: a finite number of seconds above 0.
+fn parse_timeout(text: &str) -> std::result::Result<std::time::Duration, String> {
+    let seconds: f64 = text
+        .parse()
+        .map_err(|_| format!("`{text}` is not a number of seconds"))?;
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return Err(format!("`{text}` is not above 0 seconds"));
+    }
+    std::time::Duration::try_from_secs_f64(seconds).map_err(|e| format!("`{text}`: {e}"))
 }
 
 /// The exit code of `--pin-check` for UNSAT. An error exits with 1.
@@ -134,6 +161,7 @@ fn main() -> Result<()> {
             OptimizeTarget::MinDistance => OptimizationTarget::MinimizeDistance,
             OptimizeTarget::MaxSeverity => OptimizationTarget::MaximizeSeverity,
             OptimizeTarget::MaxTtc => OptimizationTarget::MaximizeTtc,
+            OptimizeTarget::MinPet => OptimizationTarget::MinimizePet,
         };
         tracing::info!("CLI override: Optimization target set to {:?}", target);
         spec.optimization_target = target;
@@ -142,6 +170,30 @@ fn main() -> Result<()> {
     }
 
     let num_scenarios = cli.num.unwrap_or(spec.num_scenarios);
+    if cli.seed.is_some() && num_scenarios == 1 {
+        anyhow::bail!(
+            "--seed has no effect for one scenario: it sets the spread of a batch. \
+             Use -n 2 or more, or remove --seed"
+        );
+    }
+    scenario_weaver::set_solver_timeout(cli.timeout);
+    // The YAML key `optimization_target` is not set by the user when `--optimize` is.
+    // A spec error that names the key names the flag instead.
+    let optimize_flag = cli.optimize.as_ref().and_then(|target| {
+        use clap::ValueEnum;
+        target
+            .to_possible_value()
+            .map(|value| format!("--optimize {}", value.get_name()))
+    });
+    let name_flag = |error: scenario_weaver::error::ScenarioGenError| match (&optimize_flag, error)
+    {
+        (Some(flag), scenario_weaver::error::ScenarioGenError::InvalidSpec(message)) => {
+            scenario_weaver::error::ScenarioGenError::InvalidSpec(
+                message.replace("optimization_target", flag),
+            )
+        }
+        (_, error) => error,
+    };
     // The XODR export reads `rules:` and `max_velocity`. `spec` moves into the
     // generator below.
     let export_spec = spec.clone();
@@ -150,7 +202,7 @@ fn main() -> Result<()> {
 
     // Generate scenarios - use _from_spec variants to avoid YAML round-trip
     let scenarios = if num_scenarios == 1 {
-        vec![scenario_weaver::generate_single_scenario_from_spec(spec)?]
+        vec![scenario_weaver::generate_single_scenario_from_spec(spec).map_err(name_flag)?]
     } else {
         let output_dir = output.clone();
         let callback_spec = export_spec.clone();
@@ -165,13 +217,15 @@ fn main() -> Result<()> {
         // ranges), and the generator only needs a `&ScenarioSpec` internally
         // despite taking one by value here.
         let diversity_spec = spec.clone();
-        tracing::info!("Diversity seed: {}", cli.seed);
+        let seed = cli.seed.unwrap_or(scenario_weaver::DEFAULT_DIVERSITY_SEED);
+        tracing::info!("Diversity seed: {}", seed);
         let scenarios = scenario_weaver::generate_multiple_scenarios_from_spec_seeded(
             spec,
             num_scenarios,
-            cli.seed,
+            seed,
             Some(callback),
-        )?;
+        )
+        .map_err(name_flag)?;
 
         // A batch of one scenario has no pairwise distance to report; see
         // `DiversityReport`'s own `Display` for why that prints "n/a" rather than a
@@ -183,6 +237,21 @@ fn main() -> Result<()> {
         scenarios
     };
 
+    if scenarios.len() < num_scenarios {
+        // The count is short when no scenario with a different start state fits, or when a
+        // Z3 check reached the limit of `--timeout` (the library logs the second case).
+        let reason = if cli.timeout.is_some() {
+            "no more scenarios with a different start state, or the Z3 time limit was reached."
+        } else {
+            "no more scenarios with a different start state."
+        };
+        tracing::warn!(
+            "Generated {} of {} scenarios: {}",
+            scenarios.len(),
+            num_scenarios,
+            reason
+        );
+    }
     tracing::info!("Successfully generated {} scenario(s)", scenarios.len());
 
     // Write output for single scenario (multiple scenarios written via callback)

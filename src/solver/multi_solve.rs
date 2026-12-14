@@ -128,7 +128,7 @@ where
             SolveOutcome::Sat(scenario) => *scenario,
             SolveOutcome::Unsat => {
                 tracing::warn!(
-                    "No more unique scenarios found after {} scenarios",
+                    "No scenario with a different start state after {} scenario(s)",
                     scenarios.len()
                 );
                 break;
@@ -347,23 +347,23 @@ fn assert_strata<B: Z3Backend + 'static>(encoder: &mut GenericEncoder<B>, strata
     }
 }
 
-/// The `Config` every solve attempt runs under.
+/// The `Config` every solve attempt runs under: the Z3 `timeout` that
+/// [`crate::set_solver_timeout`] sets, and no other parameter.
 ///
-/// Deliberately bare. Seeding Z3 itself per solve
-/// (`smt.random_seed = seed + scenario_index`) alongside the stratification, but
-/// `Z3_set_param_value` on a *config* accepts only Z3's small fixed set (`model`,
-/// `proof`, `timeout`, `auto_config`, ...): both `smt.random_seed` and the unqualified
+/// Seeding Z3 itself per solve (`smt.random_seed = seed + scenario_index`) does not work
+/// here: `Z3_set_param_value` on a *config* accepts only Z3's small fixed set (`model`,
+/// `proof`, `timeout`, `auto_config`, ...). Both `smt.random_seed` and the unqualified
 /// `random_seed` are rejected at runtime with `WARNING: unknown parameter` on stderr and
 /// leave the seed unset — verified by running, not assumed. The seed would have to be
 /// set on the `Solver`/`Optimize` object's own `Params`, which lives in
-/// `solver::backend`, outside this change's scope.
+/// `solver::backend`.
 ///
 /// Little is lost. Z3's LRA simplex answers a satisfiable query with a vertex of the
 /// feasible polytope either way; a different random seed reorders which vertex, it does
 /// not spread the batch out. **Stratification is the mechanism** — `--seed` moves the
 /// stratum permutations, and that is what the measured spread comes from.
 fn solve_config() -> Config {
-    Config::new()
+    crate::solver_config()
 }
 
 /// Run one SAT-backend solve attempt (the scenario's stratum cell, plus blocking clauses

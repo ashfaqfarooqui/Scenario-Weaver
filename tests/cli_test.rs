@@ -208,3 +208,141 @@ fn missing_input_file_fails_and_names_the_path() {
         "stderr must name the path: {stderr}"
     );
 }
+
+/// The stdout and stderr of a run, one text. `tracing` writes the log lines to stdout.
+fn all_text(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+#[test]
+fn timeout_flag_stops_a_hard_solve_with_the_solver_unknown_error() {
+    let out = TempDir::new().expect("temp dir");
+    let output = run_cli(
+        "cut_in_left.yaml",
+        out.path(),
+        &["-n", "1", "--timeout", "0.001"],
+    );
+
+    assert!(!output.status.success(), "a 1 ms Z3 timeout must fail");
+    let text = all_text(&output);
+    assert!(
+        text.contains("Z3 solver returned UNKNOWN"),
+        "the error must be SolverUnknown: {text}"
+    );
+}
+
+#[test]
+fn batch_that_finds_fewer_scenarios_than_asked_says_so() {
+    // Each start value of `cut_in_left` gets a range of 0.1. The blocking clause of a
+    // scenario covers 0.5 m and 0.2 m/s around its start state, so no second scenario fits.
+    let yaml = common::load_example("cut_in_left.yaml");
+    let mut narrow = yaml.clone();
+    for (from, to) in [
+        ("position: [0.0, 55.0]", "position: [10.0, 10.1]"),
+        ("initial_speed: [14.0, 16.0]", "initial_speed: [15.0, 15.1]"),
+        ("position: [20.0, 80.0]", "position: [40.0, 40.1]"),
+        ("initial_speed: [16.0, 20.0]", "initial_speed: [18.0, 18.1]"),
+    ] {
+        assert!(narrow.contains(from), "cut_in_left.yaml has `{from}`");
+        narrow = narrow.replacen(from, to, 1);
+    }
+    let dir = TempDir::new().expect("temp dir");
+    let spec_path = dir.path().join("narrow.yaml");
+    std::fs::write(&spec_path, narrow).expect("write the spec");
+
+    let out = dir.path().join("out");
+    let output = Command::new(env!("CARGO_BIN_EXE_scenario-weaver"))
+        .arg("-i")
+        .arg(&spec_path)
+        .arg("-o")
+        .arg(&out)
+        .args(["-n", "3"])
+        .output()
+        .expect("the scenario-weaver binary starts");
+
+    assert!(output.status.success(), "a short batch keeps exit code 0");
+    let text = all_text(&output);
+    assert!(
+        text.contains(
+            "Generated 1 of 3 scenarios: no more scenarios with a different start state."
+        ),
+        "the short batch must be named: {text}"
+    );
+    assert!(
+        out.join("scenario_0.json").exists(),
+        "the one scenario is written"
+    );
+}
+
+#[test]
+fn optimize_flag_accepts_min_pet_on_a_crossing_pair() {
+    let out = TempDir::new().expect("temp dir");
+    run_cli_ok(
+        "crossing_left_turn_after_straight.yaml",
+        out.path(),
+        &["-n", "1", "--optimize", "min-pet"],
+    );
+    let json = read_json(&out.path().join("scenario.json"));
+    assert_eq!(
+        json["optimization"]["target"], "MinimizePet",
+        "{}",
+        json["optimization"]
+    );
+}
+
+#[test]
+fn spec_error_for_a_cli_target_names_the_flag_not_the_yaml_key() {
+    let out = TempDir::new().expect("temp dir");
+    let output = run_cli(
+        "crossing_left_turn_after_straight.yaml",
+        out.path(),
+        &["-n", "1", "--optimize", "min-ttc"],
+    );
+
+    assert!(
+        !output.status.success(),
+        "min-ttc needs a shared frame, so the crossing pair is rejected"
+    );
+    let text = all_text(&output);
+    assert!(
+        text.contains("--optimize min-ttc"),
+        "the error must name the flag: {text}"
+    );
+    assert!(
+        !text.contains("optimization_target"),
+        "the user did not write optimization_target: {text}"
+    );
+}
+
+#[test]
+fn flags_that_the_run_would_ignore_are_rejected() {
+    let out = TempDir::new().expect("temp dir");
+    let scenario = out.path().join("scenario.json");
+    std::fs::write(&scenario, "{}").expect("write a file for --pin-check");
+    let pin_check = scenario.to_str().expect("UTF-8 path");
+
+    for (name, extra, expected) in [
+        (
+            "-o with --pin-check",
+            vec!["--pin-check", pin_check],
+            "cannot be used with",
+        ),
+        (
+            "--seed with -n 1",
+            vec!["-n", "1", "--seed", "7"],
+            "--seed has no effect for one scenario",
+        ),
+    ] {
+        let output = run_cli("cut_in_left.yaml", &out.path().join("o"), &extra);
+        assert!(!output.status.success(), "{name} must be rejected");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(expected),
+            "{name}: the error must contain `{expected}`: {stderr}"
+        );
+    }
+}
