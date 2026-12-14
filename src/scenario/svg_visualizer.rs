@@ -4,8 +4,8 @@
 //! showing vehicle trajectories, lane layout, and safety metrics.
 
 use super::visualization_common::{
-    self, conflict_zones, junction_lane_outlines, smallest_pet, ActorVisualRole, LaneOutline,
-    Projection, ViewportBounds, ZONE_OPACITY,
+    self, conflict_zones, junction_lane_outlines, shows_pet, smallest_pet, ActorVisualRole,
+    LaneOutline, Projection, ViewportBounds, ZONE_OPACITY,
 };
 use crate::error::Result;
 use crate::scenario::model::{ActorTrajectory, Scenario, State};
@@ -269,7 +269,11 @@ impl<'a> SvgVisualizer<'a> {
         // Subtitle with ID and duration
         let subtitle = Text::new(format!(
             "ID: {} | Duration: {:.1}s | Time Step: {:.2}s",
-            &self.scenario.scenario_id[..8], // First 8 chars of UUID
+            self.scenario
+                .scenario_id
+                .chars()
+                .take(8)
+                .collect::<String>(), // First 8 chars of UUID
             self.scenario.duration,
             self.scenario.time_step
         ))
@@ -308,8 +312,8 @@ impl<'a> SvgVisualizer<'a> {
         let status = TSpan::new(status_text)
             .set("font-weight", "bold")
             .set("fill", status_color);
-        let line = if self.scenario.road.as_straight().is_none() {
-            // The pair has crossing paths and no shared frame, so there is no TTC and no
+        let line = if shows_pet(self.scenario) {
+            // The pairs have crossing paths and no shared frame, so there is no TTC and no
             // distance along a lane.
             format!(
                 "PET: {} | Max Accel: {:.2} m/s² | Max Decel: {:.2} m/s² | Constraints: ",
@@ -1007,5 +1011,43 @@ mod tests {
         assert_eq!(metrics.matches("<text").count(), 1, "in {metrics}");
         let (_, after_tspan) = metrics.split_once("<tspan").expect("a tspan in the text");
         assert!(after_tspan.contains("✓ SAFE"), "in {metrics}");
+    }
+
+    /// The metrics line follows the relation of the pair, not the road form. A `Crossing` pair
+    /// has a PET and no TTC. A merge pair has a shared frame, so it shows TTC and distance
+    /// (the `min_ttc` of its JSON). The subtitle of the header shows no PET for a merge pair.
+    #[test]
+    fn test_metrics_line_follows_the_pair_relation() {
+        let rows = [
+            ("crossing_left_turn_after_straight.yaml", "PET", "Min TTC"),
+            ("merge_left_turn_obj_from_right.yaml", "Min TTC", "PET"),
+        ];
+        for (example, shown, hidden) in rows {
+            let yaml = std::fs::read_to_string(format!("examples/{example}")).unwrap();
+            let scenario = crate::generate_single_scenario(&yaml).unwrap();
+            let svg = export_to_svg(&scenario).unwrap();
+            assert!(svg.contains(shown), "{example} shows {shown}");
+            assert!(!svg.contains(hidden), "{example} does not show {hidden}");
+        }
+    }
+
+    /// `Scenario` has public fields, so the id can be short or hold multi-byte characters.
+    /// The header shows the first 8 characters and does not panic.
+    #[test]
+    fn test_header_takes_the_first_8_characters_of_any_id() {
+        let rows = [
+            ("abc", "ID: abc |"),
+            ("", "ID:  |"),
+            ("ééééééééé", "ID: éééééééé |"),
+        ];
+        for (id, expected) in rows {
+            let mut scenario = create_test_scenario();
+            scenario.scenario_id = id.to_string();
+            let svg = export_to_svg(&scenario).unwrap();
+            assert!(
+                svg.contains(expected),
+                "id {id:?}: {expected:?} not in the SVG"
+            );
+        }
     }
 }

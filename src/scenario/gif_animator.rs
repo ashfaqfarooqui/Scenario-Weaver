@@ -4,7 +4,8 @@
 //! vehicle trajectories evolving over time with real-time metrics overlay.
 
 use super::visualization_common::{
-    self, conflict_zones, smallest_pet, ActorVisualRole, Projection, ViewportBounds, ZONE_OPACITY,
+    self, conflict_zones, shows_pet, smallest_pet, ActorVisualRole, Projection, ViewportBounds,
+    ZONE_OPACITY,
 };
 use crate::error::{Result, ScenarioGenError};
 use crate::scenario::model::{ActorTrajectory, Scenario, Velocity};
@@ -66,8 +67,6 @@ impl Resolution {
 }
 
 // Animation settings
-const _TARGET_FPS: u16 = 10; // For reference: 10 FPS
-const FRAME_DELAY_CENTISECONDS: u16 = 10; // 100ms per frame = 10 FPS
 const MAX_TRAIL_LENGTH: usize = 30; // Limit trail to last 30 positions for performance
 const LABEL_FONT_SIZE: f32 = 14.0; // The size of the actor id next to a vehicle
 /// The top left corner of an actor id, from the centre of the vehicle, in pixels.
@@ -247,7 +246,10 @@ impl<'a> GifAnimator<'a> {
                 working_image.as_raw(),
                 20,
             );
-            frame.delay = FRAME_DELAY_CENTISECONDS;
+            frame.delay = visualization_common::gif_frame_delay_cs(
+                self.scenario.time_step,
+                self.config.frame_skip,
+            );
             encoder.write_frame(&frame).map_err(|e| {
                 ScenarioGenError::GifExport(format!("Failed to write frame: {}", e))
             })?;
@@ -638,7 +640,7 @@ impl<'a> GifAnimator<'a> {
     /// Draw metrics overlay
     fn draw_metrics_overlay(&self, image: &mut RgbImage, frame_idx: usize) {
         let current_time = frame_idx as f64 * self.scenario.time_step;
-        let is_junction = self.scenario.road.as_straight().is_none();
+        let show_pet = shows_pet(self.scenario);
 
         let scale = PxScale::from(24.0);
 
@@ -649,8 +651,8 @@ impl<'a> GifAnimator<'a> {
         );
         draw_text_mut(image, COLOR_TEXT, 20, 20, scale, &self.font, &time_text);
 
-        if is_junction {
-            // The pair has crossing paths and no shared frame, so there is no TTC and no
+        if show_pet {
+            // The pairs have crossing paths and no shared frame, so there is no TTC and no
             // distance along a lane. Show the smallest PET of the scenario.
             let pet = smallest_pet(&self.scenario.validation);
             let pet_text = format!(
@@ -1013,6 +1015,36 @@ mod tests {
                 scenario.actors[0].states.len(),
                 "one frame for each state for {label}"
             );
+        }
+    }
+
+    /// The delay of a frame is `time_step * frame_skip` in whole centiseconds (the unit of the
+    /// GIF format), so the GIF plays in real time. A duration of 5 s or less has `frame_skip` 1,
+    /// a longer duration has 2. Rows: 0.5 s x 1 = 50; 0.5 s x 2 = 100; 0.1 s x 1 = 10;
+    /// 0.1 s x 2 = 20; 0.04 s x 2 = 8.
+    #[test]
+    fn test_frame_delay_is_the_time_step_times_the_frame_skip_in_centiseconds() {
+        let rows = [
+            (0.5, 1.0, 50u16),
+            (0.5, 10.0, 100),
+            (0.1, 1.0, 10),
+            (0.1, 10.0, 20),
+            (0.04, 10.0, 8),
+        ];
+        for (time_step, duration, expected) in rows {
+            let mut scenario = create_test_scenario();
+            scenario.time_step = time_step;
+            scenario.duration = duration;
+            let bytes = export_to_gif_with_resolution(&scenario, Resolution::Low).unwrap();
+            let mut decoder = gif::DecodeOptions::new()
+                .read_info(bytes.as_slice())
+                .unwrap();
+            while let Some(frame) = decoder.read_next_frame().unwrap() {
+                assert_eq!(
+                    frame.delay, expected,
+                    "time_step {time_step}, duration {duration}"
+                );
+            }
         }
     }
 }

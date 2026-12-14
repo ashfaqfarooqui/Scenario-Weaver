@@ -170,13 +170,56 @@ impl ViewportBounds {
 }
 
 /// The smallest PET of the scenario in seconds, or `None` if no pair has a PET. The SVG header
-/// and the GIF overlay show it on a road that is not straight.
+/// and the GIF overlay show it for a scenario with crossing paths (see [`shows_pet`]).
 pub(crate) fn smallest_pet(validation: &ValidationInfo) -> Option<f64> {
     validation
         .pet
         .iter()
         .filter_map(|pair| pair.seconds)
         .reduce(f64::min)
+}
+
+/// True if the SVG header and the GIF overlay show PET, false if they show TTC and distance.
+///
+/// The relation of the paths of each actor pair decides ([`crate::road::LaneGraph::relation`]).
+/// A pair that has a shared frame (`Parallel`, `Merge`, `Opposing`) has a TTC and a distance.
+/// A `Crossing` pair has only a PET. On a junction, PET is shown if no pair has a shared frame.
+/// A straight road shows TTC and distance.
+pub(crate) fn shows_pet(scenario: &Scenario) -> bool {
+    let RoadSpec::TJunction(junction) = &scenario.road else {
+        return false;
+    };
+    let Ok(graph) = compile(&RoadNetwork::t_junction(
+        junction.lane_width,
+        junction.corner,
+        junction.arm_length,
+    )) else {
+        return false;
+    };
+    for (i, a) in scenario.actors.iter().enumerate() {
+        for b in &scenario.actors[i + 1..] {
+            for path_a in paths_of(a) {
+                for path_b in paths_of(b) {
+                    if graph
+                        .relation(path_a, path_b)
+                        .is_some_and(PairRelation::has_shared_frame)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+/// The frame delay of a GIF in centiseconds. One frame covers `time_step * frame_skip` seconds of
+/// scenario time, so the GIF plays in real time. The GIF format stores whole centiseconds, so
+/// the result is rounded and is at least 1.
+pub(crate) fn gif_frame_delay_cs(time_step: f64, frame_skip: usize) -> u16 {
+    (time_step * frame_skip as f64 * 100.0)
+        .round()
+        .clamp(1.0, u16::MAX as f64) as u16
 }
 
 /// Points on an arc of a lane edge. A line needs only its two ends.
