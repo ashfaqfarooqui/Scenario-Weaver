@@ -27,6 +27,7 @@ impl ScenarioModel for EnterLeadModel {
 
         let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
         let npc = spec.npcs()[0];
+        super::reject_pedestrian("enter_lead", npc)?;
 
         if npc.lane_changes.is_empty() {
             return Err(ScenarioGenError::InvalidSpec(

@@ -472,6 +472,23 @@ fn generate_default_safety(spec: &ScenarioSpec) -> Result<LTLFormula> {
     Ok(LTLFormula::conjunction(constraints))
 }
 
+/// Reject an actor with the role `pedestrian`. The scenario types that call this need a vehicle
+/// (the role `npc`) or the ego. A pedestrian has no lane change, and the solver ignores it.
+/// `family` is the scenario type name for the error text.
+///
+/// # Errors
+/// `InvalidSpec` if the role of `actor` is `pedestrian`.
+pub(super) fn reject_pedestrian(family: &str, actor: &ActorSpec) -> Result<()> {
+    if actor.role == ActorRole::Pedestrian {
+        return Err(ScenarioGenError::InvalidSpec(format!(
+            "{family}: actor `{}` has the role {}, but {family} needs an actor with the role \
+             npc (or the ego) in this place. Use `pedestrian_crossing` for a pedestrian",
+            actor.id, actor.role
+        )));
+    }
+    Ok(())
+}
+
 /// The first and the second actor of `spec`, from `behavior.first` and `behavior.second`.
 /// `family` is the scenario type name for the error text.
 ///
@@ -493,7 +510,8 @@ pub(super) fn first_second_roles<'a>(
 /// the actor id that the key holds. `family` is the scenario type name for the error text.
 ///
 /// # Errors
-/// `InvalidSpec` if an id is missing, names no actor, or both roles name one actor.
+/// `InvalidSpec` if an id is missing, names no actor, both roles name one actor, or an actor
+/// has the role `pedestrian`.
 pub(super) fn two_roles<'a>(
     family: &str,
     spec: &'a ScenarioSpec,
@@ -514,6 +532,8 @@ pub(super) fn two_roles<'a>(
     };
     let a = role(key_a, id_a)?;
     let b = role(key_b, id_b)?;
+    reject_pedestrian(family, a)?;
+    reject_pedestrian(family, b)?;
     if a.id == b.id {
         return Err(ScenarioGenError::InvalidSpec(format!(
             "{family}: `behavior.{key_a}` and `behavior.{key_b}` are both `{}`; they must \
@@ -558,7 +578,7 @@ pub(crate) mod pedestrian_crossing;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::ValueOrRange;
+    use crate::dsl::types::{ScenarioType, ValueOrRange};
     use crate::test_support::cut_in_left_spec;
 
     /// The window is `min_ttc` times the ego's top speed. `speed_limits` holds at
@@ -576,6 +596,38 @@ mod tests {
                 (window - expected).abs() < 1e-9,
                 "speed_limits {speed_limits:?}: window {window}, expected {expected}"
             );
+        }
+    }
+
+    /// A pedestrian cannot fill the second actor of these four types: the solver would ignore
+    /// its lane change and report a spec that does not hold. The message names the scenario
+    /// type, the actor and the role.
+    #[test]
+    fn test_pedestrian_is_rejected_as_second_actor() {
+        use crate::test_support::pass_spec;
+
+        let with_type = |scenario_type| ScenarioSpec {
+            scenario_type,
+            ..cut_in_left_spec()
+        };
+        let cases = [
+            ("enter_lead", with_type(ScenarioType::EnterLead)),
+            ("exit_lead", with_type(ScenarioType::ExitLead)),
+            ("longitudinal", with_type(ScenarioType::Longitudinal)),
+            ("pass", pass_spec()),
+        ];
+        for (family, mut spec) in cases {
+            spec.actors[1].role = ActorRole::Pedestrian;
+            let message = match spec.scenario_type.get_model().validate(&spec) {
+                Ok(()) => panic!("{family}: a pedestrian as second actor must be rejected"),
+                Err(error) => error.to_string(),
+            };
+            for needle in [family, "`npc`", "the role pedestrian"] {
+                assert!(
+                    message.contains(needle),
+                    "{family}: the message must contain `{needle}`, got: {message}"
+                );
+            }
         }
     }
 }

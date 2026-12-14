@@ -31,6 +31,7 @@ impl ScenarioModel for LongitudinalModel {
 
         let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
         let npc = spec.npcs()[0];
+        super::reject_pedestrian("longitudinal", npc)?;
 
         for actor in [ego, npc] {
             if !actor.lane_changes.is_empty() {
