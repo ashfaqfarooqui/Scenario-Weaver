@@ -106,6 +106,30 @@ path has the lane index 0, because the path has one lane across it.
 
 ---
 
+## Left and right in the DSL
+
+A side word in the DSL names a side of the direction of travel of the actor. It agrees with
+OpenDRIVE. `d` and `y` are positive to the left. Lane 0 is the lane with the lowest `y`, so lane 0
+is the right-most lane of `road_fwd`.
+
+- `direction: left` in `lane_changes` moves the actor to the lane on its left (`+d` on its path).
+- `direction: right` moves the actor to the lane on its right (`-d` on its path).
+- On `road_fwd`, `left` raises the lane index. On `road_bwd`, `left` lowers it.
+
+```mermaid
+flowchart BT
+    subgraph road["road_fwd: the direction of travel is +x"]
+        L0["lane 0: y from 0 to w, the right lane"]
+        L1["lane 1: y from w to 2w, the left lane"]
+    end
+    L0 -- "+y: left" --> L1
+```
+
+The arrow shows the direction of `+y`, which is the left of an actor that drives in the `+x`
+direction on `road_fwd`.
+
+---
+
 ## The two models at a glance
 
 | | Cartesian (default) | Bicycle |
@@ -282,9 +306,9 @@ the road. It has no lane either, so its start is a kerb rather than a lane centr
 The pedestrian begins on the sidewalk it crosses *from* — the near kerb, on the
 side opposite the one it is heading for — and the crossing carries it across the
 road surface to settle on the far kerb; `behavior.direction` (`left_to_right` or
-`right_to_left`) chooses which pair of kerbs those are. In the frame of the path of the ego,
-`left_to_right` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego
-(`d > 0`).
+`right_to_left`) chooses which pair of kerbs those are. `left_to_right` moves the pedestrian
+from the kerb on the left of the ego path (`d > road_width`) to the kerb on its right (`d < 0`).
+The ego must be on `road_fwd`, because the keys name the sides as that ego sees them.
 
 Because the road runs along the longitudinal axis, a crossing is lateral motion,
 and it is the lateral velocity that the authored `initial_speed:` governs: the pedestrian

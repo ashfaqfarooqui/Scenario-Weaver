@@ -192,11 +192,11 @@ from the same method:
 | `d_dot[0]` | `= 0` (not changing lanes at t=0) | the `actor.initial_speed` range, signed by `behavior.direction` and capped by the walk/run speed (LRA) |
 | `s_ddot[0]` | fixed or ranged from `actor.acceleration` (LRA) | ranged from `actor.acceleration`, clamped to `±rules.pedestrian_acceleration` (1.0 m/s² by default) |
 | `d_ddot[0]` | `= 0` | no initial-state constraint. The per-step bound still applies at `t=0`. The bound is the `actor.acceleration` range, clamped to `±rules.pedestrian_acceleration` (1.0 m/s² by default, `src/dsl/types.rs:42`). Source: `pedestrian_accel_range` (`src/solver/encoders/pedestrian.rs:43`), used for `d_ddot` at `:234-235` |
-| `d[0]` | via `encode_lane_position_coupling_at_time(0)`: `d[0] = to_real(lane[0])·lw + lw/2` (mixed LIA+LRA) | `-rules.sidewalk_width/2` for a `left_to_right` crossing, `road_width + rules.sidewalk_width/2` for `right_to_left`, a constant (LRA) |
+| `d[0]` | via `encode_lane_position_coupling_at_time(0)`: `d[0] = to_real(lane[0])·lw + lw/2` (mixed LIA+LRA) | `road_width + rules.sidewalk_width/2` for a `left_to_right` crossing, `-rules.sidewalk_width/2` for `right_to_left`, a constant (LRA) |
 
 For a pedestrian, `initial_speed` is the crossing speed. It goes on `d_dot`,
 the lateral (crossing) axis, because a crossing is defined by predicates on
-`d`. The sign comes from `behavior.direction` (default `left_to_right`).
+`d`. The sign comes from `behavior.direction`. Without the key, the pedestrian crosses as for `right_to_left`.
 `s_dot[0]` is pinned to 0, so the authored speed does not become an
 along-road drift.
 
@@ -274,8 +274,8 @@ On top of the octagon, a crossing model holds at every step
 
 ```
 s_dot[t] = 0                                                                  LRA
-0 ≤ d_dot[t] ≤ initial_speed.max   (left_to_right)                            LRA
--initial_speed.max ≤ d_dot[t] ≤ 0  (right_to_left)                            LRA
+0 ≤ d_dot[t] ≤ initial_speed.max   (right_to_left)                            LRA
+-initial_speed.max ≤ d_dot[t] ≤ 0  (left_to_right)                            LRA
 ```
 
 `initial_speed.max` is capped by `v_max_ped`. For a pedestrian, the maximum

@@ -128,8 +128,8 @@ solver produced, with nothing lost to a lossy export step.
     tangent heading is `0`, so the relative part is the whole heading. On a path with a curve,
     for example in a junction, the tangent heading is not `0`.
   - The cartesian model and a pedestrian get the relative heading from `atan2(d_dot, s_dot)`. If the
-    actor does not move, the relative heading is `0` for a vehicle, `π/2` for a `left_to_right`
-    pedestrian and `-π/2` for `right_to_left`. The tangent of `road_bwd` has the heading `π`, so
+    actor does not move, the relative heading is `0` for a vehicle, `-π/2` for a `left_to_right`
+    pedestrian and `π/2` for `right_to_left`. The tangent of `road_bwd` has the heading `π`, so
     a vehicle on `road_bwd` at rest has the world heading `π`.
   - The bicycle model gets the relative heading from its heading θ. The world heading is the
     heading of the path tangent plus θ, on both straight paths.

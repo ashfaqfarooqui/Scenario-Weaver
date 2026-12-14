@@ -352,7 +352,7 @@ error rather than a silent default.
 | Key | Values | Meaning |
 |---|---|---|
 | `walking_mode` | `walk`, `run`, `hesitate` | Pedestrian gait. `walk` caps speed at `rules.pedestrian_walk_speed` (2.0 m/s by default), `run` at `rules.pedestrian_run_speed` (5.0 m/s by default), `hesitate` introduces pauses during the crossing. |
-| `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. `left_to_right` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego (`d > 0`) in the frame of the path of the ego. |
+| `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. `left_to_right` moves the pedestrian from the left of the ego (`d > 0`) to the right of the ego (`d < 0`) in the frame of the path of the ego. `right_to_left` moves it the other way. The ego must be on `road_fwd`. |
 
 Both keys are meaningful only for pedestrian actors. For vehicles, the behavioral
 pattern comes from `scenario_type` and `lane_changes`, not from the `behavior` map of the actor.
@@ -424,11 +424,12 @@ previous one.
 | `start_time` | ValueOrRange (s) | yes | n/a | When the change begins. A range lets the solver schedule it; the encoder uses the midpoint of the window. Must be non-negative and start before the horizon. |
 | `duration` | ValueOrRange (s) | yes | n/a | How long the change takes. Must be positive and at least `time_step`, otherwise it spans no simulated step and would be discarded. |
 
-**Left and right are actor-relative.** `right` moves one lane in the direction
-of the actor's own path; `left` moves one lane against it. For an actor on
-`road_fwd` this matches the road frame – `left`
-lowers the lane index and `right` raises it. For a backward-travelling actor
-the two are mirrored in the road frame. The solver discovers the actual
+**Left and right are the sides of the actor.** `left` moves one lane to the left of the
+direction of travel of the actor. This is the side of positive `d`. `right` moves
+one lane to the right. For an actor on `road_fwd`, `left` raises the lane index and `right`
+lowers it. For an actor on `road_bwd`, `left` lowers the lane index and `right` raises it. In
+both cases the side agrees with OpenDRIVE (see
+[coordinate-systems.md](./coordinate-systems.md#left-and-right-in-the-dsl)). The solver discovers the actual
 trajectory of each change dynamically under smoothness constraints; you specify
 only the direction, the window, and the duration.
 

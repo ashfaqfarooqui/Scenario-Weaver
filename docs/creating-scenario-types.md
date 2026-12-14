@@ -254,8 +254,8 @@ lane-change scenario types:
   - **The start.** Each actor is in its start lane, and the NPC is `Ahead` of the ego.
   - **The merge.** The NPC stays in its start lane `until` it is in its target lane.
     `lane_after_changes` (`src/scenarios/mod.rs`) gives the target lane. It reads the delta of
-    each lane change from the path of the actor. "Right" is relative to the path of the
-    actor, not to the road frame.
+    each lane change from the path of the actor. "Right" is the right of the direction of travel
+    of the actor (`-d` on its path).
   - **The conflict.** `cut_in_conflict` requires that the merge happens in front of a closing
     ego, not into empty road behind it.
 - **`generate_safety`** is not overridden: the family uses `generate_default_safety` unmodified.

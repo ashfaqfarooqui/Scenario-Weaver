@@ -77,16 +77,16 @@ dynamics of the bicycle model (see [coordinate-systems.md](coordinate-systems.md
 actors:
   - id: ego
     role: ego
-    lane: 1
+    lane: 0
     position: [0.0, 55.0]
     initial_speed: [14.0, 16.0]
     acceleration: [-8.0, 3.0]
 ```
 
-The ego starts in lane 1, a forward lane, travelling forward. Its starting
+The ego starts in lane 0, a forward lane, travelling forward. Its starting
 position and speed are ranges rather than fixed values: the solver may spawn it
 anywhere in the first 55 m of road at any speed between 14 and 16 m/s. Its
-path comes from the lane it occupies: lane 1 is a `+1` lane, so the ego is on `road_fwd`.
+path comes from the lane it occupies: lane 0 is a `+1` lane, so the ego is on `road_fwd`.
 The optional key `path:` can state the path, and it must agree with the lane. The `acceleration` range `[-8.0, 3.0]` is the real per-actor
 acceleration bound – the solver keeps the ego's longitudinal acceleration inside
 that interval, allowing a firm brake down to -8 m/s² and a gentle acceleration
@@ -97,7 +97,7 @@ up to 3 m/s².
 ```yaml skip
   - id: npc
     role: npc
-    lane: 0
+    lane: 1
     position: [20.0, 80.0]
     initial_speed: [16.0, 20.0]
     acceleration: [-8.0, 3.0]
@@ -108,10 +108,10 @@ up to 3 m/s².
         duration: [3.0, 4.0]
 ```
 
-The NPC starts in lane 0, the left forward lane, moving a little faster than the
+The NPC starts in lane 1, the left forward lane, moving a little faster than the
 ego. The cut-in itself is the `lane_changes` block. `direction: right` moves the
-NPC one lane in the direction of its own path – for an actor on `road_fwd`, that
-raises the lane index from 0 to 1, into the ego's lane. The
+NPC one lane to the right of its direction of travel. For an actor on `road_fwd`, that
+lowers the lane index from 1 to 0, into the ego's lane. The
 `start_time` and `duration` are both ranges, so the solver chooses when the
 merge begins (somewhere between 1.4 and 3.5 s) and how long it takes (three to
 four seconds). The solver discovers the actual lateral trajectory under
@@ -121,7 +121,7 @@ it lasts.
 One rule matters here: for a cut-in, the NPC's lane changes must end in the
 ego's lane. If they did not, the two vehicles would never share a lane, no
 conflict would be asserted, and the safety constraints would never be evaluated
-for the pair. The NPC ends in lane 1, the ego sits in lane 1, so the conflict is
+for the pair. The NPC ends in lane 0, the ego sits in lane 0, so the conflict is
 real.
 
 ### The safety constraints and generation count

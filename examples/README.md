@@ -37,8 +37,8 @@ optional actor key `path:` states it. Without it, the direction of the start lan
 |---------|--------|----------------------------------------|
 | `cut_in_left.yaml` | `enter_lead`, straight road | A car in the left lane moves into the ego lane, in front of the ego. Cut-ins are one of the most frequent causes of hard braking on a highway. This is the reference example; most other examples change one thing in it. |
 | `cut_in_right.yaml` | `enter_lead`, straight road | The mirror image: the car comes in from the right lane. A cut-in from the right is less expected and is often missed by a system that is tuned for the left side. |
-| `bicycle_lane_change.yaml` | `enter_lead`, bicycle model | The left cut-in with a kinematic bicycle model (heading, steering angle and steering rate). It shows that the lane change is possible for a real car, not only for a point that moves sideways. |
-| `cut_in_right_bicycle.yaml` | `enter_lead`, bicycle model | The right cut-in with the bicycle model on a 3-lane highway. It checks the steering limits on the other side. |
+| `bicycle_lane_change.yaml` | `enter_lead`, bicycle model | The cut-in from the right lane with a kinematic bicycle model (heading, steering angle and steering rate). It shows that the lane change is possible for a real car, not only for a point that moves sideways. |
+| `cut_in_right_bicycle.yaml` | `enter_lead`, bicycle model | The cut-in from the right lane with the bicycle model on a 3-lane highway. It checks the steering limits on the other side. |
 | `simple_bidirectional.yaml` | `enter_lead`, 4-lane two-way road | A cut-in on a road with two lanes in each direction; both cars drive forward. It shows that oncoming lanes do not change a same-direction scenario. |
 | `with_import.yaml` | `enter_lead`, road import | A cut-in whose road comes from `roads/4_lane_bidirectional.yaml`. It shows how many scenarios can share one road file. |
 | `cut_in_left_adversarial_all.yaml` | `enter_lead`, `violate_all` | The cut-in must break both the TTC and the distance limits. This gives worst-case cut-ins to test the emergency response of the ego. |
@@ -130,14 +130,14 @@ cargo run --release -- -i examples/longitudinal_approach_static.yaml -o output/
 An `enforce`d `min_ttc` gives `null` in the output when the speed ranges let the follower never close on the object. This is correct for a follow scenario. Thus `longitudinal_follow_lead.yaml` enforces `min_distance` only.
 
 ### pedestrian_crossing.yaml
-CRUISE `approach_lat_crossing_traffic_area_from_right`. `behavior.direction: left_to_right` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego (`d > 0`).
+CRUISE `approach_lat_crossing_traffic_area_from_right`. `behavior.direction: right_to_left` moves the pedestrian from the right of the ego (`d < 0`) to the left of the ego (`d > 0`).
 Pedestrian crosses a two-lane road while the ego vehicle approaches. The pedestrian walks at 0.8-1.5 m/s.
 ```bash
 cargo run --release -- -i examples/pedestrian_crossing.yaml -o output/
 ```
 
 ### pedestrian_crossing_from_left.yaml
-CRUISE `approach_lat_crossing_traffic_area_from_left`. Same values as `pedestrian_crossing.yaml`. `behavior.direction: right_to_left` moves the pedestrian from the left of the ego (`d > 0`) to the right of the ego (`d < 0`).
+CRUISE `approach_lat_crossing_traffic_area_from_left`. Same values as `pedestrian_crossing.yaml`. `behavior.direction: left_to_right` moves the pedestrian from the left of the ego (`d > 0`) to the right of the ego (`d < 0`).
 ```bash
 cargo run --release -- -i examples/pedestrian_crossing_from_left.yaml -o output/
 ```
@@ -216,13 +216,13 @@ python3 scripts/esmini_compare.py examples/merge_right_turn_obj_from_left.yaml
 These use the kinematic bicycle model (`coordinate_system: bicycle`) with heading tracking and steering constraints.
 
 ### bicycle_lane_change.yaml
-Cut-in-left scenario using the bicycle model. Demonstrates realistic vehicle dynamics with wheelbase, max steering angle, and steering rate configuration.
+Cut-in scenario using the bicycle model. The NPC is in lane 0, the right lane, and moves left into the lane of the ego. Demonstrates realistic vehicle dynamics with wheelbase, max steering angle, and steering rate configuration.
 ```bash
 cargo run --release -- -i examples/bicycle_lane_change.yaml -o output/
 ```
 
 ### cut_in_right_bicycle.yaml
-Right-side cut-in using the bicycle model on a 3-lane highway. Mirror of `bicycle_lane_change.yaml`.
+Cut-in from the right lane using the bicycle model on a 3-lane highway. The NPC is in lane 0 and the ego is in lane 1, as in `bicycle_lane_change.yaml`.
 ```bash
 cargo run --release -- -i examples/cut_in_right_bicycle.yaml -o output/
 ```
@@ -292,7 +292,7 @@ cargo run --release -- -i examples/head_on_near_miss_bicycle.yaml -o output/
 ```
 
 ### pass_oncoming_overtakes.yaml
-`scenario_type: pass`, the reverse of `head_on_collision.yaml`. The passer is an NPC on the backward lane. It passes its own slow lead and enters the lane of the ego. The ego is the `oncoming` actor, so `violate` applies to the pair of the overtaker and the ego. The first lane change is `right`, because a backward driver turns from lane 1 to lane 0 on its right. CRUISE: an oncoming object that enters the ego lane (`approach_oncoming`, `enter_oncoming_entering_ego_traffic_area`).
+`scenario_type: pass`, the reverse of `head_on_collision.yaml`. The passer is an NPC on the backward lane. It passes its own slow lead and enters the lane of the ego. The ego is the `oncoming` actor, so `violate` applies to the pair of the overtaker and the ego. The first lane change is `left`, because a backward driver turns from lane 1 to lane 0 on its left. CRUISE: an oncoming object that enters the ego lane (`approach_oncoming`, `enter_oncoming_entering_ego_traffic_area`).
 ```bash
 cargo run --release -- -i examples/pass_oncoming_overtakes.yaml -o output/
 ```
