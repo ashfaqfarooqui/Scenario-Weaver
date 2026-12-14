@@ -24,10 +24,12 @@
 //!   at which both are past their merge points:
 //!   `G ((Past_first ∧ Past_second) → Approaching(second, first))`. Without this conflict,
 //!   an `enforce`d `min_ttc` is vacuous (see `cut_in_conflict` in `src/scenarios/mod.rs`).
+//!   `violate` keeps the conflict. `constraint_modes.min_ttc: ignore` adds no conflict:
+//!   `ignore` omits the constraint from the formula, as for each other key.
 
 use std::collections::BTreeMap;
 
-use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
+use crate::dsl::types::{ActorRole, ActorSpec, ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::road::{LaneGraph, PairRelation, Zone};
@@ -197,7 +199,8 @@ impl ScenarioModel for MergeConflictModel {
     /// - `constraint_modes.pet`: the PET minimum before the merge point.
     /// - `constraint_modes.min_distance`: the gap after the merge point.
     /// - `constraint_modes.min_ttc`: the TTC after the merge point, if the YAML gives
-    ///   `min_ttc`. Then the second actor also closes on the first actor after the point.
+    ///   `min_ttc`. If the mode is not `ignore`, the second actor also closes on the first
+    ///   actor after the point.
     ///
     /// The speed keys apply as for each other scenario type.
     fn generate_safety(&self, spec: &ScenarioSpec) -> Result<LTLFormula> {
@@ -239,12 +242,16 @@ impl ScenarioModel for MergeConflictModel {
         );
 
         if let Some(min_ttc) = spec.min_ttc {
-            let both_past = atoms.first_past.clone().and(atoms.second_past.clone());
-            let approaching = LTLFormula::Atom(Proposition::Approaching {
-                follower: atoms.second.clone(),
-                leader: atoms.first.clone(),
-            });
-            constraints.push(both_past.implies(approaching).always());
+            // The conflict gives the bound an effect. An ignored bound has no effect to give,
+            // and `ignore` adds nothing to the formula.
+            if spec.constraint_modes.min_ttc() != ConstraintMode::Ignore {
+                let both_past = atoms.first_past.clone().and(atoms.second_past.clone());
+                let approaching = LTLFormula::Atom(Proposition::Approaching {
+                    follower: atoms.second.clone(),
+                    leader: atoms.first.clone(),
+                });
+                constraints.push(both_past.implies(approaching).always());
+            }
             push_constraint(
                 &mut constraints,
                 spec.constraint_modes.min_ttc(),
@@ -292,4 +299,66 @@ fn merge_atoms(spec: &ScenarioSpec) -> Result<MergeAtoms> {
         first_past: past(&first.id, &merge.first_path, merge.first_point),
         second_past: past(&second.id, &merge.second_path, merge.second_point),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The safety formula of a `merge_conflict` spec on the T, with `extra` as YAML at the
+    /// top level.
+    fn safety(extra: &str) -> LTLFormula {
+        let yaml = format!(
+            r#"
+scenario_type: merge_conflict
+time_step: 0.25
+duration: 10.0
+num_scenarios: 1
+road:
+  t_junction: {{ lane_width: 3.5, corner: 2.0, arm_length: 50.0 }}
+pet: {{ min: 1.0 }}
+min_distance: 10.0
+behavior: {{ first: npc, second: ego }}
+actors:
+  - id: ego
+    role: ego
+    path: left_turn
+    distance_to_zone: 10.0
+    initial_speed: [3.0, 5.0]
+    acceleration: [-3.0, 2.0]
+  - id: npc
+    role: npc
+    path: straight_nb
+    distance_to_zone: 10.0
+    initial_speed: [6.0, 9.0]
+    acceleration: [-3.0, 2.0]
+{extra}
+"#
+        );
+        let spec = crate::dsl::parser::parse_yaml(&yaml).expect("the spec parses");
+        MergeConflictModel
+            .generate_safety(&spec)
+            .expect("the safety formula")
+    }
+
+    /// The mode of `min_ttc` decides if the key adds the conflict after the merge point,
+    /// `G((Past_first ∧ Past_second) → Approaching(second, first))`. `enforce` needs it: else
+    /// the bound is vacuous. `violate` keeps it. `ignore` omits the constraint from the
+    /// formula (`docs/adversarial-generation.md`, *Constraint modes*). Thus the formula with
+    /// an ignored `min_ttc` is the formula of the same spec with no `min_ttc`.
+    #[test]
+    fn only_a_min_ttc_that_is_not_ignored_adds_the_conflict() {
+        for (mode, conflict) in [("enforce", true), ("violate", true), ("ignore", false)] {
+            let modes = format!("constraint_modes: {{ min_ttc: {mode} }}");
+            let with_min_ttc = safety(&format!("min_ttc: 2.0\n{modes}"));
+            assert_eq!(
+                with_min_ttc.to_string().contains("Approaching"),
+                conflict,
+                "{mode}: {with_min_ttc}"
+            );
+            if !conflict {
+                assert_eq!(with_min_ttc, safety(&modes), "{mode}");
+            }
+        }
+    }
 }

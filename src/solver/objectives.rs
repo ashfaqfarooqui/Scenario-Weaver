@@ -16,7 +16,7 @@ use crate::solver::backend::{OptimizationTarget, OptimizerBackend, Z3Backend};
 use crate::solver::encoder::GenericEncoder;
 use crate::solver::encoder_utils::real_from_f64;
 use crate::solver::measures::{
-    directed_conflict, pet_steps, same_lane_gap, same_lane_relative_speed, DirectedConflict,
+    directed_conflict, pet_steps, same_lane_closing_speed, same_lane_gap, DirectedConflict,
     GAP_SENTINEL,
 };
 
@@ -204,9 +204,9 @@ impl GenericEncoder<OptimizerBackend> {
     /// Severity correlates with relative impact speed, and this objective drives that up,
     /// which is what an adversarial scenario generator wants.
     ///
-    /// Uses a "choice" pattern: obj can equal any [`same_lane_relative_speed`] value, and Z3
+    /// Uses a "choice" pattern: obj can equal any [`same_lane_closing_speed`] value, and Z3
     /// maximizes it by choosing scenario parameters that produce the highest approach
-    /// speed.
+    /// speed. A step at which the pair moves apart gives 0.
     fn encode_maximize_severity_objective(&mut self) {
         let obj = Real::new_const("severity_obj");
         let zero = Real::from_rational(0, 1);
@@ -216,7 +216,7 @@ impl GenericEncoder<OptimizerBackend> {
 
         for (a, b) in self.spec.optimization_pairs() {
             for t in 0..=self.horizon {
-                let effective_speed = same_lane_relative_speed(self, &a, &b, t);
+                let effective_speed = same_lane_closing_speed(self, &a, &b, t);
                 // Choice: obj can equal this particular effective closing speed
                 choices.push(obj.eq(&effective_speed));
             }
@@ -546,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn test_same_lane_relative_speed_is_zero_on_different_lanes() {
+    fn test_same_lane_closing_speed_is_zero_on_different_lanes() {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
 
@@ -558,7 +558,7 @@ mod tests {
             let mut encoder =
                 encoder_with_formula(two_actor_diff_lane_spec(), backend, &LTLFormula::True);
 
-            let eff_speed = same_lane_relative_speed(&encoder, "ego", "npc", 0);
+            let eff_speed = same_lane_closing_speed(&encoder, "ego", "npc", 0);
 
             // Different lanes → effective closing speed = 0
             let zero = Real::from_rational(0, 1);
@@ -571,6 +571,48 @@ mod tests {
                 "Effective closing speed should be 0 for different lanes"
             );
         });
+    }
+
+    /// `MaximizeSeverity` scores the closing speed: the speed of the rear actor minus the
+    /// speed of the front actor, at the steps where the two are in one lane and the rear
+    /// actor gains on the front actor. The two actors drive at a constant speed in lane 1,
+    /// 50 m apart, for 5 s. Thus the optimum is 15 - 10 = 5 m/s if the rear actor is the
+    /// faster one. It is 0 if the front actor is the faster one: the pair moves apart at each
+    /// step and never closes.
+    #[test]
+    fn test_maximize_severity_scores_the_closing_speed() {
+        use crate::dsl::types::ValueOrRange;
+        use crate::solver::backend::OptimizationTarget;
+        use crate::solver::backend::OptimizerBackend;
+
+        // (name, ego (s, speed), npc (s, speed), optimum in m/s)
+        let rows = [
+            ("the ego closes on the npc", (10.0, 15.0), (60.0, 10.0), 5.0),
+            ("the npc closes on the ego", (60.0, 10.0), (10.0, 15.0), 5.0),
+            ("the npc moves away", (10.0, 10.0), (60.0, 15.0), 0.0),
+            ("the ego moves away", (60.0, 15.0), (10.0, 10.0), 0.0),
+        ];
+        for (name, ego, npc, optimum) in rows {
+            let cfg = Config::new();
+            z3::with_z3_config(&cfg, || {
+                let mut spec = two_actor_same_lane_spec();
+                for (actor, (s, speed)) in spec.actors.iter_mut().zip([ego, npc]) {
+                    actor.position = ValueOrRange::Value(s);
+                    actor.initial_speed = ValueOrRange::Value(speed);
+                    actor.acceleration = ValueOrRange::Value(0.0);
+                }
+                // The npc has no lane change, so the spec is not a valid cut-in: use the
+                // full pipeline with no LTL goal.
+                let backend = OptimizerBackend::new(OptimizationTarget::MaximizeSeverity);
+                let mut encoder = encoder_with_formula(spec, backend, &LTLFormula::True);
+                encoder.encode_objective();
+
+                assert_eq!(encoder.check(), SatResult::Sat, "{name}");
+                let model = encoder.get_model().unwrap();
+                encoder.extract_optimal_value(&model);
+                assert_eq!(encoder.get_optimal_value(), Some(optimum), "{name}");
+            });
+        }
     }
 
     #[test]

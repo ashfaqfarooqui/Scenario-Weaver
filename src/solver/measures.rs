@@ -5,8 +5,8 @@
 //! | Measure | Z3 atom, with its guard (`src/ltl/encode.rs`) | Optimizer form (`src/solver/objectives.rs`) | `f64` form (validator, GIF overlay) |
 //! |---|---|---|---|
 //! | Gap | [`gap_at_least`] (`DistanceGT`) | [`same_lane_gap`], [`GAP_SENTINEL`] | [`gap_f64`] |
-//! | Relative speed | [`relative_speed_above`] (`RelativeVelocityGT`) | [`relative_speed`], [`same_lane_relative_speed`] | [`relative_speed_f64`] |
-//! | Closing speed | [`encode_approaching`] (`Approaching`) | [`DirectedConflict::closing`] | [`closing_speed_f64`] |
+//! | Relative speed | [`relative_speed_above`] (`RelativeVelocityGT`) | [`relative_speed`] | [`relative_speed_f64`] |
+//! | Closing speed | [`encode_approaching`] (`Approaching`) | [`DirectedConflict::closing`], [`same_lane_closing_speed`] | [`closing_speed_f64`] |
 //! | TTC | [`encode_ttc_constraint`] (`Ttcgt`) | [`directed_conflict`] | [`ttc_f64`] |
 //! | PET | none: no atom reads a PET (`crossing_conflict` and `merge_conflict` write it with `InLane` and `X`) | [`pet_steps`] | [`pet_steps_f64`] |
 //! | Speed | [`speed_at_least`] (`VelocityGT`), [`speed_at_most`] (`VelocityLT`) | none: no objective reads a speed | [`speed_f64`] |
@@ -194,20 +194,25 @@ pub(crate) fn relative_speed(
     v_rel.gt(&zero).ite(&v_rel, &(-&v_rel))
 }
 
-/// The relative speed when the pair is in the same lane, 0 when it is not. The
-/// `MaximizeSeverity` objective maximizes it. "Same lane" is [`same_lane_guard`], as in
-/// [`same_lane_gap`].
-pub(crate) fn same_lane_relative_speed(
+/// The closing speed of the pair when the two actors are in the same lane and one gains on
+/// the other, 0 when not. The `MaximizeSeverity` objective maximizes it.
+///
+/// The guard is the guard of [`directed_conflict`] in the two orders of the pair: "same
+/// lane" ([`same_lane_guard`]) and [`encode_approaching`]. Under `Approaching(f, l)`, the
+/// closing speed `s_dot_f - s_dot_l` is more than [`TTC_CLOSING_SPEED_EPSILON`]. Thus it is
+/// equal to the relative speed `|s_dot_a - s_dot_b|` ([`relative_speed`]). A pair that moves
+/// apart gets 0. The objective thus scores the steps at which the validator measures a TTC
+/// ([`ttc_f64`]), and no other step.
+pub(crate) fn same_lane_closing_speed(
     accessor: &dyn EncoderAccessor,
     a: &str,
     b: &str,
     time: usize,
 ) -> Real {
-    let closing_speed = relative_speed(accessor, a, b, time);
+    let a_closes = directed_conflict(accessor, a, b, time).guard;
+    let b_closes = directed_conflict(accessor, b, a, time).guard;
     let zero = Real::from_rational(0, 1);
-
-    let frame = pair_frame(accessor, a, b, time);
-    same_lane_guard(accessor, &frame, a, b, time).ite(&closing_speed, &zero)
+    Bool::or(&[&a_closes, &b_closes]).ite(&relative_speed(accessor, a, b, time), &zero)
 }
 
 /// The `f64` form of the relative speed: `|s_dot_a - s_dot_b|`.
