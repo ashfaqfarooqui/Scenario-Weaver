@@ -11,13 +11,12 @@ Type: pedestrian_crossing
 Duration: 10s, Time step: 0.3s"
     revMajor="1"
     revMinor="3"
-  /><CatalogLocations /><RoadNetwork /><Entities><ScenarioObject
-      name="ego"
-    ><Vehicle name="PassengerCar" vehicleCategory="car"><BoundingBox><Center
-            x="0"
-            y="0"
-            z="0.7"
-          /><Dimensions
+  /><CatalogLocations /><RoadNetwork><LogicFile
+      filepath="scenario.xodr"
+    /></RoadNetwork><Entities><ScenarioObject name="ego"><Vehicle
+        name="PassengerCar"
+        vehicleCategory="car"
+      ><BoundingBox><Center x="0" y="0" z="0.7" /><Dimensions
             width="1.8"
             length="4.5"
             height="1.4"
