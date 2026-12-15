@@ -42,7 +42,7 @@ serde_json = "1.0"
 
 # Utilities
 chrono = { version = "0.4", features = ["serde"] }     # Timestamps
-uuid = { version = "1.6", features = ["v4", "serde"] } # Scenario IDs
+uuid = { version = "1.6", features = ["v5", "serde"] } # Scenario IDs
 anyhow = "1.0"                                         # Error handling convenience
 thiserror = "2.0"                                      # Custom error types
 

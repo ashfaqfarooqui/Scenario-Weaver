@@ -169,7 +169,11 @@ fn header(scenario: &Scenario) -> Header {
         rev_minor: 7,
         name: Some(scenario.scenario_type.clone()),
         version: Some("1.0".to_string()),
-        date: Some(chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string()),
+        date: Some(
+            crate::scenario::model::file_date()
+                .format("%Y-%m-%dT%H:%M:%S")
+                .to_string(),
+        ),
         vendor: Some("ScenarioWeaver".to_string()),
         ..Default::default()
     }

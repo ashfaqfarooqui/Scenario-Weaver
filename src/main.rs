@@ -65,7 +65,9 @@ struct Cli {
     /// scenario the command stops with an error.
     ///
     /// Drives the Latin-hypercube strata that spread a batch across the spec's declared
-    /// ranges. The same seed gives the same scenarios, identical apart from `scenario_id`.
+    /// ranges. The same seed gives the same scenarios. The `scenario_id` comes from
+    /// the content of a scenario, so it is equal too. The files also hold a date. With the
+    /// environment variable `SOURCE_DATE_EPOCH` set, two runs give equal files.
     /// A different seed gives a different, equally valid batch. Defaults to a fixed
     /// constant.
     #[arg(long)]

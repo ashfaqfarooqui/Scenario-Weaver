@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::FRAC_PI_4;
 
-use chrono::Utc;
 use serde::Serialize;
 
 use crate::dsl::types::{ActorRole, RoadSpec, StraightRoadSpec, TJunctionSpec};
@@ -142,7 +141,7 @@ struct TagValue {
 
 /// Export a scenario to OpenLabel 1.0.0 JSON format.
 pub fn export_to_openlabel(scenario: &Scenario) -> Result<String> {
-    let now = Utc::now().to_rfc3339();
+    let now = crate::scenario::model::file_date().to_rfc3339();
     let scenario_id = format!("SW-{}", scenario.scenario_id.to_uppercase());
     let comment = format!(
         "Generated {} scenario with {} actor(s)",

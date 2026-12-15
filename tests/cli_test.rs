@@ -346,3 +346,40 @@ fn flags_that_the_run_would_ignore_are_rejected() {
         );
     }
 }
+
+/// Two runs with the same input and `SOURCE_DATE_EPOCH` write equal files, byte for byte
+/// (<https://reproducible-builds.org/specs/source-date-epoch/>). Before SWA-21 the id and the
+/// file dates changed in five of the six files (F7).
+#[test]
+fn same_input_and_source_date_epoch_give_byte_equal_files() {
+    let run = || {
+        let out = TempDir::new().expect("temp dir");
+        let output = Command::new(env!("CARGO_BIN_EXE_scenario-weaver"))
+            .env("SOURCE_DATE_EPOCH", "1700000000")
+            .arg("-i")
+            .arg(common::example_path("longitudinal_follow_lead.yaml"))
+            .arg("-o")
+            .arg(out.path())
+            .output()
+            .expect("the scenario-weaver binary starts");
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        out
+    };
+    let (first, second) = (run(), run());
+
+    let mut names: Vec<_> = std::fs::read_dir(first.path())
+        .expect("output dir")
+        .map(|entry| entry.expect("dir entry").file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 6, "the six output files: {names:?}");
+    for name in names {
+        let a = std::fs::read(first.path().join(&name)).expect("first run file");
+        let b = std::fs::read(second.path().join(&name)).expect("second run file");
+        assert!(a == b, "{name:?} differs between two runs");
+    }
+}

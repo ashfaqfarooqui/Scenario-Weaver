@@ -170,6 +170,13 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     // 0.6.0 has no setter for the centre, and its `car()` preset keeps `x = 1.4`. The centre is
     // thus set on the typed structure, before the serialisation.
     let mut openscenario = openscenario;
+    // `with_header` writes the present time. The date comes from `file_date` instead, so that
+    // `SOURCE_DATE_EPOCH` gives equal files.
+    openscenario.file_header.date = OSString::literal(
+        crate::scenario::model::file_date()
+            .format("%Y-%m-%dT%H:%M:%S")
+            .to_string(),
+    );
     if let Some(entities) = openscenario.entities.as_mut() {
         for object in &mut entities.scenario_objects {
             let bounding_box = match &mut object.entity {

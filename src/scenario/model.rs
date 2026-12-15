@@ -6,10 +6,30 @@
 use crate::dsl::types::{ActorDimensions, ActorRole, RoadSpec};
 use serde::{Deserialize, Serialize};
 
+/// Namespace of the UUID v5 that names a scenario (`Scenario::scenario_id`). It is a fixed
+/// random value. It must never change: a change gives every scenario a new id.
+const SCENARIO_ID_NAMESPACE: uuid::Uuid =
+    uuid::Uuid::from_u128(0x5ce7_a1b0_6c2e_4f4d_9a53_1d7c_0b8e_42f6);
+
+/// The date that the exporters write into a file header.
+///
+/// When the environment variable `SOURCE_DATE_EPOCH` holds a count of seconds since the Unix
+/// epoch, this is that time. Then two runs on the same input give equal files
+/// (<https://reproducible-builds.org/specs/source-date-epoch/>). Without the variable, or with a
+/// value that is not a valid count, this is the present time.
+pub(crate) fn file_date() -> chrono::DateTime<chrono::Utc> {
+    std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+        .unwrap_or_else(chrono::Utc::now)
+}
+
 /// Complete scenario with all actor trajectories
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Scenario {
-    /// Unique scenario identifier
+    /// Scenario identifier: a UUID v5 of the scenario type and the actor trajectories. Equal
+    /// scenarios have equal identifiers.
     pub scenario_id: String,
 
     /// Type of scenario (e.g., "cut_in_left")
@@ -317,8 +337,8 @@ pub enum ViolationKind {
 impl Scenario {
     /// Create a new scenario with basic metadata
     pub fn new(scenario_type: String, time_step: f64, duration: f64, road: RoadSpec) -> Self {
-        Self {
-            scenario_id: uuid::Uuid::new_v4().to_string(),
+        let mut scenario = Self {
+            scenario_id: String::new(),
             scenario_type,
             time_step,
             duration,
@@ -336,12 +356,23 @@ impl Scenario {
                 acceleration_violations: Vec::new(),
                 pet: Vec::new(),
             },
-        }
+        };
+        scenario.refresh_id();
+        scenario
     }
 
-    /// Add an actor trajectory to the scenario
+    /// Set `scenario_id` to the UUID v5 of the scenario type and the actor trajectories. The
+    /// JSON of these has a fixed field order, so the same content gives the same id.
+    fn refresh_id(&mut self) {
+        // Plain data: this serialisation cannot fail (serde_json writes a NaN as `null`).
+        let content = serde_json::to_vec(&(&self.scenario_type, &self.actors)).unwrap_or_default();
+        self.scenario_id = uuid::Uuid::new_v5(&SCENARIO_ID_NAMESPACE, &content).to_string();
+    }
+
+    /// Add an actor trajectory to the scenario. The scenario id follows the new content.
     pub fn add_actor(&mut self, trajectory: ActorTrajectory) {
         self.actors.push(trajectory);
+        self.refresh_id();
     }
 
     /// Get trajectory for a specific actor
