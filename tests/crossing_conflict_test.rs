@@ -13,6 +13,7 @@ use common::invariants::{junction_zone, steps_in_zone, LEFT_TURN, STRAIGHT_SB};
 use scenario_weaver::dsl::types::{RoadSpec, TJunctionSpec};
 use scenario_weaver::error::ScenarioGenError;
 use scenario_weaver::scenario::model::{Scenario, ViolationKind};
+use scenario_weaver::GenerateOptions;
 
 const LANE_WIDTH: f64 = 3.5;
 const CORNER: f64 = 2.0;
@@ -330,8 +331,9 @@ fn each_junction_spec_error_names_its_key() {
         ),
     ];
     for (name, yaml, expected) in rows {
-        let result = scenario_weaver::dsl::parser::parse_yaml(&yaml)
-            .and_then(scenario_weaver::generate_single_scenario_from_spec);
+        let result = scenario_weaver::dsl::parser::parse_yaml(&yaml).and_then(|spec| {
+            scenario_weaver::generate_single_scenario_from_spec(spec, &GenerateOptions::default())
+        });
         // A key error comes from the serde path and keeps its line and column. The other
         // errors come from validation.
         let message = match result {
@@ -498,7 +500,9 @@ fn a_spec_changed_after_the_parse_starts_at_its_distance_to_zone() {
         .expect("an NPC");
     npc.distance_to_zone = Some(ValueOrRange::Value(12.0));
 
-    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec).expect("a scenario");
+    let scenario =
+        scenario_weaver::generate_single_scenario_from_spec(spec, &GenerateOptions::default())
+            .expect("a scenario");
     let state = &scenario.get_actor("npc").expect("an NPC").states[0];
     let start = state.frenet.as_ref().expect("a path frame").s;
     let (zone_start, _) = junction_zone(&JUNCTION, STRAIGHT_SB, LEFT_TURN).expect("a zone");

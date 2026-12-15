@@ -398,6 +398,7 @@ fn assert_full_batch_over_shard(shard: usize, shards: usize) {
         let scenarios = scenario_weaver::generate_multiple_scenarios_from_spec(
             spec.clone(),
             5,
+            &scenario_weaver::GenerateOptions::default(),
             None::<
                 fn(
                     usize,

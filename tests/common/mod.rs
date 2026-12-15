@@ -26,6 +26,7 @@ pub use invariants::{
 use scenario_weaver::dsl::types::ScenarioSpec;
 use scenario_weaver::error::ScenarioGenError;
 use scenario_weaver::scenario::model::Scenario;
+use scenario_weaver::GenerateOptions;
 
 // ---------------------------------------------------------------------------
 // Locating example inputs
@@ -157,8 +158,11 @@ pub fn generate_or_fail(yaml: &str) -> Scenario {
 /// Generate from a spec, panicking with the underlying error on failure.
 #[must_use]
 pub fn generate_spec_or_fail(spec: ScenarioSpec) -> Scenario {
-    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec.clone())
-        .unwrap_or_else(|e| panic!("expected a solvable scenario, solver returned: {e}"));
+    let scenario = scenario_weaver::generate_single_scenario_from_spec(
+        spec.clone(),
+        &GenerateOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("expected a solvable scenario, solver returned: {e}"));
     invariants::assert_scenario_invariants(&scenario, &spec);
     scenario
 }
@@ -167,8 +171,11 @@ pub fn generate_spec_or_fail(spec: ScenarioSpec) -> Scenario {
 #[must_use]
 pub fn generate_example(name: &str) -> Scenario {
     let spec = parse_example(name);
-    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec.clone())
-        .unwrap_or_else(|e| panic!("expected {name} to be solvable, solver returned: {e}"));
+    let scenario = scenario_weaver::generate_single_scenario_from_spec(
+        spec.clone(),
+        &GenerateOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("expected {name} to be solvable, solver returned: {e}"));
     invariants::assert_scenario_invariants(&scenario, &spec);
     scenario
 }
@@ -176,7 +183,7 @@ pub fn generate_example(name: &str) -> Scenario {
 /// Assert that a spec is infeasible *because the solver proved it*, and say why
 /// that is the committed expectation.
 pub fn assert_infeasible(spec: ScenarioSpec, why: &str) {
-    match scenario_weaver::generate_single_scenario_from_spec(spec) {
+    match scenario_weaver::generate_single_scenario_from_spec(spec, &GenerateOptions::default()) {
         Ok(scenario) => panic!(
             "expected no model to exist ({why}), but the solver produced one: \
              {} actors, min_ttc={:?}, min_distance={:?}",
@@ -201,7 +208,7 @@ pub fn assert_infeasible(spec: ScenarioSpec, why: &str) {
 /// path — the message names the offending field, where UNSAT only says "no
 /// model".
 pub fn assert_invalid_spec(spec: ScenarioSpec, expected_substring: &str) {
-    match scenario_weaver::generate_single_scenario_from_spec(spec) {
+    match scenario_weaver::generate_single_scenario_from_spec(spec, &GenerateOptions::default()) {
         Ok(scenario) => panic!(
             "expected validation to reject the spec (message should contain {expected_substring:?}), \
              but the solver produced one: {} actors, min_ttc={:?}, min_distance={:?}",
@@ -238,7 +245,7 @@ pub fn check_expectation(
     expect: Expect,
 ) -> Result<Option<Scenario>, String> {
     match (
-        scenario_weaver::generate_single_scenario_from_spec(spec),
+        scenario_weaver::generate_single_scenario_from_spec(spec, &GenerateOptions::default()),
         expect,
     ) {
         (Ok(s), Expect::Solvable) => {
@@ -388,6 +395,7 @@ pub fn generate_multiple_or_fail(yaml: &str, n: usize) -> Vec<Scenario> {
     let scenarios = scenario_weaver::generate_multiple_scenarios_from_spec(
         spec.clone(),
         n,
+        &GenerateOptions::default(),
         None::<fn(usize, &Scenario) -> scenario_weaver::error::Result<()>>,
     )
     .unwrap_or_else(|e| panic!("expected {n} solvable scenarios, solver returned: {e}"));

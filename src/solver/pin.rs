@@ -154,8 +154,11 @@ mod tests {
     #[test]
     fn pin_check_accepts_the_solution_and_rejects_a_moved_position() {
         let spec = cut_in_left_spec();
-        let scenario = crate::generate_single_scenario_from_spec(spec.clone())
-            .expect("the cut-in spec solves");
+        let scenario = crate::generate_single_scenario_from_spec(
+            spec.clone(),
+            &crate::GenerateOptions::default(),
+        )
+        .expect("the cut-in spec solves");
         assert_eq!(
             pin_check(spec.clone(), &scenario).expect("the pin encodes"),
             SatResult::Sat,

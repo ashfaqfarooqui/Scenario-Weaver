@@ -204,12 +204,12 @@ not bumper-to-bumper. A reported minimum distance of 5m does not mean 5m of phys
 
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_xosc};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_xosc, GenerateOptions};
 use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
-let scenario = generate_single_scenario_from_spec(spec)?;
+let scenario = generate_single_scenario_from_spec(spec, &GenerateOptions::default())?;
 let xosc_xml = export_scenario_to_xosc(&scenario)?;
 std::fs::write("scenario.xosc", xosc_xml)?;
 # Ok(())
@@ -221,7 +221,7 @@ To reference a specific road file (this is what the CLI does):
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let spec = scenario_weaver::dsl::parser::parse_yaml_file(std::path::Path::new("scenario.yaml"))?;
-# let scenario = scenario_weaver::generate_single_scenario_from_spec(spec)?;
+# let scenario = scenario_weaver::generate_single_scenario_from_spec(spec, &scenario_weaver::GenerateOptions::default())?;
 use scenario_weaver::export_scenario_to_xosc_with_road_file;
 let xosc_xml = export_scenario_to_xosc_with_road_file(&scenario, "scenario.xodr")?;
 # Ok(())
@@ -248,12 +248,12 @@ nominal edge) rather than a fixed width that a wide crossing could exceed.
 
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_xodr};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_xodr, GenerateOptions};
 use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
-let scenario = generate_single_scenario_from_spec(spec.clone())?;
+let scenario = generate_single_scenario_from_spec(spec.clone(), &GenerateOptions::default())?;
 let xodr_xml = export_scenario_to_xodr(&scenario, &spec)?;
 std::fs::write("scenario.xodr", xodr_xml)?;
 # Ok(())
@@ -280,12 +280,12 @@ artifacts – a reasonable default for reports and documentation where a GIF wou
 
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_svg};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_svg, GenerateOptions};
 use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
-let scenario = generate_single_scenario_from_spec(spec)?;
+let scenario = generate_single_scenario_from_spec(spec, &GenerateOptions::default())?;
 let svg = export_scenario_to_svg(&scenario)?;
 std::fs::write("scenario.svg", svg)?;
 # Ok(())
@@ -315,12 +315,12 @@ into a browser, Slack, GitHub, or email without a hosting step.
 
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_gif};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_gif, GenerateOptions};
 use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
-let scenario = generate_single_scenario_from_spec(spec)?;
+let scenario = generate_single_scenario_from_spec(spec, &GenerateOptions::default())?;
 let gif_bytes = export_scenario_to_gif(&scenario)?;
 std::fs::write("scenario.gif", gif_bytes)?;
 # Ok(())
@@ -332,7 +332,7 @@ Custom resolution:
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let spec = scenario_weaver::dsl::parser::parse_yaml_file(std::path::Path::new("scenario.yaml"))?;
-# let scenario = scenario_weaver::generate_single_scenario_from_spec(spec)?;
+# let scenario = scenario_weaver::generate_single_scenario_from_spec(spec, &scenario_weaver::GenerateOptions::default())?;
 use scenario_weaver::{export_scenario_to_gif_with_resolution, Resolution};
 let gif_bytes = export_scenario_to_gif_with_resolution(&scenario, Resolution::High)?;
 # Ok(())
@@ -379,12 +379,12 @@ absence of a tag beats a tag that might be lying.
 
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_openlabel};
+use scenario_weaver::{generate_single_scenario_from_spec, export_scenario_to_openlabel, GenerateOptions};
 use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
-let scenario = generate_single_scenario_from_spec(spec)?;
+let scenario = generate_single_scenario_from_spec(spec, &GenerateOptions::default())?;
 let openlabel_json = export_scenario_to_openlabel(&scenario)?;
 std::fs::write("scenario.ol.json", openlabel_json)?;
 # Ok(())
@@ -439,13 +439,13 @@ programmatically), you can generate directly from it and skip the YAML round-tri
 
 ```rust,no_run
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use scenario_weaver::generate_single_scenario_from_spec;
+use scenario_weaver::{generate_single_scenario_from_spec, GenerateOptions};
 use scenario_weaver::dsl::parser::parse_yaml_file;
 use std::path::Path;
 
 let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
 // Modify spec programmatically if needed...
-let scenario = generate_single_scenario_from_spec(spec)?;
+let scenario = generate_single_scenario_from_spec(spec, &GenerateOptions::default())?;
 # Ok(())
 # }
 ```

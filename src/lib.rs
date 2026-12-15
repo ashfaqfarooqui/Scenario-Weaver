@@ -36,37 +36,88 @@ mod docs_examples {
 use dsl::types::OptimizationTarget;
 use error::{Result, ScenarioGenError};
 use scenario::model::Scenario;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use z3::SatResult;
 
-/// The time limit of each Z3 check in milliseconds. 0 is no limit.
-static SOLVER_TIMEOUT_MS: AtomicU32 = AtomicU32::new(0);
-
-/// Set the time limit of each Z3 check that the generate functions make, or remove it with
-/// `None`. The default is no limit.
+/// The options of one generate call: the diversity seed of a batch and the time limit of
+/// each Z3 check.
 ///
-/// The limit applies to each call of `check` on a solver or an optimizer: the diversity
-/// ladder of a batch can make more than one. A check that reaches the limit gives
-/// [`ScenarioGenError::SolverUnknown`] before the first scenario of a batch. After the first
-/// scenario, a batch returns the scenarios that it has. The limit is a process-wide value.
-/// It is rounded up to a whole millisecond, and a value above `u32::MAX` ms (about 49.7 days)
-/// is cut to `u32::MAX` ms, the largest value of the Z3 parameter `timeout`.
-pub fn set_solver_timeout(timeout: Option<Duration>) {
-    let ms = timeout.map_or(0, |limit| {
-        let ms = limit.as_nanos().div_ceil(1_000_000).max(1);
-        u32::try_from(ms).unwrap_or(u32::MAX)
-    });
-    SOLVER_TIMEOUT_MS.store(ms, Ordering::Relaxed);
+/// A generate function reads its options only for that call. The options of one call do
+/// not change another call.
+///
+/// The type is `#[non_exhaustive]`, thus a later version can add a field. Outside this
+/// crate, a struct literal of the type does not compile, also not with
+/// `..Default::default()`. Start from [`GenerateOptions::default()`] and set a field with
+/// its `with_` method.
+///
+/// # Example
+/// ```no_run
+/// use scenario_weaver::{generate_multiple_scenarios_from_spec, GenerateOptions};
+/// use scenario_weaver::dsl::parser::parse_yaml_file;
+/// use scenario_weaver::scenario::model::Scenario;
+/// use std::path::Path;
+/// use std::time::Duration;
+///
+/// let spec = parse_yaml_file(Path::new("scenario.yaml")).unwrap();
+/// let options = GenerateOptions::default()
+///     .with_seed(7)
+///     .with_timeout(Some(Duration::from_secs(60)));
+/// let no_callback = None::<fn(usize, &Scenario) -> scenario_weaver::error::Result<()>>;
+/// let scenarios = generate_multiple_scenarios_from_spec(spec, 5, &options, no_callback).unwrap();
+/// ```
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct GenerateOptions {
+    /// The seed of the stratum permutations that spread a batch over the ranges of the
+    /// spec. The same seed and the same spec give the same batch. A different seed gives
+    /// a different batch that is equally valid. The single-scenario functions do not read
+    /// the seed. Default: [`DEFAULT_DIVERSITY_SEED`].
+    pub seed: u64,
+    /// The time limit of each Z3 check, or `None` for no limit. Default: `None`.
+    ///
+    /// The limit applies to each call of `check` on a solver or an optimizer: the diversity
+    /// ladder of a batch can make more than one. A check that reaches the limit gives
+    /// [`ScenarioGenError::SolverUnknown`] before the first scenario of a batch. After the
+    /// first scenario, a batch returns the scenarios that it has. The limit is rounded up to
+    /// a whole millisecond, and a value above `u32::MAX` ms (about 49.7 days) is cut to
+    /// `u32::MAX` ms, the largest value of the Z3 parameter `timeout`.
+    pub timeout: Option<Duration>,
 }
 
-/// The Z3 `Config` of each generate call: the `timeout` parameter is the limit that
-/// [`set_solver_timeout`] sets. With no limit the config has no parameter.
-pub(crate) fn solver_config() -> z3::Config {
+impl Default for GenerateOptions {
+    /// The seed [`DEFAULT_DIVERSITY_SEED`] and no time limit.
+    fn default() -> Self {
+        Self {
+            seed: DEFAULT_DIVERSITY_SEED,
+            timeout: None,
+        }
+    }
+}
+
+impl GenerateOptions {
+    /// Set [`seed`](Self::seed).
+    #[must_use]
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self
+    }
+
+    /// Set [`timeout`](Self::timeout). `None` removes the limit.
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.timeout = timeout;
+        self
+    }
+}
+
+/// The Z3 `Config` of each check of a generate call: the `timeout` parameter is `timeout`
+/// in whole milliseconds ([`GenerateOptions::timeout`] gives the rounding). With no limit
+/// the config has no parameter.
+pub(crate) fn solver_config(timeout: Option<Duration>) -> z3::Config {
     let mut cfg = z3::Config::new();
-    let ms = SOLVER_TIMEOUT_MS.load(Ordering::Relaxed);
-    if ms > 0 {
-        cfg.set_timeout_msec(u64::from(ms));
+    if let Some(limit) = timeout {
+        let ms = limit.as_nanos().div_ceil(1_000_000).max(1);
+        cfg.set_timeout_msec(u64::from(u32::try_from(ms).unwrap_or(u32::MAX)));
     }
     cfg
 }
@@ -84,12 +135,16 @@ pub(crate) fn solver_config() -> z3::Config {
 /// The function always gives one scenario. It does not read `num_scenarios` from the
 /// YAML for the count. Validation still rejects a value of 0.
 ///
+/// The function uses [`GenerateOptions::default()`]: no time limit. To set the options,
+/// parse the YAML with [`dsl::parser::parse_yaml`] and call
+/// [`generate_single_scenario_from_spec`].
+///
 /// # Errors
 /// - [`ScenarioGenError::YamlParse`] if the YAML text does not parse into a spec.
 /// - Each error of [`generate_single_scenario_from_spec`].
 pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
     let spec = dsl::parser::parse_yaml(yaml_content)?;
-    generate_single_scenario_from_spec(spec)
+    generate_single_scenario_from_spec(spec, &GenerateOptions::default())
 }
 
 /// Generate a single scenario from a pre-parsed specification
@@ -106,14 +161,21 @@ pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
 /// The function always gives one scenario. It does not read `spec.num_scenarios` for
 /// the count. Validation still rejects a value of 0.
 ///
+/// `options.timeout` is the time limit of each Z3 check. The function does not read
+/// `options.seed`: the seed spreads a batch, and one scenario is not a batch.
+///
 /// # Errors
 /// - [`ScenarioGenError::InvalidSpec`] if the spec or its scenario type is not valid.
 /// - [`ScenarioGenError::Unsatisfiable`] if Z3 proves that no scenario satisfies the spec.
-/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (timeout or incompleteness).
+/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (incompleteness, or the
+///   check reaches `options.timeout`).
 /// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`] or
 ///   [`ScenarioGenError::ActorNotFound`] if the extraction of the Z3 model fails. These are
 ///   internal errors.
-pub fn generate_single_scenario_from_spec(mut spec: dsl::types::ScenarioSpec) -> Result<Scenario> {
+pub fn generate_single_scenario_from_spec(
+    mut spec: dsl::types::ScenarioSpec,
+    options: &GenerateOptions,
+) -> Result<Scenario> {
     dsl::parser::place_at_zone_distance(&mut spec)?;
     let scenario_model = spec.scenario_type.get_model();
 
@@ -122,10 +184,18 @@ pub fn generate_single_scenario_from_spec(mut spec: dsl::types::ScenarioSpec) ->
     let ltl_formula = ltl::generator::LTLGenerator::generate(&spec)?;
 
     match spec.resolved_optimization_target() {
-        OptimizationTarget::None => generate_with_solver(spec, &ltl_formula, &*scenario_model),
+        OptimizationTarget::None => {
+            generate_with_solver(spec, &ltl_formula, &*scenario_model, options.timeout)
+        }
         target => {
             tracing::info!("Optimization target: {:?}", target);
-            generate_with_optimizer(spec, &ltl_formula, target, &*scenario_model)
+            generate_with_optimizer(
+                spec,
+                &ltl_formula,
+                target,
+                &*scenario_model,
+                options.timeout,
+            )
         }
     }
 }
@@ -159,8 +229,9 @@ fn generate_with_solver(
     spec: dsl::types::ScenarioSpec,
     ltl_formula: &ltl::formula::LTLFormula,
     scenario_model: &dyn scenarios::ScenarioModel,
+    timeout: Option<Duration>,
 ) -> Result<Scenario> {
-    let cfg = solver_config();
+    let cfg = solver_config(timeout);
     z3::with_z3_config(&cfg, || {
         let mut encoder = solver::Z3Encoder::new(spec);
         solver::multi_solve::encode_standard_pipeline(&mut encoder, ltl_formula, scenario_model)?;
@@ -216,6 +287,7 @@ fn generate_with_optimizer(
     ltl_formula: &ltl::formula::LTLFormula,
     target: dsl::types::OptimizationTarget,
     scenario_model: &dyn scenarios::ScenarioModel,
+    timeout: Option<Duration>,
 ) -> Result<Scenario> {
     use solver::backend::OptimizerBackend;
 
@@ -225,7 +297,7 @@ fn generate_with_optimizer(
         .as_ref()
         .map(|o| [o.actors[0].clone(), o.actors[1].clone()]);
 
-    let cfg = solver_config();
+    let cfg = solver_config(timeout);
     z3::with_z3_config(&cfg, || {
         let backend = OptimizerBackend::new(backend_target);
         let mut encoder = solver::GenericEncoder::with_backend(spec, backend);
@@ -268,11 +340,15 @@ fn generate_with_optimizer(
 /// # Returns
 /// A vector of generated scenarios
 ///
+/// The function uses [`GenerateOptions::default()`]: the seed [`DEFAULT_DIVERSITY_SEED`]
+/// and no time limit. To set the options, parse the YAML with
+/// [`dsl::parser::parse_yaml`] and call [`generate_multiple_scenarios_from_spec`].
+///
 /// # Errors
 /// - [`ScenarioGenError::YamlParse`] if the YAML text does not parse into a spec.
 /// - [`ScenarioGenError::Unsatisfiable`] or [`ScenarioGenError::SolverUnknown`] if Z3
 ///   does not find the first scenario.
-/// - Each error of [`generate_multiple_scenarios_from_spec_seeded`]. That list also
+/// - Each error of [`generate_multiple_scenarios_from_spec`]. That list also
 ///   tells when a batch with fewer scenarios than `num_scenarios` comes back as `Ok`.
 pub fn generate_multiple_scenarios<F>(
     yaml_content: &str,
@@ -283,7 +359,12 @@ where
     F: FnMut(usize, &Scenario) -> Result<()>,
 {
     let spec = dsl::parser::parse_yaml(yaml_content)?;
-    generate_multiple_scenarios_from_spec(spec, num_scenarios, callback)
+    generate_multiple_scenarios_from_spec(
+        spec,
+        num_scenarios,
+        &GenerateOptions::default(),
+        callback,
+    )
 }
 
 /// Generate multiple diverse scenarios from a pre-parsed specification
@@ -291,37 +372,10 @@ where
 /// Use this when you have already parsed and possibly modified the spec,
 /// to avoid a fragile YAML round-trip.
 ///
-/// Uses [`DEFAULT_DIVERSITY_SEED`]; call
-/// [`generate_multiple_scenarios_from_spec_seeded`] to choose the seed.
-///
-/// The `num_scenarios` argument sets the count. The function does not read
-/// `spec.num_scenarios` for the count.
-///
-/// # Errors
-/// Each error of [`generate_multiple_scenarios_from_spec_seeded`].
-pub fn generate_multiple_scenarios_from_spec<F>(
-    spec: dsl::types::ScenarioSpec,
-    num_scenarios: usize,
-    callback: Option<F>,
-) -> Result<Vec<Scenario>>
-where
-    F: FnMut(usize, &Scenario) -> Result<()>,
-{
-    generate_multiple_scenarios_from_spec_seeded(
-        spec,
-        num_scenarios,
-        solver::DEFAULT_DIVERSITY_SEED,
-        callback,
-    )
-}
-
-/// Generate multiple diverse scenarios from a pre-parsed specification, with an explicit
-/// diversity seed.
-///
-/// `seed` drives the Latin-hypercube stratum permutations that spread the batch across
-/// the spec's declared ranges. The same seed and spec reproduce the same batch; a
-/// different seed gives a different, equally valid one. This is the only control surface for diversity — there is no YAML
-/// schema for it.
+/// `options.seed` drives the Latin-hypercube stratum permutations that spread the batch
+/// across the spec's declared ranges. The same seed and spec reproduce the same batch; a
+/// different seed gives a different, equally valid one. The seed has no YAML key.
+/// `options.timeout` is the time limit of each Z3 check.
 ///
 /// The `num_scenarios` argument sets the count. The function does not read
 /// `spec.num_scenarios` for the count. Validation still rejects a `spec.num_scenarios`
@@ -332,17 +386,17 @@ where
 ///   scenario type is not valid.
 /// - [`ScenarioGenError::Unsatisfiable`] if Z3 finds no scenario. If Z3 stops after one
 ///   or more scenarios, the function returns those scenarios as `Ok`.
-/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (timeout or
-///   incompleteness) before it finds the first scenario. After one or more scenarios,
-///   the function returns those scenarios as `Ok`.
+/// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (incompleteness, or a check
+///   reaches `options.timeout`) before it finds the first scenario. After one or more
+///   scenarios, the function returns those scenarios as `Ok`.
 /// - The error that `callback` returns. The first callback error stops the batch.
 /// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`] or
 ///   [`ScenarioGenError::ActorNotFound`] if a blocking clause or the extraction of the Z3
 ///   model fails. These are internal errors.
-pub fn generate_multiple_scenarios_from_spec_seeded<F>(
+pub fn generate_multiple_scenarios_from_spec<F>(
     mut spec: dsl::types::ScenarioSpec,
     num_scenarios: usize,
-    seed: u64,
+    options: &GenerateOptions,
     callback: Option<F>,
 ) -> Result<Vec<Scenario>>
 where
@@ -350,7 +404,7 @@ where
 {
     dsl::parser::place_at_zone_distance(&mut spec)?;
     let ltl_formula = ltl::generator::LTLGenerator::generate(&spec)?;
-    solver::multi_solve::generate_scenarios(&spec, &ltl_formula, num_scenarios, seed, callback)
+    solver::multi_solve::generate_scenarios(&spec, &ltl_formula, num_scenarios, options, callback)
 }
 
 /// Export a scenario to OpenSCENARIO XML format

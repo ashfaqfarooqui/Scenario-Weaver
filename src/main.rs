@@ -178,7 +178,12 @@ fn main() -> Result<()> {
              Use -n 2 or more, or remove --seed"
         );
     }
-    scenario_weaver::set_solver_timeout(cli.timeout);
+    // The options of the generate call: the seed of a batch and the time limit of each Z3
+    // check.
+    let mut options = scenario_weaver::GenerateOptions::default().with_timeout(cli.timeout);
+    if let Some(seed) = cli.seed {
+        options = options.with_seed(seed);
+    }
     // The YAML key `optimization_target` is not set by the user when `--optimize` is.
     // A spec error that names the key names the flag instead.
     let optimize_flag = cli.optimize.as_ref().and_then(|target| {
@@ -204,7 +209,10 @@ fn main() -> Result<()> {
 
     // Generate scenarios - use _from_spec variants to avoid YAML round-trip
     let scenarios = if num_scenarios == 1 {
-        vec![scenario_weaver::generate_single_scenario_from_spec(spec).map_err(name_flag)?]
+        vec![
+            scenario_weaver::generate_single_scenario_from_spec(spec, &options)
+                .map_err(name_flag)?,
+        ]
     } else {
         let output_dir = output.clone();
         let callback_spec = export_spec.clone();
@@ -219,12 +227,11 @@ fn main() -> Result<()> {
         // ranges), and the generator only needs a `&ScenarioSpec` internally
         // despite taking one by value here.
         let diversity_spec = spec.clone();
-        let seed = cli.seed.unwrap_or(scenario_weaver::DEFAULT_DIVERSITY_SEED);
-        tracing::info!("Diversity seed: {}", seed);
-        let scenarios = scenario_weaver::generate_multiple_scenarios_from_spec_seeded(
+        tracing::info!("Diversity seed: {}", options.seed);
+        let scenarios = scenario_weaver::generate_multiple_scenarios_from_spec(
             spec,
             num_scenarios,
-            seed,
+            &options,
             Some(callback),
         )
         .map_err(name_flag)?;

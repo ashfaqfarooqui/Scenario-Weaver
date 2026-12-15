@@ -73,8 +73,11 @@ fn test_enforced_pedestrian_ttc_makes_the_crossing_a_conflict() {
     // measured 0.129s`. The full invariant set still runs, at the end.
     let spec = scenario_weaver::dsl::parser::parse_yaml(ENFORCED_TTC)
         .unwrap_or_else(|e| panic!("cannot parse scenario YAML: {e}"));
-    let scenario = scenario_weaver::generate_single_scenario_from_spec(spec.clone())
-        .unwrap_or_else(|e| panic!("expected a solvable scenario, solver returned: {e}"));
+    let scenario = scenario_weaver::generate_single_scenario_from_spec(
+        spec.clone(),
+        &scenario_weaver::GenerateOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("expected a solvable scenario, solver returned: {e}"));
     let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
 
     let ego = scenario.get_actor("ego").expect("ego trajectory");

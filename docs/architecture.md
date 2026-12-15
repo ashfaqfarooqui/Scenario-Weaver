@@ -51,10 +51,10 @@ pipeline does the rest.
 The entry point parses arguments with `clap`, loads the specification through
 `parse_yaml_file`, and applies two possible overrides before anything else runs:
 `--adversarial` rewrites `constraint_modes` to the `ViolateAll` shorthand, and
-`--optimize` sets the `optimization_target`. It then dispatches to
-`generate_single_scenario_from_spec` or `generate_multiple_scenarios_from_spec_seeded`
-and writes each result to disk. See the [user guide](user-guide.md) for the full
-CLI reference.
+`--optimize` sets the `optimization_target`. It then makes one `GenerateOptions` value
+from `--seed` and `--timeout`. It gives this value to `generate_single_scenario_from_spec`
+or `generate_multiple_scenarios_from_spec`, and writes each result to disk. See the
+[user guide](user-guide.md) for the full CLI reference.
 
 ### DSL parse (`src/dsl/parser.rs`) → `ScenarioSpec`
 

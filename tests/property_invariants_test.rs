@@ -206,7 +206,10 @@ fn scenario_invariants_hold_over_every_vetted_cut_in_left_perturbation() {
         spec.validate()
             .unwrap_or_else(|e| panic!("generator must only emit valid specs, got: {e}"));
 
-        let scenario = match scenario_weaver::generate_single_scenario_from_spec(spec.clone()) {
+        let scenario = match scenario_weaver::generate_single_scenario_from_spec(
+            spec.clone(),
+            &scenario_weaver::GenerateOptions::default(),
+        ) {
             Ok(scenario) => scenario,
             Err(e) => {
                 failures.push(format!(

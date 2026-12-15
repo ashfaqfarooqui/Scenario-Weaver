@@ -59,8 +59,11 @@ fn generate(mode: &str, min_distance: &str) -> scenario_weaver::scenario::model:
         .replace("MIN_DISTANCE", min_distance);
     let spec = scenario_weaver::dsl::parser::parse_yaml(&yaml)
         .unwrap_or_else(|e| panic!("cannot parse scenario YAML: {e}"));
-    scenario_weaver::generate_single_scenario_from_spec(spec)
-        .unwrap_or_else(|e| panic!("expected a solvable scenario, solver returned: {e}"))
+    scenario_weaver::generate_single_scenario_from_spec(
+        spec,
+        &scenario_weaver::GenerateOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("expected a solvable scenario, solver returned: {e}"))
 }
 
 /// The encoder half. With `min_distance: 5.0` enforced, `threshold_x` is 2.5 m

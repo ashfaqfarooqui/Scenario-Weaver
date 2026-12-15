@@ -22,6 +22,8 @@ use crate::solver::diversity::{DimensionKind, DiversityPlan, StratumBound};
 use crate::solver::encoder::EncoderAccessor;
 use crate::solver::encoder_utils::{position_on_path, real_from_f64};
 use crate::solver::{GenericEncoder, Z3Encoder};
+use crate::GenerateOptions;
+use std::time::Duration;
 use z3::ast::{Bool, Real};
 use z3::{Config, SatResult};
 
@@ -191,8 +193,9 @@ where
 /// * `spec` - Scenario specification
 /// * `ltl_formula` - Generated LTL formula (same for all scenarios)
 /// * `num_scenarios` - Number of scenarios to generate
-/// * `seed` - Seed for the stratum permutations; the same seed reproduces the same
-///   batch (see [`crate::solver::diversity`] and `solve_config`)
+/// * `options` - `options.seed` is the seed of the stratum permutations; the same seed
+///   reproduces the same batch (see [`crate::solver::diversity`] and `solve_config`).
+///   `options.timeout` is the time limit of each Z3 check.
 /// * `callback` - Optional callback invoked after each scenario is generated
 ///
 /// # Returns
@@ -217,7 +220,7 @@ pub fn generate_scenarios<F>(
     spec: &ScenarioSpec,
     ltl_formula: &LTLFormula,
     num_scenarios: usize,
-    seed: u64,
+    options: &GenerateOptions,
     callback: Option<F>,
 ) -> Result<Vec<Scenario>>
 where
@@ -228,13 +231,14 @@ where
             "num_scenarios must be at least 1, got {num_scenarios}"
         )));
     }
-    let plan = DiversityPlan::new(spec, num_scenarios, seed);
+    let plan = DiversityPlan::new(spec, num_scenarios, options.seed);
     tracing::debug!(
         "diversity plan: {} stratified dimension(s) over {} scenario(s), seed {}",
         plan.dimension_count(),
         num_scenarios,
-        seed
+        options.seed
     );
+    let timeout = options.timeout;
 
     match spec.resolved_optimization_target() {
         DslOptimizationTarget::None => drive_generation(
@@ -245,7 +249,7 @@ where
                 // generated: `drive_generation` pushes only on success.
                 let index = prev_scenarios.len();
                 solve_with_ladder(&plan, index, |strata| {
-                    solve_one_sat(spec, ltl_formula, prev_scenarios, strata)
+                    solve_one_sat(spec, ltl_formula, prev_scenarios, strata, timeout)
                 })
             },
             "solver",
@@ -265,6 +269,7 @@ where
                             target,
                             prev_scenarios,
                             strata,
+                            timeout,
                         )
                     })
                 },
@@ -348,8 +353,8 @@ fn assert_strata<B: Z3Backend + 'static>(encoder: &mut GenericEncoder<B>, strata
     }
 }
 
-/// The `Config` every solve attempt runs under: the Z3 `timeout` that
-/// [`crate::set_solver_timeout`] sets, and no other parameter.
+/// The `Config` every solve attempt runs under: the Z3 `timeout` of the options of the
+/// call ([`GenerateOptions::timeout`]), and no other parameter.
 ///
 /// Seeding Z3 itself per solve (`smt.random_seed = seed + scenario_index`) does not work
 /// here: `Z3_set_param_value` on a *config* accepts only Z3's small fixed set (`model`,
@@ -363,8 +368,8 @@ fn assert_strata<B: Z3Backend + 'static>(encoder: &mut GenericEncoder<B>, strata
 /// feasible polytope either way; a different random seed reorders which vertex, it does
 /// not spread the batch out. **Stratification is the mechanism** — `--seed` moves the
 /// stratum permutations, and that is what the measured spread comes from.
-fn solve_config() -> Config {
-    crate::solver_config()
+fn solve_config(timeout: Option<Duration>) -> Config {
+    crate::solver_config(timeout)
 }
 
 /// Run one SAT-backend solve attempt (the scenario's stratum cell, plus blocking clauses
@@ -374,9 +379,10 @@ fn solve_one_sat(
     ltl_formula: &LTLFormula,
     prev_scenarios: &[Scenario],
     strata: &[StratumBound],
+    timeout: Option<Duration>,
 ) -> Result<SolveOutcome> {
     let scenario_model = spec.scenario_type.get_model();
-    let cfg = solve_config();
+    let cfg = solve_config(timeout);
     z3::with_z3_config(&cfg, || {
         let mut encoder = Z3Encoder::new(spec.clone());
         encode_standard_pipeline(&mut encoder, ltl_formula, &*scenario_model)?;
@@ -414,9 +420,10 @@ fn solve_one_optimized(
     dsl_target: DslOptimizationTarget,
     prev_scenarios: &[Scenario],
     strata: &[StratumBound],
+    timeout: Option<Duration>,
 ) -> Result<SolveOutcome> {
     let scenario_model = spec.scenario_type.get_model();
-    let cfg = solve_config();
+    let cfg = solve_config(timeout);
     z3::with_z3_config(&cfg, || {
         let mut encoder =
             GenericEncoder::with_backend(spec.clone(), OptimizerBackend::new(backend_target));
@@ -713,7 +720,7 @@ mod tests {
             &spec,
             &ltl_formula,
             3,
-            crate::solver::diversity::DEFAULT_DIVERSITY_SEED,
+            &GenerateOptions::default(),
             None::<fn(usize, &Scenario) -> Result<()>>,
         )
         .unwrap();
@@ -795,13 +802,13 @@ mod tests {
             num_scenarios: 3,
             ..spec(crate::dsl::types::ScenarioType::Pass, vec![ego, npc])
         };
-        let seed = crate::solver::diversity::DEFAULT_DIVERSITY_SEED;
-        let plan = DiversityPlan::new(&spec, 3, seed);
+        let options = GenerateOptions::default();
+        let plan = DiversityPlan::new(&spec, 3, options.seed);
         let scenarios = generate_scenarios(
             &spec,
             &LTLFormula::True,
             3,
-            seed,
+            &options,
             None::<fn(usize, &Scenario) -> Result<()>>,
         )
         .unwrap();

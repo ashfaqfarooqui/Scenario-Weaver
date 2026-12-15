@@ -97,8 +97,12 @@ fn a_pair_of_paths_that_do_not_merge_is_invalid() {
     ];
     for (npc_path, relation) in rows {
         let yaml = spec_yaml_on("left_turn", npc_path, "");
-        let result = scenario_weaver::dsl::parser::parse_yaml(&yaml)
-            .and_then(scenario_weaver::generate_single_scenario_from_spec);
+        let result = scenario_weaver::dsl::parser::parse_yaml(&yaml).and_then(|spec| {
+            scenario_weaver::generate_single_scenario_from_spec(
+                spec,
+                &scenario_weaver::GenerateOptions::default(),
+            )
+        });
         let Err(ScenarioGenError::InvalidSpec(message)) = result else {
             panic!(
                 "{npc_path}: expected InvalidSpec, got {:?}",

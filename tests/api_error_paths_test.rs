@@ -5,6 +5,7 @@ mod common;
 use scenario_weaver::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 const VALID_YAML: &str = r#"
 scenario_type: enter_lead
@@ -215,6 +216,49 @@ fn test_generate_callback_invoked() {
         scenarios.len(),
         "Callback should be invoked once per generated scenario"
     );
+}
+
+/// The options of a generate call apply to that call only (D10). A call with a Z3 time
+/// limit of 1 ms runs in the callback of a batch with no limit, after the first scenario of
+/// the batch and before the second. The 1 ms call must stop with `SolverUnknown` (the
+/// example and the limit of `cli_test::timeout_flag_stops_a_hard_solve_with_the_solver_unknown_error`).
+/// The batch must still give its two scenarios. With one limit for the whole process (a
+/// static that each call sets), the second solve of the batch also gets 1 ms, and the batch
+/// stops after one scenario.
+#[test]
+fn test_options_of_one_call_do_not_change_another_call() {
+    let spec = common::parse_example("cut_in_left.yaml");
+    let one_ms = GenerateOptions::default().with_timeout(Some(Duration::from_millis(1)));
+    let mut inner = None;
+    let callback = |index: usize, _: &scenario::model::Scenario| -> error::Result<()> {
+        if index == 0 {
+            inner = Some(generate_single_scenario_from_spec(spec.clone(), &one_ms));
+        }
+        Ok(())
+    };
+
+    let scenarios = generate_multiple_scenarios_from_spec(
+        spec.clone(),
+        2,
+        &GenerateOptions::default(),
+        Some(callback),
+    )
+    .expect("a batch with no time limit solves");
+
+    match inner {
+        Some(Err(error::ScenarioGenError::SolverUnknown)) => {}
+        Some(Err(other)) => panic!("the 1 ms call must give SolverUnknown, got: {other:?}"),
+        Some(Ok(_)) => panic!("the 1 ms call must give SolverUnknown, but it found a scenario"),
+        None => panic!("the callback did not run after the first scenario"),
+    }
+    assert_eq!(
+        scenarios.len(),
+        2,
+        "the 1 ms limit of the inner call must not reach the batch"
+    );
+    for scenario in &scenarios {
+        common::assert_scenario_invariants(scenario, &spec);
+    }
 }
 
 const PEDESTRIAN_YAML: &str = r#"
