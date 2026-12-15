@@ -381,15 +381,25 @@ fn turn_tag(path: &Path) -> Option<&'static str> {
     }
 }
 
-/// The acceleration of an actor along its path (m/s²): `s_ddot` of the path state. On an arc
-/// the world acceleration also has the centripetal part, which does not change the speed. A
-/// state with no path state gives `ax`, which is `s_ddot` on `road_fwd`
-/// ([`crate::scenario::model::FrenetState`]).
+/// The rate of change of the speed of an actor (m/s²): `(v · a) / |v|` in the path frame, with
+/// `v = (s_dot, d_dot)` and `a = (s_ddot, d_ddot)`. ASAM OpenLABEL 1.0.0 defines
+/// `MotionAccelerate` as "the road user increases their velocity" and `MotionDecelerate` as "the
+/// road user decreases their velocity" (`openlabel_ontology_scenario_tags.ttl`). Both are about
+/// the speed, not about one axis. A pedestrian that crosses a straight road moves in `d`, so
+/// `s_ddot` is 0 for it. The rate of the speed sees this motion, and for a vehicle that drives
+/// along the path (`d_dot = 0`) it is `s_ddot`. On an arc it has no centripetal part, as the
+/// world acceleration has. When the speed is 0, the direction of `v` is not defined. The
+/// speed can only increase then, by `|a|`. A state with no path state gives `ax`, which is
+/// `s_ddot` on `road_fwd` ([`crate::scenario::model::FrenetState`]).
 fn path_acceleration(state: &State) -> f64 {
-    state
-        .frenet
-        .as_ref()
-        .map_or(state.cartesian.acceleration.ax, |frenet| frenet.s_ddot)
+    let Some(frenet) = state.frenet.as_ref() else {
+        return state.cartesian.acceleration.ax;
+    };
+    let speed = frenet.s_dot.hypot(frenet.d_dot);
+    if speed < 1e-9 {
+        return frenet.s_ddot.hypot(frenet.d_ddot);
+    }
+    (frenet.s_dot * frenet.s_ddot + frenet.d_dot * frenet.d_ddot) / speed
 }
 
 /// Returns true if any actor has any state with a [`path_acceleration`] above the threshold.
@@ -979,6 +989,69 @@ mod tests {
             types.contains(&"MotionDecelerate"),
             "expected MotionDecelerate for ax=-2.0"
         );
+    }
+
+    /// A pedestrian that crosses a straight road moves in `d`: `s_dot = 0` and `s_ddot = 0`. The
+    /// speed rate is `d_ddot` when `d_dot > 0`. The expected tags come from the ontology
+    /// (`MotionAccelerate`: the speed increases, `MotionDecelerate`: it decreases) and the
+    /// exporter threshold of 0.5 m/s² (the ontology gives no threshold).
+    ///
+    /// Each row is `(d_dot, d_ddot)` of one state: walking at 1.0 m/s and speeding up at
+    /// 1.0 m/s² (speed rate 1.0), walking at 2.0 m/s and slowing down at 1.0 m/s² (-1.0),
+    /// walking at -1.0 m/s (towards the right) and speeding up (`d_ddot = -1.0`, rate 1.0), and
+    /// a steady 1.4 m/s (rate 0).
+    #[test]
+    fn test_crossing_pedestrian_tags_follow_the_rate_of_the_speed() {
+        let rows: [((f64, f64), bool, bool); 4] = [
+            ((1.0, 1.0), true, false),
+            ((2.0, -1.0), false, true),
+            ((-1.0, -1.0), true, false),
+            ((1.4, 0.0), false, false),
+        ];
+        for ((d_dot, d_ddot), accelerate, decelerate) in rows {
+            let road = RoadSpec::Straight(StraightRoadSpec {
+                num_lanes: 2,
+                lane_width: 3.5,
+                lane_directions: vec![1, 1],
+                road_length: Some(300.0),
+            });
+            let mut scenario = Scenario::new("pedestrian_crossing".to_string(), 0.1, 5.0, road);
+            let mut ped = ActorTrajectory::new("ped".to_string(), "ped".to_string());
+            let mut state = State::new(
+                0.0,
+                Position::new(50.0, 1.0),
+                Velocity::new(0.0, d_dot),
+                Acceleration::new(0.0, d_ddot),
+                0,
+            );
+            state.frenet = Some(FrenetState {
+                path: crate::road::STRAIGHT_FWD.to_string(),
+                s: 50.0,
+                d: 1.0,
+                s_dot: 0.0,
+                d_dot,
+                s_ddot: 0.0,
+                d_ddot,
+                heading: std::f64::consts::FRAC_PI_2,
+            });
+            ped.add_state(state);
+            scenario.add_actor(ped);
+
+            let parsed: serde_json::Value =
+                serde_json::from_str(&export_to_openlabel(&scenario).unwrap()).unwrap();
+            let tags = parsed["openlabel"]["tags"].as_object().unwrap();
+            let types: Vec<&str> = tags.values().map(|t| t["type"].as_str().unwrap()).collect();
+            assert_eq!(
+                types.contains(&"MotionAccelerate"),
+                accelerate,
+                "MotionAccelerate for d_dot={d_dot}, d_ddot={d_ddot}"
+            );
+            assert_eq!(
+                types.contains(&"MotionDecelerate"),
+                decelerate,
+                "MotionDecelerate for d_dot={d_dot}, d_ddot={d_ddot}"
+            );
+        }
     }
 
     #[test]
