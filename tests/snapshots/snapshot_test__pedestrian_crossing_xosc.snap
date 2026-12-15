@@ -842,5 +842,5 @@ Duration: 10s, Time step: 0.3s"
           delay="0"
         ><ByValueCondition><SimulationTimeCondition
               value="10"
-              rule="greaterThan"
+              rule="greaterOrEqual"
             /></ByValueCondition></Condition></ConditionGroup></StopTrigger></Storyboard></OpenSCENARIO>
