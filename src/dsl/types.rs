@@ -1289,6 +1289,10 @@ impl StraightRoadSpec {
     }
 }
 
+/// The most lanes that a straight road can have. A larger value is a parse error, before the
+/// lane list is allocated.
+const MAX_NUM_LANES: usize = 32;
+
 /// The YAML shape of [`RoadSpec`]. An omitted `lane_directions` depends on
 /// `num_lanes`, which a serde field default cannot read, so it is filled here.
 #[derive(Deserialize, Serialize)]
@@ -1328,6 +1332,11 @@ impl TryFrom<RoadSpecInput> for RoadSpec {
         let num_lanes = input
             .num_lanes
             .ok_or("road: missing field `num_lanes` (or give `t_junction`)")?;
+        if num_lanes > MAX_NUM_LANES {
+            return Err(format!(
+                "road: num_lanes {num_lanes} is above the limit of {MAX_NUM_LANES}"
+            ));
+        }
         let lane_width = input
             .lane_width
             .ok_or("road: missing field `lane_width` (or give `t_junction`)")?;
@@ -1937,6 +1946,46 @@ impl ValueOrRange {
     pub fn is_fixed(&self) -> bool {
         matches!(self, ValueOrRange::Value(_))
     }
+}
+
+/// The values of `behavior.walking_mode` that the pedestrian encoder reads.
+const WALKING_MODES: &[&str] = &["walk", "run", "hesitate"];
+
+/// Reject a key that the role of the actor does not read, and a `walking_mode` that is not one of
+/// [`WALKING_MODES`]. Without this check the solver drops the key and gives no warning.
+fn validate_actor_keys_for_role(actor: &ActorSpec) -> Result<(), String> {
+    let id = &actor.id;
+    if actor.role == ActorRole::Pedestrian {
+        if !actor.lane_changes.is_empty() {
+            return Err(format!(
+                "Actor {id}: a pedestrian takes no `lane_changes`: the solver does not read them"
+            ));
+        }
+        if actor.bicycle_params.is_some() {
+            return Err(format!(
+                "Actor {id}: a pedestrian takes no `bicycle_params`: only vehicles use the \
+                 bicycle model"
+            ));
+        }
+        if let Some(mode) = actor.behavior.get("walking_mode") {
+            if !mode.as_str().is_some_and(|m| WALKING_MODES.contains(&m)) {
+                return Err(format!(
+                    "Actor {id}: behavior.walking_mode {mode} is not valid. Allowed values: {}",
+                    WALKING_MODES.join(", ")
+                ));
+            }
+        }
+    } else {
+        for key in ["walking_mode", "direction"] {
+            if actor.behavior.contains_key(key) {
+                return Err(format!(
+                    "Actor {id}: behavior.{key} applies to a pedestrian only: the solver does \
+                     not read it for a vehicle"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Check the `speed_limits` of `actor`. The encoder reads them as two constant bounds on
@@ -2570,6 +2619,7 @@ impl ScenarioSpec {
             if let Some(size) = &actor.dimensions {
                 validate_dimensions(&actor.id, size)?;
             }
+            validate_actor_keys_for_role(actor)?;
             // Validate lane changes.
             //
             // All three of these used to be silent: an out-of-range

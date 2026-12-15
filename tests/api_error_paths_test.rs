@@ -216,3 +216,107 @@ fn test_generate_callback_invoked() {
         "Callback should be invoked once per generated scenario"
     );
 }
+
+const PEDESTRIAN_YAML: &str = r#"
+scenario_type: pedestrian_crossing
+time_step: 0.3
+duration: 10.0
+
+road:
+  num_lanes: 2
+  lane_width: 3.5
+  lane_directions: [1, 1]
+
+actors:
+  - id: ego
+    role: ego
+    lane: 0
+    position: [0.0, 40.0]
+    initial_speed: [8.0, 12.0]
+    acceleration: [-5.0, 2.0]
+  - id: ped
+    role: pedestrian
+    lane: 0
+    position: [10.0, 60.0]
+    initial_speed: [0.8, 1.5]
+    acceleration: [-1.0, 1.0]
+    behavior:
+      walking_mode: walk
+      direction: right_to_left
+
+constraint_modes:
+  min_ttc: ignore
+  min_distance: ignore
+
+min_ttc: 2.0
+min_distance: 2.0
+num_scenarios: 1
+"#;
+
+/// A key that the solver does not read, a `walking_mode` outside `walk|run|hesitate`
+/// (`docs/yaml-reference.md`) and a `num_lanes` that would exhaust memory are each an error
+/// that names the key. Before the fix each one gave a scenario or a panic.
+#[test]
+fn test_ignored_or_out_of_range_keys_are_rejected_with_the_key_named() {
+    let lane_change =
+        "    lane_changes:\n      - direction: left\n        start_time: 2.0\n        duration: 2.0\n";
+    let bicycle =
+        "    bicycle_params: {wheelbase: 2.7, max_steering_angle: 0.5, max_steering_rate: 0.5}\n";
+    let ped_behavior = "    behavior:\n      walking_mode: walk\n      direction: right_to_left\n";
+    let ego_accel = "    acceleration: [-5.0, 2.0]\n";
+    let rows = [
+        (
+            "lane_changes on a pedestrian",
+            PEDESTRIAN_YAML.replace(ped_behavior, &format!("{ped_behavior}{lane_change}")),
+            "Actor ped: a pedestrian takes no `lane_changes`",
+        ),
+        (
+            "bicycle_params on a pedestrian under the bicycle system",
+            PEDESTRIAN_YAML
+                .replace(
+                    "time_step: 0.3\n",
+                    "time_step: 0.3\ncoordinate_system: bicycle\n",
+                )
+                .replace(ped_behavior, &format!("{bicycle}{ped_behavior}"))
+                .replace(ego_accel, &format!("{ego_accel}{bicycle}")),
+            "Actor ped: a pedestrian takes no `bicycle_params`",
+        ),
+        (
+            "walking_mode on a vehicle",
+            PEDESTRIAN_YAML.replace(
+                ego_accel,
+                &format!("{ego_accel}    behavior:\n      walking_mode: run\n"),
+            ),
+            "Actor ego: behavior.walking_mode applies to a pedestrian only",
+        ),
+        (
+            "direction on a vehicle",
+            PEDESTRIAN_YAML.replace(
+                ego_accel,
+                &format!("{ego_accel}    behavior:\n      direction: 1\n"),
+            ),
+            "Actor ego: behavior.direction applies to a pedestrian only",
+        ),
+        (
+            "walking_mode outside walk, run and hesitate",
+            PEDESTRIAN_YAML.replace("walking_mode: walk", "walking_mode: sprint"),
+            "behavior.walking_mode \"sprint\" is not valid",
+        ),
+        (
+            "num_lanes of usize::MAX with no lane_directions",
+            PEDESTRIAN_YAML
+                .replace("num_lanes: 2", "num_lanes: 18446744073709551615")
+                .replace("  lane_directions: [1, 1]\n", ""),
+            "num_lanes 18446744073709551615 is above the limit of 32",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (what, yaml, expected) in rows {
+        match generate_single_scenario(&yaml) {
+            Ok(_) => failures.push(format!("{what}: the spec was accepted")),
+            Err(err) if err.to_string().contains(expected) => {}
+            Err(err) => failures.push(format!("{what}: expected `{expected}`, got: {err}")),
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

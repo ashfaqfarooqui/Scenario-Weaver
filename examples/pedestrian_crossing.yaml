@@ -48,7 +48,7 @@ actors:
 
   - id: pedestrian
     role: pedestrian
-    lane: 0  # Ignored for pedestrians (fixed to 0 internally)
+    lane: 0  # Required and below num_lanes, but the solver does not use it: a pedestrian has no lane
     position: [10.0, 60.0]  # Range allows Z3 to find safe crossing point
     initial_speed: [0.8, 1.5]  # Normal walking speed range
     acceleration: [-1.0, 1.0]
