@@ -86,13 +86,13 @@ impl ScenarioModel for EnterLeadModel {
 mod tests {
     use super::*;
 
-    use crate::test_support::{cut_in_left_spec, road};
+    use crate::test_support::{cut_in_from_right_spec, road};
 
     #[test]
     fn test_enter_lead_validate_success() {
         let spec = ScenarioSpec {
             road: None,
-            ..cut_in_left_spec()
+            ..cut_in_from_right_spec()
         };
         assert!(EnterLeadModel.validate(&spec).is_ok());
     }
@@ -133,7 +133,7 @@ mod tests {
             ),
         ];
         for (name, mutate, needles) in rows {
-            let mut spec = cut_in_left_spec();
+            let mut spec = cut_in_from_right_spec();
             mutate(&mut spec);
             match EnterLeadModel.validate(&spec) {
                 Err(ScenarioGenError::InvalidSpec(msg)) => {

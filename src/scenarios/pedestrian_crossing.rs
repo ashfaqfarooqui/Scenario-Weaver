@@ -283,14 +283,14 @@ impl ScenarioModel for PedestrianCrossingModel {
             })?;
 
         // The far kerb. `Proposition::OnSidewalk` names a kerb by the sign of `d` on
-        // `road_fwd`, not by the side that the ego sees: its "left" is the kerb at `d < 0`,
-        // and its "right" the kerb at `d > road_width` (`ltl::encode`). The ego drives on
-        // `road_fwd` (`validate`), thus its "left" is on the ego right.
+        // `road_fwd`: its "left" is the kerb at `d > road_width`, and its "right" the kerb at
+        // `d < 0` (`ltl::encode`). The ego drives on `road_fwd` (`validate`), thus the
+        // sides are the sides of the ego.
         let opposite_side = match direction {
             // From the ego left to the ego right: the far kerb is at `d < 0`.
-            "left_to_right" => "left",
+            "left_to_right" => "right",
             // From the ego right to the ego left: the far kerb is at `d > road_width`.
-            "right_to_left" => "right",
+            "right_to_left" => "left",
             _ => {
                 return Err(ScenarioGenError::InvalidSpec(format!(
                     "Invalid direction '{}': must be 'left_to_right' or 'right_to_left'",

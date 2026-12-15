@@ -414,7 +414,7 @@ mod tests {
 
     /// Helper: the one path of the straight road of the `cut_in_left` test spec
     fn straight_path() -> crate::road::Path {
-        crate::road::straight_graph(&crate::test_support::cut_in_left_spec())
+        crate::road::straight_graph(&crate::test_support::cut_in_from_right_spec())
             .path(crate::road::STRAIGHT_FWD)
             .unwrap()
             .clone()

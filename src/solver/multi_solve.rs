@@ -582,7 +582,7 @@ mod tests {
     use super::*;
     use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::ltl::generator::LTLGenerator;
-    use crate::test_support::cut_in_left_spec;
+    use crate::test_support::cut_in_from_right_spec;
 
     /// `SatResult::Unknown` must never be reported to the caller as
     /// `Unsatisfiable` — a solver timeout/incompleteness is a different diagnosis
@@ -706,7 +706,7 @@ mod tests {
     fn create_test_spec() -> ScenarioSpec {
         ScenarioSpec {
             num_scenarios: 5,
-            ..cut_in_left_spec()
+            ..cut_in_from_right_spec()
         }
     }
 

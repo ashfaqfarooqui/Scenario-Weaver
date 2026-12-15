@@ -146,14 +146,14 @@ fn world_to_path(path: &Path, x: f64, y: f64, vx: f64, vy: f64) -> [f64; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::cut_in_left_spec;
+    use crate::test_support::cut_in_from_right_spec;
 
     /// The pin check accepts the solution of a spec, and rejects it when one position moves
     /// by 1 m. A pin with no box (or a box that does not hold the pinned value) gives SAT in
     /// the second case: then the check passes each change of an encoder in silence.
     #[test]
     fn pin_check_accepts_the_solution_and_rejects_a_moved_position() {
-        let spec = cut_in_left_spec();
+        let spec = cut_in_from_right_spec();
         let scenario = crate::generate_single_scenario_from_spec(
             spec.clone(),
             &crate::GenerateOptions::default(),

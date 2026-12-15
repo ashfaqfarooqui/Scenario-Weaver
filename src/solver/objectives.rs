@@ -384,7 +384,7 @@ mod tests {
     use crate::solver::measures::relative_speed;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
     use crate::test_support::{
-        cut_in_left_spec, single_ego_spec, two_actor_diff_lane_spec, two_actor_same_lane_spec,
+        cut_in_from_right_spec, single_ego_spec, two_actor_diff_lane_spec, two_actor_same_lane_spec,
     };
 
     use z3::{Config, SatResult};
@@ -399,7 +399,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = cut_in_left_spec();
+            let spec = cut_in_from_right_spec();
             let ltl_formula = LTLGenerator::generate(&spec).unwrap();
             let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
             let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);
@@ -425,7 +425,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = cut_in_left_spec();
+            let spec = cut_in_from_right_spec();
             let ltl_formula = LTLGenerator::generate(&spec).unwrap();
             let backend = OptimizerBackend::new(OptimizationTarget::MaximizeTtc);
             let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);

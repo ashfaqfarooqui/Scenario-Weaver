@@ -942,11 +942,11 @@ mod tests {
     };
     use crate::solver::backend::SolverBackend;
     use crate::solver::coordinate_encoder::CoordinateEncoder;
-    use crate::test_support::cut_in_left_spec;
+    use crate::test_support::cut_in_from_right_spec;
     use z3::{Config, SatResult};
 
     fn create_test_spec() -> ScenarioSpec {
-        let mut spec = cut_in_left_spec();
+        let mut spec = cut_in_from_right_spec();
         spec.actors[1].initial_speed = ValueOrRange::Range([10.0, 20.0]);
         spec
     }

@@ -579,7 +579,7 @@ pub(crate) mod pedestrian_crossing;
 mod tests {
     use super::*;
     use crate::dsl::types::{ScenarioType, ValueOrRange};
-    use crate::test_support::cut_in_left_spec;
+    use crate::test_support::cut_in_from_right_spec;
 
     /// The window is `min_ttc` times the ego's top speed. `speed_limits` holds at
     /// every step, so its max is that top speed when the ego sets it. The ego
@@ -587,7 +587,7 @@ mod tests {
     #[test]
     fn test_lateral_relevance_window_uses_ego_speed_limits() {
         for (speed_limits, expected) in [(None, 45.0), (Some([10.0, 20.0]), 60.0)] {
-            let mut spec = cut_in_left_spec();
+            let mut spec = cut_in_from_right_spec();
             spec.actors[0].speed_limits = speed_limits.map(ValueOrRange::Range);
             let Ok(window) = lateral_relevance_window(&spec) else {
                 panic!("the spec has an ego, so the window must exist");
@@ -608,7 +608,7 @@ mod tests {
 
         let with_type = |scenario_type| ScenarioSpec {
             scenario_type,
-            ..cut_in_left_spec()
+            ..cut_in_from_right_spec()
         };
         let cases = [
             ("enter_lead", with_type(ScenarioType::EnterLead)),

@@ -281,7 +281,7 @@ mod tests {
             }
         }
 
-        let straight = crate::road::straight_graph(&crate::test_support::cut_in_left_spec());
+        let straight = crate::road::straight_graph(&crate::test_support::cut_in_from_right_spec());
         let both = on(STRAIGHT_FWD, STRAIGHT_FWD);
         assert_eq!(
             check_pair_relations(

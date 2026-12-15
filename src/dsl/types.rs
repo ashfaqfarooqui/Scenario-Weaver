@@ -3071,7 +3071,7 @@ impl ScenarioSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::cut_in_left_spec;
+    use crate::test_support::cut_in_from_right_spec;
 
     /// The SVG and GIF exporters pick an actor's colour from this text, so it must stay
     /// the same word as the YAML `role:` value.
@@ -3106,7 +3106,7 @@ mod tests {
     }
 
     fn create_valid_spec() -> ScenarioSpec {
-        let spec = cut_in_left_spec();
+        let spec = cut_in_from_right_spec();
         assert!(
             spec.validate().is_ok(),
             "fixture must be valid: {:?}",
@@ -3984,7 +3984,7 @@ actors:
                 "Actor npc: initial_speed [12, 14] must be inside speed_limits [12.5, 20]",
             ),
             (
-                // The cut-in of `cut_in_left_spec` starts at 5 s; the scenario lasts 10 s.
+                // The cut-in of `cut_in_from_right_spec` starts at 5 s; the scenario lasts 10 s.
                 "lane change that ends after the horizon",
                 |s| s.actors[1].lane_changes[0].duration = 6.0,
                 "Actor npc: lane change ends at step 22 (t = 11.000 s), after the scenario horizon of 20 steps",
@@ -4258,7 +4258,7 @@ actors:
     fn create_test_spec() -> ScenarioSpec {
         ScenarioSpec {
             road: None,
-            ..cut_in_left_spec()
+            ..cut_in_from_right_spec()
         }
     }
 

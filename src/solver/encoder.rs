@@ -702,7 +702,8 @@ mod tests {
     use crate::solver::encoder_utils::extract_real;
     use crate::solver::multi_solve::test_support::{encoder_with_formula, standard_encoder};
     use crate::test_support::{
-        actor, cut_in_left_spec, road, spec, two_actor_diff_lane_spec, two_actor_same_lane_spec,
+        actor, cut_in_from_right_spec, road, spec, two_actor_diff_lane_spec,
+        two_actor_same_lane_spec,
     };
 
     use z3::Config;
@@ -867,7 +868,7 @@ mod tests {
     fn test_encode_initial_conditions() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let encoder = standard_encoder(cut_in_left_spec());
+            let encoder = standard_encoder(cut_in_from_right_spec());
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
 
@@ -897,7 +898,7 @@ mod tests {
     fn test_lane_position_coupling() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let encoder = standard_encoder(cut_in_left_spec());
+            let encoder = standard_encoder(cut_in_from_right_spec());
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
 
@@ -927,7 +928,7 @@ mod tests {
     fn test_kinematics() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let encoder = standard_encoder(cut_in_left_spec());
+            let encoder = standard_encoder(cut_in_from_right_spec());
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
 
@@ -955,7 +956,7 @@ mod tests {
     fn test_full_cut_in_scenario() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let encoder = standard_encoder(cut_in_left_spec());
+            let encoder = standard_encoder(cut_in_from_right_spec());
             assert_eq!(
                 encoder.check(),
                 SatResult::Sat,

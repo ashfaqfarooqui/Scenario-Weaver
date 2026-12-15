@@ -279,8 +279,8 @@ fn encode_proposition(
             measures::encode_approaching(accessor, follower, leader, time)
         }
 
-        // OnSidewalk(actor, side): -SIDEWALK_WIDTH <= d < 0 (left) or
-        // road_width < d <= road_width + SIDEWALK_WIDTH (right).
+        // OnSidewalk(actor, side): road_width < d <= road_width + SIDEWALK_WIDTH (left) or
+        // -SIDEWALK_WIDTH <= d < 0 (right), the physical sides on `road_fwd`.
         //
         // An unbounded half-plane (`d < 0` / `d > road_width`) would let
         // Z3 park a pedestrian arbitrarily far off the road — up to 10.7 m measured on
@@ -296,9 +296,9 @@ fn encode_proposition(
             let road_sidewalk_outer_real = real_from_f64(road_width + spec.rules.sidewalk_width);
 
             if side == "left" {
-                z3::ast::Bool::and(&[&d.lt(&zero), &d.ge(&sidewalk_outer_real)])
-            } else {
                 z3::ast::Bool::and(&[&d.gt(&road_width_real), &d.le(&road_sidewalk_outer_real)])
+            } else {
+                z3::ast::Bool::and(&[&d.lt(&zero), &d.ge(&sidewalk_outer_real)])
             }
         }
 
@@ -560,8 +560,8 @@ mod tests {
     use crate::solver::encoder_utils::extract_real;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
     use crate::test_support::{
-        cut_in_left_spec, pedestrian_boundary_spec, single_ego_spec, two_actor_diff_lane_spec,
-        two_actor_same_lane_spec,
+        cut_in_from_right_spec, pedestrian_boundary_spec, single_ego_spec,
+        two_actor_diff_lane_spec, two_actor_same_lane_spec,
     };
 
     use z3::{Config, SatResult};
@@ -585,7 +585,7 @@ mod tests {
                     lane: LaneRef::Index(lane),
                 });
                 let encoder =
-                    encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
+                    encoder_with_formula(cut_in_from_right_spec(), SolverBackend::new(), &formula);
                 assert_eq!(encoder.check(), expected, "InLane(ego, {lane}) at t = 0");
             });
         }
@@ -605,7 +605,8 @@ mod tests {
             })
             .eventually();
 
-            let encoder = encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
+            let encoder =
+                encoder_with_formula(cut_in_from_right_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -638,7 +639,8 @@ mod tests {
             })
             .always();
 
-            let encoder = encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
+            let encoder =
+                encoder_with_formula(cut_in_from_right_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();
@@ -668,7 +670,8 @@ mod tests {
                 lane: LaneRef::Index(1),
             }));
 
-            let encoder = encoder_with_formula(cut_in_left_spec(), SolverBackend::new(), &formula);
+            let encoder =
+                encoder_with_formula(cut_in_from_right_spec(), SolverBackend::new(), &formula);
             assert_eq!(encoder.check(), SatResult::Sat);
 
             let model = encoder.get_model().unwrap();

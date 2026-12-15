@@ -1227,7 +1227,7 @@ mod tests {
     use crate::dsl::types::{ActorRole, ScenarioSpec, ScenarioType};
     use crate::solver::encoder::Z3Encoder;
     use crate::solver::multi_solve::test_support::standard_encoder;
-    use crate::test_support::{cut_in_left_spec, pedestrian_boundary_spec};
+    use crate::test_support::{cut_in_from_right_spec, pedestrian_boundary_spec};
 
     use z3::{Config, SatResult};
 
@@ -1235,7 +1235,7 @@ mod tests {
     fn test_scenario_extraction() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = cut_in_left_spec();
+            let spec = cut_in_from_right_spec();
             let encoder = standard_encoder(spec.clone());
 
             // Check satisfiability
@@ -1283,7 +1283,7 @@ mod tests {
     fn test_validation_metrics_safe_scenario() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = cut_in_left_spec();
+            let spec = cut_in_from_right_spec();
             let encoder = standard_encoder(spec.clone());
 
             assert_eq!(encoder.check(), SatResult::Sat);
@@ -1330,7 +1330,7 @@ mod tests {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             // Use adversarial mode: violate TTC
-            let mut spec = cut_in_left_spec();
+            let mut spec = cut_in_from_right_spec();
             spec.constraint_modes = crate::dsl::types::ConstraintModes::Shorthand(
                 crate::dsl::types::ConstraintShorthand::ViolateAll,
             );
@@ -1364,7 +1364,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let mut spec = cut_in_left_spec();
+            let mut spec = cut_in_from_right_spec();
             spec.min_velocity = Some(10.0);
             spec.constraint_modes = crate::dsl::types::ConstraintModes::Detailed {
                 min_ttc: ConstraintMode::Enforce,
@@ -1418,7 +1418,7 @@ mod tests {
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let mut spec = cut_in_left_spec();
+            let mut spec = cut_in_from_right_spec();
             spec.actors[0].speed_limits = Some(ValueOrRange::Range([10.0, 12.0]));
             let encoder = Z3Encoder::new(spec.clone());
             let steps = (spec.duration / spec.time_step).round() as usize;
@@ -1655,7 +1655,7 @@ mod tests {
         use crate::ltl::formula::{LTLFormula, Proposition};
         use crate::scenarios::ScenarioModel;
 
-        let mut spec = cut_in_left_spec();
+        let mut spec = cut_in_from_right_spec();
         spec.scenario_type = ScenarioType::PedestrianCrossing;
         spec.min_distance = Some(2.6);
         spec.actors[1].role = ActorRole::Pedestrian;
@@ -1708,7 +1708,7 @@ mod tests {
     fn test_validation_acceleration_metrics() {
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
-            let spec = cut_in_left_spec();
+            let spec = cut_in_from_right_spec();
             let encoder = standard_encoder(spec.clone());
 
             assert_eq!(encoder.check(), SatResult::Sat);
@@ -1758,7 +1758,7 @@ mod tests {
 
         let mut result = None;
         z3::with_z3_config(&Config::new(), || {
-            let mut spec = cut_in_left_spec();
+            let mut spec = cut_in_from_right_spec();
             spec.time_step = 1.0;
             spec.duration = 1.0;
             spec.actors[0].lane = 1;
