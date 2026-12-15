@@ -155,7 +155,10 @@ configuration file or environment variable behind any of these flags.
 - `--seed <SEED>` governs how a batch (`-n` > 1) is spread across its declared ranges – it seeds
   the Latin-hypercube strata described in
   [architecture.md](architecture.md#constraint-modes-and-multi-scenario-diversity), not Z3 itself.
-  The same seed gives the same scenarios, identical apart from `scenario_id`. A different seed
+  The same seed gives the same scenarios. The `scenario_id` comes from the content of a
+  scenario, so it is equal too. The files also hold a date. To get equal files, set the
+  environment variable `SOURCE_DATE_EPOCH`
+  ([specification](https://reproducible-builds.org/specs/source-date-epoch/)). A different seed
   gives a different, equally valid batch. If you omit the seed, the default is a fixed constant.
 
 ---

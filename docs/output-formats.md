@@ -94,11 +94,15 @@ solver produced, with nothing lost to a lossy export step.
 }
 ```
 
-- **Top level**: `scenario_id` (a UUID), `scenario_type`, `time_step`, `duration`, the `road` spec,
+- **Top level**: `scenario_id` (a UUID v5 of the scenario type and the actor trajectories, so
+  equal scenarios have equal ids), `scenario_type`, `time_step`, `duration`, the `road` spec,
   the per-actor `actors` list, a `validation` block, and, only when the run used `--optimize`, an
   `optimization` block with the requested `target` and the `optimal_value` Z3 found. If the
   spec has an `optimize:` key, the block also has `actors`: the two actor ids that the objective
   reads. Without `optimize:`, the key is absent and the objective reads all pairs of actors.
+  The JSON has no date. The `.xosc`, `.xodr` and `.ol.json` files hold a date in their header.
+  When the environment variable `SOURCE_DATE_EPOCH` has a value, the date comes from it. Then
+  two runs on the same input give equal files.
 - **Per actor**: `id`, `role` (`ego`, `npc`, or `pedestrian`), `dimensions`, and `states`, one
   entry per time step from `0.0` to `duration`.
 - **`dimensions`**: the size of the actor in metres: `length`, `width` and `height`. It is the

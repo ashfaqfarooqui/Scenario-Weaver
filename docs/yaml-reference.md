@@ -166,7 +166,7 @@ one direction. Nested under the top-level `road` key.
 
 | Key | Type | Required | Default | Meaning |
 |---|---|---|---|---|
-| `num_lanes` | integer | yes | n/a | Total number of lanes across both directions. Must be at least 1. |
+| `num_lanes` | integer | yes | n/a | Total number of lanes across both directions. Must be at least 1 and not more than 32. |
 | `lane_width` | float (m) | yes | n/a | Width of every lane. Must be within `[1.0, 20.0]`. |
 | `lane_directions` | list of int | no | all `+1` | One entry per lane: `+1` for forward (+x), `-1` for backward (-x). Its length must equal `num_lanes`. If you omit it, every lane is forward. See the rule below. |
 | `road_length` | float (m) | no | auto | Length of the road. If omitted, it is `duration * rules.road_length_per_second` (30 m/s by default). Must be positive if set. |
@@ -354,8 +354,10 @@ error rather than a silent default.
 | `walking_mode` | `walk`, `run`, `hesitate` | Pedestrian gait. `walk` caps speed at `rules.pedestrian_walk_speed` (2.0 m/s by default), `run` at `rules.pedestrian_run_speed` (5.0 m/s by default), `hesitate` introduces pauses during the crossing. |
 | `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. `left_to_right` moves the pedestrian from the left of the ego (`d > 0`) to the right of the ego (`d < 0`) in the frame of the path of the ego. `right_to_left` moves it the other way. The ego must be on `road_fwd`. |
 
-Both keys are meaningful only for pedestrian actors. For vehicles, the behavioral
-pattern comes from `scenario_type` and `lane_changes`, not from the `behavior` map of the actor.
+Both keys apply to a pedestrian only. A vehicle that sets `walking_mode` or `direction` is an error.
+A `walking_mode` other than `walk`, `run` or `hesitate` is an error.
+A pedestrian that sets `lane_changes` or `bicycle_params` is also an error. For vehicles, the
+behavioral pattern comes from `scenario_type` and `lane_changes`, not from the `behavior` map of the actor.
 The top-level `behavior` key is a different key: see [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass).
 The key `behavior.speed_retention` no longer exists. If a spec sets it, validation
 fails with a message that names the replacement: the actor key `speed_limits`.
