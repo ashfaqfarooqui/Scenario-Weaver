@@ -392,11 +392,9 @@ The clause compares `s` and `s_dot` of each actor on its own path. On a junction
 differ from the world `x` and `vx`.
 
 Neither mechanism reaches manoeuvre structure. `distinct_lane_sequences` on the same
-run is `1/5` before and after: every scenario still performs the same lane change at
-the same simulated time, because `collect_lane_change_data`
-(`src/solver/encoder_utils.rs:248`) collapses a declared timing range to its midpoint
-before the solver ever sees it. Widening the initial-condition spread does not widen
-that: making the timing a solver variable is separate, still-pending work.
+run is `1/5` before and after. Every scenario performs the same lane change at the same
+simulated time, because the spec gives one `start_time` and one `duration`. A range for
+either value is a parse error. Widening the initial-condition spread does not change this.
 
 A stratum cell can be genuinely infeasible – `enter_lead` requires the NPC ahead of
 the ego, so the ego-high/NPC-low corner has no solution. On that outcome the solver
