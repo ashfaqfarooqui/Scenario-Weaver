@@ -128,12 +128,12 @@ impl ScenarioModel for PassModel {
             )));
         }
 
-        let first_end_max = out.start_time.max() + out.duration.max();
-        let second_start_min = back.start_time.min();
-        if first_end_max > second_start_min {
+        let first_end = out.start_time + out.duration;
+        let second_start = back.start_time;
+        if first_end > second_start {
             return Err(ScenarioGenError::InvalidSpec(format!(
-                "pass: the lane changes of the passer `{}` must not overlap: the first ends at \
-                 max {first_end_max} but the second starts at min {second_start_min}",
+                "pass: the lane changes of the passer `{}` must not overlap: the first ends \
+                 at {first_end} s but the second starts at {second_start} s",
                 passer.id
             )));
         }
@@ -266,7 +266,7 @@ impl ScenarioModel for PassModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{LaneChangeDirection, ValueOrRange};
+    use crate::dsl::types::LaneChangeDirection;
     use crate::test_support::{pass_spec, pass_with_oncoming_spec, road};
 
     #[test]
@@ -363,10 +363,10 @@ mod tests {
                 &["must go back to its lane", "(Right), not Right"],
             ),
             (
-                // The first ends at max 3 + 2 = 5; the second starts at min 4.
+                // The first ends at 2.5 + 1.5 = 4 (or 2.5 + 2.5 = 5); the second starts at 3.5.
                 "overlapping lane changes",
                 &|s| {
-                    s.actors[1].lane_changes[1].start_time = ValueOrRange::Range([4.0, 5.0]);
+                    s.actors[1].lane_changes[1].start_time = 3.5;
                 },
                 &["must not overlap"],
             ),

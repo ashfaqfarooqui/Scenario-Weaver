@@ -9,6 +9,7 @@ use std::path::Path;
 pub fn parse_yaml(yaml_content: &str) -> Result<ScenarioSpec> {
     if let Ok(value) = serde_saphyr::from_str::<serde_json::Value>(yaml_content) {
         reject_removed_scenario_type(&value)?;
+        reject_lane_change_ranges(&value)?;
         reject_junction_mode_keys(&value)?;
     }
     let spec: ScenarioSpec =
@@ -187,6 +188,39 @@ fn reject_removed_scenario_type(document: &serde_json::Value) -> Result<()> {
     }
 }
 
+/// Reject a document in which a lane change gives `start_time` or `duration` as a range. A
+/// range is not a solver variable: the change needs one value. serde would only say that it
+/// expected a number.
+fn reject_lane_change_ranges(document: &serde_json::Value) -> Result<()> {
+    let actors = document
+        .get("actors")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten();
+    for actor in actors {
+        let id = actor
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("?");
+        let changes = actor
+            .get("lane_changes")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten();
+        for change in changes {
+            for key in ["start_time", "duration"] {
+                if change.get(key).is_some_and(serde_json::Value::is_array) {
+                    return Err(ScenarioGenError::InvalidSpec(format!(
+                        "Actor {id}: lane change {key} is a range; give one value, \
+                         for example `{key}: 3.0`"
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// True if an actor of `document` sets `key`.
 fn has_actor_key(document: &serde_json::Map<String, serde_json::Value>, key: &str) -> bool {
     document
@@ -276,6 +310,7 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
     let mut value: serde_json::Value =
         serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
     reject_removed_scenario_type(&value)?;
+    reject_lane_change_ranges(&value)?;
     let document = value.as_object_mut().ok_or_else(|| {
         ScenarioGenError::YamlStructure(
             "Expected a YAML mapping at the top level of the scenario file".to_string(),

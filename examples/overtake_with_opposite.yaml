@@ -69,12 +69,12 @@ actors:
     lane_changes:
       # First: enter oncoming lane (overtake)
       - direction: left
-        start_time: [1.5, 2.5]
-        duration: [1.5, 2.0]
+        start_time: 2.0
+        duration: 1.5
       # Second: return to own lane
       - direction: right
-        start_time: [5.0, 6.0]
-        duration: [1.5, 2.0]
+        start_time: 5.5
+        duration: 1.5
 
   - id: slow_npc
     role: npc
@@ -94,8 +94,8 @@ actors:
 
 # Lateral envelope.
 #
-# Same lane-change window shape as head_on_near_miss.yaml (start [1.5,2.5]/
-# [5.0,6.0], duration [1.5,2.0]), so the same derivation applies: with
+# Same lane-change window shape as head_on_near_miss.yaml (start 2.0 and
+# 5.5, duration 1.5), so the same derivation applies: with
 # time_step 0.5s, the two pinned steps bracketing each change window are
 # 2.5s apart, giving four interior steps whose trapezoidal-integrated `vy`
 # must sum to 7.0 to cover one 3.5m lane width. Capping |vy| at the cartesian

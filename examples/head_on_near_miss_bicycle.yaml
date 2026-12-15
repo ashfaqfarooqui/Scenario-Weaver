@@ -79,16 +79,16 @@ actors:
     initial_speed: 12.0                 # 12 m/s forward
     acceleration: [-8.0, 3.0]
     lane_changes:
-      # First: enter oncoming lane (overtake). Timing window matches the
+      # First: enter oncoming lane (overtake). The 3.4s duration is inside the
       # 3.0-4.0s durations already proven SAT under the bicycle model's
       # heading-coupling by bicycle_lane_change.yaml / cut_in_right_bicycle.yaml.
       - direction: left
-        start_time: [1.5, 2.0]
-        duration: [3.0, 4.0]
+        start_time: 1.6
+        duration: 3.4
       # Second: return to own lane
       - direction: right
-        start_time: [6.5, 7.5]
-        duration: [3.0, 4.0]
+        start_time: 6.8
+        duration: 3.4
 
   - id: slow_npc
     role: npc

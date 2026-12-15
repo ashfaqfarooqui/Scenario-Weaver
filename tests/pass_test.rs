@@ -45,11 +45,11 @@ actors:
     acceleration: [-5.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [2.0, 3.0]
-        duration: [2.0, 3.0]
+        start_time: 2.5
+        duration: 2.5
       - direction: right
-        start_time: [6.0, 7.0]
-        duration: [2.0, 3.0]
+        start_time: 6.5
+        duration: 2.5
   - id: slow_npc
     role: npc
     lane: 0

@@ -22,7 +22,7 @@ each of which rejects input it does not recognize.
 Two conventions recur throughout the schema and are defined here once.
 
 **ValueOrRange.** Several numeric fields (an actor's `position`, `initial_speed`,
-`speed_limits`, and `acceleration`, and a lane change's `start_time` and `duration`) accept either
+`speed_limits`, and `acceleration`) accept either
 a scalar or a two-element `[min, max]` array. A scalar fixes the value: the
 solver is handed an equality and must honor it exactly. An array gives the
 solver a closed interval to choose from, and it will pick any value inside
@@ -421,8 +421,8 @@ previous one.
 | Key | Type | Required | Default | Meaning |
 |---|---|---|---|---|
 | `direction` | enum | yes | n/a | `left` or `right`, relative to the actor's own direction of travel. See the note below. |
-| `start_time` | ValueOrRange (s) | yes | n/a | When the change begins. A range lets the solver schedule it; the encoder uses the midpoint of the window. Must be non-negative and start before the horizon. |
-| `duration` | ValueOrRange (s) | yes | n/a | How long the change takes. Must be positive and at least `time_step`, otherwise it spans no simulated step and would be discarded. |
+| `start_time` | number (s) | yes | n/a | When the change begins. Give one value: a range is a parse error, because the solver does not choose the time. Must be non-negative and start before the horizon. The time is rounded down to a whole number of steps, and a time within 1e-9 steps of a step counts as that step (`2.4` with `time_step: 0.1` is step 24). |
+| `duration` | number (s) | yes | n/a | How long the change takes. Give one value: a range is a parse error. Must be positive and at least `time_step`, otherwise it spans no simulated step and would be discarded. `start_time + duration` must not be more than the scenario `duration`. |
 
 **Left and right are the sides of the actor.** `left` moves one lane to the left of the
 direction of travel of the actor. This is the side of positive `d`. `right` moves
@@ -431,7 +431,7 @@ lowers it. For an actor on `road_bwd`, `left` lowers the lane index and `right` 
 both cases the side agrees with OpenDRIVE (see
 [coordinate-systems.md](./coordinate-systems.md#left-and-right-in-the-dsl)). The solver discovers the actual
 trajectory of each change dynamically under smoothness constraints; you specify
-only the direction, the window, and the duration.
+only the direction, the start time, and the duration.
 
 A lane change must stay on the road. A change whose target lane index falls
 outside `0 .. num_lanes` is rejected. For `enter_lead`,

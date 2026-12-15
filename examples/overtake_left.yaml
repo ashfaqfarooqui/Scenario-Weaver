@@ -65,12 +65,12 @@ actors:
     lane_changes:
       # First: move left into passing lane
       - direction: left
-        start_time: [2.0, 3.0]    # Enter passing lane between 2-3s
-        duration: [1.5, 2.0]      # Lane change takes 1.5-2 seconds
+        start_time: 2.5    # Enter passing lane at 2.5s
+        duration: 1.5      # Lane change takes 1.5 seconds
       # Second: move right back to original lane
       - direction: right
-        start_time: [7.0, 8.0]    # Return to original lane between 7-8s
-        duration: [1.5, 2.0]      # Lane change takes 1.5-2 seconds
+        start_time: 7.5    # Return to original lane at 7.5s
+        duration: 1.5      # Lane change takes 1.5 seconds
 
 # Lateral envelope.
 #

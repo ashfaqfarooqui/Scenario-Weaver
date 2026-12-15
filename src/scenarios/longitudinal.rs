@@ -114,7 +114,7 @@ impl ScenarioModel for LongitudinalModel {
 mod tests {
     use super::*;
     use crate::dsl::types::{
-        LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioType, TJunctionSpec, ValueOrRange,
+        LaneChangeConfig, LaneChangeDirection, RoadSpec, ScenarioType, TJunctionSpec,
     };
     use crate::test_support::{road, two_actor_same_lane_spec};
 
@@ -129,8 +129,8 @@ mod tests {
     fn one_lane_change() -> Vec<LaneChangeConfig> {
         vec![LaneChangeConfig {
             direction: LaneChangeDirection::Right,
-            start_time: ValueOrRange::Value(1.0),
-            duration: ValueOrRange::Value(2.0),
+            start_time: 1.0,
+            duration: 2.0,
         }]
     }
 

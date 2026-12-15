@@ -111,8 +111,8 @@ actors:
       acceleration: [-8.0, 3.0]
       lane_changes:
           - direction: left
-            start_time: [2.5, 3.5]
-            duration: [3.0, 4.0]
+            start_time: 3.0
+            duration: 3.5
 
 road:
     num_lanes: 2

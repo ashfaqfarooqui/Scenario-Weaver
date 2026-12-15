@@ -63,12 +63,12 @@ actors:
     lane_changes:
       # First: enter oncoming lane (overtake)
       - direction: left
-        start_time: [1.5, 2.5]
-        duration: [1.5, 2.0]
+        start_time: 2.0
+        duration: 1.5
       # Second: return to own lane
       - direction: right
-        start_time: [5.0, 6.0]
-        duration: [1.5, 2.0]
+        start_time: 5.5
+        duration: 1.5
 
   - id: slow_npc
     role: npc

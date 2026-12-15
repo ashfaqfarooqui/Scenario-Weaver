@@ -78,15 +78,11 @@ pub(crate) fn spec(scenario_type: ScenarioType, actors: Vec<ActorSpec>) -> Scena
     }
 }
 
-fn lane_change(
-    direction: LaneChangeDirection,
-    start_time: [f64; 2],
-    duration: [f64; 2],
-) -> LaneChangeConfig {
+fn lane_change(direction: LaneChangeDirection, start_time: f64, duration: f64) -> LaneChangeConfig {
     LaneChangeConfig {
         direction,
-        start_time: ValueOrRange::Range(start_time),
-        duration: ValueOrRange::Range(duration),
+        start_time,
+        duration,
     }
 }
 
@@ -105,11 +101,7 @@ pub(crate) fn cut_in_left_spec() -> ScenarioSpec {
         ValueOrRange::Value(15.0),
     );
     let npc = ActorSpec {
-        lane_changes: vec![lane_change(
-            LaneChangeDirection::Left,
-            [2.5, 7.5],
-            [3.0, 4.0],
-        )],
+        lane_changes: vec![lane_change(LaneChangeDirection::Left, 5.0, 3.5)],
         ..actor(
             "npc",
             ActorRole::Npc,
@@ -160,8 +152,8 @@ pub(crate) fn pass_spec() -> ScenarioSpec {
     let npc = ActorSpec {
         acceleration: ValueOrRange::Range([-3.0, 4.0]),
         lane_changes: vec![
-            lane_change(LaneChangeDirection::Right, [2.0, 3.0], [1.5, 2.0]),
-            lane_change(LaneChangeDirection::Left, [6.0, 7.0], [1.5, 2.0]),
+            lane_change(LaneChangeDirection::Right, 2.5, 1.5),
+            lane_change(LaneChangeDirection::Left, 6.5, 1.5),
         ],
         ..actor(
             "npc",
@@ -186,8 +178,8 @@ pub(crate) fn pass_with_oncoming_spec() -> ScenarioSpec {
     let ego = ActorSpec {
         acceleration: ValueOrRange::Range([-5.0, 3.0]),
         lane_changes: vec![
-            lane_change(LaneChangeDirection::Left, [2.0, 3.0], [2.0, 3.0]),
-            lane_change(LaneChangeDirection::Right, [6.0, 7.0], [2.0, 3.0]),
+            lane_change(LaneChangeDirection::Left, 2.5, 2.5),
+            lane_change(LaneChangeDirection::Right, 6.5, 2.5),
         ],
         ..actor(
             "ego",

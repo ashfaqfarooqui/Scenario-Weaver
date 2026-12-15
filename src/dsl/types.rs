@@ -71,18 +71,10 @@ pub const MAX_LANE_WIDTH: f64 = 20.0;
 ///
 /// `horizon` steps means the last valid index is `horizon`, but that index is
 /// the *final* state — nothing simulates past it — so a change starting there
-/// spans no time step at all and is discarded by the encoder
-/// (`CartesianEncoder::encode_smooth_lane_transition`'s own
-/// `start_step >= self.horizon` guard). The comparison is therefore `>=`, not
-/// `>`; the two used to disagree by exactly one between
-/// [`ScenarioSpec::validate`] and the encoder, with `collect_lane_change_data`
-/// in `solver::encoder_utils` a third, independently-drifted copy. `validate`
-/// and `collect_lane_change_data` now both call this
-/// function. `src/solver/encoders/cartesian.rs` is fenced off separately,
-/// so its own
-/// `start_step >= self.horizon` is left as a separate literal — numerically
-/// identical to this predicate today, but a fourth call site should route
-/// through it too if that fence is ever lifted.
+/// spans no time step at all and is discarded by the encoder. The comparison is `>=`, not
+/// `>`. [`ScenarioSpec::validate`], `collect_lane_change_data` in `solver::encoder_utils` and
+/// `CartesianEncoder::encode_smooth_lane_transition` all call this function, so they cannot
+/// disagree.
 #[must_use]
 pub(crate) const fn lane_change_start_past_horizon(start_step: usize, horizon: usize) -> bool {
     start_step >= horizon
@@ -408,10 +400,10 @@ pub enum LaneChangeDirection {
 pub struct LaneChangeConfig {
     /// Direction of the lane change, relative to the heading of the actor.
     pub direction: LaneChangeDirection,
-    /// Start time (can be a fixed value or range for solver to choose)
-    pub start_time: ValueOrRange,
-    /// Duration (can be a fixed value or range for solver to choose)
-    pub duration: ValueOrRange,
+    /// Start time (s). One value: a range is not allowed.
+    pub start_time: f64,
+    /// Duration (s). One value: a range is not allowed.
+    pub duration: f64,
 }
 
 /// The size of the bounding box of an actor (m).
@@ -1145,18 +1137,23 @@ pub struct PetSpec {
 
 /// Steps closer than this to a whole number count as that whole number. Without it,
 /// `1.1 / 0.1 = 11.000000000000002` would round up to 12 steps.
-const PET_STEP_TOL: f64 = 1e-9;
+const STEP_TOL: f64 = 1e-9;
+
+/// A time in whole steps of `time_step`, rounded down. A time that is within [`STEP_TOL`] of a
+/// step counts as that step: `2.4 / 0.1 = 23.999999999999996` is step 24, not step 23.
+pub(crate) fn time_to_steps(time: f64, time_step: f64) -> usize {
+    (time / time_step + STEP_TOL).floor().max(0.0) as usize
+}
 
 impl PetSpec {
     /// The minimum PET in whole steps of `time_step`: `ceil(min / time_step)`.
     pub fn min_steps(&self, time_step: f64) -> usize {
-        (self.min / time_step - PET_STEP_TOL).ceil().max(0.0) as usize
+        (self.min / time_step - STEP_TOL).ceil().max(0.0) as usize
     }
 
     /// The maximum PET in whole steps of `time_step`: `floor(max / time_step)`.
     pub fn max_steps(&self, time_step: f64) -> Option<usize> {
-        self.max
-            .map(|max| (max / time_step + PET_STEP_TOL).floor().max(0.0) as usize)
+        self.max.map(|max| time_to_steps(max, time_step))
     }
 
     /// Validate the PET: `min` is finite and positive, and `max`, if set, gives at least as
@@ -2589,43 +2586,26 @@ impl ScenarioSpec {
             let lane_frame = crate::solver::encoder_utils::actor_lateral_frame(self, &actor.id);
             let lane_count = i64::try_from(num_lanes).unwrap_or(i64::MAX);
             for lc in &actor.lane_changes {
-                if lc.start_time.min() > lc.start_time.max() {
-                    return Err(format!(
-                        "Lane change start_time range is invalid (min > max) for actor {}",
-                        actor.id
-                    ));
-                }
-                if lc.duration.min() > lc.duration.max() {
-                    return Err(format!(
-                        "Lane change duration range is invalid (min > max) for actor {}",
-                        actor.id
-                    ));
-                }
-                if lc.start_time.min() < 0.0 {
+                if lc.start_time < 0.0 {
                     return Err(format!(
                         "Actor {}: lane change start_time must be non-negative, got {}",
-                        actor.id,
-                        lc.start_time.min()
+                        actor.id, lc.start_time
                     ));
                 }
-                if lc.duration.min() <= 0.0 {
+                if lc.duration <= 0.0 {
                     return Err(format!(
                         "Actor {}: lane change duration must be positive, got {} (a zero-length lane change is silently discarded by the encoder)",
-                        actor.id,
-                        lc.duration.min()
+                        actor.id, lc.duration
                     ));
                 }
-                if lc.duration.min() < self.time_step {
+                if lc.duration < self.time_step {
                     return Err(format!(
                         "Actor {}: lane change duration {} is shorter than time_step {}, so it spans no time steps and would be discarded",
                         actor.id,
-                        lc.duration.min(),
-                        self.time_step
+                        lc.duration, self.time_step
                     ));
                 }
-                // The encoder schedules the change at the midpoint of the
-                // declared start window (`collect_lane_change_data`); a
-                // midpoint past the horizon is a change that never happens.
+                // A change that starts at or past the horizon never happens.
                 //
                 // The bound is `>=`, not `>`. Step `horizon` is the
                 // *last* state in the trajectory, so a change scheduled to
@@ -2640,10 +2620,7 @@ impl ScenarioSpec {
                 // lateral constraint at all: `lane` floated free of `py`
                 // (`cut_in_right.yaml` truncated to `duration: 5.0` gave
                 // py = 5.00, inside lane 1, with lane = 0 at t = 10).
-                let start_step = usize::midpoint(
-                    (lc.start_time.min() / self.time_step) as usize,
-                    (lc.start_time.max() / self.time_step) as usize,
-                );
+                let start_step = time_to_steps(lc.start_time, self.time_step);
                 if lane_change_start_past_horizon(start_step, horizon) {
                     return Err(format!(
                         "Actor {}: lane change starts at step {} (t = {:.3} s), at or past \
@@ -2653,6 +2630,20 @@ impl ScenarioSpec {
                         actor.id,
                         start_step,
                         start_step as f64 * self.time_step,
+                        horizon,
+                        self.duration
+                    ));
+                }
+                // A change that ends after the horizon would get a shorter duration.
+                let end_step = start_step + time_to_steps(lc.duration, self.time_step);
+                if end_step > horizon {
+                    return Err(format!(
+                        "Actor {}: lane change ends at step {} (t = {:.3} s), after the \
+                         scenario horizon of {} steps ({} s); start_time + duration must not \
+                         be more than the scenario duration",
+                        actor.id,
+                        end_step,
+                        end_step as f64 * self.time_step,
                         horizon,
                         self.duration
                     ));
@@ -2950,7 +2941,7 @@ mod tests {
     fn test_validate_rejects_lane_change_past_the_horizon() {
         let mut spec = create_valid_spec();
         // duration 10.0, so the horizon is t = 10.0.
-        spec.actors[1].lane_changes[0].start_time = ValueOrRange::Value(30.0);
+        spec.actors[1].lane_changes[0].start_time = 30.0;
 
         let err = spec
             .validate()
@@ -2974,8 +2965,7 @@ mod tests {
         let mut spec = create_valid_spec();
         // horizon = duration / time_step steps; put the change on the last one.
         let horizon = spec.num_time_steps();
-        spec.actors[1].lane_changes[0].start_time =
-            ValueOrRange::Value(horizon as f64 * spec.time_step);
+        spec.actors[1].lane_changes[0].start_time = horizon as f64 * spec.time_step;
 
         let err = spec
             .validate()
@@ -2995,7 +2985,7 @@ mod tests {
     #[test]
     fn test_validate_rejects_zero_lane_change_duration() {
         let mut spec = create_valid_spec();
-        spec.actors[1].lane_changes[0].duration = ValueOrRange::Value(0.0);
+        spec.actors[1].lane_changes[0].duration = 0.0;
 
         let err = spec
             .validate()
@@ -3751,23 +3741,19 @@ actors:
                 "Actor npc: initial_speed [12, 14] must be inside speed_limits [12.5, 20]",
             ),
             (
-                "inverted lane change start_time range",
-                |s| s.actors[1].lane_changes[0].start_time = ValueOrRange::Range([7.5, 2.5]),
-                "Lane change start_time range is invalid",
-            ),
-            (
-                "inverted lane change duration range",
-                |s| s.actors[1].lane_changes[0].duration = ValueOrRange::Range([4.0, 3.0]),
-                "Lane change duration range is invalid",
+                // The cut-in of `cut_in_left_spec` starts at 5 s; the scenario lasts 10 s.
+                "lane change that ends after the horizon",
+                |s| s.actors[1].lane_changes[0].duration = 6.0,
+                "Actor npc: lane change ends at step 22 (t = 11.000 s), after the scenario horizon of 20 steps",
             ),
             (
                 "negative lane change start_time",
-                |s| s.actors[1].lane_changes[0].start_time = ValueOrRange::Value(-1.0),
+                |s| s.actors[1].lane_changes[0].start_time = -1.0,
                 "lane change start_time must be non-negative",
             ),
             (
                 "lane change shorter than time_step",
-                |s| s.actors[1].lane_changes[0].duration = ValueOrRange::Value(0.25),
+                |s| s.actors[1].lane_changes[0].duration = 0.25,
                 "is shorter than time_step",
             ),
             (

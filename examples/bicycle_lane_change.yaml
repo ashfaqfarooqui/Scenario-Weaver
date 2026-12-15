@@ -12,7 +12,7 @@
 # Duration: 10.0s at 0.1s time steps
 #
 # Key Features:
-#   - NPC performs left lane change at 2.5-3.5s over 3.0-4.0s (ranges for Z3 diversity)
+#   - NPC performs left lane change at 3.0s over 3.5s
 #   - Uses bicycle kinematic model with wheelbase 2.7m, max steering 0.6 rad
 #   - Supports per-actor bicycle parameter overrides (commented example included)
 #
@@ -62,8 +62,8 @@ actors:
 
     lane_changes:
       - direction: left
-        start_time: [2.5, 3.5]
-        duration: [3.0, 4.0]
+        start_time: 3.0
+        duration: 3.5
 
 min_ttc: 3.0
 min_distance: 5.0

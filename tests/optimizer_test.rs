@@ -16,6 +16,8 @@ fn create_optimized_spec(target: OptimizationTarget) -> scenario_weaver::dsl::ty
     // Use a shorter duration for faster tests
     spec.duration = 5.0;
     spec.time_step = 0.5;
+    // From step 4 (2.4 s) to the horizon, as the lane change was before the check on its end.
+    spec.actors[1].lane_changes[0].duration = 3.0;
     spec
 }
 
@@ -26,6 +28,8 @@ fn test_optimize_none_via_normal_path() {
     spec.optimization_target = OptimizationTarget::None;
     spec.duration = 5.0;
     spec.time_step = 0.5;
+    // From step 4 (2.4 s) to the horizon, as the lane change was before the check on its end.
+    spec.actors[1].lane_changes[0].duration = 3.0;
 
     let scenario = common::generate_spec_or_fail(spec);
 
@@ -100,7 +104,7 @@ fn test_optimizer_pedestrian_crossing() {
 }
 
 /// A single-step horizon leaves no room for `cut_in_left`'s lane change
-/// (`start_time: [2.5, 7.5]`), so no model can exist. Committed as an
+/// (`start_time: 5.0`), so no model can exist. Committed as an
 /// expectation rather than an "acceptable either way" branch.
 ///
 /// SW-29 wires `ScenarioSpec::validate` into the generation path, and a lane

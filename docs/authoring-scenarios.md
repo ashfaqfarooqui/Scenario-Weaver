@@ -104,19 +104,18 @@ up to 3 m/s².
 
     lane_changes:
       - direction: right
-        start_time: [1.4, 3.5]
-        duration: [3.0, 4.0]
+        start_time: 2.4
+        duration: 3.5
 ```
 
 The NPC starts in lane 1, the left forward lane, moving a little faster than the
 ego. The cut-in itself is the `lane_changes` block. `direction: right` moves the
 NPC one lane to the right of its direction of travel. For an actor on `road_fwd`, that
 lowers the lane index from 1 to 0, into the ego's lane. The
-`start_time` and `duration` are both ranges, so the solver chooses when the
-merge begins (somewhere between 1.4 and 3.5 s) and how long it takes (three to
-four seconds). The solver discovers the actual lateral trajectory under
-smoothness constraints; you specify only the direction, the window, and how long
-it lasts.
+`start_time` and `duration` are single values: the merge begins at 2.4 s and
+takes 3.5 s. A lane change does not accept a range for these two keys, and the
+parser rejects one. The solver finds the lateral trajectory under smoothness
+constraints. You give only the direction, the start time, and how long it lasts.
 
 One rule matters here: for a cut-in, the NPC's lane changes must end in the
 ego's lane. If they did not, the two vehicles would never share a lane, no
@@ -221,9 +220,8 @@ matter what `num_scenarios` says, because there is nothing left to sample.
 
 This spreads *where each scenario starts*, not *what each scenario does*.
 The lane change of `cut_in_left.yaml` still happens at the same simulated time in all
-five scenarios, because the timing range in the spec is collapsed to its
-midpoint before the solver runs – so do not
-expect `-n` alone to vary manoeuvre structure. Sampling is seeded (`--seed`,
+five scenarios. The spec gives one start time and one duration for it. Thus `-n` alone
+does not vary the manoeuvre structure. Sampling is seeded (`--seed`,
 default a fixed constant): the same seed reproduces the same batch, a
 different seed a different one, and there is no separate YAML field for it:
 the ranges you already declare are what gets sampled. A stratum can turn out

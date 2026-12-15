@@ -44,8 +44,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [2.5, 7.5]
-        duration: [3.0, 4.0]
+        start_time: 5.0
+        duration: 3.5
 
 min_ttc: 3.0
 min_distance: 5.0
@@ -173,8 +173,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [1.0, 2.0]
-        duration: [2.0, 3.0]
+        start_time: 1.5
+        duration: 2.5
 
 min_ttc: 3.0
 min_distance: 5.0
@@ -225,8 +225,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [1.0, 2.0]
-        duration: [2.0, 3.0]
+        start_time: 1.5
+        duration: 2.5
 
 min_ttc: 3.0
 min_distance: 5.0
@@ -282,8 +282,8 @@ actors:
     acceleration: [-1.0, 1.0]
     lane_changes:
       - direction: left
-        start_time: [0.5, 1.0]
-        duration: [1.0, 2.0]
+        start_time: 0.5
+        duration: 1.5
 
 min_ttc: 100.0
 min_distance: 500.0
@@ -327,8 +327,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [0.0, 0.0]
-        duration: [0.0, 0.0]
+        start_time: 0.0
+        duration: 0.0
 
 min_ttc: 3.0
 min_distance: 5.0
@@ -379,8 +379,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [2.5, 7.5]
-        duration: [3.0, 4.0]
+        start_time: 5.0
+        duration: 3.5
 
 min_ttc: 3.0
 min_distance: 5.0

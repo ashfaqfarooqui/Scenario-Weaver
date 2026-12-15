@@ -8,7 +8,7 @@ use z3::ast::{Bool, Int, Real};
 use z3::Model;
 
 use crate::dsl::types::{
-    lane_change_start_past_horizon, ActorRole, LaneChangeDirection, ScenarioSpec,
+    lane_change_start_past_horizon, time_to_steps, ActorRole, LaneChangeDirection, ScenarioSpec,
 };
 use crate::error::{Result, ScenarioGenError};
 use crate::road::{Interval, LaneGraph, PairRelation, Path, STRAIGHT_FWD};
@@ -363,33 +363,17 @@ pub fn collect_lane_change_data(
                 .lane_changes
                 .iter()
                 .filter_map(|lc| {
-                    let start_min = lc.start_time.min();
-                    let start_max = lc.start_time.max();
-                    let duration_min = lc.duration.min();
-                    let duration_max = lc.duration.max();
-
-                    let start_step_min = (start_min / dt) as usize;
-                    let start_step_max = (start_max / dt) as usize;
-                    let duration_steps_min = (duration_min / dt) as usize;
-                    let duration_steps_max = (duration_max / dt) as usize;
-
-                    // Use midpoint for now (TODO: make solver variables)
-                    let start_step = usize::midpoint(start_step_min, start_step_max);
+                    let start_step = time_to_steps(lc.start_time, dt);
 
                     // Skip lane changes that begin beyond the scenario horizon.
-                    // Must match the `>=` used by `ScenarioSpec::validate` and by
-                    // `CartesianEncoder::encode_smooth_lane_transition`'s own
-                    // `start_step >= self.horizon` guard — a bare `>` here would be
-                    // one off from those. This call and `ScenarioSpec::validate`
-                    // share `lane_change_start_past_horizon` and cannot drift apart;
-                    // `cartesian.rs`'s copy is still a separate `>=` literal —
-                    // numerically identical today, but not wired to the shared
-                    // predicate.
+                    // `ScenarioSpec::validate` and
+                    // `CartesianEncoder::encode_smooth_lane_transition` share
+                    // `lane_change_start_past_horizon` and cannot drift apart.
                     if lane_change_start_past_horizon(start_step, horizon) {
                         return None;
                     }
 
-                    let duration_steps = usize::midpoint(duration_steps_min, duration_steps_max);
+                    let duration_steps = time_to_steps(lc.duration, dt);
                     let end_step = (start_step + duration_steps).min(horizon);
 
                     Some(LaneChangeSteps {
@@ -978,8 +962,8 @@ mod tests {
     fn test_collect_single_fixed_lane_change() {
         let lc = LaneChangeConfig {
             direction: LaneChangeDirection::Left,
-            start_time: ValueOrRange::Value(1.0),
-            duration: ValueOrRange::Value(2.0),
+            start_time: 1.0,
+            duration: 2.0,
         };
         let actor = make_actor("npc1", ActorRole::Npc, vec![lc]);
         let spec = make_spec(vec![actor]);
@@ -991,23 +975,20 @@ mod tests {
         assert_eq!(steps[0].direction, LaneChangeDirection::Left);
     }
 
-    /// This test records the SW-55 limit
-    /// (`/home/ashfaqf/.claude/plans/scenario-weaver/SW-55-lane-change-timing-is-a-midpoint.md`):
-    /// a range-valued lane change starts at the midpoint of the range. It is not a
-    /// contract. A fix for SW-55 replaces this test.
+    /// `2.4 / 0.1 = 23.999999999999996` in `f64`. A bare `as usize` gives step 23. A change
+    /// that starts at 2.4 s with a 0.1 s step starts at step 24. Likewise 2.9 s lasts 29 steps.
     #[test]
-    fn test_lane_change_range_collapses_to_midpoint_sw55_known_limit() {
+    fn test_collect_lane_change_time_on_the_step_grid_is_not_truncated() {
         let lc = LaneChangeConfig {
-            direction: LaneChangeDirection::Right,
-            start_time: ValueOrRange::Range([1.0, 3.0]),
-            duration: ValueOrRange::Range([1.0, 3.0]),
+            direction: LaneChangeDirection::Left,
+            start_time: 2.4,
+            duration: 2.9,
         };
         let actor = make_actor("npc1", ActorRole::Npc, vec![lc]);
         let spec = make_spec(vec![actor]);
-        let result = collect_lane_change_data(&spec, 50);
-        let steps = &result["npc1"];
-        assert_eq!(steps[0].start_step, 20);
-        assert_eq!(steps[0].end_step, 40);
+        let result = collect_lane_change_data(&spec, 100);
+        assert_eq!(result["npc1"][0].start_step, 24);
+        assert_eq!(result["npc1"][0].end_step, 53);
     }
 
     #[test]
@@ -1022,8 +1003,8 @@ mod tests {
     fn test_collect_pedestrian_filtered_out() {
         let lc = LaneChangeConfig {
             direction: LaneChangeDirection::Left,
-            start_time: ValueOrRange::Value(1.0),
-            duration: ValueOrRange::Value(2.0),
+            start_time: 1.0,
+            duration: 2.0,
         };
         let actor = make_actor("ped1", ActorRole::Pedestrian, vec![lc]);
         let spec = make_spec(vec![actor]);
@@ -1035,8 +1016,8 @@ mod tests {
     fn test_collect_end_step_clamped_to_horizon() {
         let lc = LaneChangeConfig {
             direction: LaneChangeDirection::Left,
-            start_time: ValueOrRange::Value(4.0),
-            duration: ValueOrRange::Value(3.0),
+            start_time: 4.0,
+            duration: 3.0,
         };
         let actor = make_actor("npc1", ActorRole::Npc, vec![lc]);
         let spec = make_spec(vec![actor]);
@@ -1048,13 +1029,13 @@ mod tests {
     fn test_collect_multiple_lane_changes_one_actor() {
         let lc1 = LaneChangeConfig {
             direction: LaneChangeDirection::Left,
-            start_time: ValueOrRange::Value(1.0),
-            duration: ValueOrRange::Value(1.0),
+            start_time: 1.0,
+            duration: 1.0,
         };
         let lc2 = LaneChangeConfig {
             direction: LaneChangeDirection::Right,
-            start_time: ValueOrRange::Value(3.0),
-            duration: ValueOrRange::Value(1.0),
+            start_time: 3.0,
+            duration: 1.0,
         };
         let actor = make_actor("npc1", ActorRole::Npc, vec![lc1, lc2]);
         let spec = make_spec(vec![actor]);
@@ -1073,13 +1054,13 @@ mod tests {
     fn test_collect_multiple_actors() {
         let lc1 = LaneChangeConfig {
             direction: LaneChangeDirection::Left,
-            start_time: ValueOrRange::Value(1.0),
-            duration: ValueOrRange::Value(1.0),
+            start_time: 1.0,
+            duration: 1.0,
         };
         let lc2 = LaneChangeConfig {
             direction: LaneChangeDirection::Right,
-            start_time: ValueOrRange::Value(2.0),
-            duration: ValueOrRange::Value(1.5),
+            start_time: 2.0,
+            duration: 1.5,
         };
         let actor1 = make_actor("npc1", ActorRole::Npc, vec![lc1]);
         let actor2 = make_actor("npc2", ActorRole::Npc, vec![lc2]);
@@ -1357,8 +1338,8 @@ mod tests {
         // With horizon=10, start_step > horizon so filter_map returns None
         let lc = LaneChangeConfig {
             direction: LaneChangeDirection::Right,
-            start_time: ValueOrRange::Value(6.0),
-            duration: ValueOrRange::Value(1.0),
+            start_time: 6.0,
+            duration: 1.0,
         };
         let mut spec = make_spec(vec![make_actor("npc1", ActorRole::Npc, vec![lc])]);
         spec.time_step = 0.5;

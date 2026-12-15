@@ -13,7 +13,7 @@
 # Duration: 10.0s at 0.1s time steps
 #
 # Key Features:
-#   - NPC performs left lane change at 2.5-7.5s over 3-4s duration
+#   - NPC performs left lane change at 5.0s over 3.5s
 #   - Mirror of cut_in_left scenario with reversed lane positions
 #
 # Safety Constraints:
@@ -57,8 +57,8 @@ actors:
     # Lane changes configuration (replaces behavior.cut_in_time)
     lane_changes:
       - direction: left          # NPC cuts from the right (lane 0) into the ego lane (lane 1)
-        start_time: [2.5, 7.5]  # Lane change starts between 2.5-7.5 seconds
-        duration: [3.0, 4.0]    # Lane change takes 3-4 seconds (smooth transition)
+        start_time: 5.0  # Lane change starts at 5.0 seconds
+        duration: 3.5    # Lane change takes 3.5 seconds (smooth transition)
 
 # Safety constraints
 min_ttc: 3.0              # minimum 3 second time-to-collision

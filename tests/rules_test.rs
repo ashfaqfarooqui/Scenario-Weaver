@@ -185,7 +185,7 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [1.4, 3.5]
+        start_time: 2.0
         duration: {lane_change_duration}
 min_ttc: 3.0
 min_distance: 5.0
@@ -225,8 +225,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right
-        start_time: [2.5, 3.5]
-        duration: [3.0, 4.0]
+        start_time: 3.0
+        duration: 3.5
 min_ttc: 3.0
 min_distance: 5.0
 num_scenarios: 1
@@ -295,11 +295,11 @@ fn rows() -> Vec<Row> {
     // 7.0. That value is not on the default ladder, so the default cannot give it.
     let min_ttc_by_alias = format!(
         "{}optimization_target: minimize_ttc\n",
-        cut_in_yaml("[16.0, 20.0]", "[20.0, 80.0]", "[3.0, 4.0]")
+        cut_in_yaml("[16.0, 20.0]", "[20.0, 80.0]", "3.5")
     );
     let min_ttc_by_pair = format!(
         "{}optimize:\n  minimize: ttc\n  actors: [ego, npc]\n",
-        cut_in_yaml("[16.0, 20.0]", "[20.0, 80.0]", "[3.0, 4.0]")
+        cut_in_yaml("[16.0, 20.0]", "[20.0, 80.0]", "3.5")
     );
     vec![
         Row {
@@ -336,16 +336,16 @@ fn rows() -> Vec<Row> {
         },
         Row {
             name: "lateral_velocity_ratio (cartesian)",
-            // 3.5 m in at most 2.2 s needs |vy| above 1.5 m/s. A speed of 10 m/s and the
+            // 3.5 m in 2.0 s needs |vy| above 1.75 m/s. A speed of 10 m/s and the
             // default ratio of 0.15 give 1.5 m/s at most.
-            base: cut_in_yaml("[8.0, 10.0]", "[30.0, 50.0]", "[2.0, 2.2]"),
+            base: cut_in_yaml("[8.0, 10.0]", "[30.0, 50.0]", "2.0"),
             rules: "  lateral_velocity_ratio: 0.3\n",
             with_rules: Outcome::Holds(|s| npc_vy_above_ratio(s, 0.15)),
             by_default: Outcome::Infeasible,
         },
         Row {
             name: "lateral_velocity_ratio (bicycle)",
-            // 3.5 m in at most 4 s needs |vy| above 0.875 m/s. A ratio of 0.03 and a speed
+            // 3.5 m in 3.5 s needs |vy| above 1.0 m/s. A ratio of 0.03 and a speed
             // of 20 m/s at most give 0.6 m/s.
             base: BICYCLE_CUT_IN.to_string(),
             rules: "  lateral_velocity_ratio: 0.03\n",
@@ -354,15 +354,15 @@ fn rows() -> Vec<Row> {
         },
         Row {
             name: "max_lateral_speed (cartesian)",
-            // 3.5 m in at most 2.2 s needs |vy| above 1.5 m/s.
-            base: cut_in_yaml("[16.0, 20.0]", "[20.0, 40.0]", "[2.0, 2.2]"),
+            // 3.5 m in 2.0 s needs |vy| above 1.75 m/s.
+            base: cut_in_yaml("[16.0, 20.0]", "[20.0, 40.0]", "2.0"),
             rules: "  max_lateral_speed: 1.0\n",
             with_rules: Outcome::Infeasible,
             by_default: Outcome::Holds(|s| max_abs_vy(s, "npc") > 1.0 + TOL),
         },
         Row {
             name: "max_lateral_speed (bicycle)",
-            // 3.5 m in at most 4 s needs |vy| above 0.875 m/s.
+            // 3.5 m in 3.5 s needs |vy| above 1.0 m/s.
             base: BICYCLE_CUT_IN.to_string(),
             rules: "  max_lateral_speed: 0.5\n",
             with_rules: Outcome::Infeasible,

@@ -9,7 +9,7 @@ use std::ops::Add;
 use z3::ast::{Int, Real};
 use z3::Model;
 
-use crate::dsl::types::{ActorRole, ActorSpec, ScenarioSpec};
+use crate::dsl::types::{lane_change_start_past_horizon, ActorRole, ActorSpec, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::road::{LaneGraph, Path};
 use crate::scenario::model::{ActorTrajectory, CartesianState, FrenetState, State};
@@ -313,7 +313,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         // specs that would reach this branch from the public API, so it
         // should be unreachable; the defensive reporting stays in case that
         // invariant ever slips.
-        if start_step >= self.horizon || start_step >= end_step {
+        if lane_change_start_past_horizon(start_step, self.horizon) || start_step >= end_step {
             return false;
         }
 
@@ -1138,8 +1138,8 @@ mod tests {
                 behavior: HashMap::new(),
                 lane_changes: vec![LaneChangeConfig {
                     direction: LaneChangeDirection::Left,
-                    start_time: ValueOrRange::Value(1.0),
-                    duration: ValueOrRange::Value(3.0),
+                    start_time: 1.0,
+                    duration: 3.0,
                 }],
                 bicycle_params: None,
                 dimensions: None,

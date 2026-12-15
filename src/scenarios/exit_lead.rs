@@ -124,14 +124,14 @@ impl ScenarioModel for ExitLeadModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{LaneChangeConfig, LaneChangeDirection, ScenarioType, ValueOrRange};
+    use crate::dsl::types::{LaneChangeConfig, LaneChangeDirection, ScenarioType};
     use crate::test_support::{road, two_actor_same_lane_spec};
 
     fn lane_change(direction: LaneChangeDirection) -> LaneChangeConfig {
         LaneChangeConfig {
             direction,
-            start_time: ValueOrRange::Value(1.0),
-            duration: ValueOrRange::Value(1.0),
+            start_time: 1.0,
+            duration: 1.0,
         }
     }
 

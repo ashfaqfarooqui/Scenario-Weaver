@@ -93,13 +93,13 @@ mod tests {
         spec.actors[1].lane_changes = vec![
             LaneChangeConfig {
                 direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Value(2.0),
-                duration: ValueOrRange::Value(3.0),
+                start_time: 2.0,
+                duration: 3.0,
             },
             LaneChangeConfig {
                 direction: LaneChangeDirection::Left,
-                start_time: ValueOrRange::Value(6.0),
-                duration: ValueOrRange::Value(3.0),
+                start_time: 6.0,
+                duration: 3.0,
             },
         ];
         let scenario = run_extraction(&spec);

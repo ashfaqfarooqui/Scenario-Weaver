@@ -772,8 +772,8 @@ mod tests {
             path: None,
             lane_changes: vec![LaneChangeConfig {
                 direction: LaneChangeDirection::Right,
-                start_time: ValueOrRange::Value(2.5),
-                duration: ValueOrRange::Value(3.0),
+                start_time: 2.5,
+                duration: 3.0,
             }],
             bicycle_params: params(),
             dimensions: None,

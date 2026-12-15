@@ -31,8 +31,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [2.0, 3.0]
-        duration: [3.0, 4.0]
+        start_time: 2.5
+        duration: 2.5
 
 min_ttc: 3.0
 min_distance: 5.0
@@ -49,6 +49,39 @@ fn test_generate_single_scenario_empty_yaml() {
         matches!(&err, error::ScenarioGenError::YamlParse(e) if e.to_string().contains("end of input")),
         "expected YamlParse for the empty document, got: {err:?}"
     );
+}
+
+/// A lane change takes one value for `start_time` and for `duration`. A range is an
+/// `InvalidSpec` that names the key and the actor. The range used to collapse to a truncated
+/// midpoint, and the YAML promised that Z3 would choose.
+#[test]
+fn test_lane_change_range_is_rejected_with_the_key_named() {
+    for (key, range_yaml) in [
+        (
+            "start_time",
+            VALID_YAML.replace("start_time: 2.5", "start_time: [2.0, 3.0]"),
+        ),
+        (
+            "duration",
+            VALID_YAML.replace("duration: 2.5", "duration: [2.0, 2.5]"),
+        ),
+    ] {
+        let err = generate_single_scenario(&range_yaml)
+            .expect_err("a range for a lane change time must be rejected");
+        match err {
+            error::ScenarioGenError::InvalidSpec(msg) => {
+                assert!(
+                    msg.contains(&format!("lane change {key} is a range")) && msg.contains("npc"),
+                    "the message must name the key and the actor, got: {msg}"
+                );
+                assert!(
+                    msg.contains("give one value"),
+                    "the message must say what to do, got: {msg}"
+                );
+            }
+            other => panic!("expected InvalidSpec for {key}, got: {other:?}"),
+        }
+    }
 }
 
 #[test]
@@ -142,8 +175,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: left
-        start_time: [2.0, 3.0]
-        duration: [3.0, 4.0]
+        start_time: 2.5
+        duration: 3.5
 
 min_ttc: 3.0
 min_distance: 5.0

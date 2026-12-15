@@ -93,7 +93,7 @@ fn test_each_adversarial_example_is_reported_by_the_validator() {
 /// `cut_in_right` under `MinimizeTtc`, at a horizon its manoeuvre fits in.
 ///
 /// The horizon matters and is not free to shorten: the npc's lane change is
-/// scheduled at the midpoint of `start_time: [2.5, 7.5]`, i.e. t = 5.0 s, so
+/// scheduled at `start_time: 5.0`, so
 /// 10 s at 0.5 s steps puts the whole window (steps 10..17) inside the
 /// trajectory. See `test_a_lane_change_past_the_horizon_is_rejected_by_validation`
 /// for the truncated variant this test used to carry.
@@ -186,7 +186,7 @@ fn test_optimizer_minimize_distance_overtake() {
 ///   the solver proved it infeasible. `optimization_target` stays set, as in
 ///   the optimizer test above; validation rejects first, so it has no effect.
 /// - `overtake_left` truncated to 5 s removes the window of its second lane
-///   change (`start_time: [7.0, 8.0]`). This used to be swallowed by an
+///   change (`start_time: 7.5`). This used to be swallowed by an
 ///   `Err(_) => println!` arm, then was proved infeasible by the solver.
 ///
 /// SW-29 put `ScenarioSpec::validate` on the generation path. The message now
@@ -254,8 +254,8 @@ actors:
     acceleration: 0.0
     lane_changes:
       - direction: left
-        start_time: [1.0, 1.0]
-        duration: [4.0, 4.0]
+        start_time: 1.0
+        duration: 4.0
 min_ttc: 1.0
 min_distance: 1.0
 constraint_modes: ignore_all
@@ -800,8 +800,8 @@ fn test_min_distance_is_lane_guarded() {
         acceleration: [-0.5, 0.5]
         lane_changes:
           - direction: left
-            start_time: [14.0, 14.0]
-            duration: [2.0, 2.0]
+            start_time: 14.0
+            duration: 2.0
 
     road:
       num_lanes: 2

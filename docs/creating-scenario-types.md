@@ -483,8 +483,8 @@ actors:
     acceleration: [-8.0, 3.0]
     lane_changes:
       - direction: right
-        start_time: [3.0, 7.0]
-        duration: [2.0, 3.0]
+        start_time: 5.0
+        duration: 2.5
 
 min_ttc: 3.0
 min_distance: 5.0
