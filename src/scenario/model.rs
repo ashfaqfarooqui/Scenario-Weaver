@@ -403,7 +403,9 @@ impl Scenario {
 /// This is the map of the extraction (`path_to_world` in the crate): the reference point at
 /// `s` plus `d` along the normal, and the velocity and the acceleration with the curvature
 /// terms. On the straight road the map is the identity.
-// Not API (D7): `pub` and hidden only for `tests/common/invariants.rs` (`PathFrame`).
+// Not API (D7): `pub` and hidden only for `tests/common/invariants.rs` (`PathFrame`). The
+// function exists only for the unit tests and the feature `test-support`.
+#[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[must_use]
 pub fn path_state_to_world(
