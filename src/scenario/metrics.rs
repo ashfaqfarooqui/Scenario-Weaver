@@ -1023,6 +1023,7 @@ use crate::dsl::types::{RoadSpec, ScenarioSpec, ValueOrRange};
 /// same [`ScenarioSpec`] (so every scenario has the same actors, in the same order,
 /// over the same horizon).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct DiversityReport {
     /// Number of scenarios the report was computed over.
     pub scenario_count: usize,

@@ -23,6 +23,7 @@ use imageproc::rect::Rect;
 // Canvas dimensions - configurable via Resolution preset
 /// Output resolution preset for GIF animations.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub enum Resolution {
     /// 1200x600 pixels (best quality, larger file size).
     High,
