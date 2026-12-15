@@ -36,12 +36,19 @@ struct Cli {
     input: PathBuf,
 
     /// Output directory for generated scenarios
-    #[arg(
-        short,
-        long,
-        value_name = "DIR",
-        required_unless_present = "pin_check",
-        conflicts_with = "pin_check"
+    #[cfg_attr(
+        feature = "test-support",
+        arg(
+            short,
+            long,
+            value_name = "DIR",
+            required_unless_present = "pin_check",
+            conflicts_with = "pin_check"
+        )
+    )]
+    #[cfg_attr(
+        not(feature = "test-support"),
+        arg(short, long, value_name = "DIR", required = true)
     )]
     output: Option<PathBuf>,
 
@@ -76,7 +83,14 @@ struct Cli {
     /// Time limit of each Z3 check, in seconds (for example `60` or `0.5`). A check that
     /// reaches the limit gives the error "Z3 solver returned UNKNOWN". A batch that has one
     /// or more scenarios when the limit is reached keeps them. Default: no limit.
-    #[arg(long, value_name = "SECONDS", value_parser = parse_timeout, conflicts_with = "pin_check")]
+    #[cfg_attr(
+        feature = "test-support",
+        arg(long, value_name = "SECONDS", value_parser = parse_timeout, conflicts_with = "pin_check")
+    )]
+    #[cfg_attr(
+        not(feature = "test-support"),
+        arg(long, value_name = "SECONDS", value_parser = parse_timeout)
+    )]
     timeout: Option<std::time::Duration>,
 
     /// Check that the encoder of the input spec accepts the trajectories of a scenario JSON
@@ -88,6 +102,7 @@ struct Cli {
     /// include the diversity constraints of a multi-scenario run or the optimizer
     /// objective: pin each `scenario_<n>.json` alone against the spec. `--adversarial`
     /// applies. `-n`, `--optimize` and `--seed` do not.
+    #[cfg(feature = "test-support")]
     #[arg(long, value_name = "SCENARIO_JSON", hide = true)]
     pin_check: Option<PathBuf>,
 }
@@ -104,6 +119,7 @@ fn parse_timeout(text: &str) -> std::result::Result<std::time::Duration, String>
 }
 
 /// The exit code of `--pin-check` for UNSAT. An error exits with 1.
+#[cfg(feature = "test-support")]
 const PIN_CHECK_UNSAT_EXIT: i32 = 3;
 
 fn main() -> Result<()> {
@@ -120,11 +136,14 @@ fn main() -> Result<()> {
         .with_max_level(log_level)
         .with_target(false);
     // The verdict of `--pin-check` is the only line on stdout.
+    #[cfg(feature = "test-support")]
     if cli.pin_check.is_some() {
         logger.with_writer(std::io::stderr).init();
     } else {
         logger.init();
     }
+    #[cfg(not(feature = "test-support"))]
+    logger.init();
 
     tracing::info!("ScenarioWeaver");
     tracing::info!("Loading specification from: {:?}", cli.input);
@@ -142,6 +161,7 @@ fn main() -> Result<()> {
         spec.constraint_modes = ConstraintModes::Shorthand(ConstraintShorthand::ViolateAll);
     }
 
+    #[cfg(feature = "test-support")]
     if let Some(json_path) = &cli.pin_check {
         let json = std::fs::read_to_string(json_path)
             .with_context(|| format!("Failed to read {}", json_path.display()))?;

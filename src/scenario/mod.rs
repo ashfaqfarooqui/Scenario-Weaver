@@ -20,9 +20,6 @@ pub use model::{
     ActorTrajectory, FrenetState, PairPet, Position, Scenario, State, ValidationInfo, Velocity,
 };
 
-// Only a test in `tests/` uses this item (D7). It is not part of the API.
-pub use lane_ids::lane_index_to_xodr_id;
-
 pub(crate) use gif_animator::{export_to_gif, export_to_gif_with_resolution};
 pub(crate) use openlabel_exporter::export_to_openlabel;
 pub(crate) use svg_visualizer::export_to_svg;

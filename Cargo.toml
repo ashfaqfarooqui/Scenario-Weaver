@@ -25,6 +25,7 @@ include = [
 [[bin]]
 name = "scenario-weaver"
 path = "src/main.rs"
+required-features = ["cli"]
 
 [lib]
 name = "scenario_weaver"
@@ -46,12 +47,12 @@ uuid = { version = "1.6", features = ["v5", "serde"] } # Scenario IDs
 anyhow = "1.0"                                         # Error handling convenience
 thiserror = "2.0"                                      # Custom error types
 
-# CLI (will be used in Phase 12)
-clap = { version = "4.4", features = ["derive"] }
+# CLI: only `src/main.rs` uses these two crates. The feature `cli` turns them on.
+clap = { version = "4.4", features = ["derive"], optional = true }
+tracing-subscriber = { version = "0.3", optional = true }
 
-# Logging (will be used in Phase 12)
+# Logging: the library emits `tracing` events
 tracing = "0.1"
-tracing-subscriber = "0.3"
 
 # SVG visualization
 svg = "0.18"
@@ -71,20 +72,29 @@ uom = { version = "0.32", features = ["f64"] }
 openscenario-rs = { version = "0.6.0", features = ["builder"] }
 
 
+[features]
+default = ["cli"]
+# The binary `scenario-weaver`. Build the library alone with `--no-default-features`.
+cli = ["dep:clap", "dep:tracing-subscriber"]
+# Items that only the tests and the hidden `--pin-check` flag use. Not API: they can change
+# in any release. The tests get this feature from the dev-dependency of the crate on itself.
+test-support = []
+
 [dev-dependencies]
+# The crate on itself, with `test-support`. Cargo turns the feature on for the tests, so the
+# commands `cargo nextest run` and `cargo test` need no `--features` flag.
+scenario-weaver = { path = ".", features = ["test-support"] }
 tempfile = "3.8" # Temporary files for testing
-# SW-05: XSD-validate emitted .xosc against the bundled OpenSCENARIO schema.
+# XSD-validate the emitted .xosc against the bundled OpenSCENARIO schema.
 # Already resolved transitively (openscenario-rs depends on it unconditionally),
 # so this adds no new native build.
 libxml = "0.3"
-# SW-05: parse emitted .svg (and, in export_coverage_test.rs, sanity-check
-# .xosc/.xodr structure) without inventing another XML crate. openscenario-rs
-# also depends on quick-xml, but pins 0.38; the tests use the latest release.
+# Parse the emitted .svg (and, in export_coverage_test.rs, check the .xosc and .xodr
+# structure). openscenario-rs also depends on quick-xml, but pins 0.38; the tests use the
+# latest release.
 quick-xml = "0.42"
-# SW-07: golden/snapshot tests of generated JSON, .xosc and .xodr, with
-# redaction for the three nondeterministic fields (Uuid::new_v4, two
-# Utc::now call sites) so the committed snapshots are stable without
-# touching src/.
+# Snapshot tests of the generated JSON, .xosc and .xodr. The redactions hide the fields
+# that change between runs, so the committed snapshots stay stable.
 insta = { version = "1.48.0", features = ["json", "redactions", "filters"] }
 
 [package.metadata.docs.rs]

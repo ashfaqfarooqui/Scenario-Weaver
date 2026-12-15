@@ -1337,6 +1337,7 @@ dependencies = [
  "opendrive",
  "openscenario-rs",
  "quick-xml 0.42.0",
+ "scenario-weaver",
  "serde",
  "serde-saphyr",
  "serde_json",

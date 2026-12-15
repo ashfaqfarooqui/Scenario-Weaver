@@ -13,9 +13,17 @@ mod solver;
 
 pub use solver::DEFAULT_DIVERSITY_SEED;
 
-// Only the tests in `tests/` use these three items (D7). They are not part of the API.
+// Only the tests in `tests/` and the hidden `--pin-check` flag use these items. They are
+// not part of the API. The feature `test-support` turns them on. The tests get the feature
+// from the dev-dependency of the crate on itself (see `Cargo.toml`).
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
 pub use scenario::model::path_state_to_world;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
 pub use solver::encoder::SIDEWALK_WIDTH;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
 pub use solver::encoder_utils::same_lane_f64;
 
 #[cfg(test)]
@@ -203,8 +211,8 @@ pub fn generate_single_scenario_from_spec(
 /// Check that the encoder of `spec` accepts the trajectories of `scenario`: `Ok(true)` for
 /// SAT, `Ok(false)` for UNSAT.
 ///
-/// Not API. The hidden flag `--pin-check` of the binary uses it for the cross-check of two
-/// encoders (D11 of the paths campaign). The check pins the world position and velocity of
+/// Not API. It exists only with the feature `test-support`. The hidden flag `--pin-check`
+/// of the binary uses it for the cross-check of two encoders (D11 of the paths campaign). The check pins the world position and velocity of
 /// each actor at each step, with a box of 1e-6. It adds the LTL, the safety set and the
 /// constraints of the scenario type. It does not add the diversity constraints of a
 /// multi-solve or an optimizer objective.
@@ -215,6 +223,7 @@ pub fn generate_single_scenario_from_spec(
 /// - [`ScenarioGenError::ActorNotFound`] if `scenario` has no trajectory for an actor of
 ///   the spec.
 /// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide.
+#[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub fn pin_check(spec: dsl::types::ScenarioSpec, scenario: &Scenario) -> Result<bool> {
     match solver::pin::pin_check(spec, scenario)? {

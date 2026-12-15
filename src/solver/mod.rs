@@ -13,6 +13,7 @@ pub mod encoders;
 pub(crate) mod measures;
 pub mod multi_solve;
 pub mod objectives;
+#[cfg(feature = "test-support")]
 pub(crate) mod pin;
 
 pub use backend::Z3Backend;
