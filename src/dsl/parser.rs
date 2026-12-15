@@ -35,7 +35,7 @@ fn require_straight_thresholds(spec: &ScenarioSpec, yaml_content: &str) -> Resul
     let is_straight = !matches!(spec.road, Some(RoadSpec::TJunction(_)));
     if is_straight && (spec.min_ttc.is_none() || spec.min_distance.is_none()) {
         serde_saphyr::from_str::<StraightThresholds>(yaml_content)
-            .map_err(ScenarioGenError::YamlParse)?;
+            .map_err(|e| ScenarioGenError::YamlParse(e.into()))?;
     }
     Ok(())
 }
@@ -250,7 +250,7 @@ fn yaml_error(error: serde_saphyr::Error, yaml_content: &str) -> ScenarioGenErro
     });
     match message {
         Some(message) => ScenarioGenError::InvalidSpec(message.to_string()),
-        None => ScenarioGenError::YamlParse(error),
+        None => ScenarioGenError::YamlParse(error.into()),
     }
 }
 
@@ -308,7 +308,7 @@ pub fn parse_yaml_file(path: &Path) -> Result<ScenarioSpec> {
 /// merged value.
 fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpec> {
     let mut value: serde_json::Value =
-        serde_saphyr::from_str(yaml_content).map_err(ScenarioGenError::YamlParse)?;
+        serde_saphyr::from_str(yaml_content).map_err(|e| ScenarioGenError::YamlParse(e.into()))?;
     reject_removed_scenario_type(&value)?;
     reject_lane_change_ranges(&value)?;
     let document = value.as_object_mut().ok_or_else(|| {
@@ -394,8 +394,10 @@ fn preprocess_imports(yaml_content: &str, base_dir: &Path) -> Result<ScenarioSpe
     }
 
     reject_junction_mode_keys(&value)?;
-    ScenarioSpec::deserialize(value)
-        .map_err(|e| ScenarioGenError::YamlParse(serde::de::Error::custom(e)))
+    ScenarioSpec::deserialize(value).map_err(|e| {
+        let error: serde_saphyr::Error = serde::de::Error::custom(e);
+        ScenarioGenError::YamlParse(error.into())
+    })
 }
 
 #[cfg(test)]

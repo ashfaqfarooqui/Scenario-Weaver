@@ -208,10 +208,11 @@ where
 ///   incompleteness) before it finds the first scenario. After one or more scenarios,
 ///   the function returns those scenarios as `Ok`.
 /// - The error that `callback` returns. The first callback error stops the batch.
-/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`],
-///   [`ScenarioGenError::ActorNotFound`] or [`ScenarioGenError::ValidationFailed`] if
-///   the scenario-specific encoding, a blocking clause or the extraction of the Z3 model
-///   fails. These are internal errors.
+/// - [`ScenarioGenError::InvalidSpec`] if the scenario type rejects the spec when it adds
+///   its Z3 constraints.
+/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`] or
+///   [`ScenarioGenError::ActorNotFound`] if a blocking clause or the extraction of the Z3
+///   model fails. These are internal errors.
 pub fn generate_scenarios<F>(
     spec: &ScenarioSpec,
     ltl_formula: &LTLFormula,
@@ -611,6 +612,31 @@ mod tests {
             matches!(result, Err(ScenarioGenError::Unsatisfiable)),
             "expected Err(Unsatisfiable), got {result:?}"
         );
+    }
+
+    /// A scenario model can reject a spec in `add_z3_constraints`. The encoding pipeline
+    /// gives that error to its caller unchanged: an `InvalidSpec` stays `InvalidSpec`, with
+    /// the text of the model and no other label (F29). The pedestrian model reads
+    /// `min_distance` there when the mode is `enforce`. In the product,
+    /// `LTLGenerator::generate` rejects a spec with no `min_distance` first, thus no public
+    /// call reaches this error. The spec goes in with the formula `True` to get past it.
+    #[test]
+    fn model_invalid_spec_reaches_the_caller_as_invalid_spec() {
+        let spec = ScenarioSpec {
+            min_distance: None,
+            ..crate::test_support::pedestrian_crossing_spec()
+        };
+        let model = spec.scenario_type.get_model();
+        let result = z3::with_z3_config(&Config::new(), || {
+            let mut encoder = Z3Encoder::new(spec);
+            encode_standard_pipeline(&mut encoder, &LTLFormula::True, &*model)
+        });
+        match result {
+            Err(ScenarioGenError::InvalidSpec(message)) => {
+                assert_eq!(message, "missing field `min_distance`");
+            }
+            other => panic!("expected Err(InvalidSpec), got {other:?}"),
+        }
     }
 
     /// Minimal placeholder `Scenario` for `SolveOutcome::Sat` stubs — its contents are

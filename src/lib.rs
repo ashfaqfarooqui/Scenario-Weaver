@@ -110,9 +110,8 @@ pub fn generate_single_scenario(yaml_content: &str) -> Result<Scenario> {
 /// - [`ScenarioGenError::InvalidSpec`] if the spec or its scenario type is not valid.
 /// - [`ScenarioGenError::Unsatisfiable`] if Z3 proves that no scenario satisfies the spec.
 /// - [`ScenarioGenError::SolverUnknown`] if Z3 cannot decide (timeout or incompleteness).
-/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`],
-///   [`ScenarioGenError::ActorNotFound`] or [`ScenarioGenError::ValidationFailed`] if
-///   the scenario-specific encoding or the extraction of the Z3 model fails. These are
+/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`] or
+///   [`ScenarioGenError::ActorNotFound`] if the extraction of the Z3 model fails. These are
 ///   internal errors.
 pub fn generate_single_scenario_from_spec(mut spec: dsl::types::ScenarioSpec) -> Result<Scenario> {
     dsl::parser::place_at_zone_distance(&mut spec)?;
@@ -337,10 +336,9 @@ where
 ///   incompleteness) before it finds the first scenario. After one or more scenarios,
 ///   the function returns those scenarios as `Ok`.
 /// - The error that `callback` returns. The first callback error stops the batch.
-/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`],
-///   [`ScenarioGenError::ActorNotFound`] or [`ScenarioGenError::ValidationFailed`] if
-///   the scenario-specific encoding, a blocking clause or the extraction of the Z3 model
-///   fails. These are internal errors.
+/// - [`ScenarioGenError::ExtractionFailed`], [`ScenarioGenError::Z3ModelParsing`] or
+///   [`ScenarioGenError::ActorNotFound`] if a blocking clause or the extraction of the Z3
+///   model fails. These are internal errors.
 pub fn generate_multiple_scenarios_from_spec_seeded<F>(
     mut spec: dsl::types::ScenarioSpec,
     num_scenarios: usize,

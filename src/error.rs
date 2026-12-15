@@ -5,16 +5,25 @@ use thiserror::Error;
 /// All errors that can occur during scenario generation, export, or validation.
 ///
 /// A later version can add a variant. Thus a `match` on this enum needs a wildcard arm.
+///
+/// An error shows each inner error one time: in its text, or through
+/// [`source()`](std::error::Error::source), not in both. Thus a report that prints the chain of
+/// sources (`anyhow` prints it after "Caused by") shows each cause one time.
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum ScenarioGenError {
     /// The input YAML could not be deserialized into a [`ScenarioSpec`](crate::dsl::types::ScenarioSpec).
+    /// The field is the error of the parser, with the line and the column when the parser
+    /// knows them. The text of this variant contains it, thus `source()` gives `None`. The
+    /// type of the parser error is not part of the API.
     #[error("Failed to parse YAML: {0}")]
-    YamlParse(#[from] serde_saphyr::Error),
+    YamlParse(Box<dyn std::error::Error + Send + Sync>),
 
     /// JSON serialization of the output scenario failed.
+    /// The field is the error of the serializer. The text of this variant contains it, thus
+    /// `source()` gives `None`. The type of the serializer error is not part of the API.
     #[error("Failed to serialize JSON: {0}")]
-    JsonSerialize(#[from] serde_json::Error),
+    JsonSerialize(Box<dyn std::error::Error + Send + Sync>),
 
     /// The Z3 solver proved no solution exists for the given constraints.
     /// This typically means the specification is over-constrained (e.g., impossible
@@ -45,12 +54,9 @@ pub enum ScenarioGenError {
     OpenLabelExport(String),
 
     /// File system I/O error (reading YAML, writing output files).
-    #[error("I/O error: {0}")]
+    /// `source()` gives the I/O error. The text of this variant does not contain it.
+    #[error("I/O error")]
     Io(#[from] std::io::Error),
-
-    /// Post-generation validation detected constraint violations.
-    #[error("Scenario validation failed: {0}")]
-    ValidationFailed(#[from] anyhow::Error),
 
     /// A Z3 model value could not be parsed to a numeric type.
     #[error("Z3 model parsing failed: {0}")]
@@ -104,11 +110,29 @@ mod tests {
         );
     }
 
+    /// A report that prints an error and its chain of sources (`anyhow` prints "Caused by")
+    /// shows each inner error one time (F25). The rule is in the docs of
+    /// `std::error::Error`: the outer error gives the inner error through `source()` or in
+    /// its text, not both. `Io` gives it through `source()`, `YamlParse` in its text.
     #[test]
-    fn from_io_error() {
-        let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "file missing");
-        let e: ScenarioGenError = io_err.into();
-        assert!(e.to_string().contains("file missing"));
-        assert!(matches!(e, ScenarioGenError::Io(_)));
+    fn each_cause_shows_one_time_in_the_chain() {
+        let io: ScenarioGenError =
+            std::io::Error::new(std::io::ErrorKind::NotFound, "file missing").into();
+        assert!(matches!(io, ScenarioGenError::Io(_)), "got: {io:?}");
+        let yaml = crate::dsl::parser::parse_yaml("{{{{not yaml").unwrap_err();
+        let ScenarioGenError::YamlParse(parser_error) = &yaml else {
+            panic!("expected YamlParse, got: {yaml:?}");
+        };
+        let parser_text = parser_error.to_string();
+        for (error, cause) in [(&io, "file missing"), (&yaml, parser_text.as_str())] {
+            let mut chain = Vec::new();
+            let mut next: Option<&dyn std::error::Error> = Some(error);
+            while let Some(link) = next {
+                chain.push(link.to_string());
+                next = link.source();
+            }
+            let shown = chain.iter().filter(|text| text.contains(cause)).count();
+            assert_eq!(shown, 1, "`{cause}` must show one time in {chain:#?}");
+        }
     }
 }

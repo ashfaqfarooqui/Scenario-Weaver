@@ -179,10 +179,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     pub fn encode_scenario_specific_constraints(
         &self,
         model: &dyn crate::scenarios::ScenarioModel,
-    ) -> anyhow::Result<()> {
-        model
-            .add_z3_constraints(&self.spec, self, self.coord_encoder.backend(), self.horizon)
-            .map_err(|e| anyhow::anyhow!(e))
+    ) -> crate::error::Result<()> {
+        model.add_z3_constraints(&self.spec, self, self.coord_encoder.backend(), self.horizon)
     }
 
     /// Create all Z3 variables for the scenario
