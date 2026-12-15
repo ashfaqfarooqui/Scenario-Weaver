@@ -154,11 +154,8 @@ fn export_to_xosc_impl(scenario: &Scenario, road_file: Option<&str>) -> Result<S
     })?;
 
     // Add stop trigger based on scenario duration
-    let storyboard_builder = storyboard_builder
-        .stop_after_time(scenario.duration)
-        .map_err(|e| {
-            crate::error::ScenarioGenError::XoscExport(format!("Failed to add stop trigger: {}", e))
-        })?;
+    let storyboard_builder =
+        storyboard_builder.with_stop_trigger(stop_at_duration(scenario.duration)?);
 
     // Build the final scenario
     let openscenario = storyboard_builder.finish().build().map_err(|e| {
@@ -216,6 +213,28 @@ fn start_at_time_zero() -> Result<Trigger> {
     condition.condition_edge = Value::Literal(ConditionEdge::None);
     TriggerBuilder::new()
         .add_condition(condition)
+        .build()
+        .map_err(error)
+}
+
+/// The stop trigger of the storyboard: `SimulationTime >= duration`.
+///
+/// The condition is true at the step at `duration`, thus the simulator stops at the last vertex
+/// of each trajectory. ASAM OpenSCENARIO 1.3, §7.6.4: a condition with an edge is true at the
+/// first check after its expression becomes true. The `stop_after_time` of the builder uses
+/// `> duration`. It stops one step late (F11, same pattern).
+fn stop_at_duration(duration: f64) -> Result<Trigger> {
+    let error = |e: openscenario_rs::builder::BuilderError| {
+        crate::error::ScenarioGenError::XoscExport(format!("Failed to build stop trigger: {e}"))
+    };
+    let condition = TimeConditionBuilder::new()
+        .time_rule(duration, Rule::GreaterOrEqual)
+        .build()
+        .map_err(error)?;
+    TriggerBuilder::new()
+        .add_condition_group()
+        .add_condition(condition)
+        .finish_group()
         .build()
         .map_err(error)
 }
@@ -511,11 +530,24 @@ mod tests {
         values
     }
 
+    /// Whether `time rule value` holds, for a `rule` of OpenSCENARIO 1.3.
+    fn rule_holds(rule: &str, time: f64, value: f64) -> bool {
+        match rule {
+            "greaterThan" => time > value,
+            "greaterOrEqual" => time >= value,
+            "equalTo" => time == value,
+            "lessThan" => time < value,
+            "lessOrEqual" => time <= value,
+            "notEqualTo" => time != value,
+            other => panic!("`{other}` is not a rule of OpenSCENARIO 1.3"),
+        }
+    }
+
     /// The `(conditionEdge, delay, rule, value)` of each `SimulationTimeCondition` in each
-    /// `StartTrigger` of `xml`, in document order.
-    fn start_conditions(xml: &str) -> Vec<(String, f64, String, f64)> {
+    /// trigger element `trigger` (`StartTrigger` or `StopTrigger`) of `xml`, in document order.
+    fn time_conditions(xml: &str, trigger: &str) -> Vec<(String, f64, String, f64)> {
         let mut reader = quick_xml::Reader::from_str(xml);
-        let mut in_start_trigger = false;
+        let mut in_trigger = false;
         let mut edge_and_delay = None;
         let mut conditions = Vec::new();
         let attribute = |e: &quick_xml::events::BytesStart<'_>, key: &str| {
@@ -527,20 +559,20 @@ mod tests {
         loop {
             match reader.read_event().expect("the xosc is well-formed XML") {
                 quick_xml::events::Event::Eof => break,
-                quick_xml::events::Event::Start(e) if e.name().as_ref() == "StartTrigger" => {
-                    in_start_trigger = true;
+                quick_xml::events::Event::Start(e) if e.name().as_ref() == trigger => {
+                    in_trigger = true;
                 }
-                quick_xml::events::Event::End(e) if e.name().as_ref() == "StartTrigger" => {
-                    in_start_trigger = false;
+                quick_xml::events::Event::End(e) if e.name().as_ref() == trigger => {
+                    in_trigger = false;
                 }
                 quick_xml::events::Event::Start(e)
-                    if in_start_trigger && e.name().as_ref() == "Condition" =>
+                    if in_trigger && e.name().as_ref() == "Condition" =>
                 {
                     let delay = attribute(&e, "delay").parse().expect("a number");
                     edge_and_delay = Some((attribute(&e, "conditionEdge"), delay));
                 }
                 quick_xml::events::Event::Empty(e)
-                    if in_start_trigger && e.name().as_ref() == "SimulationTimeCondition" =>
+                    if in_trigger && e.name().as_ref() == "SimulationTimeCondition" =>
                 {
                     let (edge, delay) = edge_and_delay.take().expect("a Condition around it");
                     let value = attribute(&e, "value").parse().expect("a number");
@@ -588,24 +620,66 @@ mod tests {
 
         let xml = export_to_xosc(&scenario).expect("export should succeed");
 
-        let conditions = start_conditions(&xml);
+        let conditions = time_conditions(&xml, "StartTrigger");
         // One event for each actor.
         assert_eq!(conditions.len(), 2, "xosc: {xml}");
         for (edge, delay, rule, value) in conditions {
-            let holds_at_zero = match rule.as_str() {
-                "greaterThan" => 0.0 > value,
-                "greaterOrEqual" => 0.0 >= value,
-                "equalTo" => 0.0 == value,
-                "lessThan" => 0.0 < value,
-                "lessOrEqual" => 0.0 <= value,
-                "notEqualTo" => 0.0 != value,
-                other => panic!("`{other}` is not a rule of OpenSCENARIO 1.3"),
-            };
+            let holds_at_zero = rule_holds(&rule, 0.0, value);
             assert!(
                 edge == "none" && delay == 0.0 && holds_at_zero,
                 "the condition (edge {edge}, delay {delay}, time {rule} {value}) is false at t = 0"
             );
         }
+    }
+
+    /// The storyboard stops at the last vertex of each trajectory, at `duration`, and not one
+    /// step later. The rules are from ASAM OpenSCENARIO 1.3:
+    /// - §7.6.4: a condition with an edge is `false` at its first check, and it is `true` at
+    ///   the first check after its expression becomes `true`.
+    /// - §7.6.2.4: a condition with the edge `none` is the value of its logical expression.
+    ///
+    /// Thus the `SimulationTimeCondition` of the stop trigger is `false` at the step before
+    /// `duration` and `true` at `duration`. The default trigger of the builder (`> duration`)
+    /// is `true` only at the step after `duration` (F11, same pattern).
+    #[test]
+    fn test_export_to_xosc_stops_at_the_duration() {
+        let road = crate::dsl::types::RoadSpec::Straight(crate::dsl::types::StraightRoadSpec {
+            num_lanes: 1,
+            lane_width: 3.5,
+            lane_directions: vec![1],
+            road_length: None,
+        });
+        let (duration, time_step) = (2.0, 0.5);
+        let mut scenario = Scenario::new("stop".to_string(), time_step, duration, road);
+        let mut actor = ActorTrajectory::new("ego".to_string(), "ego".to_string());
+        for time in [0.0, 0.5, 1.0, 1.5, 2.0] {
+            actor.add_state(State::new(
+                time,
+                Position::new(15.0 * time, 1.75),
+                Velocity::new(15.0, 0.0),
+                Acceleration::new(0.0, 0.0),
+                0,
+            ));
+        }
+        scenario.add_actor(actor);
+
+        let xml = export_to_xosc(&scenario).expect("export should succeed");
+
+        let conditions = time_conditions(&xml, "StopTrigger");
+        // The storyboard has one stop trigger, with one condition.
+        assert_eq!(conditions.len(), 1, "xosc: {xml}");
+        let (edge, delay, rule, value) = &conditions[0];
+        // §7.6.4: a `falling` edge is true only when the expression changes to false, which
+        // a time that only grows never does. `rising` and `none` fire at `duration`.
+        assert!(
+            (edge == "rising" || edge == "none")
+                && *delay == 0.0
+                && rule_holds(rule, duration, *value)
+                && !rule_holds(rule, duration - time_step, *value),
+            "the stop condition (edge {edge}, delay {delay}, time {rule} {value}) must be false \
+             at t = {} and true at t = {duration}",
+            duration - time_step
+        );
     }
 
     /// ASAM OpenSCENARIO 1.3 §6.3.3: the `offset` of a `LanePosition` is along the `t` axis of
