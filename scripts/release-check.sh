@@ -9,7 +9,7 @@
 # Steps:
 #   1. scripts/check.sh               gating
 #   2. cargo doc --no-deps            gating (DOCS_CLEAN=1 since SWT-35)
-#   3. ignored tests                  gating
+#   3. esmini replay                  gating when esmini is there; else one SKIP line
 #   4. cargo publish --dry-run        gating; also fails on "yanked", "manifest has no"
 #                                     and a package file list that differs from D4
 #   5. cargo audit (RUSTSEC)          gating
@@ -134,14 +134,38 @@ else
   fi
 fi
 
-# 3. ignored tests (gating). No test is ignored now, so the run finds 0 tests.
-if need_tool "cargo nextest run --run-ignored only" cargo-nextest; then
-  run_capture "cargo nextest run --run-ignored only" cargo nextest run --run-ignored only --no-fail-fast --no-tests=pass
-  ignored_summary="$(grep -E 'Summary \[' <<<"$LAST_OUTPUT" | sed -E 's/^ *Summary \[[^]]*\] *//' || true)"
-  if [[ $LAST_STATUS -eq 0 ]]; then
-    record "cargo nextest run --run-ignored only" pass 1 "$ignored_summary"
+# 3. esmini replay (gating when esmini is there).
+# This step replays four examples in esmini and compares each logged pose with the solver
+# trajectory (scripts/esmini_compare.py, position limit 0.1 m; the script turns the esmini
+# trajectory filter off). esmini is the binary in ESMINI_BIN, else esmini-demo/bin/esmini
+# next to the repository (the default of the script). If the binary is not an executable
+# file, the step prints one SKIP line and does not fail. If it is there, a failure of any
+# example fails the gate. Exit codes of the script: 0 pass, 1 a limit is exceeded, 2 esmini
+# failed.
+ESMINI_EXAMPLES="longitudinal_follow_lead pedestrian_crossing head_on_near_miss crossing_left_turn_after_straight"
+esmini_bin="${ESMINI_BIN:-$REPO_ROOT/../esmini-demo/bin/esmini}"
+if [[ ! -x "$esmini_bin" || -d "$esmini_bin" ]]; then
+  echo
+  echo "==> esmini replay"
+  echo "SKIP esmini replay: no esmini binary at ${esmini_bin} (set ESMINI_BIN)"
+  record "esmini replay" skipped 1 "no esmini binary at ${esmini_bin}"
+else
+  esmini_pass=0
+  esmini_fail=0
+  for esmini_example in $ESMINI_EXAMPLES; do
+    run_capture "esmini replay: ${esmini_example}" python3 -I "$REPO_ROOT/scripts/esmini_compare.py" \
+      --esmini "$esmini_bin" --max-position-error 0.1 "examples/${esmini_example}.yaml"
+    if [[ $LAST_STATUS -eq 0 ]]; then
+      esmini_pass=$((esmini_pass + 1))
+    else
+      esmini_fail=$((esmini_fail + 1))
+      echo "esmini replay of ${esmini_example} failed (exit code ${LAST_STATUS})"
+    fi
+  done
+  if [[ $esmini_fail -eq 0 ]]; then
+    record "esmini replay" pass 1 "${esmini_pass} of 4 examples pass at 0.1 m"
   else
-    record "cargo nextest run --run-ignored only" fail 1 "$ignored_summary"
+    record "esmini replay" fail 1 "${esmini_fail} of 4 examples fail at 0.1 m"
   fi
 fi
 

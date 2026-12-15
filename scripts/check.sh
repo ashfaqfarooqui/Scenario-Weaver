@@ -1,29 +1,20 @@
 #!/usr/bin/env bash
 #
-# check.sh — local pre-commit gate for scenario-weaver (D2, supersedes SW-02).
+# check.sh — local pre-commit gate for scenario-weaver (D2).
 #
 # There is deliberately no `.github/workflows/ci.yml` here: the project does not
 # use CI on the web. This script is the commit gate — run it before committing.
 # For a release, run scripts/release-check.sh, which runs this script first.
 #
-# TODO(SW-02):
-#   (a) Once the `cargo clippy --all-targets` warning count (currently 693,
-#       concentrated in tests/) is burned down, add `-D warnings` to that step
-#       below so it gates like the --lib --bins step already does.
-#       That figure is NOT comparable to the ~446 and 564 this comment and the
-#       summary line reported before SW-56: those counted printed `^warning: `
-#       lines across every crate, dependency included. It now sums clippy's own
-#       per-target totals for `scenario-weaver` alone, which include the
-#       duplicates clippy suppresses from its printed output (e.g. the lib-test
-#       target's "308 warnings (58 duplicates)"). The count went up because the
-#       measure changed, not because the tree got worse.
-#   (a2) Drive LIB_BINS_BASELINE below to 0 and switch that step back to a plain
-#       `-D warnings` gate. Deferred to wave 5 deliberately: 23 of the 60 are
-#       wrap-around cast lints in solver code that SW-08 (exact f64->Real
-#       conversion) rewrites anyway, so fixing them now is duplicated work.
-#   Also: SW-05 will add an XSD-validation step for emitted .xosc/.xodr
-#   artifacts, and SW-07 will add nextest config (profiles, per-test
-#   timeouts) — update the `cargo nextest run` invocation below when it lands.
+# Two follow-up items remain:
+#   (a) `cargo clippy --all-targets` reports warnings, most of them in tests/. The
+#       step only reports them. When the count is zero, add `-D warnings` to that
+#       step so that it gates like the --lib --bins step.
+#   (b) Drive LIB_BINS_BASELINE below to 0 and switch that step back to a plain
+#       `-D warnings` gate.
+# The all-targets count sums the per-target totals that clippy prints for
+# `scenario-weaver` alone. It includes the duplicates that clippy hides from its
+# printed output, so it is higher than a count of the printed `warning:` lines.
 #
 # Usage:
 #   scripts/check.sh          # run everything
@@ -49,8 +40,8 @@ done
 # --- Gate ownership guard -------------------------------------------------
 #
 # This script takes 4-6 minutes (the full nextest suite dominates; the single
-# test `scenario_invariants_hold_over_perturbed_cut_in_left` alone runs 132-215s
-# against a 360s per-test timeout). That duration is exactly why it must not be
+# test `scenario_invariants_hold_over_every_vetted_cut_in_left_perturbation`
+# runs for a large part of it). That duration is exactly why it must not be
 # launched detached: a backgrounded run cannot be waited on usefully, and twelve
 # separate remediation sessions have stalled polling one.
 #
@@ -68,7 +59,7 @@ done
 #   cargo clean -p scenario-weaver >/dev/null 2>&1
 #   cargo clippy --lib --bins 2>&1 | grep -oE '^warning: `scenario-weaver` \((lib|bin)[^)]*\) generated [0-9]+ warning' | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}'
 #   cargo nextest run -E 'test(<the test you changed>)'
-#   cargo nextest run -E 'test(test_kinematic_consistency_across_the_corpus)'
+#   cargo test --doc
 #
 # and ask the orchestrator to run the full gate when you believe you are done.
 #
@@ -125,18 +116,7 @@ if [[ "$FAST" -eq 0 ]]; then
   # drop to reporting-only (which would let new warnings in unnoticed), this step
   # fails if the count goes UP. Ratcheting down is free; ratcheting up is caught.
   # When you legitimately reduce the count, lower the baseline in the same commit.
-  # 62 -> 60 in the SW-11 commit: the two `manual_let_else` findings in
-  # `src/solver/encoders/bicycle.rs` are gone, one because the `match` around
-  # `get_actor_bicycle_params` became a `let ... else`, the other because the
-  # block that held it was rewritten. Nothing was suppressed or allow()d.
-  # 60 -> 59 in the SW-20 commit adopting `lane_ids::lane_index_to_xodr_id`
-  # in `xodr_exporter::build_lane_section`: the `n_forward as i64` cast in the
-  # hand-rolled counters it replaced was clippy::cast_possible_wrap; the
-  # helper's own `usize::try_into().unwrap_or(i64::MAX)` doesn't trigger it.
-  # Verified by diffing `cargo clippy --lib --bins` (each run preceded by
-  # `cargo clean -p scenario-weaver`) with and without this commit's change to
-  # `src/scenario/{xodr_exporter,xosc_exporter,lane_ids}.rs`: that one line is
-  # the only difference in the warning set, 60 lines vs 59.
+  # Count it with `cargo clean -p scenario-weaver` before `cargo clippy --lib --bins`.
   LIB_BINS_BASELINE=29
 
   # Cargo fingerprints a clippy unit like any other build unit: on a warm cache
@@ -192,7 +172,7 @@ if [[ "$FAST" -eq 0 ]]; then
   cargo clean -p scenario-weaver >/dev/null 2>&1 || true
   all_targets_output="$(cargo clippy --all-targets 2>&1)"
   echo "$all_targets_output"
-  # Reporting-only (see TODO(SW-02) above), but scope it the same way as the
+  # Reporting-only (see the follow-up items above), but scope it the same way as the
   # --lib --bins ratchet above: the warnings of a dependency such as
   # `openscenario-rs` otherwise inflate this count on a cold cache too.
   all_targets_summary_lines="$(grep -E '^warning: `scenario-weaver` \((lib|bin|test)' <<<"$all_targets_output" || true)"
@@ -203,7 +183,7 @@ if [[ "$FAST" -eq 0 ]]; then
       all_targets_warn_count=$((all_targets_warn_count + finding_n))
     done <<<"$all_targets_summary_lines"
   fi
-  RESULTS+=("cargo clippy --all-targets|report|0|${all_targets_warn_count} warning(s) (scenario-weaver only) — not gating, see TODO(SW-02)")
+  RESULTS+=("cargo clippy --all-targets|report|0|${all_targets_warn_count} warning(s) (scenario-weaver only) — not gating")
 else
   RESULTS+=("cargo clippy --lib --bins|skipped|1|--fast")
   RESULTS+=("cargo clippy --all-targets|skipped|0|--fast")
@@ -215,6 +195,9 @@ if command -v cargo-nextest >/dev/null 2>&1; then
 else
   run_step "cargo test (cargo-nextest not found, fell back)" 1 cargo test
 fi
+
+# 5. doctests (gating). nextest does not run doctests, so this step runs them.
+run_step "cargo test --doc" 1 cargo test --doc
 
 # ---- summary ----
 echo
