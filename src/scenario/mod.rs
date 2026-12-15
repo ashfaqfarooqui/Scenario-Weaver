@@ -1,9 +1,8 @@
-//! Scenario output, extraction, and export.
+//! Scenario output and export.
 //!
 //! Contains the output data model ([`Scenario`], [`ActorTrajectory`], [`State`]),
-//! Z3 model extraction, and exporters for OpenSCENARIO, OpenDRIVE, SVG, GIF, and OpenLabel.
+//! and exporters for OpenSCENARIO, OpenDRIVE, SVG, GIF, and OpenLabel.
 
-mod extractor;
 mod gif_animator;
 mod lane_ids;
 mod metrics;

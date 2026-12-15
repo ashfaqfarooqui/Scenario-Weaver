@@ -51,7 +51,7 @@ fn pedestrian_accel_range(actor: &ActorSpec, rules: &RulesSpec) -> (f64, f64) {
 /// the kerb at `d > road_width`. Read from `behavior.direction`, the crossing-direction field
 /// that the scenario model and the start-kerb placement both use.
 ///
-/// The key names the sides as the ego sees them on its path (D1 (a)). The pedestrian crosses
+/// The key names the sides as the ego sees them on its path. The pedestrian crosses
 /// the cross-section of `road_fwd`, and the ego of a `pedestrian_crossing` drives on `road_fwd`
 /// (`PedestrianCrossingModel::validate`). There `d = y` is positive to the left of the ego.
 /// Thus:
@@ -613,7 +613,7 @@ mod tests {
                 serde_json::Value::String("left_to_right".to_string()),
             );
             // Two 3.5 m lanes: the road spans py in [0, 7]. The ego drives on
-            // `road_fwd` in +x, thus its left is +y (D1 (a)), and the kerb on
+            // `road_fwd` in +x, thus its left is +y, and the kerb on
             // its left has the centre road_width + SIDEWALK_WIDTH/2 = 7 + 1 = 8.0.
             let road_width = 7.0;
 

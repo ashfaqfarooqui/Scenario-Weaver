@@ -413,7 +413,7 @@ pub struct VehicleInitialState {
 ///
 /// `pos_min` and `pos_max` are `s` on the path of the actor in `paths`
 /// ([`position_on_path`]). The speeds are magnitudes: each vehicle has `s_dot >= 0` on its
-/// path (D8 (c)).
+/// path.
 pub(crate) fn collect_vehicle_initial_state(
     spec: &ScenarioSpec,
     graph: &LaneGraph,
@@ -533,7 +533,7 @@ pub fn lane_overlap_threshold(lane_width: f64) -> f64 {
 /// same disjunction and the same boundary policy as the exact side, so the
 /// validator cannot report on a pair the encoder left unconstrained. See
 /// [`LANE_OVERLAP_EPS`] for the boundary decision and the residual.
-// Not API (D7): `pub` and hidden only for the test oracle. Users:
+// Not API: `pub` and hidden only for the test oracle. Users:
 // `tests/common/invariants.rs` (`check_extraction_agreement`) and
 // `tests/optimizer_test.rs` (`same_lane`).
 #[doc(hidden)]
@@ -624,7 +624,7 @@ pub fn encode_same_lane_constraint(
 /// actor, and `a_lat_max` is `rules.curve_lateral_acceleration`. The caller asserts each rule.
 ///
 /// The rule bounds `s_dot` from above only. This is a bound in the correct direction for each
-/// vehicle, because each vehicle has `s_dot >= 0` on its path (D8 (c)): an actor that travels
+/// vehicle, because each vehicle has `s_dot >= 0` on its path: an actor that travels
 /// against the reference line of a road has a path of its own (`road_bwd`).
 pub(crate) fn encode_curve_speed_cap(
     s: &[Real],
@@ -1362,7 +1362,7 @@ mod tests {
     /// `None` is free. A row is unsat if and only if the `s` interval of the two steps
     /// touches the arc and one of the two speeds is above the cap. On the lines no cap
     /// applies. The two last rows have no step on the arc: the actor enters the arc, or
-    /// crosses all of it, between the two steps (SWJ-36).
+    /// crosses all of it, between the two steps.
     #[test]
     fn test_curve_speed_cap_bounds_the_speed_on_the_arc_only() {
         use crate::road::{compile, RoadNetwork};

@@ -111,17 +111,17 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// |---|---|---|---|
     /// | `InLane` | every scenario type (lane bookkeeping) | — | not a spec field, no metric to check |
     /// | `Ahead` | `enter_lead.rs`, `exit_lead.rs`, `longitudinal.rs`, `pass.rs` | — | structural ordering, not a spec field |
-    /// | `Approaching` | `scenarios/mod.rs:144` (`cut_in_conflict`) | — | structural antecedent for `Ttcgt`'s reachability; its effect shows up in the TTC measurement below |
-    /// | `OnSidewalk` / `CrossingRoad` | `pedestrian_crossing.rs:191,186` | — | LTL goals, not spec thresholds |
+    /// | `Approaching` | `scenarios/mod.rs::cut_in_conflict` | — | structural antecedent for `Ttcgt`'s reachability; its effect shows up in the TTC measurement below |
+    /// | `OnSidewalk` / `CrossingRoad` | `pedestrian_crossing.rs::generate_ltl` | — | LTL goals, not spec thresholds |
     /// | `PedestrianTTCGuard` | `pedestrian_crossing.rs::generate_safety`, `Enforce` only | — | structural antecedent for `PedestrianTTCGT`'s reachability, the pedestrian twin of `Approaching`; it is *the same formula* as that proposition's own guard (one lowering, `encode_pedestrian_ttc_guard`), so its effect shows up in the pedestrian TTC check below rather than in a metric of its own |
-    /// | **`DistanceGT`** | `scenarios/mod.rs:217` | `min_distance` block below, `same_lane`-gated `\|dx\|`, non-strict boundary | **agrees** — same guard predicate ([`encode_same_lane_constraint`]/[`same_lane_f64`]), same boundary |
-    /// | **`Ttcgt`** | `scenarios/mod.rs:206` | `min_ttc` block below, `same_lane` + closing-speed gated, same `TTC_CLOSING_SPEED_EPSILON` | **agrees** |
-    /// | **`RectangularDistanceGT`** (`min_lateral_distance`) | `scenarios/mod.rs::push_lateral_distance_bound`, every pair of every scenario type, all three modes | `min_lateral_distance` block, **guarded**: `\|dy\| >= d` is required only where `\|dx\| < W`, `W = ` [`lateral_relevance_window`] | **agrees** — same window function, same non-strict boundary. Any pair that is ever in one lane (a cut-in, an overtake, a crossing pedestrian) breaks the unguarded reading, so the guard is the property, not a relaxation of it (SW-51, SWT-45) |
-    /// | **`VelocityLT`** (`max_velocity`) | `scenarios/mod.rs:262`, all actors, unguarded | per-actor `\|s_dot\|` check | measured (a test-only re-derivation also exists in `tests/common/invariants.rs`) |
-    /// | **`VelocityGT`** (`min_velocity`) | `scenarios/mod.rs:274`, all actors, unguarded | per-actor `\|s_dot\|` check | measured. No corpus example sets it; covered by a constructed test below |
+    /// | **`DistanceGT`** | `scenarios/mod.rs::generate_default_safety` | `min_distance` block below, `same_lane`-gated `\|dx\|`, non-strict boundary | **agrees** — same guard predicate ([`encode_same_lane_constraint`](crate::solver::encoder_utils::encode_same_lane_constraint)/[`same_lane_f64`]), same boundary |
+    /// | **`Ttcgt`** | `scenarios/mod.rs::generate_default_safety` | `min_ttc` block below, `same_lane` + closing-speed gated, same `TTC_CLOSING_SPEED_EPSILON` | **agrees** |
+    /// | **`RectangularDistanceGT`** (`min_lateral_distance`) | `scenarios/mod.rs::push_lateral_distance_bound`, every pair of every scenario type, all three modes | `min_lateral_distance` block, **guarded**: `\|dy\| >= d` is required only where `\|dx\| < W`, `W = ` [`lateral_relevance_window`] | **agrees** — same window function, same non-strict boundary. Any pair that is ever in one lane (a cut-in, an overtake, a crossing pedestrian) breaks the unguarded reading, so the guard is the property, not a relaxation of it |
+    /// | **`VelocityLT`** (`max_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all actors, unguarded | per-actor `\|s_dot\|` check | measured (a test-only re-derivation also exists in `tests/common/invariants.rs`) |
+    /// | **`VelocityGT`** (`min_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all actors, unguarded | per-actor `\|s_dot\|` check | measured. No corpus example sets it; covered by a constructed test below |
     /// | **`RelativeVelocityGT`** (`max_relative_velocity`) | `scenarios/mod.rs::push_speed_bounds`, all pairs, no lane guard, negated polarity; `false` on a pair with no shared frame | per-pair `\|s_dot1-s_dot2\|` check, on a pair with a shared frame only | measured — `unsafe_following.yaml` is an adversarial corpus example built to violate exactly this field. A `Crossing` pair gets no check: the encoder does not bound it, and `crossing_conflict` rejects the key |
-    /// | **`RectangularDistanceGT`** (pedestrian `min_distance`) | `pedestrian_crossing.rs:75`, `Enforce` only | box check for pairs containing a pedestrian, rather than the generic `same_lane`-gated `\|dx\|` — a pedestrian's lane is pinned to 0 (`pedestrian_crossing.rs:232`) and so is the ego's, making `same_lane` structurally true. The scalar `min_distance` of the pair is the clearance of the bodies, not the box | **measured differently from the generic pair check** — see doc note on the pedestrian branch below |
-    /// | **`PedestrianTTCGT`** (pedestrian `min_ttc`) | `pedestrian_crossing.rs:128`, `Enforce` only | guarded ego-behind/on-road TTC check, mirroring the encoder's own guard. The scalar `min_ttc` of the pair is this TTC | **measured differently**, same root cause as the row above |
+    /// | **`RectangularDistanceGT`** (pedestrian `min_distance`) | `pedestrian_crossing.rs::generate_safety`, `Enforce` only | box check for pairs containing a pedestrian, rather than the generic `same_lane`-gated `\|dx\|` — a pedestrian's lane is pinned to 0 (`pedestrian_crossing.rs::add_z3_constraints`) and so is the ego's, making `same_lane` structurally true. The scalar `min_distance` of the pair is the clearance of the bodies, not the box | **measured differently from the generic pair check** — see doc note on the pedestrian branch below |
+    /// | **`PedestrianTTCGT`** (pedestrian `min_ttc`) | `pedestrian_crossing.rs::generate_safety`, `Enforce` only | guarded ego-behind/on-road TTC check, mirroring the encoder's own guard. The scalar `min_ttc` of the pair is this TTC | **measured differently**, same root cause as the row above |
     ///
     /// `Distance2DGT`, `ManhattanDistanceGT`, `OnLeftOf`, and `OnRightOf` have no
     /// non-test caller in `src/scenarios/` and no validator check, so they are
@@ -136,7 +136,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// whose paths have a shared frame (`PairRelation::has_shared_frame`), which is each pair
     /// on the straight road. A pair whose paths cross (`Crossing`, the T-junction) has no gap
     /// and no TTC. It gets an entry in `validation.pet` instead, with the PET of
-    /// [`pet_steps_f64`] in whole steps (D4 a), and a `Pet` violation if the PET is below
+    /// [`pet_steps_f64`] in whole steps, and a `Pet` violation if the PET is below
     /// `pet.min`. This is the `f64` form of the formula that `crossing_conflict` asserts for
     /// `constraint_modes.pet`. A pair whose paths do not meet gets no pair check.
     ///
@@ -233,7 +233,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     .road_graph()
                     .relation(self.actor_path(id1), self.actor_path(id2));
                 // A pair whose paths merge has a PET on the overlap before the merge point,
-                // and a gap and a TTC on the frame of the merge after it (D22 (A)).
+                // and a gap and a TTC on the frame of the merge after it.
                 if let Some(merge @ PairRelation::Merge { .. }) = relation {
                     if let Some((zone_a, zone_b)) = self
                         .road_graph()
@@ -473,7 +473,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                     // which a pair shares a lane far apart (the end of a
                     // cut-in, the start of an overtake, a pedestrian on the
                     // far side of the crossing) as a breach of a constraint
-                    // the solver was never asked to satisfy. (Before SW-31 it
+                    // the solver was never asked to satisfy. (Before, the validator did not check it, it
                     // was not checked at all, so `multi_lane_safety` could
                     // report `all_constraints_satisfied: true` with 0.000 m of
                     // lateral separation.)
@@ -592,7 +592,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 }
 
                 // `speed_limits` (`GenericEncoder::encode_speed_limits`,
-                // `src/solver/encoder.rs:392`): the encoder asserts `min <= s_dot <= max`
+                // `src/solver/encoder.rs`): the encoder asserts `min <= s_dot <= max`
                 // at every step with non-strict bounds, for an actor that is not a
                 // pedestrian. A `Value` has `min() == max()`. The boundary is the same
                 // `METRIC_TOL` as above.
@@ -683,7 +683,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// `zones` are the zones of the two paths, from `LaneGraph::conflict_zones`. The PET is
     /// [`pet_steps_f64`]. The actor that is in its zone first is the one with the lower first
     /// step in its zone. The PET violates `pet.min` if the spec has a `pet` key and the PET
-    /// is below `pet.min` in whole steps (D4 a). The time of the violation is the first step
+    /// is below `pet.min` in whole steps. The time of the violation is the first step
     /// of the second actor in its zone. A pair with an actor that is never in its zone has no
     /// PET and no violation.
     fn pair_pet(
@@ -925,7 +925,7 @@ fn body_clearance(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> f64 {
     clearance
 }
 
-/// The distance and the TTC of a pair whose paths merge, at one time step (D22 (A)).
+/// The distance and the TTC of a pair whose paths merge, at one time step.
 ///
 /// The pair has a shared frame only when both actors are at or past their merge points, as
 /// in `PairFrame::Merge`. Then the values are on one frame ([`on_one_frame_f64`]): the
@@ -1009,7 +1009,7 @@ fn gap_violations(
 // as producing scenarios that "spread across the feasible region", but nothing
 // measured that claim: the one test that looked like it did
 // (`tests/integration_test.rs`, before this metric existed) asserted two exported XOSC strings were
-// `!=`, which can never fail — every `Scenario` embeds a fresh random UUID
+// `!=`, which could never fail — every `Scenario` embedded a random UUID then
 // (`Scenario::new`) regardless of whether the underlying trajectories differ at all.
 //
 // This is the ruler, not the fix: it reports how diverse a batch actually is, at

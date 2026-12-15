@@ -338,8 +338,8 @@ mod tests {
         }
     }
 
-    /// On the straight road the map is the identity, bit for bit: the extraction of SWJ-24 and
-    /// SWJ-25 writes these values, and the equal-output check compares them exactly.
+    /// On the straight road the map is the identity, bit for bit: the extraction
+    /// of the path values writes these values, and the equal-output check compares them exactly.
     #[test]
     fn path_to_world_on_the_straight_road_gives_the_path_values_unchanged() {
         let road = StraightRoadSpec {

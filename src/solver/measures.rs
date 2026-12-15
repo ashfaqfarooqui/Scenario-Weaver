@@ -14,7 +14,8 @@
 //! The validator reads the `f64` forms through
 //! `crate::scenario::metrics::pair_step_metrics` and `compute_validation_metrics`.
 //!
-//! Each Z3 form gives the same Z3 term as the code it replaced, built in the same order.
+//! Each Z3 form except `same_lane_closing_speed` gives the same Z3 term as the code it
+//! replaced, built in the same order.
 //! Do not change a formula or the strictness of a comparison here without the equal-output
 //! check: the two sides must agree at the boundary
 //! (`test_measured_propositions_agree_with_validator_at_the_boundary`).
@@ -428,7 +429,7 @@ pub(crate) fn ttc_f64(s_a: f64, s_dot_a: f64, s_b: f64, s_dot_b: f64) -> Option<
 pub(crate) struct PetSteps {
     /// Each actor of the pair is in its zone at one step or more.
     pub(crate) guard: Bool,
-    /// The PET in whole steps of `time_step` (D4 a). See [`pet_steps_f64`].
+    /// The PET in whole steps of `time_step`. See [`pet_steps_f64`].
     pub(crate) steps: Real,
 }
 
@@ -438,7 +439,7 @@ pub(crate) struct PetSteps {
 ///
 /// The zone test is the one of the named `InLane` atom (`src/ltl/encode.rs`): `lo <= s <=
 /// hi`, closed, with the zone of each path from `LaneGraph::conflict_zones`: the zones of a
-/// `Crossing` pair, or the overlap before the merge point of a `Merge` pair (D22 (A)). The value is the
+/// `Crossing` pair, or the overlap before the merge point of a `Merge` pair. The value is the
 /// formula of [`pet_steps_f64`]. The first and the last step of each actor in its zone are
 /// `ite` chains over constant step numbers, thus the term is linear (QF_LRA). It does not
 /// need `s` to increase.
@@ -496,7 +497,7 @@ pub(crate) fn pet_steps(
     })
 }
 
-/// The `f64` form of the PET of a pair whose paths cross or merge, in whole steps (D4 a).
+/// The `f64` form of the PET of a pair whose paths cross or merge, in whole steps.
 ///
 /// `s_a` and `s_b` give `s` of each actor at each step. `zone_a` and `zone_b` are the zones
 /// of the two paths. An actor is in its zone at a step if `zone.lo <= s <= zone.hi`. Let

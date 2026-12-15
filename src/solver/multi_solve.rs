@@ -448,7 +448,7 @@ fn solve_one_optimized(
 
                 let mut scenario = encoder.extract_scenario(&model)?;
                 scenario.optimization = Some(OptimizationInfo {
-                    target: format!("{:?}", dsl_target),
+                    target: dsl_target.yaml_name().to_string(),
                     optimal_value: opt_val,
                     actors: spec
                         .optimize

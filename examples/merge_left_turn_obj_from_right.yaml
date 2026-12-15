@@ -1,7 +1,7 @@
 # ─── Scenario: Merge Conflict at a T-junction, ego turns left, NPC from the right ───
 #
 # CRUISE row: left_turn_with_obj_from_right_passing_straight
-# (class merging_following_conflict, D19 (a)).
+# (class merging_following_conflict).
 # The NPC passes the merge point first (behavior.first). The ego enters the
 # overlap before the merge point a PET later and then follows the NPC
 # (behavior.second).

@@ -303,7 +303,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
 
         // Heading angle at t=0 (zero = aligned with the path)
         // θ is the heading relative to the path tangent, not the absolute heading. The path
-        // points in the direction of travel (D8 (c)), thus θ stays near zero and the
+        // points in the direction of travel, thus θ stays near zero and the
         // small-angle approximation remains valid.
         let theta_var = &self.heading_theta[actor_id][0];
         let theta_val = Real::from_rational(0, 1);
@@ -648,7 +648,7 @@ impl<B: Z3Backend> BicycleEncoder<B> {
     ///
     /// When the actor sets `speed_limits: [min, max]`, the span is also clipped to
     /// that range, because `GenericEncoder::encode_speed_limits` holds the speed in it
-    /// at every step (D6).
+    /// at every step.
     fn reachable_speed_span(&self, actor: &ActorSpec) -> (f64, f64) {
         let t_end = self.horizon as f64 * self.spec.time_step;
         let mut lo = (actor.initial_speed.min() + actor.acceleration.min() * t_end).max(0.0);
@@ -1069,7 +1069,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
                 // which is the same constraint given the speed update asserted
                 // below and keeps s coupled only to the speed chain (see the
                 // matching comment in cartesian.rs). Still QF_LRA. The path
-                // points in the direction of travel (D8 (c)), thus `s` grows.
+                // points in the direction of travel, thus `s` grows.
                 let px_step = (v_t + v_t1) * &half_dt;
                 let px_next = px_t + &px_step;
                 self.backend.assert(&px_t1.eq(&px_next));
@@ -1309,7 +1309,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
 
         // `speed_v` is the speed along the path, and `accelerations` is its rate of change
         // (`v[t+1] = v[t] + a[t]*dt`, asserted in `encode_kinematics`). The path points in
-        // the direction of travel (D8 (c)), thus `v` and `a` are `s_dot` and `s_ddot`.
+        // the direction of travel, thus `v` and `a` are `s_dot` and `s_ddot`.
 
         // Extract trajectory at each time step
         for t in 0..=self.horizon {
@@ -1397,8 +1397,8 @@ impl<B: Z3Backend> CoordinateEncoder<B> for BicycleEncoder<B> {
     }
 
     fn get_s_dot(&self, actor_id: &str, time: usize) -> &Real {
-        // `speed_v` is the speed along the path. The path points in the direction of travel
-        // (D8 (c)), thus the speed is `s_dot`. For a pedestrian `speed_v` is its `s_dot`
+        // `speed_v` is the speed along the path. The path points in the direction of travel,
+        // thus the speed is `s_dot`. For a pedestrian `speed_v` is its `s_dot`
         // (`encode_pedestrian_initial_state`).
         &self.speed_v[actor_id][time]
     }
@@ -1924,7 +1924,7 @@ mod tests {
         }
     }
 
-    /// `speed_limits` holds at every step, so the reachable span is clipped to it (D6).
+    /// `speed_limits` holds at every step, so the reachable span is clipped to it.
     /// The npc starts in `[10, 20]` m/s with acceleration `[-8, 3]` m/s² over 10 s,
     /// so without limits the span is `[max(10 - 80, 0), 20 + 30]` = `[0, 50]`.
     #[test]

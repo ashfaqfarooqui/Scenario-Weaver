@@ -2,7 +2,7 @@
 //!
 //! The YAML gives the path of each actor with the actor key `path:`. The two paths must have
 //! the relation `Crossing`: no shared frame, and one conflict zone on each path. The YAML also
-//! names the two roles at the top level (D20 (a)): `behavior.first` passes its zone first, and
+//! names the two roles at the top level: `behavior.first` passes its zone first, and
 //! `behavior.second` enters its zone a post-encroachment time (PET) later. The CRUISE base
 //! scenarios are the intersection conflicts of two paths that cross, for example
 //! `left_turn_with_obj_from_left_passing_straight_intersecting`.

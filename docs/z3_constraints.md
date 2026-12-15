@@ -191,7 +191,7 @@ from the same method:
 | `s_dot[0]` | from `actor.initial_speed`, a magnitude along the path (LRA) | `= 0` (a crossing pedestrian has no along-road velocity) |
 | `d_dot[0]` | `= 0` (not changing lanes at t=0) | the `actor.initial_speed` range, signed by `behavior.direction` and capped by the walk/run speed (LRA) |
 | `s_ddot[0]` | fixed or ranged from `actor.acceleration` (LRA) | ranged from `actor.acceleration`, clamped to `±rules.pedestrian_acceleration` (1.0 m/s² by default) |
-| `d_ddot[0]` | `= 0` | no initial-state constraint. The per-step bound still applies at `t=0`. The bound is the `actor.acceleration` range, clamped to `±rules.pedestrian_acceleration` (1.0 m/s² by default, `src/dsl/types.rs:42`). Source: `pedestrian_accel_range` (`src/solver/encoders/pedestrian.rs:43`), used for `d_ddot` at `:234-235` |
+| `d_ddot[0]` | `= 0` | no initial-state constraint. The per-step bound still applies at `t=0`. The bound is the `actor.acceleration` range, clamped to `±rules.pedestrian_acceleration` (1.0 m/s² by default, `RulesSpec::pedestrian_acceleration`). Source: `pedestrian_accel_range` (`src/solver/encoders/pedestrian.rs`), used for `d_ddot` in `encode_pedestrian_bounds_step` |
 | `d[0]` | via `encode_lane_position_coupling_at_time(0)`: `d[0] = to_real(lane[0])·lw + lw/2` (mixed LIA+LRA) | `road_width + rules.sidewalk_width/2` for a `left_to_right` crossing, `-rules.sidewalk_width/2` for `right_to_left`, a constant (LRA) |
 
 For a pedestrian, `initial_speed` is the crossing speed. It goes on `d_dot`,
@@ -900,7 +900,7 @@ from the bicycle state:
 | `position.x`, `position.y` | `s[t]`, `d[t]`, read directly |
 | `velocity.vx` | `v[t]` along the path, mapped to the world by `path_to_world`: `vx = v[t]` on `road_fwd` and `vx = −v[t]` on `road_bwd` |
 | `velocity.vy` | `v̄ * theta[t]`, where `v̄` is the reference speed `reference_speed_at()` recovers for that step (§4.3.4); falls back to the raw `v[t]` where the heading is pinned to zero and no bucket was asserted, which gives the same answer either way since `theta = 0` there |
-| `acceleration.ax` | `a[t]` along the path, mapped to the world by `path_to_world`. The band `acceleration` bounds `a[t]` itself (D16), so braking is negative for each vehicle |
+| `acceleration.ax` | `a[t]` along the path, mapped to the world by `path_to_world`. The band `acceleration` bounds `a[t]` itself, so braking is negative for each vehicle |
 | `acceleration.ay` | `d_ddot[t]`, read directly, a real solver variable and not a hard-coded zero |
 | `theta[t]` | extracted internally, not part of the exported `State` |
 

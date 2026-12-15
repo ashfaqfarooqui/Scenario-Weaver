@@ -74,8 +74,7 @@ use std::fmt;
 // diagonal. Shrinking the constant fixed the diagonal by breaking every other
 // direction: a pedestrian crossing perpendicular to the road, which is the
 // dominant case in this corpus, was capped at 1.41 m/s instead of 2.0. The
-// compensation also never reached `PEDESTRIAN_WALK_MIN_SPEED`, so the
-// min/max ratio moved as well.
+// compensation also changed the ratio of the minimum to the maximum.
 //
 // The bound is now an *octagon* (`encoders::pedestrian::encode_pedestrian_bounds_step`):
 // `|vx| <= v`, `|vy| <= v` and `|vx| + |vy| <= sqrt(2)*v`. Still linear — eight
@@ -88,20 +87,11 @@ use std::fmt;
 /// Maximum walking speed for pedestrians (m/s) - normal walk
 pub const PEDESTRIAN_WALK_MAX_SPEED: f64 = 2.0;
 
-/// Minimum walking speed for pedestrians (m/s)
-pub const PEDESTRIAN_WALK_MIN_SPEED: f64 = 0.5;
-
 /// Maximum running speed for pedestrians (m/s)
 pub const PEDESTRIAN_RUN_MAX_SPEED: f64 = 5.0;
 
-/// Minimum running speed for pedestrians (m/s)
-pub const PEDESTRIAN_RUN_MIN_SPEED: f64 = 2.0;
-
 /// Maximum acceleration for pedestrians (m/s²)
 pub const PEDESTRIAN_MAX_ACCELERATION: f64 = 1.0;
-
-/// Maximum deceleration for pedestrians (m/s²) - negative value
-pub const PEDESTRIAN_MAX_DECELERATION: f64 = -1.0;
 
 // Scenario envelope bounds
 //
@@ -298,9 +288,24 @@ pub enum OptimizationTarget {
     /// smallest time margin at the conflict zone.
     ///
     /// Only `optimize: { minimize: pet, actors: [a, b] }` selects it. The key
-    /// `optimization_target` does not accept it (D21).
+    /// `optimization_target` does not accept it.
     #[serde(skip_deserializing)]
     MinimizePet,
+}
+
+impl OptimizationTarget {
+    /// The name of the target in the YAML key `optimization_target` (`snake_case`). The JSON
+    /// field `optimization.target` holds this name.
+    pub(crate) fn yaml_name(self) -> &'static str {
+        match self {
+            OptimizationTarget::None => "none",
+            OptimizationTarget::MinimizeTtc => "minimize_ttc",
+            OptimizationTarget::MinimizeDistance => "minimize_distance",
+            OptimizationTarget::MaximizeSeverity => "maximize_severity",
+            OptimizationTarget::MaximizeTtc => "maximize_ttc",
+            OptimizationTarget::MinimizePet => "minimize_pet",
+        }
+    }
 }
 
 /// A measure that the `optimize:` key of a spec can name.
@@ -315,7 +320,8 @@ pub enum OptimizeMeasure {
     Gap,
     /// The same-lane time-to-collision of the pair (s), over the TTC ladder.
     Ttc,
-    /// The same-lane relative speed `|v_a - v_b|` of the pair (m/s).
+    /// The same-lane closing speed of the pair (m/s): the speed at which the two actors approach
+    /// each other. The objective maximizes it.
     RelativeSpeed,
     /// The post-encroachment time of a pair whose paths cross (s), in whole steps of
     /// `time_step`.
@@ -831,7 +837,7 @@ impl<'de> Deserialize<'de> for ConstraintModes {
                 let raw = DetailedConstraintModesRaw::deserialize(
                     de::value::MapAccessDeserializer::new(map),
                 )?;
-                // SWT-25 (D5 = report-only): no scenario type lowers a mode on
+                // Report-only key: no scenario type lowers a mode on
                 // this field, so `max_acceleration: enforce` used to give a
                 // model that broke the bound. Reject the key instead.
                 if raw.max_acceleration.is_some() {
@@ -1040,7 +1046,8 @@ pub enum ScenarioType {
     /// `behavior.passed` name the two roles. The other actors are traffic.
     Pass,
     /// The ego follows or approaches an object ahead in its lane, and no actor changes lane.
-    /// The object drives on the path of the ego or on the opposite path. The speed ranges
+    /// The object drives on the path of the ego. An object on the opposite path is an error: use `pass`
+    /// with `behavior.oncoming`. The speed ranges
     /// and the modes of `min_ttc` and `min_distance` give follow, approach or a static object.
     Longitudinal,
     /// Pedestrian crosses the road while ego approaches.
@@ -1052,7 +1059,7 @@ pub enum ScenarioType {
     /// The paths of two actors merge (relation `Merge`). `behavior.first` passes the merge
     /// point first, and `behavior.second` enters the overlap before the point a PET later.
     /// After the point, the two actors keep `min_distance`, and `min_ttc` if the YAML gives
-    /// it (D22 (A)). The `path:` key of each actor gives its path.
+    /// it. The `path:` key of each actor gives its path.
     MergeConflict,
 }
 
@@ -1166,7 +1173,7 @@ impl RoadSpec {
     }
 }
 
-/// A T-junction preset (D1 a1): a main road from south to north and a stem from the west.
+/// A T-junction preset: a main road from south to north and a stem from the west.
 /// Each arm has one lane in each direction, with right-hand traffic.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -1261,7 +1268,7 @@ impl ScenarioBehavior {
 ///
 /// The PET is the time from the step at which the first actor is out of its conflict zone
 /// to the step at which the second actor is in its conflict zone. The solver counts it in
-/// whole time steps (D4).
+/// whole time steps.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PetSpec {
@@ -1558,7 +1565,7 @@ pub struct ActorSpec {
     pub initial_speed: ValueOrRange,
     /// Bounds of the acceleration (m/s²) at each step. For a vehicle, the bounds apply to
     /// the longitudinal acceleration. For a pedestrian, they apply to both axes, clamped
-    /// to [`PEDESTRIAN_MAX_DECELERATION`] and [`PEDESTRIAN_MAX_ACCELERATION`].
+    /// to `rules.pedestrian_acceleration`.
     pub acceleration: ValueOrRange,
     /// Optional bounds of the speed (m/s) at every step, from `t = 0` to the horizon.
     /// The speed is along the path, so it is a magnitude. The YAML value
@@ -1766,10 +1773,10 @@ pub struct ScenarioSpec {
     /// Constraint enforcement modes (optional, defaults to enforce_all)
     #[serde(default)]
     pub constraint_modes: ConstraintModes,
-    /// Optional global maximum acceleration constraint (m/s²)
+    /// Optional global maximum acceleration (m/s²). The validator reports it. It is not a constraint.
     #[serde(default)]
     pub max_acceleration: Option<f64>,
-    /// Optional global maximum deceleration constraint (m/s², should be negative)
+    /// Optional global maximum deceleration (m/s², negative). The validator reports it. It is not a constraint.
     #[serde(default)]
     pub max_deceleration: Option<f64>,
     /// Optimization target (optional, defaults to None for backward compatibility)
@@ -2395,7 +2402,7 @@ impl ScenarioSpec {
         Ok(())
     }
 
-    /// Check the relation of the paths of each pair that the optimizer reads (D21). `pet`
+    /// Check the relation of the paths of each pair that the optimizer reads. `pet`
     /// needs a pair whose paths cross or merge. `gap`, `ttc` and `relative_speed` do not
     /// accept a pair whose paths cross or split: it has no shared frame. A pair with an actor that has no path is skipped;
     /// [`OptimizeSpec::validate`] reports an unknown actor.
@@ -2415,7 +2422,7 @@ impl ScenarioSpec {
                 continue;
             };
             let crossing = matches!(relation, crate::road::PairRelation::Crossing { .. });
-            // A `Merge` pair has a PET on the overlap before the merge point (D22 (A)).
+            // A `Merge` pair has a PET on the overlap before the merge point.
             let merge = matches!(relation, crate::road::PairRelation::Merge { .. });
             if measure.needs_crossing() && !(crossing || merge) {
                 return Err(format!(
@@ -2432,7 +2439,7 @@ impl ScenarioSpec {
                     measure.name()
                 ));
             }
-            // A `Split` pair has no pair frame yet (D23 (b)): `ltl::pairs` rejects it later.
+            // A `Split` pair has no pair frame yet: `ltl::pairs` rejects it later.
             if !measure.needs_crossing()
                 && matches!(relation, crate::road::PairRelation::Split { .. })
             {
@@ -2448,7 +2455,7 @@ impl ScenarioSpec {
     }
 
     /// Reject an actor whose lowest start position is past the end of its path. The solver
-    /// bounds `s[horizon]` by the length of the path (SWP-38), thus such a start has no
+    /// bounds `s[horizon]` by the length of the path, thus such a start has no
     /// solution. The road length comes from the rules, so this runs after `rules.validate`.
     fn check_starts_within_paths(&self) -> Result<(), String> {
         let graph = crate::road::lane_graph(self).map_err(|e| format!("road: {e}"))?;
@@ -3130,7 +3137,7 @@ mod tests {
         );
     }
 
-    /// The actor key `speed_limits` parses in both shapes of D3: one number `v` means
+    /// The actor key `speed_limits` parses in both shapes: one number `v` means
     /// `[v, v]`, and a pair is `[min, max]`. Each form is valid when it holds the
     /// `initial_speed` range of the actor.
     #[test]
@@ -3215,8 +3222,8 @@ mod tests {
     /// A non-positive lane-change duration is an error.
     ///
     /// `duration: 0` gave `duration_steps = 0`, so `start_step >= end_step`
-    /// and `encode_smooth_lane_transition` returned early at
-    /// `cartesian.rs:208` — again silently discarding the change. Only
+    /// and `encode_smooth_lane_transition` returned early,
+    /// again silently discarding the change. Only
     /// `min > max` was ever checked.
     #[test]
     fn test_validate_rejects_zero_lane_change_duration() {
@@ -3345,7 +3352,7 @@ actors:
                 ],
             ),
             (
-                "legacy key on a Crossing pair (D21 b)",
+                "legacy key on a Crossing pair",
                 JUNCTION,
                 "optimization_target: minimize_ttc",
                 &[
@@ -3354,7 +3361,7 @@ actors:
                 ],
             ),
             (
-                "minimize_pet in the legacy key (D21 a)",
+                "minimize_pet in the legacy key",
                 straight,
                 "optimization_target: minimize_pet",
                 &["unknown variant `minimize_pet`"],
@@ -3416,7 +3423,7 @@ actors:
         );
     }
 
-    /// The top-level `lane_width` was removed (D10). A file that still sets it
+    /// The top-level `lane_width` was removed. A file that still sets it
     /// gets an error that names the replacement, not a silent ignore. The same
     /// key inside an actor is an ordinary unknown field and keeps serde's error.
     #[test]
@@ -3444,7 +3451,7 @@ actors:
         }
     }
 
-    /// SWS-01: the actor key `speed` was renamed to `initial_speed`. A file that still
+    /// The actor key `speed` was renamed to `initial_speed`. A file that still
     /// sets `speed` in an actor gets an error that names the replacement. The same key in
     /// another mapping is an ordinary unknown field and keeps serde's error.
     #[test]
@@ -3478,7 +3485,7 @@ actors:
         }
     }
 
-    /// SWP-05: the actor key `direction` was removed: the path of the actor gives the
+    /// The actor key `direction` was removed: the path of the actor gives the
     /// direction of travel. A file that still sets `direction` in an actor gets an error that
     /// names `path`. The same key in another mapping is an ordinary unknown field and keeps
     /// serde's error.
@@ -3513,7 +3520,7 @@ actors:
         }
     }
 
-    /// SWP-05: a `path:` key that agrees with the start lane is accepted, on a forward and on
+    /// A `path:` key that agrees with the start lane is accepted, on a forward and on
     /// a backward lane. The rejection rows are in
     /// `test_validate_rejects_each_broken_spec_with_its_own_message`.
     #[test]
@@ -4496,7 +4503,7 @@ num_scenarios: 1
     ///   successfully — untagged + `#[serde(default)]` on every field meant
     ///   *any* mapping matched, and the misspelled key's real target silently
     ///   kept its default mode.
-    /// - `max_acceleration` (SWT-25, D5 = report-only): no scenario type
+    /// - `max_acceleration` (report-only): no scenario type
     ///   lowers it, so `max_acceleration: enforce` gave a model that broke the
     ///   bound. The mode was a promise the solver did not keep.
     #[test]

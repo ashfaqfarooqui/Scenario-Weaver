@@ -205,7 +205,7 @@ pub struct Acceleration {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct OptimizationInfo {
-    /// Optimization target that was used
+    /// Optimization target that was used, in the YAML spelling (`minimize_ttc`).
     pub target: String,
 
     /// Optimal value found by Z3 Optimize (e.g., minimum distance in meters)
@@ -278,7 +278,7 @@ pub struct ValidationInfo {
 /// The post-encroachment time (PET) of one pair of actors whose paths cross.
 ///
 /// Each path has one conflict zone, an `s` interval. An actor is in its zone at a step if
-/// `lo <= s <= hi`. The PET is a whole number of steps of `time_step` (D4 a): the first step
+/// `lo <= s <= hi`. The PET is a whole number of steps of `time_step`: the first step
 /// of the second actor in its zone minus the first step of the first actor out of its zone.
 /// A negative value means that the two actors are in their zones at the same step.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -403,7 +403,7 @@ impl Scenario {
 /// This is the map of the extraction (`path_to_world` in the crate): the reference point at
 /// `s` plus `d` along the normal, and the velocity and the acceleration with the curvature
 /// terms. On the straight road the map is the identity.
-// Not API (D7): `pub` and hidden only for `tests/common/invariants.rs` (`PathFrame`). The
+// Not API: `pub` and hidden only for `tests/common/invariants.rs` (`PathFrame`). The
 // function exists only for the unit tests and the feature `test-support`.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

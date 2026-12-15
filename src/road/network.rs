@@ -12,7 +12,7 @@ pub(crate) enum RoadNetwork {
     /// The straight road of the YAML. It compiles to one path.
     Straight(StraightRoadSpec),
     /// Lanes made of lines and arcs, and the paths across them. The YAML gives this form only
-    /// as the `t_junction` preset (D1 a1), which [`RoadNetwork::t_junction`] builds.
+    /// as the `t_junction` preset, which [`RoadNetwork::t_junction`] builds.
     Lanes(LaneNetwork),
 }
 

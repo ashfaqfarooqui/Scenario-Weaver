@@ -149,15 +149,15 @@ const REMOVED_ACTOR_SPEED: &str = "speed was renamed; use initial_speed";
 const REMOVED_ACTOR_DIRECTION: &str = "the path of the actor gives the direction of travel; \
      remove `direction`, or set `path:`";
 
-/// The scenario types that `enter_lead` replaced (D12 (a)). The direction of the lane changes
+/// The scenario types that `enter_lead` replaced. The direction of the lane changes
 /// of the NPC gives the side.
 const REMOVED_CUT_IN_TYPES: [&str; 2] = ["cut_in_left", "cut_in_right"];
 
-/// The scenario types that `pass` replaced (D12 (a)). `behavior.passer` and `behavior.passed`
+/// The scenario types that `pass` replaced. `behavior.passer` and `behavior.passed`
 /// name the two roles.
 const REMOVED_PASS_TYPES: [&str; 2] = ["overtake_left", "head_on"];
 
-/// The scenario type that `crossing_conflict` replaced (D12 (a)). The `path:` key of each actor
+/// The scenario type that `crossing_conflict` replaced. The `path:` key of each actor
 /// gives its path, and `behavior.first` and `behavior.second` name the two roles.
 const REMOVED_CROSSING_TYPE: &str = "turn_across_path";
 
@@ -655,7 +655,7 @@ num_scenarios: 1
         );
     }
 
-    /// The removed scenario types give an error that names the replacement (D12 (a)), on the
+    /// The removed scenario types give an error that names the replacement, on the
     /// text path and on the path with `imports:`.
     #[test]
     fn test_removed_scenario_type_names_the_replacement() {

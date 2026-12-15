@@ -76,7 +76,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         // The `direction` names the sides as the ego sees them, and the pedestrian crosses the
         // cross-section of `road_fwd` (`start_lane_path`). Thus the ego must drive on
         // `road_fwd`. On `road_bwd` the left of the ego is `-y`, and each side word would name
-        // the wrong kerb (D1 (a)).
+        // the wrong kerb.
         let ego_path = self.actor_paths(spec).remove(&ego.id);
         if ego_path.as_deref() == Some(crate::road::STRAIGHT_BWD) {
             return Err(ScenarioGenError::InvalidSpec(format!(
@@ -139,10 +139,10 @@ impl ScenarioModel for PedestrianCrossingModel {
         //
         // This override replaces `generate_default_safety` wholesale, so it
         // must call the helper, or an `enforce`d `min_lateral_distance` would
-        // change nothing (SW-32). The guard is what makes the field
+        // change nothing. The guard is what makes the field
         // satisfiable here at all: a crossing pedestrian passes through
         // `py_ego`, so an unguarded `|dy| >= d` held only as an artifact of
-        // the sampling rate (SW-51).
+        // the sampling rate.
         //
         // The two boxes over this pair are independent: the `min_distance`
         // box above is short (`threshold_x = md / 2`), this one is long
@@ -176,7 +176,7 @@ impl ScenarioModel for PedestrianCrossingModel {
         );
 
         // The speed bounds have no pedestrian reading of their own, so they are
-        // lowered as for every other scenario type (SWT-26).
+        // lowered as for every other scenario type.
         super::push_speed_bounds(spec, &mut constraints);
 
         // The crossing must be a *conflict*, or the bound above constrains

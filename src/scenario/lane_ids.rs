@@ -26,10 +26,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::dsl::types::{RoadSpec, StraightRoadSpec, TJunctionSpec};
+use crate::dsl::types::{StraightRoadSpec, TJunctionSpec};
 use crate::road::{compile, LaneDef, LaneGraph, LaneId, RoadError, RoadNetwork, Segment};
-use crate::scenario::model::Scenario;
-use crate::scenario::xodr_exporter::compute_road_geometry;
 
 /// The OpenDRIVE road id of the straight road. The XODR of a straight road has
 /// exactly one `<road>` (`xodr_exporter::export_to_xodr` pushes a single
@@ -97,59 +95,6 @@ pub(crate) struct XodrLanePosition {
     pub s: f64,
 }
 
-/// The map from a lane of the lane graph to the lanes of the XODR, for each road form.
-#[derive(Debug)]
-pub(crate) enum XodrMap {
-    /// The straight road: one XODR road, [`XODR_ROAD_ID`], that starts at `start_x`.
-    Straight {
-        road: StraightRoadSpec,
-        start_x: f64,
-    },
-    /// The T-junction: the roads of [`JunctionLayout`].
-    Junction(JunctionLayout),
-}
-
-impl XodrMap {
-    /// The map of the road of `scenario`.
-    ///
-    /// # Errors
-    /// The [`RoadError`] of the road compiler for a junction that does not compile.
-    pub fn new(scenario: &Scenario) -> Result<Self, RoadError> {
-        match &scenario.road {
-            RoadSpec::Straight(road) => Ok(XodrMap::Straight {
-                road: road.clone(),
-                start_x: compute_road_geometry(scenario).0,
-            }),
-            RoadSpec::TJunction(junction) => {
-                Ok(XodrMap::Junction(JunctionLayout::t_junction(junction)?))
-            }
-        }
-    }
-
-    /// The XODR position of the point at `s` on lane `lane` of the lane graph. `s` is the
-    /// distance from the start of that lane.
-    ///
-    /// - Straight road: the lane `"i"` is the lane index `i`. The lane id is
-    ///   [`lane_index_to_xodr_id`] and `s` on the road is `s - start_x`, as the XOSC
-    ///   `LanePosition` gives today.
-    /// - Junction: see [`JunctionLayout::lane_position`].
-    ///
-    /// `None` for a lane id that the lane graph does not have.
-    pub fn lane_position(&self, lane: &str, s: f64) -> Option<XodrLanePosition> {
-        match self {
-            XodrMap::Straight { road, start_x } => {
-                let index = lane.parse::<usize>().ok().filter(|&i| i < road.num_lanes)?;
-                Some(XodrLanePosition {
-                    road_id: XODR_ROAD_ID.to_string(),
-                    lane_id: lane_index_to_xodr_id(road, index),
-                    s: s - start_x,
-                })
-            }
-            XodrMap::Junction(layout) => layout.lane_position(lane, s),
-        }
-    }
-}
-
 /// The end of a road at which a link attaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RoadEnd {
@@ -197,8 +142,7 @@ impl JunctionRoad {
 
 /// The roads of the T-junction XODR: `(road id, name, lane -1, lane +1, in the junction)`.
 /// The lane names are the lanes of [`RoadNetwork::t_junction`].
-/// The rows of the complete T (roads 7 to 9) are at the end, thus roads 1 to 6 keep their ids
-/// (D3 (b)).
+/// The rows of the complete T (roads 7 to 9) are at the end, thus roads 1 to 6 keep their ids.
 const T_JUNCTION_ROADS: [(&str, &str, &str, Option<&str>, bool); 9] = [
     ("1", "stem", "stem_in", Some("stem_out"), false),
     ("2", "south", "south_in", Some("south_out"), false),
@@ -533,28 +477,6 @@ mod tests {
         }
         assert_eq!(layout.lane_position("left_turn.7", 0.0), None);
         assert_eq!(layout.lane_position("no_lane", 0.0), None);
-    }
-
-    /// On the straight road, the lane `"i"` of the lane graph maps to the id of
-    /// [`lane_index_to_xodr_id`] on road [`XODR_ROAD_ID`], with `s - start_x`.
-    #[test]
-    fn test_straight_lane_positions_use_the_lane_index_ids() {
-        let map = XodrMap::Straight {
-            road: road(vec![1, 1, -1, -1]),
-            start_x: -12.5,
-        };
-        for (lane, lane_id) in [("0", -2), ("1", -1), ("2", 1), ("3", 2)] {
-            assert_eq!(
-                map.lane_position(lane, 30.0),
-                Some(XodrLanePosition {
-                    road_id: XODR_ROAD_ID.to_string(),
-                    lane_id,
-                    s: 42.5,
-                }),
-                "lane {lane}"
-            );
-        }
-        assert_eq!(map.lane_position("4", 0.0), None);
     }
 
     /// Three forward lanes then two backward: forward ids count outermost

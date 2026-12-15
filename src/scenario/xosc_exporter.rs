@@ -6,7 +6,7 @@
 use crate::dsl::types::{ActorRole, RoadSpec, StraightRoadSpec};
 use crate::error::Result;
 use crate::road::{compile, LaneGraph, RoadNetwork as LaneRoadNetwork};
-use crate::scenario::lane_ids::{lane_index_to_xodr_id, XodrMap, XODR_ROAD_ID};
+use crate::scenario::lane_ids::{lane_index_to_xodr_id, JunctionLayout, XODR_ROAD_ID};
 use crate::scenario::model::{ActorTrajectory, Scenario, State};
 use crate::scenario::visualization_common::vehicle_heading;
 use crate::scenario::xodr_exporter::compute_road_geometry;
@@ -355,7 +355,10 @@ enum RoadFrame {
         start_x: f64,
     },
     /// The T-junction: the path frame of the state and the map from its lane to the XODR.
-    Junction { map: XodrMap, graph: LaneGraph },
+    Junction {
+        layout: JunctionLayout,
+        graph: LaneGraph,
+    },
 }
 
 impl RoadFrame {
@@ -373,7 +376,7 @@ impl RoadFrame {
                 start_x: compute_road_geometry(scenario).0,
             }),
             RoadSpec::TJunction(junction) => Ok(RoadFrame::Junction {
-                map: XodrMap::new(scenario).map_err(xosc_error)?,
+                layout: JunctionLayout::t_junction(junction).map_err(xosc_error)?,
                 graph: compile(&LaneRoadNetwork::t_junction(
                     junction.lane_width,
                     junction.corner,
@@ -395,15 +398,15 @@ impl RoadFrame {
                 vehicle_heading(state),
                 *start_x,
             )),
-            RoadFrame::Junction { map, graph } => junction_lane_position(map, graph, state),
+            RoadFrame::Junction { layout, graph } => junction_lane_position(layout, graph, state),
         }
     }
 }
 
-/// The `LanePosition` of a state on a junction path (D2 b).
+/// The `LanePosition` of a state on a junction path.
 ///
 /// The state is at `(s, d)` on its path (`State.frenet`). The lane of the path at `s` gives
-/// the road and the lane id of the XODR (`XodrMap::lane_position`). The heading is the heading
+/// the road and the lane id of the XODR (`JunctionLayout::lane_position`). The heading is the heading
 /// of the path frame.
 ///
 /// The offset is along `t` of the road: ASAM OpenSCENARIO 1.3 §6.3.3 puts the `t` axis of a lane
@@ -414,7 +417,11 @@ impl RoadFrame {
 ///
 /// At the join of two lanes, the lane that ends there takes the point, except at the end of
 /// the path.
-fn junction_lane_position(map: &XodrMap, graph: &LaneGraph, state: &State) -> Result<Position> {
+fn junction_lane_position(
+    layout: &JunctionLayout,
+    graph: &LaneGraph,
+    state: &State,
+) -> Result<Position> {
     let error = |what: String| crate::error::ScenarioGenError::XoscExport(what);
     let frenet = state
         .frenet
@@ -429,7 +436,7 @@ fn junction_lane_position(map: &XodrMap, graph: &LaneGraph, state: &State) -> Re
         .find(|band| frenet.s <= band.s.hi)
         .or(path.lanes.last())
         .ok_or_else(|| error(format!("the path `{}` has no lane", frenet.path)))?;
-    let at = map
+    let at = layout
         .lane_position(&band.lane, frenet.s - band.s.lo)
         .ok_or_else(|| error(format!("the XODR has no lane `{}`", band.lane)))?;
     let centre = f64::midpoint(band.d.lo, band.d.hi);

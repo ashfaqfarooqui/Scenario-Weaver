@@ -59,7 +59,7 @@ fn test_optimized_scenario_json_carries_the_optimization_object() {
     )
     .expect("the serialized scenario should parse back as JSON");
 
-    assert_eq!(json["optimization"]["target"], "MinimizeTtc");
+    assert_eq!(json["optimization"]["target"], "minimize_ttc");
     assert_eq!(
         json["optimization"]["optimal_value"].as_f64(),
         Some(reported),
@@ -461,9 +461,15 @@ fn test_reported_optimal_value_matches_the_extracted_scenario() {
             .optimization
             .as_ref()
             .unwrap_or_else(|| panic!("{target:?} should record optimization info"));
+        let yaml_name = match target {
+            OptimizationTarget::MinimizeTtc => "minimize_ttc",
+            OptimizationTarget::MinimizeDistance => "minimize_distance",
+            OptimizationTarget::MaximizeSeverity => "maximize_severity",
+            OptimizationTarget::MaximizeTtc => "maximize_ttc",
+            other => panic!("{other:?} is not in ALL_TARGETS"),
+        };
         assert_eq!(
-            opt.target,
-            format!("{target:?}"),
+            opt.target, yaml_name,
             "the scenario must record the target that was requested"
         );
         let reported = opt
@@ -736,7 +742,7 @@ actors:
         .optimization
         .as_ref()
         .expect("`optimize:` must record optimization info");
-    assert_eq!(info.target, "MinimizePet");
+    assert_eq!(info.target, "minimize_pet");
     let reported = info
         .optimal_value
         .expect("MinimizePet must report an optimal value");

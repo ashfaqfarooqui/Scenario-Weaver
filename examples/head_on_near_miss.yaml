@@ -93,11 +93,11 @@ actors:
 
 # Lateral envelope.
 #
-# Until SW-09 `ay` was a free variable that no equation read, so this bound
+# Before the fix, `ay` was a free variable that no equation read, so this bound
 # constrained nothing and the file solved at the 2.0 m/s2 default. Now that `ay`
 # drives `vy`, the bound bites.
 #
-# SW-10 re-derived this number from scratch, as the SW-09 comment asked. The old
+# The number was re-derived from scratch later. The old
 # note guessed it was "what a 3.5 m change in 1.5-2.0 s costs" and warned the
 # figure might not survive. It does survive, but for a different reason: 3.0 is
 # not an empirical fit, it is the exact minimum the discretisation admits.

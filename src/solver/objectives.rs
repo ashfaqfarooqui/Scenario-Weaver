@@ -308,7 +308,7 @@ impl GenericEncoder<OptimizerBackend> {
 
     /// MinimizePet: find the scenario with the smallest post-encroachment time (PET).
     ///
-    /// The objective is [`pet_steps`] times `time_step`, in seconds (D4 a). Its guard is
+    /// The objective is [`pet_steps`] times `time_step`, in seconds. Its guard is
     /// asserted: each actor of the pair must be in its zone at one step or more, else the
     /// pair has no PET. A pair whose paths do not cross has no PET, and the objective is
     /// UNSAT; `ScenarioSpec::validate` rejects such a spec first.
@@ -342,7 +342,7 @@ impl GenericEncoder<OptimizerBackend> {
     /// of `ScenarioSpec::optimization_pairs`, one per (unordered pair, step, direction).
     ///
     /// This is the encoder-side twin of the TTC block in `compute_validation_metrics`: the
-    /// same "same lane" predicate ([`encode_same_lane_constraint`] — discrete lane match
+    /// same "same lane" predicate ([`encode_same_lane_constraint`](crate::solver::encoder_utils::encode_same_lane_constraint) — discrete lane match
     /// *or* lateral overlap), the same requirement that the follower be strictly behind,
     /// and the same closing-speed floor. Sharing the predicate is the whole point: testing
     /// `lane_i == lane_j` alone would score a different set of states than the validator

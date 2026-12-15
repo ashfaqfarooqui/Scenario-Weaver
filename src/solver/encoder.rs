@@ -28,7 +28,7 @@ use crate::solver::encoders::cartesian::CartesianEncoder;
 /// of this width so the two agree. 2.0 m is a conventional urban sidewalk width and
 /// comfortably covers the corpus's measured excursions (pedestrian_running/pedestrian_crossing
 /// ~2.0 m; pedestrian_wide_road ~0.44 m).
-// Not API (D7): `pub` and hidden only for the test oracle. Users:
+// Not API: `pub` and hidden only for the test oracle. Users:
 // `tests/common/invariants.rs` (`check_containment`, `check_pedestrian_crossing_liveness`)
 // and `tests/pedestrian_physics_test.rs` (`test_pedestrian_arrives_and_settles_on_the_far_kerb`,
 // `test_crossing_direction_and_walking_mode_are_honoured`).
@@ -36,7 +36,7 @@ use crate::solver::encoders::cartesian::CartesianEncoder;
 pub const SIDEWALK_WIDTH: f64 = 2.0;
 
 /// The path of each actor of `spec`, by actor id. The scenario model of the spec gives the
-/// paths (D6, `ScenarioModel::actor_paths`).
+/// paths (`ScenarioModel::actor_paths`).
 pub(crate) fn actor_paths(spec: &ScenarioSpec) -> BTreeMap<String, PathId> {
     spec.scenario_type.get_model().actor_paths(spec)
 }
@@ -218,7 +218,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// Require every vehicle to actually traverse the scenario.
     ///
     /// The coordinate encoders assert only a sign condition on the speed along the
-    /// path (`s_dot >= 0`, D8 (c)) and `min_velocity` defaults to
+    /// path (`s_dot >= 0`) and `min_velocity` defaults to
     /// `ConstraintMode::Ignore`, so without this, "everybody stops" would be a
     /// legal answer to every specification — and a very attractive one, because a
     /// pair of parked cars satisfies every distance and TTC threshold
@@ -247,7 +247,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// their speed on both axes.
     ///
     /// The base speed of both floors is `speed_limits.min()` when the actor sets
-    /// `speed_limits`, else `initial_speed.min()` (D6, variant B). The start range
+    /// `speed_limits`, else `initial_speed.min()`. The start range
     /// can be higher than the floor that the author gives. For example,
     /// `initial_speed: [8, 10]` and `speed_limits: [2, 15]` would require a mean speed
     /// and a final speed of 4 m/s, but the author permits 2 m/s. With `speed_limits`,
@@ -301,7 +301,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
             .filter(|a| a.role != ActorRole::Pedestrian)
             .filter_map(|a| {
                 // `speed_limits.min()` holds at every step, so it replaces the start
-                // range as the base speed of both floors (D6, variant B).
+                // range as the base speed of both floors.
                 let floor_speed = a
                     .speed_limits
                     .as_ref()
@@ -324,7 +324,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
                 // dynamics the user declared, so it is not asserted at all.
                 //
                 // Both coordinate systems bound the acceleration along the path of the
-                // actor, and the path points in its direction of travel (D8 (c)). Thus
+                // actor, and the path points in its direction of travel. Thus
                 // the largest acceleration along the path is `acceleration.max()`.
                 let terminal_speed_required = terminal_speed_fraction * floor_speed;
                 let terminal_speed_reachable =
@@ -382,8 +382,8 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// holds a speed and which vehicle is under test.
     ///
     /// `get_s_dot` is the speed along the path in both coordinate systems (Cartesian
-    /// `vx`, the bicycle model's `speed_v`). The path points in the direction of travel
-    /// (D8 (c)), thus the bound has no sign.
+    /// `vx`, the bicycle model's `speed_v`). The path points in the direction of travel,
+    /// thus the bound has no sign.
     ///
     /// Pedestrians are not included, and `ScenarioSpec::validate` rejects the key on
     /// one. The speed of a pedestrian is its crossing speed `vy`, and its `vx` is zero,
@@ -712,7 +712,7 @@ mod tests {
     /// `v_ego + v_npc` (they approach each other). Each encoder gives `s_dot >= 0` on the
     /// path of each actor, and the measures map the two speeds onto one frame
     /// (`PairFrame::s_dot`). Thus the two encoders must give the same closing speed. Before
-    /// D8 (c) the bicycle `get_s_dot` gave the unsigned speed on the one shared path, and
+    /// the path pointed in the direction of travel, the bicycle `get_s_dot` gave the unsigned speed on the one shared path, and
     /// the bicycle closing speed was `|v_ego - v_npc|`.
     fn oncoming_spec(coord: crate::dsl::types::CoordinateSystem) -> ScenarioSpec {
         let mut spec = two_actor_same_lane_spec();
@@ -726,8 +726,8 @@ mod tests {
     }
 
     /// The relative speed of the pair at `t = 0` on one frame
-    /// (`measures::relative_speed`, the optimizer form of the measure that the TTC and the
-    /// closing speed read), for the [`oncoming_spec`] built under `coord`.
+    /// (`measures::relative_speed`, the unsigned difference of the two speeds; the TTC reads
+    /// `DirectedConflict::closing`), for the [`oncoming_spec`] built under `coord`.
     fn oncoming_closing_speed(coord: crate::dsl::types::CoordinateSystem) -> f64 {
         let cfg = Config::new();
         let mut closing = None;
@@ -1014,7 +1014,7 @@ mod tests {
     }
 
     /// The forward-progress floor and the terminal-speed floor read `speed_limits.min()`
-    /// when the actor sets it (D6, variant B). The npc starts in `[8, 10]` m/s. Without
+    /// when the actor sets it. The npc starts in `[8, 10]` m/s. Without
     /// `speed_limits`, the floors ask for a mean of 4 m/s over 5 s (20 m) and a final
     /// speed of 4 m/s. With `speed_limits: [2, 15]`, the author permits 2 m/s at every
     /// step and the floors ask for 1 m/s, so a slow npc is SAT. Each row adds one

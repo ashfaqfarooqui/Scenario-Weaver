@@ -2,12 +2,12 @@
 //!
 //! The YAML gives the path of each actor with the actor key `path:`. The two paths must have
 //! the relation `Merge`: they share their lanes from a merge point on each path to the end.
-//! The YAML also names the two roles at the top level (D20 (a)): `behavior.first` passes the
+//! The YAML also names the two roles at the top level: `behavior.first` passes the
 //! merge point first, and `behavior.second` follows it. The CRUISE base scenarios are the
 //! merging conflicts (`merging_following_conflict`), for example
 //! `left_turn_with_obj_from_right_passing_straight`.
 //!
-//! The measure is D22 (A). It uses the present atoms only:
+//! The measure is the overlap before the merge point. It uses the present atoms only:
 //!
 //! - Before the merge point, the lane bands of the two paths overlap
 //!   (`LaneGraph::pre_merge_zones`). The overlap is one zone on each path, and each zone ends

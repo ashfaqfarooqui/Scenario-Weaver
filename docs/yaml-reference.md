@@ -253,7 +253,7 @@ validation error that names the scenario type and the road form.
 | [`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml) | `merge_conflict` | `left_turn` and `straight_nb` |
 | [`examples/merge_right_turn_obj_from_left.yaml`](../examples/merge_right_turn_obj_from_left.yaml) | `merge_conflict` | `right_turn` and `straight_sb` |
 
-The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight` (D19).
+The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight`.
 The ego turns left from the stem. It crosses the car from the left on `straight_sb`, and it
 merges with the car from the right on `straight_nb`.
 

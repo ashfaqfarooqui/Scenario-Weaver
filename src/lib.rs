@@ -212,7 +212,7 @@ pub fn generate_single_scenario_from_spec(
 /// SAT, `Ok(false)` for UNSAT.
 ///
 /// Not API. It exists only with the feature `test-support`. The hidden flag `--pin-check`
-/// of the binary uses it for the cross-check of two encoders (D11 of the paths campaign). The check pins the world position and velocity of
+/// of the binary uses it for the cross-check of two encoders. The check pins the world position and velocity of
 /// each actor at each step, with a box of 1e-6. It adds the LTL, the safety set and the
 /// constraints of the scenario type. It does not add the diversity constraints of a
 /// multi-solve or an optimizer objective.
@@ -325,7 +325,7 @@ fn generate_with_optimizer(
         let mut scenario = encoder.extract_scenario(&model)?;
 
         scenario.optimization = Some(scenario::model::OptimizationInfo {
-            target: format!("{:?}", target),
+            target: target.yaml_name().to_string(),
             optimal_value: opt_val,
             actors: optimize_actors,
         });
@@ -554,7 +554,7 @@ pub fn export_scenario_to_openlabel(scenario: &Scenario) -> Result<String> {
     scenario::export_to_openlabel(scenario)
 }
 
-/// Re-export the Resolution type for GIF export configuration
+/// The resolution presets of the GIF export.
 pub use scenario::Resolution;
 
 #[cfg(test)]

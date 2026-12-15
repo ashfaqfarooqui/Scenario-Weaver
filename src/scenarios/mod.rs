@@ -9,7 +9,7 @@ use crate::dsl::types::{ActorRole, ActorSpec, ConstraintMode, ScenarioSpec};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 
-/// The path of `actor` on the straight road when the YAML gives no `path:` (D8 (c)). A vehicle
+/// The path of `actor` on the straight road when the YAML gives no `path:`. A vehicle
 /// that starts in a backward lane gets [`crate::road::STRAIGHT_BWD`], and each other actor
 /// gets [`crate::road::STRAIGHT_FWD`]. A pedestrian crosses the road and gets `road_fwd`,
 /// because the pedestrian atoms read `d` on the cross-section of `road_fwd`.
@@ -69,12 +69,12 @@ pub trait ScenarioModel: Send + Sync {
     /// but NOT safety constraints (those are handled by generate_safety()).
     fn generate_ltl(&self, spec: &ScenarioSpec) -> Result<LTLFormula>;
 
-    /// The path of each actor in the lane graph of the road, by actor id (D6). The relation
+    /// The path of each actor in the lane graph of the road, by actor id. The relation
     /// check, the default safety set and the encoder read this map. Validation rejects a
     /// road whose lane graph does not have each of these paths.
     ///
     /// The default gives each actor the path of its `path:` key. Without the key, the path
-    /// of the direction of travel on the straight road (D8 (c)) applies, see
+    /// of the direction of travel on the straight road applies, see
     /// [`start_lane_path`]. A lane change does not change the path: an ego that overtakes in
     /// the oncoming lane stays on `road_fwd`.
     fn actor_paths(&self, spec: &ScenarioSpec) -> BTreeMap<String, crate::road::PathId> {
@@ -173,11 +173,11 @@ pub trait ScenarioModel: Send + Sync {
 /// lane. `ExitLeadModel::validate` also rejects a lane change of the ego.
 ///
 /// **A pair on opposite paths is not valid.** `EnterLeadModel::validate` and
-/// `ExitLeadModel::validate` require the relation `Parallel` (D9 (b)). An oncoming NPC that merges into the lane of the ego must
+/// `ExitLeadModel::validate` require the relation `Parallel`. An oncoming NPC that merges into the lane of the ego must
 /// cross the ego, and after that it is not ahead. Thus this conflict is UNSAT for such a pair.
 ///
 /// The two actors are on one path, and `Approaching`
-/// compares `s` in the direction of travel. The ego is the follower on each path (D8 (c)).
+/// compares `s` in the direction of travel. The ego is the follower on each path.
 fn cut_in_conflict(ego_id: &str, npc_id: &str, ego_lane: usize) -> LTLFormula {
     let both_in_lane = LTLFormula::Atom(Proposition::InLane {
         actor: npc_id.to_string(),
@@ -226,7 +226,7 @@ enum AtomPolarity {
 ///
 /// - `Enforce` is `G(safe)` for the scene, so one `G(safeᵢ)` per atom.
 /// - `Violate` is `F(¬safe)` for the scene, so one `F(∨ᵢ ¬safeᵢ)`: one actor
-///   (or pair) breaking the bound at one step is enough (SWT-26). One `F`
+///   (or pair) breaking the bound at one step is enough. One `F`
 ///   per atom would require every actor or pair to break it.
 /// - `Ignore` adds nothing.
 ///
@@ -274,7 +274,7 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
 }
 
 /// The longitudinal window inside which lateral separation between two actors
-/// is a *safety* property, in metres (D11).
+/// is a *safety* property, in metres.
 ///
 /// `min_lateral_distance` means `G( |dx| < W  =>  |dy| >= d )` for every actor
 /// pair, vehicles and pedestrians alike. Without the guard the bound is
@@ -282,9 +282,9 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
 /// it: a cut-in ends with the npc in the ego's lane, an overtake and a head-on
 /// start the pair in one lane, and a crossing pedestrian passes through
 /// `py_ego`. So an unguarded `enforce` was UNSAT on every built-in scenario
-/// type (SWT-45). For the pedestrian it held only as an artifact of the
+/// type. For the pedestrian it held only as an artifact of the
 /// sampling rate: the largest `d` that could hold was the half-hop
-/// `(v_ped × time_step) / 2` the pedestrian takes between two samples (SW-51).
+/// `(v_ped × time_step) / 2` the pedestrian takes between two samples.
 /// Two actors that are far apart along the road can share a lane safely;
 /// lateral clearance matters only while they are longitudinally close.
 ///
@@ -296,13 +296,13 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
 /// the solver's `vx`, so the window is a constant: a product of two variables
 /// would leave QF_LRA and break `Optimize`. The declared top speed is
 /// `speed_limits.max()` when the ego sets `speed_limits`, because that bound holds
-/// at every step. Else it is `initial_speed.max()` (D6).
+/// at every step. Else it is `initial_speed.max()`.
 ///
 /// **Floored at the pedestrian box's `threshold_x`** (`min_distance / 2`), so
-/// a spec with `min_ttc: 0` still gets a window rather than a silently dropped
+/// a spec without `min_ttc` still gets a window rather than a silently dropped
 /// constraint. For a pedestrian pair, a window no wider than `threshold_x`
 /// would make the guarded bound vacuous whenever the `min_distance` box is
-/// enforced (the SW-22 "live but vacuous" failure mode). On the shipped
+/// enforced (the "live but vacuous" failure mode). On the shipped
 /// pedestrian examples `W` is 24.0 m against a `threshold_x` of 1.0 m
 /// (`pedestrian_crossing.yaml`) and 18.0 m against 0.75 m
 /// (`pedestrian_wide_road.yaml`).
@@ -313,7 +313,7 @@ fn actor_pairs(spec: &ScenarioSpec) -> Vec<(&str, &str)> {
 pub(crate) fn lateral_relevance_window(spec: &ScenarioSpec) -> Result<f64> {
     let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
     // `speed_limits` holds at every step, so its max is the ego's top speed when the
-    // ego sets it (D6). Without it, the start range is the only declared speed.
+    // ego sets it. Without it, the start range is the only declared speed.
     let top_speed = ego
         .speed_limits
         .as_ref()
@@ -582,7 +582,7 @@ mod tests {
     use crate::test_support::cut_in_left_spec;
 
     /// The window is `min_ttc` times the ego's top speed. `speed_limits` holds at
-    /// every step, so its max is that top speed when the ego sets it (D6). The ego
+    /// every step, so its max is that top speed when the ego sets it. The ego
     /// starts at 15 m/s and `min_ttc` is 3 s; `min_distance / 2` is 2.5 m.
     #[test]
     fn test_lateral_relevance_window_uses_ego_speed_limits() {

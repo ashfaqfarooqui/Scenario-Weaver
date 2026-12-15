@@ -1,6 +1,6 @@
 //! The pin check: does the encoder of a spec accept a given trajectory?
 //!
-//! D11 of the paths campaign proves a change of the form of constraints with a cross-check.
+//! A cross-check proves that a change of the form of constraints is not a change of meaning.
 //! The encoder of one commit gets the trajectories of a scenario that another commit
 //! generated, and Z3 checks SAT. A change of form passes in both directions. A change of
 //! meaning fails in one direction or in both.

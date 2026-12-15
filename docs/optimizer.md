@@ -97,7 +97,7 @@ Validation stops with an error for each of these:
 - A spec that sets both `optimize` and `optimization_target`.
 
 The JSON field `optimization.target` gives the name of the same objective in the table, for
-example `MinimizeDistance`. The `--optimize` flag of the CLI replaces the `optimize` key and
+example `minimize_distance`. The `--optimize` flag of the CLI replaces the `optimize` key and
 reads all pairs.
 
 ## Same predicate as the validator

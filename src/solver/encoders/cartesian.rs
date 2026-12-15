@@ -243,7 +243,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
         }
 
         // Velocity at t=0. The speed is a magnitude, and `s_dot` is the speed along the
-        // path of the actor, which points in its direction of travel (D8 (c)).
+        // path of the actor, which points in its direction of travel.
         let vx_var = &self.velocities_x[actor_id][0];
 
         if (speed_min - speed_max).abs() < 1e-6 {
@@ -379,7 +379,7 @@ impl<B: Z3Backend> CartesianEncoder<B> {
             let vy_t = &self.velocities_y[actor_id][t];
 
             // Velocity ratio constraint: |d_dot| <= k * |s_dot|. `s_dot >= 0` on the path
-            // of each vehicle (D8 (c)), thus `|s_dot| = s_dot`.
+            // of each vehicle, thus `|s_dot| = s_dot`.
             let max_vy = vx_t * &k;
             self.backend.assert(&vy_t.ge(&-&max_vy));
             self.backend.assert(&vy_t.le(&max_vy));
@@ -483,7 +483,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
             }
 
             // The band bounds `s_ddot`, the acceleration along the path. The path points in
-            // the direction of travel (D8 (c)), thus the band has the meaning that it has in
+            // the direction of travel, thus the band has the meaning that it has in
             // the bicycle model: braking is negative for each vehicle.
             let ax_min_real = real_from_f64(actor.acceleration.min());
             let ax_max_real = real_from_f64(actor.acceleration.max());
@@ -857,8 +857,8 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
                 continue;
             }
 
-            // `s_dot >= 0`: the path of the actor points in its direction of travel
-            // (D8 (c)). An actor that travels against `+x` has the path `road_bwd`.
+            // `s_dot >= 0`: the path of the actor points in its direction of travel.
+            // An actor that travels against `+x` has the path `road_bwd`.
             for t in 0..=self.horizon {
                 let vx_t = &self.velocities_x[actor_id][t];
                 self.backend.assert(&vx_t.ge(&zero));

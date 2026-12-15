@@ -183,7 +183,7 @@ fn optimize_flag_sets_the_optimization_target() {
     );
     let json = read_json(&out.path().join("scenario.json"));
     assert_eq!(
-        json["optimization"]["target"], "MinimizeTtc",
+        json["optimization"]["target"], "minimize_ttc",
         "{}",
         json["optimization"]
     );
@@ -288,7 +288,7 @@ fn optimize_flag_accepts_min_pet_on_a_crossing_pair() {
     );
     let json = read_json(&out.path().join("scenario.json"));
     assert_eq!(
-        json["optimization"]["target"], "MinimizePet",
+        json["optimization"]["target"], "minimize_pet",
         "{}",
         json["optimization"]
     );

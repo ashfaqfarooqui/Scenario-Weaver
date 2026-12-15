@@ -31,7 +31,7 @@
 //! The Z3 output is deterministic. Three fields change from run to run, and a
 //! filter replaces each of them before the compare:
 //!
-//! - `Scenario::scenario_id` (`src/scenario/model.rs`, `Uuid::new_v4`). It is
+//! - `Scenario::scenario_id` (`src/scenario/model.rs`, UUID v5 of the content). It is
 //!   in the JSON, and two times in the description of the `.xosc`
 //!   (`build_scenario_description` in `src/scenario/xosc_exporter.rs`).
 //! - The `date` of the `<FileHeader>` of the `.xosc`. `openscenario-rs` 0.6.0
@@ -54,7 +54,7 @@ use scenario_weaver::{export_scenario_to_xodr, export_scenario_to_xosc_with_road
 /// committed snapshot.
 fn redacted_settings() -> insta::Settings {
     let mut settings = insta::Settings::clone_current();
-    // Uuid::new_v4().to_string(): lowercase-hex 8-4-4-4-12.
+    // A UUID string: lowercase-hex 8-4-4-4-12.
     settings.add_filter(
         r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
         "[uuid]",

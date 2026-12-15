@@ -274,7 +274,7 @@ The mode `violate` applies to that pair only. See
 ## A junction scenario type: `crossing_conflict` and `merge_conflict`
 
 Two families run on the `t_junction` road. Each family is a model of a pair of actors. The YAML
-gives the `path:` of each actor and the roles `behavior.first` and `behavior.second` (D20). The
+gives the `path:` of each actor and the roles `behavior.first` and `behavior.second`. The
 type checks the relation of the two paths. The road has six paths. The relation of each pair is
 in the table of [`t_junction`](yaml-reference.md#t_junction).
 
@@ -305,7 +305,7 @@ on a zone.
   families. It also requires exactly one ego, one NPC and a `pet` key. `merge_conflict` also
   requires `min_distance`. `crossing_conflict` rejects `min_ttc` and `min_distance`. The models
   call `push_constraint` for the zone formulas and `push_speed_bounds` for the speed keys.
-- **The merge measure (D22 (A)).** The PET of `merge_conflict` is on the overlap of the two lane
+- **The merge measure.** The PET of `merge_conflict` is on the overlap of the two lane
   bands before the merge point (`LaneGraph::pre_merge_zones`). After both actors pass the merge
   point, they share the frame `PairFrame::Merge`. There the model adds `G DistanceGT`. If the YAML
   has `min_ttc`, it adds `G Ttcgt` and `G ((Past_first ∧ Past_second) → Approaching(second, first))`.
@@ -320,7 +320,7 @@ and [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](../examples/c
 The examples of `merge_conflict` are
 [`examples/merge_left_turn_obj_from_right.yaml`](../examples/merge_left_turn_obj_from_right.yaml)
 and [`examples/merge_right_turn_obj_from_left.yaml`](../examples/merge_right_turn_obj_from_left.yaml).
-The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight` (D19).
+The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight`.
 Run `python3 scripts/esmini_compare.py examples/<file>.yaml` to compare the exported
 `.xosc` with the solver trajectory in esmini.
 

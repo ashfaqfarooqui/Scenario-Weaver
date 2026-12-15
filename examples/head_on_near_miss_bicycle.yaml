@@ -9,7 +9,7 @@
 # the solver must find timing where ego completes the overtake before getting
 # dangerously close to the oncoming vehicle.
 #
-# This is the SW-37 regression example: it is the first (and, at the time of
+# This is the bicycle regression example for a backward-lane actor: it is the first (and, at the time of
 # writing, only) example combining the bicycle kinematic model with a
 # backward-lane actor. Every other bicycle example
 # (`bicycle_lane_change.yaml`, `cut_in_right_bicycle.yaml`) uses all-forward

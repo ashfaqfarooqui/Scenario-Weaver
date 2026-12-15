@@ -89,7 +89,7 @@ fn lane_change(direction: LaneChangeDirection, start_time: f64, duration: f64) -
 /// Ego in lane 1; the npc starts in lane 0 and changes left into lane 1. Two-lane road, both
 /// lanes forward.
 ///
-/// The name is older than D1 (a). On `road_fwd` lane 0 is on the right of lane 1, thus this is
+/// The name is older than the physical sides: on `road_fwd` lane 0 is on the right of lane 1, thus this is
 /// a cut-in from the right. The lanes stay: many tests read the ego in lane 1 and the npc in
 /// lane 0.
 pub(crate) fn cut_in_left_spec() -> ScenarioSpec {
@@ -117,7 +117,7 @@ pub(crate) fn cut_in_left_spec() -> ScenarioSpec {
 }
 
 /// Ego in lane 0; the npc starts in lane 1 and changes right into lane 0. Two-lane road, both
-/// lanes forward. The name is older than D1 (a): lane 1 is on the left of lane 0, thus this is
+/// lanes forward. The name is older than the physical sides: lane 1 is on the left of lane 0, thus this is
 /// a cut-in from the left (see [`cut_in_left_spec`]).
 pub(crate) fn cut_in_right_spec() -> ScenarioSpec {
     let mut spec = cut_in_left_spec();

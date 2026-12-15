@@ -109,10 +109,7 @@ read back from the solver. This is a deliberate audit: it is the only place a
 generated scenario is checked against its spec independently of the solver that
 produced it, so a bug in the encoding cannot certify its own output as safe.
 
-`src/scenario/extractor.rs` is a private module. It holds a helper,
-`extract_scenario_from_model`, that is `#[cfg(test)]` only and calls
-`GenericEncoder::extract_scenario`. It is not part of the public API. The real work is in
-`GenericEncoder::extract_scenario`, which `metrics.rs` provides.
+`GenericEncoder::extract_scenario` reads the Z3 model and builds the scenario. `metrics.rs` provides the validation numbers.
 
 The validation code carries one caveat that matters for spec authors. The top-level
 `max_acceleration` and `max_deceleration` fields are report-only: the
@@ -238,7 +235,7 @@ The road of the YAML (`RoadSpec`) has two forms. The path of each actor comes fr
   (`Path::curvature_profile`). The encoders use it for the curve speed cap (see
   [z3_constraints.md](z3_constraints.md#13-curve-speed-cap)).
 
-The compiler makes six paths from the preset (D21). They are `left_turn` (stem to north arm),
+The compiler makes six paths from the preset. They are `left_turn` (stem to north arm),
 `right_turn` (stem to south arm), `straight_nb`, `straight_sb`, `south_left` (south arm to stem)
 and `north_right` (north arm to stem). The three turns have an arc.
 
@@ -259,7 +256,7 @@ For each pair of paths, the lane graph gives one `PairRelation`:
 | `Parallel { offset }` | One shared `s` frame: `s_b = s_a + offset`. On the straight road, two actors on one path have this relation, with offset 0. |
 | `Opposing { length }` | The two paths of the straight road, in opposite directions: `s_b = length − s_a`, `s_dot_b = −s_dot_a` and `d_b = −d_a`. It is a shared frame. |
 | `Merge { point_a, point_b }` | A shared frame from the merge points on. The lane bands can overlap before the points. |
-| `Split { point_a, point_b }` | No pair frame (D23 (b)). The paths share their first lane and then part. |
+| `Split { point_a, point_b }` | No pair frame. The paths share their first lane and then part. |
 | `Crossing { zone_a, zone_b }` | No shared frame. The lane bands overlap in one zone on each path. |
 | `None` | The lane bands do not overlap. |
 
@@ -451,7 +448,6 @@ src/
     model.rs                 Scenario, ActorTrajectory, State, ValidationInfo
     lane_ids.rs              Lane-id mapping shared by the XOSC and XODR exporters
     visualization_common.rs  Viewport, colour and projection helpers shared by SVG and GIF
-    extractor.rs             Test-only helper around extract_scenario (private module)
     metrics.rs               Extraction + independent metric re-derivation
     xosc_exporter.rs         OpenSCENARIO export
     xodr_exporter.rs         OpenDRIVE export

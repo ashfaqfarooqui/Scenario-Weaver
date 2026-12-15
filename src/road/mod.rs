@@ -1,9 +1,9 @@
 //! The road compiler: a [`RoadNetwork`] in, a [`LaneGraph`] out. No Z3.
 //!
 //! A path has a reference line. `s` is the distance along it, and `d` is the lateral offset
-//! from it, positive to the left (D12). The straight road has two paths on the road edge
+//! from it, positive to the left. The straight road has two paths on the road edge
 //! `y = 0`: [`STRAIGHT_FWD`] in the `+x` direction, thus `s = x` and `d = y`, and
-//! [`STRAIGHT_BWD`] in the `-x` direction from `x = L`, thus `s = L - x` and `d = -y` (D8 (c)).
+//! [`STRAIGHT_BWD`] in the `-x` direction from `x = L`, thus `s = L - x` and `d = -y`.
 //! A lane is a `d` band of a path over an `s` interval.
 
 mod geometry;
@@ -22,10 +22,10 @@ use crate::dsl::types::{RoadSpec, ScenarioSpec, StraightRoadSpec};
 pub(crate) type LaneId = String;
 pub(crate) type PathId = String;
 
-/// The id of the path of the straight road in the `+x` direction (D14 (a)).
+/// The id of the path of the straight road in the `+x` direction.
 pub(crate) const STRAIGHT_FWD: &str = "road_fwd";
 
-/// The id of the path of the straight road in the `-x` direction (D14 (a)).
+/// The id of the path of the straight road in the `-x` direction.
 pub(crate) const STRAIGHT_BWD: &str = "road_bwd";
 
 /// Two connected lanes with an end point and a start point farther apart than this have a gap.
@@ -150,7 +150,7 @@ pub(crate) enum PairRelation {
     Merge { point_a: f64, point_b: f64 },
     /// The paths share their lanes from the start to `point_a` on `a` and `point_b` on `b`.
     /// The bands can overlap after that point. This relation does not show that. It has no
-    /// pair frame yet (D23 b): a pair atom on it is an error.
+    /// pair frame yet: a pair atom on it is an error.
     Split { point_a: f64, point_b: f64 },
     /// No shared frame. The lane bands overlap in one zone on each path. If they overlap
     /// more than once, each zone is the hull of the overlaps.
@@ -184,19 +184,6 @@ impl PairRelation {
             PairRelation::Crossing { .. } => "Crossing",
             PairRelation::Opposing { .. } => "Opposing",
             PairRelation::None => "None",
-        }
-    }
-
-    /// True if the two paths have a shared `s` frame at `s_a` on the first path: always for
-    /// `Parallel` and `Opposing`, and for `Merge` from `point_a`.
-    #[expect(dead_code, reason = "stage 2 of the junction work uses this")]
-    pub fn shares_frame_at(&self, s_a: f64) -> bool {
-        match self {
-            PairRelation::Parallel { .. } | PairRelation::Opposing { .. } => true,
-            PairRelation::Merge { point_a, .. } => s_a >= *point_a,
-            PairRelation::Split { .. } | PairRelation::Crossing { .. } | PairRelation::None => {
-                false
-            }
         }
     }
 
@@ -1164,7 +1151,7 @@ num_scenarios: 1
         );
     }
 
-    /// The relation of each pair of the six paths of the T (D21 (a)), with `w = 3.5`,
+    /// The relation of each pair of the six paths of the T, with `w = 3.5`,
     /// `c = 2`, arms of `L = 50`, `e = w + c`, left-turn radius `R = 1.5·w + c` and
     /// right-turn radius `r = w/2 + c`. Each expected value comes from the geometry:
     ///

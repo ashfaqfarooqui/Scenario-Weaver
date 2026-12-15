@@ -59,8 +59,7 @@ pub enum DimensionKind {
     /// them to the path of the actor (`encoder_utils::position_on_path`).
     LongitudinalPosition,
     /// The actor's longitudinal velocity, `encoder.get_s_dot(id, 0)`: the speed along its
-    /// path, in the units of the YAML `initial_speed`. Each vehicle has `s_dot >= 0`
-    /// (D8 (c)).
+    /// path, in the units of the YAML `initial_speed`. Each vehicle has `s_dot >= 0`.
     LongitudinalVelocity,
 }
 

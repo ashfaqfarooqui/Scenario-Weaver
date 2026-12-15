@@ -10,7 +10,7 @@
 //! measures read it.
 //!
 //! The optional role `behavior.oncoming` names the actor that comes toward the passer on the
-//! opposite path (relation `Opposing`): the head-on risk (D17 (b)). The LTL does not name it
+//! opposite path (relation `Opposing`): the head-on risk. The LTL does not name it
 //! either. It fills in the pair of a `violate` mode, see [`PassModel::generate_safety`].
 //!
 //! The passer and the passed actor drive on one path (relation `Parallel`). `validate` rejects
@@ -194,11 +194,11 @@ impl ScenarioModel for PassModel {
     /// `min_distance`.
     ///
     /// With `behavior.oncoming`, a `violate` mode of `min_ttc` or `min_distance` applies to
-    /// the pair passer and oncoming actor only (D17 (b)). The head-on risk is that pair. The
+    /// the pair passer and oncoming actor only. The head-on risk is that pair. The
     /// other pairs get no bound of that field: a breach of another pair is permitted, and the
     /// solver does not have to find one. An `enforce` mode stays a property of the scene and
     /// applies to each pair. This is the rule of the old `head_on::generate_safety`
-    /// (`4ecd8b0`). The role fills in the pair only; it selects no other event (D9).
+    /// (`4ecd8b0`). The role fills in the pair only; it selects no other event.
     fn generate_safety(&self, spec: &ScenarioSpec) -> Result<LTLFormula> {
         let (passer, passed) = roles(spec)?;
         let Some(oncoming) = oncoming(spec, passer, passed)? else {

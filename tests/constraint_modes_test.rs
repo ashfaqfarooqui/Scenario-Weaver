@@ -110,7 +110,7 @@ fn test_optimizer_minimize_ttc_cut_in_right() {
         .optimization
         .as_ref()
         .expect("optimizer path must record optimization metadata");
-    assert!(opt.target.contains("MinimizeTtc"), "got {}", opt.target);
+    assert!(opt.target.contains("minimize_ttc"), "got {}", opt.target);
     let val = opt
         .optimal_value
         .expect("optimizer must report an optimal value");
@@ -148,7 +148,7 @@ fn test_optimizer_minimize_distance_overtake() {
         .as_ref()
         .expect("optimizer path must record optimization metadata");
     assert!(
-        opt.target.contains("MinimizeDistance"),
+        opt.target.contains("minimize_distance"),
         "got {}",
         opt.target
     );

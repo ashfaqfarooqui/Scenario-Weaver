@@ -253,11 +253,11 @@ fn test_xosc_export_multiple() {
 
     // Verify the scenarios actually differ.
     //
-    // This used to be `assert_ne!(xosc0, xosc1, ...)` — a check that can never fail,
-    // since every `Scenario::new` embeds a fresh random UUID (`scenario_id`) that
+    // This used to be `assert_ne!(xosc0, xosc1, ...)` — a check that could never fail,
+    // since every `Scenario::new` embedded a random UUID (`scenario_id`) that
     // gets exported straight into the XOSC, so two scenarios with byte-identical
-    // trajectories still produce different XML strings. SW-52 replaces it with an
-    // assertion on `scenario_diversity`'s min pairwise L∞ distance over the
+    // trajectories still produce different XML strings. The test now asserts on
+    // `scenario_diversity`'s min pairwise L∞ distance over the
     // scenarios' own extracted trajectories (position/speed, normalized by the
     // spec's declared ranges) — a metric that is genuinely 0.0 for identical
     // trajectories, unlike the UUID-poisoned string comparison it replaces.
