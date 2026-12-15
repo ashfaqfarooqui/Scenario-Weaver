@@ -1491,13 +1491,14 @@ impl TryFrom<RoadSpecInput> for RoadSpec {
         let lane_width = input
             .lane_width
             .ok_or("road: missing field `lane_width` (or give `t_junction`)")?;
-        Ok(RoadSpec::Straight(StraightRoadSpec {
-            num_lanes,
-            lane_width,
-            // Omitted means all lanes forward (backward compatible)
-            lane_directions: input.lane_directions.unwrap_or_else(|| vec![1; num_lanes]),
-            road_length: input.road_length,
-        }))
+        // `StraightRoadSpec::new` holds the default: an omitted `lane_directions` means
+        // all lanes forward (backward compatible).
+        let mut road = StraightRoadSpec::new(num_lanes, lane_width);
+        if let Some(lane_directions) = input.lane_directions {
+            road.lane_directions = lane_directions;
+        }
+        road.road_length = input.road_length;
+        Ok(RoadSpec::Straight(road))
     }
 }
 
