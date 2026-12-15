@@ -8,7 +8,8 @@ Usage:
 Steps:
 1. Build the release binary and run it on the YAML into a temporary folder.
 2. Run esmini on the exported XOSC:
-   `esmini --headless --osc scenario.xosc --fixed_timestep <time_step> --csv_logger log.csv`.
+   `esmini --headless --osc scenario.xosc --fixed_timestep <time_step> --csv_logger log.csv
+   --traj_filter 0`.
 3. For each CSV row whose time is a step of the solver, measure for each actor:
    - the distance in the x-y plane between the esmini position and the solver position;
    - the heading difference between the esmini heading and the solver heading
@@ -17,6 +18,14 @@ Steps:
    distance is above 0.5 m, if a heading difference is above 0.05 rad (about 3 degrees),
    or if an actor has no compared step. With `--max-position-error M`, the limit of the
    distance is M metres in place of 0.5 m.
+
+The script sets `--traj_filter 0`. By default esmini merges trajectory vertices that are
+closer than 0.1 m. A slow actor moves less than 0.1 m in one step. Then esmini drops
+vertices, and the replay is off by up to about 0.5 m. The filter is a global option of
+esmini, and an XOSC cannot set it. With the filter off, the script measures the export and
+not the filter.
+
+A user who replays an exported XOSC in esmini must also pass `--traj_filter 0`.
 
 The esmini binary is the `--esmini` option, else the environment variable `ESMINI_BIN`,
 else `esmini-demo/bin/esmini` next to the repository. If esmini exits with a non-zero
@@ -218,6 +227,9 @@ def main() -> int:
                 "--csv_logger",
                 "log.csv",
                 "--disable_log",
+                # Filter off: see the module docstring (commands.txt:153).
+                "--traj_filter",
+                "0",
             ],
             cwd=out,
             check=False,
