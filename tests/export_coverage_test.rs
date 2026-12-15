@@ -9,7 +9,7 @@
 mod common;
 
 use scenario_weaver::scenario::model::Scenario;
-use scenario_weaver::{export_scenario_to_openlabel, export_scenario_to_xosc};
+use scenario_weaver::{export_scenario_to_openlabel, export_scenario_to_xosc_with_road_file};
 
 /// Generate one example, failing loudly rather than returning `Option` and
 /// letting the caller "skip".
@@ -33,7 +33,7 @@ fn generate_from_file(file: &str) -> Scenario {
 fn test_openlabel_objects_join_xosc_entities_by_name() {
     let scenario = generate_from_file("head_on_near_miss.yaml");
 
-    let xosc = export_scenario_to_xosc(&scenario).unwrap();
+    let xosc = export_scenario_to_xosc_with_road_file(&scenario, "scenario.xodr").unwrap();
     let doc = openscenario_rs::parse_from_str(&xosc)
         .expect("head_on_near_miss.yaml: xosc did not round-trip through parse_from_str");
     let entities = doc
@@ -107,7 +107,7 @@ fn test_actor_dimensions_key_reaches_xosc_bounding_box() {
     });
     let scenario = common::generate_spec_or_fail(spec);
 
-    let xosc = export_scenario_to_xosc(&scenario).unwrap();
+    let xosc = export_scenario_to_xosc_with_road_file(&scenario, "scenario.xodr").unwrap();
 
     assert_eq!(
         xosc.matches("length=\"6\"").count(),

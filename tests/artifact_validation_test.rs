@@ -217,16 +217,12 @@ fn xosc_trajectory_vertices(
 /// a legal document", not "does it say the same thing the `Scenario` we
 /// started from said".
 ///
-/// A vertex is a `LanePosition`. The exporter
-/// (`xosc_exporter::lane_position`) writes `s = x - road_start_x` and
-/// `offset = y - lane_center`, where `road_start_x` is the start of the
-/// `.xodr` reference line and `lane_center = lane * lane_width + lane_width / 2`.
-/// This check reads `road_start_x` from the exported `.xodr` and compares
-/// `x`, `y` and `time` of each vertex with the state at the same index.
-///
-/// On a `t_junction` road a vertex names one road of the junction `.xodr`. The
-/// check computes the world point of the vertex from the `<geometry>` of that
-/// road ([`xodr_vertex_world`]), not from the map of the crate.
+/// A vertex is a `LanePosition`. This check computes its world point from the
+/// exported `.xodr` ([`xodr_vertex_world`]): the `<geometry>` of road `roadId`,
+/// the lane centre of `laneId` from the `<width>` of the lanes, and `offset`. It
+/// does not use the lane map of the crate, so a wrong `laneId` fails the check.
+/// It compares `x`, `y` and `time` of each vertex with the state at the same
+/// index.
 fn check_xosc_round_trip(
     name: &str,
     scenario: &Scenario,
@@ -281,8 +277,6 @@ fn check_xosc_round_trip(
         }
     }
 
-    let road_start_x = xodr.road[0].plan_view.geometry[0].x.get::<meter>();
-    let lane_width = scenario.road.lane_width();
     let vertices = xosc_trajectory_vertices(&doc, name);
     for actor in &scenario.actors {
         let got = vertices.get(actor.id.as_str()).unwrap_or_else(|| {
@@ -300,12 +294,7 @@ fn check_xosc_round_trip(
             got.len()
         );
         for (i, (vertex, state)) in got.iter().zip(&actor.states).enumerate() {
-            let (x, y) = if scenario.road.as_straight().is_some() {
-                let lane_center = state.lane() as f64 * lane_width + lane_width / 2.0;
-                (vertex.s + road_start_x, vertex.offset + lane_center)
-            } else {
-                xodr_vertex_world(xodr, vertex, name)
-            };
+            let (x, y) = xodr_vertex_world(xodr, vertex, name);
             assert!(
                 (x - state.position().x).abs() < EPS
                     && (y - state.position().y).abs() < EPS
@@ -954,7 +943,7 @@ fn every_example_exports_valid_artifacts() {
 ///
 /// The expected signs are fixed values. They come from the file name of the example and from
 /// the OpenDRIVE convention: the `t` axis is positive to the left of the reference line (ASAM
-/// OpenDRIVE, §8.3). `pedestrian_crossing` names no side. Its header gives the CRUISE row
+/// OpenDRIVE 1.7, §6.3). `pedestrian_crossing` names no side. Its header gives the CRUISE row
 /// `approach_lat_crossing_traffic_area_from_right`. The ego of each row drives on `road_fwd`
 /// in `+x`, thus its left is `+y`.
 #[test]

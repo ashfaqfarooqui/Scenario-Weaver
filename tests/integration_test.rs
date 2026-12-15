@@ -232,8 +232,9 @@ fn test_xosc_export_multiple() {
 
     // Export each scenario to XOSC
     for (i, scenario) in scenarios.iter().enumerate() {
-        let xosc_xml = scenario_weaver::export_scenario_to_xosc(scenario)
-            .expect("Should export scenario to XOSC");
+        let xosc_xml =
+            scenario_weaver::export_scenario_to_xosc_with_road_file(scenario, "scenario.xodr")
+                .expect("Should export scenario to XOSC");
 
         // Validate each XOSC output
         assert!(
