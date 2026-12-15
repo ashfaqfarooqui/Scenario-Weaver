@@ -300,11 +300,11 @@ fn straight_road_tags(road: &StraightRoadSpec) -> Vec<OpenLabelTag> {
     if lane_count > 0 {
         let all_right = road.lane_directions.iter().all(|&d| d == 1);
         let all_left = road.lane_directions.iter().all(|&d| d == -1);
+        // Only the most specific tag (OpenLABEL 1.0.0 §8.2.1): both tags are
+        // subclasses of `LaneSpecificationTravelDirection`, which is implied.
         if all_right {
-            tags.push(simple_tag("LaneSpecificationTravelDirection"));
             tags.push(simple_tag("TravelDirectionRight"));
         } else if all_left {
-            tags.push(simple_tag("LaneSpecificationTravelDirection"));
             tags.push(simple_tag("TravelDirectionLeft"));
         }
     }
@@ -887,9 +887,11 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
         let tags = parsed["openlabel"]["tags"].as_object().unwrap();
         let types: Vec<&str> = tags.values().map(|t| t["type"].as_str().unwrap()).collect();
-        assert!(types.contains(&"LaneSpecificationTravelDirection"));
         assert!(types.contains(&"TravelDirectionRight"));
         assert!(!types.contains(&"TravelDirectionLeft"));
+        // OpenLABEL 1.0.0 §8.2.1: only the most specific tag. The ontology
+        // makes TravelDirectionRight a subclass of this parent (ttl :564-573).
+        assert!(!types.contains(&"LaneSpecificationTravelDirection"));
     }
 
     #[test]
