@@ -171,7 +171,8 @@ pub fn export_to_openlabel(scenario: &Scenario) -> Result<String> {
     ontologies.insert(
         "0".to_string(),
         OpenLabelOntology {
-            uri: "https://openlabel.asam.net/V1-0-0/ontologies/",
+            uri:
+                "https://openlabel.asam.net/V1-0-0/ontologies/openlabel_ontology_scenario_tags.ttl",
         },
     );
 
@@ -755,7 +756,8 @@ mod tests {
 
         assert_eq!(
             parsed["openlabel"]["ontologies"]["0"]["uri"],
-            "https://openlabel.asam.net/V1-0-0/ontologies/"
+            // ASAM OpenLABEL 1.0.0, section 8.2.1: the URI of the ontology file.
+            "https://openlabel.asam.net/V1-0-0/ontologies/openlabel_ontology_scenario_tags.ttl"
         );
     }
 
