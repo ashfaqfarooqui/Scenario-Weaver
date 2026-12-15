@@ -388,7 +388,7 @@ pub(crate) fn straight_graph(spec: &ScenarioSpec) -> LaneGraph {
     lane_graph(spec).expect("a straight road with a length compiles")
 }
 
-/// A road error is a validation error of the spec, with the text of the [`RoadError`].
+/// A road error is a validation error of the spec, with the text of the `RoadError`.
 impl From<RoadError> for crate::error::ScenarioGenError {
     fn from(e: RoadError) -> Self {
         crate::error::ScenarioGenError::InvalidSpec(format!("road: {e}"))

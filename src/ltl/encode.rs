@@ -20,9 +20,9 @@ use crate::solver::measures;
 /// Bounded LTL encoding: expand temporal operators over [time, horizon]
 ///
 /// This implements bounded model checking for LTL:
-/// - Eventually(φ): φ[t] ∨ φ[t+1] ∨ ... ∨ φ[horizon]
-/// - Always(φ): φ[t] ∧ φ[t+1] ∧ ... ∧ φ[horizon]
-/// - Until(φ, ψ): ψ[t] ∨ (φ[t] ∧ Until(φ,ψ)[t+1])
+/// - Eventually(φ): φ\[t\] ∨ φ\[t+1\] ∨ ... ∨ φ\[horizon\]
+/// - Always(φ): φ\[t\] ∧ φ\[t+1\] ∧ ... ∧ φ\[horizon\]
+/// - Until(φ, ψ): ψ\[t\] ∨ (φ\[t\] ∧ Until(φ,ψ)\[t+1\])
 /// - Atom(p): encode proposition at time t
 pub(crate) fn encode_ltl_bounded(
     accessor: &dyn EncoderAccessor,
