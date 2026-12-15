@@ -331,6 +331,7 @@ mod objective {
             // Only `optimize:` selects PET, on a pair whose paths cross:
             // `test_optimize_minimize_pet_reaches_the_pet_minimum` measures it.
             OptimizationTarget::None | OptimizationTarget::MinimizePet => f64::NAN,
+            _ => panic!("no measure for the optimization target {target:?}"),
         }
     }
 
@@ -684,11 +685,7 @@ const ARM: f64 = 50.0;
 /// the NPC in its zone. The zones are the closed form of `common::invariants::junction_zone`.
 fn trajectory_pet_steps(scenario: &Scenario) -> i64 {
     use common::invariants::{junction_zone, steps_in_zone, LEFT_TURN, STRAIGHT_SB};
-    let junction = scenario_weaver::dsl::types::TJunctionSpec {
-        lane_width: LANE_WIDTH,
-        corner: CORNER,
-        arm_length: ARM,
-    };
+    let junction = scenario_weaver::dsl::types::TJunctionSpec::new(LANE_WIDTH, CORNER, ARM);
     let steps_in = |id: &str, path: &str, other: &str| -> Vec<i64> {
         let actor = scenario.get_actor(id).expect("the actor");
         let zone = junction_zone(&junction, path, other).expect("a zone of the T-junction");

@@ -271,29 +271,7 @@ struct ModeRow {
 }
 
 fn set_mode(modes: &mut ConstraintModes, field: Constraint, mode: ConstraintMode) {
-    let ConstraintModes::Detailed {
-        min_ttc,
-        min_distance,
-        max_velocity,
-        min_velocity,
-        min_lateral_distance,
-        max_relative_velocity,
-        zone_order,
-        pet,
-    } = modes
-    else {
-        unreachable!("with_every_mode_ignored gives a Detailed mapping")
-    };
-    *match field {
-        Constraint::MinTtc => min_ttc,
-        Constraint::MinDistance => min_distance,
-        Constraint::MaxVelocity => max_velocity,
-        Constraint::MinVelocity => min_velocity,
-        Constraint::MinLateralDistance => min_lateral_distance,
-        Constraint::MaxRelativeVelocity => max_relative_velocity,
-        Constraint::ZoneOrder => zone_order,
-        Constraint::Pet => pet,
-    } = mode;
+    *modes = modes.clone().with_mode(field, mode);
 }
 
 fn pinned_spec() -> ScenarioSpec {
@@ -303,19 +281,10 @@ fn pinned_spec() -> ScenarioSpec {
     )
 }
 
-/// `spec` with a `Detailed` mapping that ignores all eight fields, so that a
-/// row sets the mode of one field only.
+/// `spec` with each constraint ignored, so that a row sets the mode of one
+/// field only.
 fn with_every_mode_ignored(mut spec: ScenarioSpec) -> ScenarioSpec {
-    spec.constraint_modes = ConstraintModes::Detailed {
-        min_ttc: ConstraintMode::Ignore,
-        min_distance: ConstraintMode::Ignore,
-        max_velocity: ConstraintMode::Ignore,
-        min_velocity: ConstraintMode::Ignore,
-        min_lateral_distance: ConstraintMode::Ignore,
-        max_relative_velocity: ConstraintMode::Ignore,
-        zone_order: ConstraintMode::Ignore,
-        pet: ConstraintMode::Ignore,
-    };
+    spec.constraint_modes = ConstraintModes::Shorthand(ConstraintShorthand::IgnoreAll);
     spec
 }
 
@@ -700,16 +669,7 @@ num_scenarios: 1
 fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
     let violated = |example: &str, field: Constraint| -> ScenarioSpec {
         let mut spec = common::parse_example(example);
-        spec.constraint_modes = ConstraintModes::Detailed {
-            min_ttc: ConstraintMode::Ignore,
-            min_distance: ConstraintMode::Ignore,
-            max_velocity: ConstraintMode::Ignore,
-            min_velocity: ConstraintMode::Ignore,
-            min_lateral_distance: ConstraintMode::Ignore,
-            max_relative_velocity: ConstraintMode::Ignore,
-            zone_order: ConstraintMode::Ignore,
-            pet: ConstraintMode::Ignore,
-        };
+        spec.constraint_modes = ConstraintModes::Shorthand(ConstraintShorthand::IgnoreAll);
         set_mode(&mut spec.constraint_modes, field, ConstraintMode::Violate);
         spec
     };

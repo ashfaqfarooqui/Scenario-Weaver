@@ -505,17 +505,10 @@ enum Side {
 fn one_actor_in_each_lane(lane_directions: &[i32]) -> Scenario {
     const LANE_WIDTH: f64 = 3.5;
     const LEFT_OF_CENTRE: f64 = 0.4;
-    let mut scenario = Scenario::new(
-        "lane_ids".to_string(),
-        0.1,
-        0.2,
-        RoadSpec::Straight(StraightRoadSpec {
-            num_lanes: lane_directions.len(),
-            lane_width: LANE_WIDTH,
-            lane_directions: lane_directions.to_vec(),
-            road_length: Some(100.0),
-        }),
-    );
+    let mut road = StraightRoadSpec::new(lane_directions.len(), LANE_WIDTH);
+    road.lane_directions = lane_directions.to_vec();
+    road.road_length = Some(100.0);
+    let mut scenario = Scenario::new("lane_ids".to_string(), 0.1, 0.2, RoadSpec::Straight(road));
     for (lane, &direction) in lane_directions.iter().enumerate() {
         let mut actor = ActorTrajectory::new(format!("lane{lane}"), "npc".to_string());
         let vx = 10.0 * f64::from(direction);

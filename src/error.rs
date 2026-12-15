@@ -19,12 +19,6 @@ pub enum ScenarioGenError {
     #[error("Failed to parse YAML: {0}")]
     YamlParse(Box<dyn std::error::Error + Send + Sync>),
 
-    /// JSON serialization of the output scenario failed.
-    /// The field is the error of the serializer. The text of this variant contains it, thus
-    /// `source()` gives `None`. The type of the serializer error is not part of the API.
-    #[error("Failed to serialize JSON: {0}")]
-    JsonSerialize(Box<dyn std::error::Error + Send + Sync>),
-
     /// The Z3 solver proved no solution exists for the given constraints.
     /// This typically means the specification is over-constrained (e.g., impossible
     /// lane change duration at the given speed).

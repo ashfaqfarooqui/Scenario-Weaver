@@ -49,22 +49,16 @@
 
 mod common;
 
-use scenario_weaver::dsl::types::{ConstraintMode, ConstraintModes, ScenarioSpec};
+use scenario_weaver::dsl::types::{
+    Constraint, ConstraintMode, ConstraintModes, ConstraintShorthand, ScenarioSpec,
+};
 use scenario_weaver::scenario::model::Scenario;
 
 /// Every constraint but `min_lateral_distance` ignored, so only the
 /// constraint under test can affect satisfiability or its reported metric.
 fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintModes {
-    ConstraintModes::Detailed {
-        min_ttc: ConstraintMode::Ignore,
-        min_distance: ConstraintMode::Ignore,
-        max_velocity: ConstraintMode::Ignore,
-        min_velocity: ConstraintMode::Ignore,
-        min_lateral_distance,
-        max_relative_velocity: ConstraintMode::Ignore,
-        zone_order: ConstraintMode::Ignore,
-        pet: ConstraintMode::Ignore,
-    }
+    ConstraintModes::Shorthand(ConstraintShorthand::IgnoreAll)
+        .with_mode(Constraint::MinLateralDistance, min_lateral_distance)
 }
 
 /// The longitudinal relevance window the encoder used for this spec.

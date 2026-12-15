@@ -23,11 +23,7 @@ const PET_MIN: f64 = 1.0;
 /// `ceil(PET_MIN / TIME_STEP)`.
 const PET_MIN_STEPS: usize = 4;
 /// The T-junction of each spec of this file.
-const JUNCTION: TJunctionSpec = TJunctionSpec {
-    lane_width: LANE_WIDTH,
-    corner: CORNER,
-    arm_length: ARM,
-};
+const JUNCTION: TJunctionSpec = TJunctionSpec::new(LANE_WIDTH, CORNER, ARM);
 
 /// A `crossing_conflict` spec with the PET minimum of 1 s: the ego on `left_turn`, the NPC on
 /// `straight_sb`, and the NPC first. `extra` is YAML that the spec adds at the top level.

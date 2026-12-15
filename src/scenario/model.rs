@@ -2,6 +2,12 @@
 //!
 //! A [`Scenario`] contains actor trajectories (position, velocity, acceleration
 //! at each time step) plus validation metrics (TTC, distance, violations).
+//!
+//! A type that the docs mark as non-exhaustive can get a field or a variant in a minor
+//! version. Outside this crate, you can read and change each field of a value that you have,
+//! but a struct literal of the type does not compile. Make a scenario with [`Scenario::new`],
+//! [`ActorTrajectory::new`] and [`State::new`]. A `match` on [`ViolationKind`] needs a
+//! wildcard arm.
 
 use crate::dsl::types::{ActorDimensions, ActorRole, RoadSpec};
 use serde::{Deserialize, Serialize};
@@ -27,6 +33,7 @@ pub(crate) fn file_date() -> chrono::DateTime<chrono::Utc> {
 
 /// Complete scenario with all actor trajectories
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Scenario {
     /// Scenario identifier: a UUID v5 of the scenario type and the actor trajectories. Equal
     /// scenarios have equal identifiers.
@@ -57,6 +64,7 @@ pub struct Scenario {
 
 /// Trajectory of a single actor through the scenario
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ActorTrajectory {
     /// Actor identifier (e.g., "ego", "npc")
     pub id: String,
@@ -76,6 +84,7 @@ pub struct ActorTrajectory {
 
 /// State of an actor at a specific time
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct State {
     /// Time (seconds from start)
     pub time: f64,
@@ -103,6 +112,7 @@ pub struct State {
 ///   `d_dot = -vy`, `s_ddot = -ax` and `d_ddot = -ay`. A vehicle that starts in a backward
 ///   lane is on this path.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct FrenetState {
     /// The id of the path of the actor
     pub path: String,
@@ -142,6 +152,7 @@ pub struct FrenetState {
 
 /// Cartesian coordinate state
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CartesianState {
     /// Position in world coordinates
     pub position: Position,
@@ -192,6 +203,7 @@ pub struct Acceleration {
 /// value found by the Z3 Optimize solver (e.g. minimum distance in metres,
 /// minimum TTC in seconds).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct OptimizationInfo {
     /// Optimization target that was used
     pub target: String,
@@ -216,6 +228,7 @@ pub fn format_optional_metric(value: Option<f64>, unit: &str) -> String {
 
 /// Validation information for the scenario
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ValidationInfo {
     /// Minimum time-to-collision observed (seconds).
     ///
@@ -269,6 +282,7 @@ pub struct ValidationInfo {
 /// of the second actor in its zone minus the first step of the first actor out of its zone.
 /// A negative value means that the two actors are in their zones at the same step.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PairPet {
     /// The IDs of the two actors, in the order of the spec.
     pub actors: [String; 2],
@@ -289,6 +303,7 @@ pub struct PairPet {
 
 /// One safety violation that the validator found.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Violation {
     /// The time of the violation (seconds). For a violation between two steps,
     /// the time of the first step.
@@ -313,6 +328,7 @@ impl std::fmt::Display for Violation {
 /// The check that a [`Violation`] failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ViolationKind {
     /// The longitudinal gap of a same-lane pair is below `min_distance`.
     Distance,

@@ -31,11 +31,7 @@ fn junction_xodr() -> OpenDrive {
         "crossing_conflict".to_string(),
         0.1,
         5.0,
-        RoadSpec::TJunction(TJunctionSpec {
-            lane_width: LANE_WIDTH,
-            corner: 2.0,
-            arm_length: 50.0,
-        }),
+        RoadSpec::TJunction(TJunctionSpec::new(LANE_WIDTH, 2.0, 50.0)),
     );
     // The exporter reads `rules:` and `max_velocity` of the spec; the road comes
     // from the scenario above.
@@ -192,11 +188,7 @@ fn junction_scenario() -> Scenario {
         "crossing_conflict".to_string(),
         0.1,
         0.2,
-        RoadSpec::TJunction(TJunctionSpec {
-            lane_width: LANE_WIDTH,
-            corner: 2.0,
-            arm_length: 50.0,
-        }),
+        RoadSpec::TJunction(TJunctionSpec::new(LANE_WIDTH, 2.0, 50.0)),
     );
     let mut ego = ActorTrajectory::new("ego".to_string(), "ego".to_string());
     for i in 0..3 {

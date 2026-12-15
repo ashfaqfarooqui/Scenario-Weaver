@@ -1,6 +1,65 @@
 //! Core data structures for the scenario specification DSL.
 //!
 //! These types are deserialized from YAML input and drive the entire generation pipeline.
+//!
+//! A type that the docs mark as non-exhaustive can get a field or a variant in a minor
+//! version. Outside this crate, you can read and change each field of a value that you have,
+//! but a struct literal of the type does not compile. Get a [`ScenarioSpec`] from
+//! [`parse_yaml`](crate::dsl::parser::parse_yaml) or
+//! [`parse_yaml_file`](crate::dsl::parser::parse_yaml_file). Make a new value of a part with
+//! its `new` function or with `Default`, and set the mode of one constraint with
+//! [`ConstraintModes::with_mode`]. A `match` on a non-exhaustive enum needs a wildcard arm.
+//!
+//! # Example
+//! ```
+//! use scenario_weaver::dsl::parser::parse_yaml;
+//! use scenario_weaver::dsl::types::{
+//!     ActorRole, ActorSpec, Constraint, ConstraintMode, ConstraintModes, LaneChangeConfig,
+//!     LaneChangeDirection, OptimizeMeasure, OptimizeSpec, RoadSpec, StraightRoadSpec,
+//!     ValueOrRange,
+//! };
+//!
+//! let mut spec = parse_yaml(
+//!     "scenario_type: enter_lead
+//! time_step: 0.5
+//! duration: 8.0
+//! road: { num_lanes: 2, lane_width: 3.5 }
+//! actors:
+//!   - { id: ego, role: ego, lane: 1, position: 0.0, initial_speed: 20.0, acceleration: [-3.0, 2.0] }
+//!   - id: npc
+//!     role: npc
+//!     lane: 0
+//!     position: 25.0
+//!     initial_speed: 18.0
+//!     acceleration: [-3.0, 2.0]
+//!     lane_changes: [{ direction: left, start_time: 1.0, duration: 3.0 }]
+//! min_ttc: 2.0
+//! min_distance: 10.0
+//! num_scenarios: 1
+//! ",
+//! )
+//! .unwrap();
+//! // Replace the road and the NPC with values that the code makes.
+//! spec.road = Some(RoadSpec::Straight(StraightRoadSpec::new(3, 3.5)));
+//! let mut npc = ActorSpec::new(
+//!     "npc".to_string(),
+//!     ActorRole::Npc,
+//!     0,
+//!     ValueOrRange::Range([20.0, 30.0]),
+//!     ValueOrRange::Value(18.0),
+//!     ValueOrRange::Range([-3.0, 2.0]),
+//! );
+//! npc.lane_changes
+//!     .push(LaneChangeConfig::new(LaneChangeDirection::Left, 1.0, 3.0));
+//! spec.actors[1] = npc;
+//! spec.constraint_modes =
+//!     ConstraintModes::default().with_mode(Constraint::MinTtc, ConstraintMode::Ignore);
+//! spec.optimize = Some(OptimizeSpec::minimizing(
+//!     OptimizeMeasure::Gap,
+//!     ["ego".to_string(), "npc".to_string()],
+//! ));
+//! spec.validate().unwrap();
+//! ```
 
 use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -207,6 +266,7 @@ pub enum ConstraintMode {
 /// same set in `kebab-case` (`min-ttc`). The two are not interchangeable.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum OptimizationTarget {
     /// No optimization - find any satisfying solution (default, backward compatible)
     #[default]
@@ -249,6 +309,7 @@ pub enum OptimizationTarget {
 /// `snake_case` (`relative_speed`).
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum OptimizeMeasure {
     /// The same-lane longitudinal gap of the pair (m).
     Gap,
@@ -289,6 +350,7 @@ impl OptimizeMeasure {
 /// a spec that also sets `optimization_target`.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct OptimizeSpec {
     /// The measure to minimize.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -301,6 +363,24 @@ pub struct OptimizeSpec {
 }
 
 impl OptimizeSpec {
+    /// An optimizer target that minimizes `measure` for the pair `actors`.
+    pub fn minimizing(measure: OptimizeMeasure, actors: [String; 2]) -> Self {
+        Self {
+            minimize: Some(measure),
+            maximize: None,
+            actors: actors.into(),
+        }
+    }
+
+    /// An optimizer target that maximizes `measure` for the pair `actors`.
+    pub fn maximizing(measure: OptimizeMeasure, actors: [String; 2]) -> Self {
+        Self {
+            minimize: None,
+            maximize: Some(measure),
+            actors: actors.into(),
+        }
+    }
+
     /// The [`OptimizationTarget`] with the same measure and direction, or `None` if the
     /// direction is missing, given twice, or not supported for the measure.
     ///
@@ -355,6 +435,7 @@ impl OptimizeSpec {
 /// Coordinate system for scenario generation
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CoordinateSystem {
     /// Cartesian coordinates (x, y) with discrete lane assignments (default, for backward compatibility)
     #[default]
@@ -397,6 +478,7 @@ pub enum LaneChangeDirection {
 /// Presence in the vec implies enabled (no explicit enabled field needed).
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct LaneChangeConfig {
     /// Direction of the lane change, relative to the heading of the actor.
     pub direction: LaneChangeDirection,
@@ -404,6 +486,18 @@ pub struct LaneChangeConfig {
     pub start_time: f64,
     /// Duration (s). One value: a range is not allowed.
     pub duration: f64,
+}
+
+impl LaneChangeConfig {
+    /// A lane change to the side `direction` that starts at `start_time` (s) and takes
+    /// `duration` (s).
+    pub fn new(direction: LaneChangeDirection, start_time: f64, duration: f64) -> Self {
+        Self {
+            direction,
+            start_time,
+            duration,
+        }
+    }
 }
 
 /// The size of the bounding box of an actor (m).
@@ -564,6 +658,7 @@ impl BicycleConfig {
 /// public API called from `src/scenarios/pedestrian_crossing.rs`
 /// and elsewhere — removing them would be a breaking rename.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Constraint {
     /// The `min_ttc` constraint.
     MinTtc,
@@ -610,6 +705,10 @@ pub enum ConstraintModes {
     /// Individual mode per constraint (e.g., enforce TTC but violate distance).
     ///
     /// In YAML, a key that the mapping does not give gets `enforce`.
+    ///
+    /// A later version can add a field. Outside this crate, start from
+    /// [`ConstraintModes::default()`] and set a mode with [`ConstraintModes::with_mode`].
+    #[non_exhaustive]
     Detailed {
         /// Mode of the `min_ttc` constraint.
         min_ttc: ConstraintMode,
@@ -870,10 +969,35 @@ impl ConstraintModes {
     pub fn pet(&self) -> ConstraintMode {
         self.mode_for(Constraint::Pet)
     }
+
+    /// These modes, with `mode` for `constraint`. The result has the mapping form
+    /// ([`ConstraintModes::Detailed`]). Each other constraint keeps its mode, also when `self`
+    /// has the shorthand form.
+    #[must_use]
+    pub fn with_mode(self, constraint: Constraint, mode: ConstraintMode) -> Self {
+        let mode_of = |c: Constraint| {
+            if c == constraint {
+                mode
+            } else {
+                self.mode_for(c)
+            }
+        };
+        ConstraintModes::Detailed {
+            min_ttc: mode_of(Constraint::MinTtc),
+            min_distance: mode_of(Constraint::MinDistance),
+            max_velocity: mode_of(Constraint::MaxVelocity),
+            min_velocity: mode_of(Constraint::MinVelocity),
+            min_lateral_distance: mode_of(Constraint::MinLateralDistance),
+            max_relative_velocity: mode_of(Constraint::MaxRelativeVelocity),
+            zone_order: mode_of(Constraint::ZoneOrder),
+            pet: mode_of(Constraint::Pet),
+        }
+    }
 }
 
 /// Role of an actor in the scenario.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ActorRole {
     /// The autonomous vehicle under test.
     #[serde(rename = "ego")]
@@ -902,6 +1026,7 @@ impl std::fmt::Display for ActorRole {
 /// LTL and the validation rules of that scenario type.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ScenarioType {
     /// An NPC enters the lane of the ego, ahead of the ego. The direction of its lane
     /// changes gives the side. The two actors drive on one path.
@@ -984,6 +1109,7 @@ impl ScenarioType {
 /// [`TJunctionSpec`]. The serialized form is the YAML form.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(try_from = "RoadSpecInput", into = "RoadSpecInput")]
+#[non_exhaustive]
 pub enum RoadSpec {
     /// One straight road with lanes side by side.
     Straight(StraightRoadSpec),
@@ -1044,6 +1170,7 @@ impl RoadSpec {
 /// Each arm has one lane in each direction, with right-hand traffic.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TJunctionSpec {
     /// Width of each lane in metres.
     pub lane_width: f64,
@@ -1055,6 +1182,16 @@ pub struct TJunctionSpec {
 }
 
 impl TJunctionSpec {
+    /// A T-junction with lanes of width `lane_width`, the corner distance `corner` and arms of
+    /// length `arm_length` (all in metres).
+    pub const fn new(lane_width: f64, corner: f64, arm_length: f64) -> Self {
+        Self {
+            lane_width,
+            corner,
+            arm_length,
+        }
+    }
+
     /// Validate the junction: each value is finite and positive.
     pub fn validate(&self) -> Result<(), String> {
         for (key, value) in [
@@ -1079,6 +1216,7 @@ impl TJunctionSpec {
 /// [`ScenarioSpec::validate`] rejects each key on each other scenario type.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct ScenarioBehavior {
     /// The actor that passes (scenario type `pass`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1202,6 +1340,7 @@ pub(crate) fn junction_mode_key_error(key: &str, replacement: &str) -> String {
 /// Bidirectional traffic is modeled by assigning `+1` (forward) or `-1` (backward)
 /// to each lane in `lane_directions`.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct StraightRoadSpec {
     /// Number of lanes (total, both directions)
     pub num_lanes: usize,
@@ -1219,6 +1358,18 @@ pub struct StraightRoadSpec {
 }
 
 impl StraightRoadSpec {
+    /// A straight road with `num_lanes` lanes of width `lane_width` (m). Each lane is
+    /// forward, and the road has no `road_length`: the same values as YAML that gives no
+    /// `lane_directions` and no `road_length`.
+    pub fn new(num_lanes: usize, lane_width: f64) -> Self {
+        Self {
+            num_lanes,
+            lane_width,
+            lane_directions: vec![1; num_lanes],
+            road_length: None,
+        }
+    }
+
     /// Get the direction of a specific lane
     pub fn get_lane_direction(&self, lane: usize) -> i32 {
         if lane < self.lane_directions.len() {
@@ -1383,6 +1534,7 @@ impl From<RoadSpec> for RoadSpecInput {
 /// keeps its line and column.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(try_from = "ActorSpecInput", into = "ActorSpecInput")]
+#[non_exhaustive]
 pub struct ActorSpec {
     /// Identifier of the actor. The output trajectory has the same `id`.
     pub id: String,
@@ -1539,6 +1691,37 @@ impl From<ActorSpec> for ActorSpecInput {
 }
 
 impl ActorSpec {
+    /// An actor with the keys that YAML on a straight road must give. Each optional key has
+    /// the value of YAML that does not give it.
+    ///
+    /// For an actor on a `t_junction` road, give `lane` 0 and set
+    /// [`distance_to_zone`](Self::distance_to_zone). The generate functions then set
+    /// `position` from it.
+    pub fn new(
+        id: String,
+        role: ActorRole,
+        lane: usize,
+        position: ValueOrRange,
+        initial_speed: ValueOrRange,
+        acceleration: ValueOrRange,
+    ) -> Self {
+        Self {
+            id,
+            role,
+            lane,
+            position,
+            distance_to_zone: None,
+            initial_speed,
+            acceleration,
+            speed_limits: None,
+            path: None,
+            behavior: std::collections::HashMap::new(),
+            lane_changes: Vec::new(),
+            bicycle_params: None,
+            dimensions: None,
+        }
+    }
+
     /// The size of the actor: `dimensions`, or the default for the role.
     pub fn resolved_dimensions(&self) -> ActorDimensions {
         self.dimensions
@@ -1553,6 +1736,7 @@ impl ActorSpec {
 /// coordinate system selection.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct ScenarioSpec {
     /// Type of the scenario.
     pub scenario_type: ScenarioType,
@@ -1641,6 +1825,7 @@ pub struct ScenarioSpec {
 /// [`ScenarioSpec::validate`] rejects a value that is out of its range.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields, default)]
+#[non_exhaustive]
 pub struct RulesSpec {
     /// Fraction of the distance at the lowest declared speed that each vehicle must
     /// cover over the scenario (default 0.5). Valid range: 0 to 1. A value above 1
