@@ -1,48 +1,52 @@
-//! Golden/snapshot tests of generated JSON, `.xosc` and `.xodr` (SW-07,
-//! item 2).
+//! Snapshot tests of the JSON, the `.xosc` and the `.xodr` of four examples.
 //!
-//! ## Why this exists
+//! ## What a snapshot proves
 //!
-//! SW-08 lands next and changes numeric solver output across the board.
-//! Without a snapshot baseline, that change is invisible until something
-//! else notices — with one, `cargo insta review` turns it into a
-//! reviewable diff. This file is the pre-SW-08 baseline: commit the
-//! snapshots alongside this file.
+//! A snapshot is a change detector. It is not a proof of correctness. The
+//! expected text is the output of the code at the last accept, thus a snapshot
+//! agrees with the code and not with a standard. A snapshot diff tells you that
+//! an edit changed the output. Only a review of the diff can tell if the change
+//! is correct. Review each diff with `cargo insta review` before you accept it.
+//!
+//! The tests that compare the output with an outside reference are in other
+//! files: `tests/artifact_validation_test.rs` (the OpenSCENARIO XSD, the
+//! OpenDRIVE lane ids) and `tests/junction_export_test.rs` (the OpenDRIVE links
+//! of a junction).
 //!
 //! ## Coverage
 //!
-//! A representative subset, not all 22 examples (kept small so the suite
-//! stays fast): `cut_in_left.yaml` (cartesian, lane change),
-//! `bicycle_lane_change.yaml` (bicycle model) and
-//! `pedestrian_crossing.yaml` (pedestrian physics).
+//! One example for each model of motion and each road form:
+//! - `cut_in_left.yaml`: the cartesian model, with a lane change.
+//! - `bicycle_lane_change.yaml`: the bicycle model.
+//! - `pedestrian_crossing.yaml`: the pedestrian model.
+//! - `crossing_left_turn_after_straight.yaml`: a `t_junction` road, with paths.
 //!
-//! ## Determinism and redaction
+//! The `.xosc` is the file that the CLI writes (`src/main.rs`):
+//! `export_scenario_to_xosc_with_road_file`, with a `<LogicFile>` that points to
+//! `scenario.xodr`. The `.xodr` gets the spec of the example, thus the
+//! `rules:` and the `max_velocity` of that spec.
 //!
-//! Z3 output here is fully deterministic (verified byte-identical across
-//! runs — see `SW-07-test-tooling.md`), so nothing in a snapshot diff is
-//! ever flakiness; a diff always means an edit changed behaviour. Three
-//! fields are the exception and **must** be redacted rather than snapshotted
-//! raw, since `src/` may not be touched to inject a fixed clock/ID:
+//! ## Redaction
 //!
-//! - `Scenario::scenario_id` (`src/scenario/model.rs`, `Uuid::new_v4`) —
-//!   appears in the JSON export directly, and twice more in the `.xosc`'s
-//!   embedded description (`src/scenario/xosc_exporter.rs::build_scenario_description`).
-//! - The `.xosc` `FileHeader`'s `date` field — stamped by
-//!   `openscenario-rs`'s `ScenarioBuilder::with_header` via `chrono::Utc::now()`
-//!   (not this crate's `src/`, but still present in every `.xosc` this
-//!   crate emits).
-//! - The `.xodr` `<header date="...">` field
+//! The Z3 output is deterministic. Three fields change from run to run, and a
+//! filter replaces each of them before the compare:
+//!
+//! - `Scenario::scenario_id` (`src/scenario/model.rs`, `Uuid::new_v4`). It is
+//!   in the JSON, and two times in the description of the `.xosc`
+//!   (`build_scenario_description` in `src/scenario/xosc_exporter.rs`).
+//! - The `date` of the `<FileHeader>` of the `.xosc`. `openscenario-rs` 0.6.0
+//!   writes `chrono::Utc::now()` (`ScenarioBuilder::with_header`).
+//! - The `date` of the `<header>` of the `.xodr`
 //!   (`src/scenario/xodr_exporter.rs`, `chrono::Utc::now()`).
 //!
-//! Both redaction patterns below are content filters (regex, not JSON-path
-//! redactions), so they apply uniformly to the JSON, `.xosc` and `.xodr`
-//! snapshots without needing format-specific handling.
+//! The filters are regular expressions on the text, thus one set of filters
+//! applies to the JSON, the `.xosc` and the `.xodr`.
 
 mod common;
 
 use insta::assert_snapshot;
 
-use scenario_weaver::{export_scenario_to_xodr, export_scenario_to_xosc};
+use scenario_weaver::{export_scenario_to_xodr, export_scenario_to_xosc_with_road_file};
 
 /// Build the insta settings that redact the two nondeterministic patterns
 /// documented in the module docs. Applied via `.bind(...)` around every
@@ -77,7 +81,7 @@ fn snapshot_example(file: &str, snapshot_name: &str) {
             .unwrap_or_else(|e| panic!("{file}: failed to serialize scenario to JSON: {e}"));
         assert_snapshot!(format!("{snapshot_name}_json"), json);
 
-        let xosc = export_scenario_to_xosc(&scenario)
+        let xosc = export_scenario_to_xosc_with_road_file(&scenario, "scenario.xodr")
             .unwrap_or_else(|e| panic!("{file}: xosc export failed: {e}"));
         assert_snapshot!(format!("{snapshot_name}_xosc"), xosc);
 
@@ -103,4 +107,13 @@ fn snapshot_bicycle_lane_change() {
 #[test]
 fn snapshot_pedestrian_crossing() {
     snapshot_example("pedestrian_crossing.yaml", "pedestrian_crossing");
+}
+
+/// A `t_junction` road, with paths (`crossing_left_turn_after_straight.yaml`).
+#[test]
+fn snapshot_crossing_left_turn_after_straight() {
+    snapshot_example(
+        "crossing_left_turn_after_straight.yaml",
+        "crossing_left_turn_after_straight",
+    );
 }

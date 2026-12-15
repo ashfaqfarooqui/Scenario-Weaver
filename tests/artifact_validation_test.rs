@@ -6,7 +6,9 @@
 //! which is true of nearly any XML document. This file:
 //!
 //! 1. XSD-validates every generated `.xosc` against the real OpenSCENARIO
-//!    schema.
+//!    schema. The `.xosc` is the file that the CLI writes:
+//!    `export_scenario_to_xosc_with_road_file`, with a `<LogicFile>` that
+//!    points to the `.xodr`.
 //! 2. Round-trips every `.xosc` through `openscenario_rs::parse_from_str`
 //!    and checks entity count, actor names and trajectory vertex count
 //!    survive, and each actor has the right entity type (`Pedestrian` or
@@ -48,9 +50,13 @@ use openscenario_rs::types::entities::EntityObjectChoice;
 use openscenario_rs::types::geometry::shapes::ShapeChoice;
 use openscenario_rs::types::scenario::story::{StoryActionChoice, StoryPrivateActionChoice};
 use scenario_weaver::dsl::types::ActorRole;
-use scenario_weaver::dsl::types::ScenarioSpec;
-use scenario_weaver::scenario::model::Scenario;
-use scenario_weaver::{export_scenario_to_svg, export_scenario_to_xodr, export_scenario_to_xosc};
+use scenario_weaver::dsl::types::{RoadSpec, ScenarioSpec, StraightRoadSpec};
+use scenario_weaver::scenario::model::{
+    Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
+};
+use scenario_weaver::{
+    export_scenario_to_svg, export_scenario_to_xodr, export_scenario_to_xosc_with_road_file,
+};
 
 /// Numeric tolerance for geometry-continuity comparisons.
 ///
@@ -59,6 +65,10 @@ use scenario_weaver::{export_scenario_to_svg, export_scenario_to_xodr, export_sc
 /// (`road_length = max_x * 1.2`, trigonometric lane offsets) on top of the
 /// solver's output, so a slightly looser but still tight bound is used here.
 const EPS: f64 = 1e-6;
+
+/// The name that the CLI gives the `.xodr` of a single scenario (`src/main.rs`). The `.xosc`
+/// points to it with `<LogicFile filepath="...">`.
+const XODR_FILE: &str = "scenario.xodr";
 
 // ---------------------------------------------------------------------------
 // .xosc: round-trip through openscenario_rs::parse_from_str
@@ -216,7 +226,7 @@ fn xosc_trajectory_vertices(
 ///
 /// On a `t_junction` road a vertex names one road of the junction `.xodr`. The
 /// check computes the world point of the vertex from the `<geometry>` of that
-/// road ([`junction_vertex_world`]), not from the map of the crate.
+/// road ([`xodr_vertex_world`]), not from the map of the crate.
 fn check_xosc_round_trip(
     name: &str,
     scenario: &Scenario,
@@ -294,7 +304,7 @@ fn check_xosc_round_trip(
                 let lane_center = state.lane() as f64 * lane_width + lane_width / 2.0;
                 (vertex.s + road_start_x, vertex.offset + lane_center)
             } else {
-                junction_vertex_world(xodr, vertex, name)
+                xodr_vertex_world(xodr, vertex, name)
             };
             assert!(
                 (x - state.position().x).abs() < EPS
@@ -354,9 +364,9 @@ fn xodr_lane_centre_t(road: &opendrive::road::Road, lane_id: i64) -> Option<f64>
     Some(lane_id.signum() as f64 * (inner + own / 2.0))
 }
 
-/// The world point of a junction `LanePosition`: the centre of lane `laneId` of road
-/// `roadId` at `s`, moved by `offset` to the left.
-fn junction_vertex_world(
+/// The world point of a `LanePosition`: the centre of lane `laneId` of road `roadId` of
+/// the `.xodr` at `s`, moved by `offset` to the left.
+fn xodr_vertex_world(
     doc: &opendrive::core::OpenDrive,
     vertex: &XoscVertex,
     name: &str,
@@ -493,83 +503,198 @@ fn check_xodr_structure(name: &str, doc: &opendrive::core::OpenDrive) {
     }
 }
 
-/// The `.xosc` exporter's `LanePosition` ids (`scenario::lane_ids::lane_index_to_xodr_id`,
-/// SW-15) and the `.xodr` exporter's own inline id assignment
-/// (`xodr_exporter::build_lane_section`, SW-16) are two independent
-/// implementations of one mapping, and nothing in the type system forces
-/// them to agree — exactly the shape of defect the audit found three times
-/// over in the old TTC/distance code (SW-20 exists to clean that pattern
-/// up). `xodr_exporter.rs` is fenced to SW-16, so `lane_ids::` cannot be
-/// wired into it from here; this test is the guard against silent drift
-/// instead: it parses a real `.xodr`'s driving lane ids and checks they
-/// equal what `lane_ids::lane_index_to_xodr_id` computes for the same
-/// scenario lane index, on a **multi-lane bidirectional** road (not just a
-/// single-direction one, where a mismatch could hide).
+/// A side of the reference line of a road.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Right,
+    Left,
+}
+
+/// A straight road with `lane_directions` and one actor in each lane, for 0.2 s. The actor of
+/// lane `i` is `lane<i>`. It drives at 10 m/s in the direction of its lane, 0.4 m to the left
+/// (`+y`) of the lane centre `y = (i + 0.5)·w`.
+fn one_actor_in_each_lane(lane_directions: &[i32]) -> Scenario {
+    const LANE_WIDTH: f64 = 3.5;
+    const LEFT_OF_CENTRE: f64 = 0.4;
+    let mut scenario = Scenario::new(
+        "lane_ids".to_string(),
+        0.1,
+        0.2,
+        RoadSpec::Straight(StraightRoadSpec {
+            num_lanes: lane_directions.len(),
+            lane_width: LANE_WIDTH,
+            lane_directions: lane_directions.to_vec(),
+            road_length: Some(100.0),
+        }),
+    );
+    for (lane, &direction) in lane_directions.iter().enumerate() {
+        let mut actor = ActorTrajectory::new(format!("lane{lane}"), "npc".to_string());
+        let vx = 10.0 * f64::from(direction);
+        let y = (lane as f64 + 0.5) * LANE_WIDTH + LEFT_OF_CENTRE;
+        for step in 0..3 {
+            let time = 0.1 * f64::from(step);
+            actor.add_state(State::new(
+                time,
+                Position::new(50.0 + vx * time, y),
+                Velocity::new(vx, 0.0),
+                Acceleration::new(0.0, 0.0),
+                lane,
+            ));
+        }
+        scenario.add_actor(actor);
+    }
+    scenario
+}
+
+/// The OpenDRIVE lane ids of a straight road agree with a fixed table.
+///
+/// The table comes from ASAM OpenDRIVE 1.7.0 and from the layout of the `.xodr`, not from the
+/// crate:
+/// - §6.3: `t` is positive to the left of the reference line. The reference line of the
+///   `.xodr` runs in `+x`, thus `+t` is `+y`.
+/// - §9 and §9.1: the centre lane has the id 0. The lanes on its left have positive ids, the
+///   lanes on its right have negative ids. The ids start at 1 next to the centre lane and
+///   count outward. The `.xodr` has no `<laneOffset>`, thus the centre lane is the reference
+///   line (§9.3).
+/// - §8: a road with no `rule` attribute has right-hand traffic. Thus a forward lane
+///   (direction 1, `+x`, the direction of the reference line) is on the right, and a backward
+///   lane is on the left.
+/// - Lane `i` of the scenario covers `y` from `i·w` to `(i + 1)·w`. Lane 0 has the lowest `y`.
+///
+/// For each road of the table, the test checks:
+/// 1. The driving lanes of the `.xodr` have the ids of the table, on the sides of the table.
+/// 2. The `.xodr` puts the centre of the lane of each row at `y = (i + 0.5)·w`. The reference
+///    line and the lane widths of the `.xodr` give the `t` of that centre.
+/// 3. Each vertex of actor `lane<i>` in the `.xosc` that the CLI writes names the road of the
+///    `.xodr` and the lane id of the row, and the `.xodr` puts the vertex at the position of
+///    the actor.
 #[test]
-fn xodr_driving_lane_ids_match_lane_ids_helper() {
-    for name in ["simple_bidirectional.yaml", "cut_in_left.yaml"] {
-        let (scenario, spec) = common::generate_example_with_spec(name);
-        let road = scenario.road.as_straight().expect("a straight road");
-        assert!(
-            road.lane_directions.len() >= 2,
-            "{name}: expected a multi-lane road, got {:?}",
-            road.lane_directions
-        );
+fn straight_road_lane_ids_follow_opendrive() {
+    use Side::{Left, Right};
+    // (lane index of the scenario, OpenDRIVE lane id, side of the reference line)
+    type Row = (usize, i64, Side);
+    // (lane_directions, rows)
+    let table: [(&[i32], &[Row]); 3] = [
+        (&[1, 1], &[(0, -2, Right), (1, -1, Right)]),
+        (&[1, 1, -1], &[(0, -2, Right), (1, -1, Right), (2, 1, Left)]),
+        (
+            &[1, 1, 1],
+            &[(0, -3, Right), (1, -2, Right), (2, -1, Right)],
+        ),
+    ];
+    // The exporter reads `rules:` and `max_velocity` of the spec. The road comes from the
+    // scenario.
+    let spec = common::parse_example("cut_in_left.yaml");
+    let mut failures = Vec::new();
+    for (directions, rows) in table {
+        let label = format!("lane_directions {directions:?}");
+        let scenario = one_actor_in_each_lane(directions);
+        let lane_width = scenario.road.lane_width();
+        let doc = xodr_for(&scenario, &spec, &label);
+        let road = &doc.road[0];
 
-        let doc = xodr_for(&scenario, &spec, name);
-        let lane_section = doc.road[0].lanes.lane_section.first();
-
-        // Driving lane ids on the right, in document order — SW-16's
-        // `build_lane_section` pushes these in the same order it walks
-        // `lane_directions` for `direction == 1`, so document order here is
-        // scenario lane-index order among forward lanes.
-        let actual_right: Vec<i64> = lane_section
+        // 1. The driving lanes of each side of the reference line.
+        let section = road.lanes.lane_section.first();
+        let driving = |t: &opendrive::lane::lane_type::LaneType| {
+            *t == opendrive::lane::lane_type::LaneType::Driving
+        };
+        let mut right: Vec<i64> = section
             .right
-            .as_ref()
-            .map(|r| {
-                r.lane
-                    .iter()
-                    .filter(|l| l.base.r#type == opendrive::lane::lane_type::LaneType::Driving)
-                    .map(|l| l.id)
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        // Same, for the left (backward) side.
-        let actual_left: Vec<i64> = lane_section
+            .iter()
+            .flat_map(|r| r.lane.iter())
+            .filter(|l| driving(&l.base.r#type))
+            .map(|l| l.id)
+            .collect();
+        let mut left: Vec<i64> = section
             .left
-            .as_ref()
-            .map(|l| {
-                l.lane
-                    .iter()
-                    .filter(|l| l.base.r#type == opendrive::lane::lane_type::LaneType::Driving)
-                    .map(|l| l.id)
-                    .collect()
-            })
-            .unwrap_or_default();
+            .iter()
+            .flat_map(|l| l.lane.iter())
+            .filter(|l| driving(&l.base.r#type))
+            .map(|l| l.id)
+            .collect();
+        right.sort_unstable();
+        left.sort_unstable();
+        let expected = |side: Side| {
+            let mut ids: Vec<i64> = rows
+                .iter()
+                .filter(|row| row.2 == side)
+                .map(|row| row.1)
+                .collect();
+            ids.sort_unstable();
+            ids
+        };
+        if right != expected(Right) || left != expected(Left) {
+            failures.push(format!(
+                "{label}: the .xodr has the driving lanes {right:?} on the right and {left:?} on \
+                 the left, expected {:?} and {:?}",
+                expected(Right),
+                expected(Left)
+            ));
+        }
 
-        let mut expected_right = Vec::new();
-        let mut expected_left = Vec::new();
-        for (i, &direction) in road.lane_directions.iter().enumerate() {
-            let id = scenario_weaver::scenario::lane_index_to_xodr_id(road, i);
-            if direction == 1 {
-                expected_right.push(id);
-            } else {
-                expected_left.push(id);
+        // 2. The centre of the lane of each row.
+        for &(lane, id, _) in rows {
+            let want = (lane as f64 + 0.5) * lane_width;
+            match xodr_lane_centre_t(road, id) {
+                Some(t) => {
+                    let (_, y, _) = common::artifacts::xodr_world(road, 0.0, t);
+                    if (y - want).abs() > EPS {
+                        failures.push(format!(
+                            "{label}: the .xodr puts the centre of lane {id} at y = {y}, but \
+                             lane {lane} of the scenario has its centre at y = {want}"
+                        ));
+                    }
+                }
+                None => failures.push(format!("{label}: the .xodr has no lane {id}")),
             }
         }
 
-        assert_eq!(
-            actual_right, expected_right,
-            "{name}: .xodr right (forward) driving lane ids {actual_right:?} != \
-             lane_ids::lane_index_to_xodr_id {expected_right:?}"
-        );
-        assert_eq!(
-            actual_left, expected_left,
-            "{name}: .xodr left (backward) driving lane ids {actual_left:?} != \
-             lane_ids::lane_index_to_xodr_id {expected_left:?}"
-        );
+        // 3. The `.xosc` that the CLI writes.
+        let xosc = export_scenario_to_xosc_with_road_file(&scenario, XODR_FILE)
+            .unwrap_or_else(|e| panic!("{label}: xosc export failed: {e}"));
+        let parsed = openscenario_rs::parse_from_str(&xosc)
+            .unwrap_or_else(|e| panic!("{label}: xosc did not parse: {e}"));
+        let vertices = xosc_trajectory_vertices(&parsed, &label);
+        for &(lane, id, _) in rows {
+            let actor_id = format!("lane{lane}");
+            let actor = scenario
+                .get_actor(&actor_id)
+                .unwrap_or_else(|| panic!("{label}: no actor {actor_id}"));
+            let Some(got) = vertices.get(&actor_id) else {
+                failures.push(format!(
+                    "{label}: the .xosc has no trajectory of {actor_id}"
+                ));
+                continue;
+            };
+            if got.len() != actor.states.len() {
+                failures.push(format!(
+                    "{label}: {actor_id} has {} vertices and {} states",
+                    got.len(),
+                    actor.states.len()
+                ));
+            }
+            for (vertex, state) in got.iter().zip(&actor.states) {
+                if vertex.road_id != road.id || vertex.lane_id != id {
+                    failures.push(format!(
+                        "{label}: {actor_id} at t = {} is on road '{}' lane {}, expected road \
+                         '{}' lane {id}",
+                        vertex.time, vertex.road_id, vertex.lane_id, road.id
+                    ));
+                    continue;
+                }
+                let (x, y) = xodr_vertex_world(&doc, vertex, &label);
+                let at = state.position();
+                if (x - at.x).abs() > EPS || (y - at.y).abs() > EPS {
+                    failures.push(format!(
+                        "{label}: the .xodr puts {actor_id} at t = {} at ({x}, {y}), but the \
+                         actor is at ({}, {})",
+                        vertex.time, at.x, at.y
+                    ));
+                }
+            }
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// Road `length` must be at least as large as the furthest longitudinal
@@ -784,12 +909,15 @@ fn check_svg_viewbox_contains_actor_markers(name: &str, svg: &str) {
 /// round-trip with every trajectory vertex preserved; `.xodr` structure,
 /// road length and road surface; `.svg` markers inside the `viewBox`. Each
 /// failure message names the example and the check.
+///
+/// The `.xosc` is the file that the CLI writes (`src/main.rs`), with the
+/// `<LogicFile>` of the `.xodr`.
 #[test]
 fn every_example_exports_valid_artifacts() {
     let mut failures = Vec::new();
     for (name, spec) in common::solvable_examples() {
         let (scenario, spec) = common::generate_spec_with_spec(spec);
-        let xosc = export_scenario_to_xosc(&scenario)
+        let xosc = export_scenario_to_xosc_with_road_file(&scenario, XODR_FILE)
             .unwrap_or_else(|e| panic!("{name}: xosc export failed: {e}"));
         let svg = export_scenario_to_svg(&scenario)
             .unwrap_or_else(|e| panic!("{name}: svg export failed: {e}"));
