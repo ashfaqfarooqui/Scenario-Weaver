@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 #
-# release-check.sh — local release gate for scenario-weaver (SWT-19).
+# release-check.sh — local release gate for scenario-weaver.
 #
 # check.sh covers the commit gate. This script runs check.sh and then the
-# checks that a crates.io release needs. There is no CI on the web (D2), so
+# checks that a crates.io release needs. There is no CI on the web, so
 # this script is the only place where these checks run.
 #
 # Steps:
 #   1. scripts/check.sh               gating
-#   2. cargo doc --no-deps            gating (DOCS_CLEAN=1 since SWT-35)
+#   2. cargo doc --no-deps            gating (DOCS_CLEAN=1)
 #   3. esmini replay                  gating when esmini is there; else one SKIP line
 #   4. cargo publish --dry-run        gating; also fails on "yanked", "manifest has no"
-#                                     and a package file list that differs from D4
+#                                     and a package file list that differs from the expected one
 #   5. cargo audit (RUSTSEC)          gating
 #   6. MSRV build                     gating; the version comes from Cargo.toml
 #   7. cargo tarpaulin                report-only; prints the src/ total
@@ -118,7 +118,7 @@ else
 fi
 
 # 2. cargo doc --no-deps with -D warnings.
-# The docs are clean since SWT-35, so the step gates. Set DOCS_CLEAN=0 only to
+# The docs are clean, so the step gates. Set DOCS_CLEAN=0 only to
 # report without gating.
 DOCS_CLEAN=1
 doc_gating=$DOCS_CLEAN
@@ -171,28 +171,28 @@ fi
 
 # 4. cargo publish --dry-run (gating)
 # Fails on a non-zero exit, on a yanked package, and on missing manifest fields.
-# It also fails when the top-level paths of the package differ from the D4 set.
+# It also fails when the top-level paths of the package differ from the expected set.
 # The check uses the top-level path of each file, so a new file under src/ or
-# docs/ does not break it. Update D4_TOP_LEVEL when D4 changes `include` in Cargo.toml.
+# docs/ does not break it. Update PACKAGE_TOP_LEVEL when `include` changes in Cargo.toml.
 # `--allow-dirty` only lets the list run on a dirty tree. The dry-run below does not use it.
-D4_TOP_LEVEL=".cargo_vcs_info.json Cargo.lock Cargo.toml Cargo.toml.orig LICENSE README.md assets docs examples roads src"
+PACKAGE_TOP_LEVEL=".cargo_vcs_info.json Cargo.lock Cargo.toml Cargo.toml.orig LICENSE README.md assets docs examples roads src"
 run_capture "cargo publish --dry-run" cargo publish --dry-run --locked
 publish_yanked="$(grep -ci 'yanked' <<<"$LAST_OUTPUT" || true)"
 publish_missing="$(grep -ci 'manifest has no' <<<"$LAST_OUTPUT" || true)"
 publish_status=$LAST_STATUS
 package_list="$(cargo package --list --locked --allow-dirty 2>/dev/null)"
 package_top="$(cut -d/ -f1 <<<"$package_list" | LC_ALL=C sort -u | paste -sd' ')"
-package_expected="$(printf '%s\n' $D4_TOP_LEVEL | LC_ALL=C sort -u | paste -sd' ')"
+package_expected="$(printf '%s\n' $PACKAGE_TOP_LEVEL | LC_ALL=C sort -u | paste -sd' ')"
 if [[ $publish_status -ne 0 ]]; then
   record "cargo publish --dry-run" fail 1 "exit code $publish_status"
 elif [[ "$package_top" != "$package_expected" ]]; then
   echo "package top-level paths: $package_top"
-  echo "D4 top-level paths:      $package_expected"
-  record "cargo publish --dry-run" fail 1 "package paths differ from D4: $package_top"
+  echo "expected top-level paths: $package_expected"
+  record "cargo publish --dry-run" fail 1 "package paths differ from the expected set: $package_top"
 elif [[ "$publish_yanked" -gt 0 || "$publish_missing" -gt 0 ]]; then
   record "cargo publish --dry-run" fail 1 "${publish_yanked} 'yanked' line(s), ${publish_missing} 'manifest has no' line(s)"
 else
-  record "cargo publish --dry-run" pass 1 "0 yanked, 0 'manifest has no', file list matches D4"
+  record "cargo publish --dry-run" pass 1 "0 yanked, 0 'manifest has no', file list matches the expected set"
 fi
 
 # 5. RUSTSEC audit (gating). cargo-audit exits non-zero when it finds a
@@ -229,7 +229,7 @@ else
 fi
 
 # 7. cargo tarpaulin (report only). Exclude tests/ and target/, so that the generated
-# z3-sys bindings.rs is not counted (F26). The src/ total is read from the JSON report.
+# z3-sys bindings.rs is not counted. The src/ total is read from the JSON report.
 if need_tool "cargo tarpaulin" cargo-tarpaulin; then
   cov_dir="$REPO_ROOT/target/tarpaulin-report"
   run_capture "cargo tarpaulin (src/ coverage)" cargo tarpaulin --engine llvm --skip-clean \

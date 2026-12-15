@@ -1,13 +1,13 @@
 //! `min_lateral_distance` on a pedestrian crossing: encoded, guarded on
-//! longitudinal relevance, and measured the same way. SWT-45 moved the guard
+//! longitudinal relevance, and measured the same way. The guard moved
 //! to `scenarios::lateral_relevance_window`, and it now applies to every
 //! actor pair of every scenario type, not only to pedestrians.
 //!
-//! **SW-32** made `PedestrianCrossingModel::generate_safety` stop silently
+//! The first fix made `PedestrianCrossingModel::generate_safety` stop silently
 //! dropping the field — before it, a spec that set `min_lateral_distance` in
 //! any constraint mode got exactly the same encoding as one that omitted it.
 //!
-//! **SW-51** made the constraint mean something. SW-32 lowered it as an
+//! The second fix made the constraint mean something. The first fix lowered it as an
 //! *unguarded* `|py_ego − py_ped| >= d` at every step, and for a perpendicular
 //! crossing that is self-contradictory: the pedestrian's path runs through
 //! `py_ego`, so a continuous crossing has `|dy| = 0` at some instant. It was
@@ -28,7 +28,7 @@
 //! physics, and in which every value a user would plausibly author (`2.0`, the
 //! same order as the `min_distance: 2.0` beside it in the example) is UNSAT by
 //! construction. **This file used to encode that ceiling as its own threshold**
-//! (0.4 m, recalibrated to 0.25 m when SW-45 fixed the walking speed). The
+//! (0.4 m, recalibrated to 0.25 m when the walking speed was fixed). The
 //! number was the symptom; the guard is the finding, and the thresholds below
 //! are deliberately physically meaningful values rather than half-hops.
 //!
@@ -94,14 +94,14 @@ fn separations(scenario: &Scenario, ped_id: &str) -> Vec<(f64, f64)> {
 
 /// A physically meaningful lateral clearance — the same order as the
 /// `min_distance` sitting beside it in both example specs, and roughly a
-/// vehicle's half-width plus a margin. Under the pre-SW-51 unguarded lowering
+/// vehicle's half-width plus a margin. Under the earlier unguarded lowering
 /// every value at this scale was UNSAT by construction.
 const MEANINGFUL_CLEARANCE: f64 = 2.0;
 
 /// A physically meaningful value is now satisfiable, and the shipped
 /// trajectory honours the guarded property step by step.
 ///
-/// This is the regression test for SW-51's core claim. Against the pre-fix
+/// This is the regression test for the core claim of the guard. Against the pre-fix
 /// (unguarded) lowering this spec is `Unsatisfiable` — verified by running it —
 /// because the pedestrian has to walk through `py_ego` and the unguarded form
 /// forbids `|dy| < 2.0` at every step of that walk.
@@ -262,7 +262,7 @@ fn an_unmeetable_min_lateral_distance_is_still_unsatisfiable() {
 /// And with that same scenario-wide window, even a *meaningful* value is
 /// unsatisfiable — because a crossing pedestrian must traverse `py_ego`.
 ///
-/// This pins the geometry SW-51 is built on: the guard is not what makes
+/// This pins the geometry the guard is built on: the guard is not what makes
 /// `2.0 m` reachable in general, it is what makes it reachable *where lateral
 /// separation is a safety property*. Remove the window and the old
 /// impossibility returns.

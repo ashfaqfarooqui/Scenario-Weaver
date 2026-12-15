@@ -1,4 +1,4 @@
-//! SWJ-07 — each key of the `rules:` block changes the scenarios that exist.
+//! Each key of the `rules:` block changes the scenarios that exist.
 //!
 //! Before the block existed, these rules were constants in the encoder, the
 //! pedestrian model and the validator. Each row of the table sets one key to a

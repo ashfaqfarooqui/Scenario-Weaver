@@ -2,7 +2,7 @@
 //!
 //! Tests verify that optimization targets (min-ttc, min-distance, max-ttc, max-severity)
 //! produce valid scenarios with optimization metadata, and that each target's
-//! objective is the quantity the validator then reports (SW-14).
+//! objective is the quantity the validator then reports.
 
 mod common;
 
@@ -71,9 +71,9 @@ fn test_optimized_scenario_json_carries_the_optimization_object() {
 fn test_optimizer_pedestrian_crossing() {
     let mut spec = common::parse_example("pedestrian_crossing.yaml");
     spec.optimization_target = OptimizationTarget::MinimizeDistance;
-    // 8.0 s, not 5.0 s: SW-45 makes the pedestrian cross at its authored walking
+    // 8.0 s, not 5.0 s: the pedestrian now cross at its authored walking
     // speed (<= 1.5 m/s) rather than the 2.0 m/s walk cap the buggy encoder let
-    // it use, and SW-46 requires it to actually reach the far kerb and settle
+    // it use, and it must actually reach the far kerb and settle
     // there. Crossing a 7 m road from the near kerb (py = -1.0) to past the far
     // kerb centre (py >= 8.0) is 9 m, which needs ~6 s at 1.5 m/s; a 5.0 s
     // horizon is now physically too short and the spec is (correctly) UNSAT.
@@ -107,7 +107,7 @@ fn test_optimizer_pedestrian_crossing() {
 /// (`start_time: 5.0`), so no model can exist. Committed as an
 /// expectation rather than an "acceptable either way" branch.
 ///
-/// SW-29 wires `ScenarioSpec::validate` into the generation path, and a lane
+/// `ScenarioSpec::validate` runs into the generation path, and a lane
 /// change scheduled past the horizon is exactly the case that check rejects —
 /// so this spec is now invalid before it ever reaches the solver/optimizer.
 /// What this test was actually proving — that the lane change's window
@@ -127,7 +127,7 @@ fn test_optimizer_minimal_horizon_is_rejected_by_validation() {
 }
 
 // ---------------------------------------------------------------------------
-// The optimality property (SW-06 / finding M16)
+// The optimality property
 // ---------------------------------------------------------------------------
 
 /// The objective values `GenericEncoder::encode_objective` optimises, recomputed
@@ -167,11 +167,11 @@ mod objective {
 
     /// `src/solver/encoder_utils.rs::encode_same_lane_constraint`: a discrete lane
     /// match **or** lateral overlap within half a lane width. This is also the predicate
-    /// `compute_validation_metrics` uses, which is the point — before SW-14 the
+    /// `compute_validation_metrics` uses, which is the point — before the fix the
     /// objectives used the discrete half alone and scored a different set of states
     /// than the tool reported on. Calls the shared `same_lane_f64` directly rather
     /// than re-typing the comparison, so the threshold stays in lockstep with the
-    /// encoder (SW-49 tightened it from `lane_width` to `lane_width / 2`).
+    /// encoder (it was tightened from `lane_width` to `lane_width / 2`).
     fn same_lane(scenario: &Scenario, a: usize, b: usize, t: usize) -> bool {
         let (s1, s2) = (&scenario.actors[a].states[t], &scenario.actors[b].states[t]);
         scenario_weaver::same_lane_f64(
@@ -357,8 +357,8 @@ const ALL_TARGETS: [OptimizationTarget; 4] = [
 
 /// The targets whose optimality property is asserted — all four.
 ///
-/// `MinimizeDistance` used to be split out into an `#[ignore]`d test against
-/// SW-14, on a measurement taken on the SW-08 branch (optimised 123.45 against
+/// `MinimizeDistance` used to be split out into an `#[ignore]`d test,
+/// on a measurement taken on an earlier branch (optimised 123.45 against
 /// a plain-solver 45.83, i.e. `Optimize` returning a model it had not proved
 /// optimal). Re-measured at `dfb58a1` that no longer reproduces — both paths
 /// land on 5.000000 — so the entry is retired rather than suppressed, and the
@@ -430,7 +430,7 @@ fn optimality_gap(base: &ScenarioSpec, target: OptimizationTarget) -> (f64, f64)
 /// the same `encode_*` sequence in `lib.rs`, so the two runs share a constraint
 /// set and the property must hold however tight that set is.
 ///
-/// All four targets hold since SW-14.
+/// All four targets hold now.
 #[test]
 fn test_optimization_never_worsens_its_own_objective() {
     let base = create_optimized_spec(OptimizationTarget::None);
@@ -562,7 +562,7 @@ constraint_modes:
 }
 
 // ---------------------------------------------------------------------------
-// SW-14 — the objective must be the quantity the tool reports
+// The objective must be the quantity the tool reports
 // ---------------------------------------------------------------------------
 
 /// Every `optimization_target` value must parse **from YAML**.
@@ -678,7 +678,7 @@ fn test_multi_scenario_optimize_names_the_pair_in_every_scenario() {
 }
 
 // ---------------------------------------------------------------------------
-// SWJ-27 — minimize the PET of a pair whose paths cross
+// Minimize the PET of a pair whose paths cross
 // ---------------------------------------------------------------------------
 
 /// The T-junction of the PET spec: lane width, corner radius, arm length (m).
@@ -705,7 +705,7 @@ fn trajectory_pet_steps(scenario: &Scenario) -> i64 {
 }
 
 /// `optimize: { minimize: pet, actors: [ego, npc] }` gives the PET minimum of the YAML,
-/// rounded up to whole steps (D4 a): `pet.min` 1.1 s in steps of 0.25 s is 5 steps, 1.25 s.
+/// rounded up to whole steps: `pet.min` 1.1 s in steps of 0.25 s is 5 steps, 1.25 s.
 /// The reported optimal value and the PET of the trajectory are both that minimum.
 #[test]
 fn test_optimize_minimize_pet_reaches_the_pet_minimum() {

@@ -50,10 +50,10 @@ fn test_adversarial_all_from_file() {
 /// The breach itself is the `ConstraintModes` invariant's job, and
 /// `generate_example` runs it. This test owns the other half: the report.
 ///
-/// SW-31: `compute_validation_metrics` did not measure `VelocityLT`
+/// `compute_validation_metrics` did not measure `VelocityLT`
 /// (`max_velocity`), `RelativeVelocityGT` (`max_relative_velocity`) or the
 /// lateral check of `min_lateral_distance` (then a separate proposition, which
-/// SWT-45 removed; now the guarded `RectangularDistanceGT`). These three examples are
+/// was removed; now the guarded `RectangularDistanceGT`). These three examples are
 /// built to violate exactly those fields, and each one reported
 /// `all_constraints_satisfied: true` with no violations recorded. Verified
 /// pre-fix: `all_ok=true violations=[]` on `speed_limit_violation.yaml` and
@@ -114,13 +114,13 @@ fn test_optimizer_minimize_ttc_cut_in_right() {
     let val = opt
         .optimal_value
         .expect("optimizer must report an optimal value");
-    // Since SW-14 the objective is a TTC in seconds, not the old
+    // The objective is a TTC in seconds, not the old
     // `|Δpx| − dt·|Δvx|` metre-scale proxy: a non-negative, finite time.
     assert!(
         val.is_finite() && val >= 0.0 && val < 1000.0,
         "minimised TTC out of range: {val}"
     );
-    // `min-ttc` is a certified lower bound (SW-14), so the trajectory the
+    // `min-ttc` is a certified lower bound, so the trajectory the
     // optimiser returned cannot be safer than the optimum it reported.
     let measured = scenario
         .validation
@@ -180,16 +180,16 @@ fn test_optimizer_minimize_distance_overtake() {
 ///
 /// - `cut_in_right` truncated to 5 s puts the npc's lane change at step 10 of
 ///   a 10-step horizon. This spec used to reach the solver and produce a wrong
-///   model (SW-25): step 10 had *no* lateral constraint, so the npc sat at
+///   model: step 10 had *no* lateral constraint, so the npc sat at
 ///   `py = 5.00` (inside lane 1) with `lane = 0`, and `MinimizeTtc` chose that
-///   lane because a free `lane` let it claim to share the ego's. After SW-25
+///   lane because a free `lane` let it claim to share the ego's. After the fix
 ///   the solver proved it infeasible. `optimization_target` stays set, as in
 ///   the optimizer test above; validation rejects first, so it has no effect.
 /// - `overtake_left` truncated to 5 s removes the window of its second lane
 ///   change (`start_time: 7.5`). This used to be swallowed by an
 ///   `Err(_) => println!` arm, then was proved infeasible by the solver.
 ///
-/// SW-29 put `ScenarioSpec::validate` on the generation path. The message now
+/// `ScenarioSpec::validate` runs on the generation path. The message now
 /// names the step and the time, which a solver UNSAT does not.
 #[test]
 fn test_a_lane_change_past_the_horizon_is_rejected_by_validation() {
@@ -218,7 +218,7 @@ fn test_a_lane_change_past_the_horizon_is_rejected_by_validation() {
 }
 
 // ---------------------------------------------------------------------------
-// enforce / violate / ignore, for each field that takes a mode (SWT-02, F4)
+// enforce / violate / ignore, for each field that takes a mode
 // ---------------------------------------------------------------------------
 
 /// A `cut_in_left` in which no longitudinal value is free.
@@ -261,7 +261,7 @@ min_distance: 1.0
 constraint_modes: ignore_all
 ";
 
-/// One field of the T3 table: a bound that the pinned trajectory breaks.
+/// One field of the mode table: a bound that the pinned trajectory breaks.
 struct ModeRow {
     field: Constraint,
     /// Why no model exists when the field is `enforce`d.
@@ -344,13 +344,13 @@ fn assert_each_mode_does_what_it_promises(base: fn() -> ScenarioSpec, rows: &[Mo
     );
 }
 
-/// T3: `enforce` adds the bound, `ignore` removes it, `violate` breaks it, for
+/// `enforce` adds the bound, `ignore` removes it, `violate` breaks it, for
 /// the six fields that the encoder lowers.
 ///
 /// In the two velocity rows, both actors break the bound. For a bound that
 /// only one actor breaks, see
 /// `test_violate_of_a_speed_bound_needs_one_actor_to_break_it`. The former seventh
-/// field, `max_acceleration`, is gone and takes no mode (SWT-25): the YAML mapping rejects
+/// field, `max_acceleration`, is gone and takes no mode: the YAML mapping rejects
 /// it, see `dsl::types::tests::test_constraint_modes_detailed_rejects_each_bad_key`.
 #[test]
 fn test_each_mode_does_what_it_promises_for_each_field() {
@@ -392,9 +392,9 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
     );
 }
 
-/// T3 control: a bound that the pinned trajectory keeps must not be reported.
+/// Control: a bound that the pinned trajectory keeps must not be reported.
 ///
-/// Every T3 `enforce` row above is UNSAT by design, so none of them shows that
+/// Every `enforce` row above is UNSAT by design, so none of them shows that
 /// the validator stays silent on a compliant scenario. Each row here sets one
 /// bound that the pinned trajectory meets, and the validator must list no
 /// breach. The two velocity rows have slack. The relative-velocity bound
@@ -402,12 +402,12 @@ fn test_each_mode_does_what_it_promises_for_each_field() {
 /// the wrong operator, or flips a sign in the difference, reports a breach.
 ///
 /// The lateral bound applies only while `|dx| < W`, with
-/// `W = max(min_ttc · ego top speed, min_distance / 2)` (SWT-45). The lateral
+/// `W = max(min_ttc · ego top speed, min_distance / 2)`. The lateral
 /// row sets `min_ttc` to 0.5 s, so `W` is 0.5 s · 20 m/s = 10 m. The npc is in
 /// the ego's lane, `|dy| = 0`, only at t = 6 s, where `|dx|` is 10 m. That is
 /// exactly `W`, and the bound is `|dx| >= W OR |dy| >= d`, so the step is
 /// safe. A validator that measures `|dy|` without the window, or that flips
-/// the boundary of the window, reports a breach. Before SWT-45 the encoder
+/// the boundary of the window, reports a breach. Before the window the encoder
 /// had no window, and this row was UNSAT.
 #[test]
 fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
@@ -456,7 +456,7 @@ fn test_a_compliant_scenario_with_each_optional_bound_has_no_breach() {
 }
 
 /// `min_lateral_distance: violate` on a vehicle pair asks for a real near
-/// miss: one step with `|dx| < W` and `|dy| < d` (SWT-45).
+/// miss: one step with `|dx| < W` and `|dy| < d`.
 ///
 /// `multi_lane_safety.yaml` with every other mode ignored, the ego pinned at
 /// 30 m and the npc at 60 m, and `min_ttc` set to 1 s, so
@@ -491,7 +491,7 @@ fn test_violate_of_min_lateral_distance_is_a_near_miss_inside_the_window() {
     );
 }
 
-/// T3 for the two report-only fields (SWT-37, D5).
+/// Mode table for the two report-only fields.
 ///
 /// `max_acceleration` and `max_deceleration` only feed the validator report.
 /// No scenario type lowers them, so no mode can enforce or violate them. The
@@ -517,13 +517,13 @@ fn test_report_only_acceleration_bounds_are_not_judged() {
     }
 }
 
-/// T3 for a speed bound that only one of the two actors breaks.
+/// Mode table for a speed bound that only one of the two actors breaks.
 ///
 /// The docs promise `F(¬safe)` for the scene, "the condition fails at some
 /// time step" (`docs/adversarial-generation.md`). So `max_velocity: violate`
 /// must lower to `F(|vx_ego| > v ∨ |vx_npc| > v)`, one breach by any actor.
 /// Here the ego breaks each bound at every step and the npc never does. Before
-/// SWT-26, `push_constraint` lowered one `F` per actor,
+/// `push_constraint` lowered one `F` per actor,
 /// `F(|vx_ego| > v) ∧ F(|vx_npc| > v)`, and `violate` was UNSAT.
 #[test]
 fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
@@ -544,15 +544,15 @@ fn test_violate_of_a_speed_bound_needs_one_actor_to_break_it() {
     );
 }
 
-/// T3 for the fields that the old `head_on` type skipped, on the `pass` example with oncoming traffic.
+/// Mode table for the fields that the old `head_on` type skipped, on the `pass` example with oncoming traffic.
 ///
 /// The old `head_on` type overrode `generate_safety` and lowered only `min_ttc` and
 /// `min_distance`. So `enforce` on the other four fields added nothing: the
-/// solver returned a model that broke the bound (SWT-26). `pass` (SWP-08) uses the
+/// solver returned a model that broke the bound. `pass` uses the
 /// default safety set.
 ///
 /// The lateral row sets `min_ttc` to 100 s. Its mode stays `ignore`, so the
-/// value only widens the window `W` of the lateral bound (SWT-45) past the
+/// value only widens the window `W` of the lateral bound past the
 /// whole scenario.
 #[test]
 fn test_pass_with_oncoming_lowers_the_speed_and_lateral_bounds() {
@@ -588,11 +588,11 @@ fn test_pass_with_oncoming_lowers_the_speed_and_lateral_bounds() {
     );
 }
 
-/// T3 for the fields that `pedestrian_crossing` used to skip.
+/// Mode table for the fields that `pedestrian_crossing` used to skip.
 ///
 /// `pedestrian_crossing.rs` overrides `generate_safety` and lowers
 /// `min_lateral_distance` with its own guard, but did not lower the three
-/// speed bounds (SWT-26).
+/// speed bounds.
 #[test]
 fn test_pedestrian_crossing_lowers_the_speed_bounds() {
     assert_each_mode_does_what_it_promises(
@@ -619,7 +619,7 @@ fn test_pedestrian_crossing_lowers_the_speed_bounds() {
 }
 
 // ---------------------------------------------------------------------------
-// The validator messages the pedestrian constraint-mode check reads (T10, F5)
+// The validator messages the pedestrian constraint-mode check reads
 // ---------------------------------------------------------------------------
 
 /// A 20 m/s ego on a single-lane road, sampled every 0.5 s: 10 m of travel per
@@ -659,10 +659,10 @@ min_distance: 6.0
 num_scenarios: 1
 ";
 
-/// T10: each message `check_pedestrian_constraint_modes` reads appears on a
+/// Each message `check_pedestrian_constraint_modes` reads appears on a
 /// known breach.
 ///
-/// That check decides `Enforce` from the absence of these messages (F5). If
+/// That check decides `Enforce` from the absence of these messages. If
 /// `metrics.rs` renames one, every `Enforce` check of that field passes with
 /// no check, and only this test fails.
 #[test]
@@ -716,7 +716,7 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
 }
 
 // ---------------------------------------------------------------------------
-// min_distance is lane-guarded (SW-10 / H7)
+// min_distance is lane-guarded
 // ---------------------------------------------------------------------------
 
 /// `min_distance` applies to actors sharing a lane, not to every pair on the
@@ -727,10 +727,10 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
 /// but in *different* lanes, and the npc only merges into the ego's lane at
 /// t=14 s, by which time it is far ahead.
 ///
-/// Before SW-10, `Proposition::DistanceGT` lowered to a bare
+/// Before the guard, `Proposition::DistanceGT` lowered to a bare
 /// `|px1 - px2| > d` with no lane guard, so two cars in different lanes still
 /// had to be 40 m apart longitudinally and this spec was UNSAT (verified
-/// against the pre-SW-10 binary). `compute_validation_metrics` meanwhile has
+/// against the binary before the guard). `compute_validation_metrics` meanwhile has
 /// always gated `min_distance` on the pair sharing a lane, so the encoder was
 /// enforcing a constraint the validator would never have checked, and
 /// over-constraining every multi-lane spec in the process.

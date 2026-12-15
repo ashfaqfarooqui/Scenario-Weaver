@@ -348,8 +348,8 @@ fn flags_that_the_run_would_ignore_are_rejected() {
 }
 
 /// Two runs with the same input and `SOURCE_DATE_EPOCH` write equal files, byte for byte
-/// (<https://reproducible-builds.org/specs/source-date-epoch/>). Before SWA-21 the id and the
-/// file dates changed in five of the six files (F7).
+/// (<https://reproducible-builds.org/specs/source-date-epoch/>). Before the fix, the id and the
+/// file dates changed in five of the six files.
 #[test]
 fn same_input_and_source_date_epoch_give_byte_equal_files() {
     let run = || {

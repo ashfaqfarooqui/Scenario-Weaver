@@ -219,7 +219,7 @@ fn check(block: &YamlBlock) -> std::result::Result<bool, String> {
     }
 }
 
-/// F1, F8 and F10 of the scenario-weaver-docs audit were doc examples that did not parse,
+/// Three doc examples once did not parse,
 /// and no check read them. The `docs/optimizer.md` block keeps the contract of the old
 /// doc-snippet test of `optimizer_test.rs`: the YAML spelling of `optimization_target`.
 #[test]

@@ -196,7 +196,7 @@ pub fn assert_infeasible(spec: ScenarioSpec, why: &str) {
     }
 }
 
-/// Assert that a spec is rejected by `ScenarioSpec::validate` (SW-29's
+/// Assert that a spec is rejected by `ScenarioSpec::validate` (the
 /// generation-path check), before it ever reaches the solver, and that the
 /// message contains `expected_substring`.
 ///

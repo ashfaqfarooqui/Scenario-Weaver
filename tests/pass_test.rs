@@ -9,7 +9,7 @@ fn near_miss() -> Scenario {
     common::generate_example("head_on_near_miss.yaml")
 }
 
-/// SW-47: the `generate_ltl` of the old `head_on` type was `Ok(LTLFormula::True)` — no
+/// The `generate_ltl` of the old `head_on` type was `Ok(LTLFormula::True)` — no
 /// behavioral goal at all — so nothing required the ego to actually finish
 /// the overtake it is set up to attempt. It could dip into the oncoming lane
 /// and back without ever passing the slow vehicle, and Z3 was free to return
@@ -20,7 +20,7 @@ fn near_miss() -> Scenario {
 /// and `slow_npc` share the same declared speed range and `slow_npc` starts
 /// only a short distance ahead, so a model in which the ego merely performs
 /// its two lane changes without ever getting ahead of `slow_npc` is entirely
-/// consistent with the (pre-fix) constraints. Before SW-47, Z3 returned
+/// consistent with the (pre-fix) constraints. Before the fix, Z3 returned
 /// exactly that model. The `pass` formula requires the passer (the ego) to end up
 /// back in its own lane *and* ahead of the passed actor `slow_npc`, which forbids it.
 #[test]
@@ -154,7 +154,7 @@ fn test_pass_collision_generation() {
 /// `speed_limits: [min, max]` holds at every step, not only at `t = 0`. The
 /// forward-progress floors bound only the mean speed and the last step, so without
 /// this key the slow vehicle of `head_on_near_miss.yaml` drove faster than the ego,
-/// and the oncoming vehicle slowed to 4.1 m/s against `[10.0, 12.0]` (SW-50).
+/// and the oncoming vehicle slowed to 4.1 m/s against `[10.0, 12.0]`.
 ///
 /// The test reads the limits from the spec, so a new value in an example does not
 /// leave the assertion on an old number. `oncoming_npc` is in a backward lane (path `road_bwd`), so the

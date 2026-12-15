@@ -1,4 +1,4 @@
-//! The XODR of a `t_junction` road (SWJ-22).
+//! The XODR of a `t_junction` road.
 //!
 //! ASAM OpenDRIVE links two roads only if their reference lines meet, and a link of two
 //! lanes says that a car can drive from one into the other. This file reads the exported
@@ -456,7 +456,7 @@ fn roads_of_trajectories(xosc: &str) -> Vec<(String, Vec<String>)> {
 }
 
 /// The XOSC of a solved `crossing_conflict` scenario puts each vertex on the road of its path at
-/// that `s` (D2 b): the ego drives the stem (road 1), the left-turn connecting road (4) and
+/// that `s`: the ego drives the stem (road 1), the left-turn connecting road (4) and
 /// the north arm (3); the NPC drives the north arm (3), the south-bound connecting road (6)
 /// and the south arm (2). The ids are those of the junction XODR (`T_JUNCTION_ROADS`). The
 /// straight `lane_position` writes road `0` for every vertex and fails this test.

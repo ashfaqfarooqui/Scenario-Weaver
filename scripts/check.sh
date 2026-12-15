@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# check.sh — local pre-commit gate for scenario-weaver (D2).
+# check.sh — local pre-commit gate for scenario-weaver.
 #
 # There is deliberately no `.github/workflows/ci.yml` here: the project does not
 # use CI on the web. This script is the commit gate — run it before committing.
@@ -46,7 +46,7 @@ done
 # separate remediation sessions have stalled polling one.
 #
 # The gate is therefore owned by the human/orchestrator, not by task agents.
-# If you are working on a single SW issue, do NOT run this script. Use the
+# If you are working on a single issue, do NOT run this script. Use the
 # targeted commands instead — they answer the same question in seconds:
 #
 #   cargo fmt --check

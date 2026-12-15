@@ -143,7 +143,7 @@ fn test_every_example_meets_its_expectation_and_every_invariant() {
 
 /// `examples/with_import.yaml` documents `cargo run -- -i examples/with_import.yaml`,
 /// and `imports:` is resolved relative to the YAML's own directory
-/// (`examples/`), not the repo root. SW-13 fixed the example to declare
+/// (`examples/`), not the repo root. The example now declares
 /// `imports: ../roads/4_lane_bidirectional.yaml` accordingly (and wired
 /// `main.rs` through `parse_yaml_file`, which is what actually resolves
 /// `imports:` — see `src/main.rs`), so this now exercises the real path.
@@ -366,7 +366,7 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
 
 /// `-n 5` must return five scenarios on every solvable example.
 ///
-/// SW-53's fallback-ladder regression guard. Diversity now comes from stratified
+/// The regression guard of the fallback ladder. Diversity now comes from stratified
 /// sampling: each scenario is confined to its own cell of the declared
 /// initial-condition ranges. A cell can be genuinely empty — `cut_in_left` requires the
 /// NPC ahead of the ego, so pairing the ego's top position stratum with the NPC's

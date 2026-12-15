@@ -8,14 +8,14 @@
 //! holds:
 //!
 //! - the authored `speed` sets the lateral crossing speed `vy`, and `vx` is
-//!   zero (SW-45);
-//! - the pedestrian arrives at the far kerb and stays there (SW-46);
+//!   zero;
+//! - the pedestrian arrives at the far kerb and stays there;
 //! - `walking_mode: run` raises the speed ceiling;
 //! - the ego makes no lane change, so its `vy` is zero;
 //! - a pedestrian under `coordinate_system: bicycle` has a real lateral
-//!   acceleration (SW-09);
+//!   acceleration;
 //! - the pedestrian and the ego never meet;
-//! - a declared braking manoeuvre can end at rest (SW-40);
+//! - a declared braking manoeuvre can end at rest;
 //! - the `left_to_right` direction on the spec of `pedestrian_crossing.yaml`,
 //!   and the `hesitate` walking mode, which no example uses.
 
@@ -35,7 +35,7 @@ fn generate_from_file(name: &str) -> (Scenario, scenario_weaver::dsl::types::Sce
 
 // ─── Basic pedestrian crossing (walk mode) ───
 
-/// SW-45: the authored `initial_speed:` governs the *crossing* (the lateral velocity
+/// The authored `initial_speed:` governs the *crossing* (the lateral velocity
 /// `vy`), not an along-road drift, and the along-road velocity `vx` of a
 /// crossing pedestrian is ≈0.
 ///
@@ -103,7 +103,7 @@ fn test_pedestrian_crossing_speed_is_the_lateral_crossing_speed() {
     );
 }
 
-/// SW-46: a pedestrian who crosses the road must *arrive at the far kerb and
+/// A pedestrian who crosses the road must *arrive at the far kerb and
 /// stay there*, not graze it for one step and drift back into the road.
 ///
 /// Before the fix the crossing goal was `F(OnSidewalk(far))`, which pins the
@@ -160,11 +160,11 @@ fn test_pedestrian_running_speed_bounds() {
     common::assert_invariant(&scenario, &spec, Invariant::Envelope);
 
     // `walking_mode: run` raises the crossing-speed ceiling above the walking
-    // cap. Post-SW-45 the crossing speed lives on `vy` (not `vx`), so the run
+    // cap. Now the crossing speed lives on `vy` (not `vx`), so the run
     // ceiling applies to `vy`.
     //
     // The previous form of this test asserted `speed() > walk_cap` strictly.
-    // That only passed because of the SW-45 bug it is now independent of: the
+    // That only passed because of an old bug that it is now independent of: the
     // authored speed used to be pinned to `vx` as well, so `speed() =
     // hypot(vx, vy)` reached ~2.83 even when `vy` sat at the 2.0 cap. With `vx`
     // now correctly ≈0, the runner (authored `[2.0, 3.0]`, floor == the 2.0
@@ -263,7 +263,7 @@ fn test_ego_stays_in_lane_during_pedestrian_crossing() {
     }
 }
 
-// ─── Pedestrians under `coordinate_system: bicycle` (SW-09 / finding C3) ───
+// ─── Pedestrians under `coordinate_system: bicycle` ───
 
 /// `pedestrian_crossing.yaml` re-solved in the bicycle coordinate system.
 fn pedestrian_crossing_bicycle() -> (Scenario, scenario_weaver::dsl::types::ScenarioSpec) {
@@ -282,7 +282,7 @@ fn pedestrian_crossing_bicycle() -> (Scenario, scenario_weaver::dsl::types::Scen
 /// A pedestrian under `coordinate_system: bicycle` obeys the same kinematics
 /// as one under `cartesian`, and reports a real lateral acceleration.
 ///
-/// Before SW-09 `encoders/bicycle.rs` `continue`d past every pedestrian: no
+/// Before the fix, `encoders/bicycle.rs` `continue`d past every pedestrian: no
 /// `px`, `py` or `v` update was ever asserted, so a pedestrian's position at
 /// `t > 0` was entirely unconstrained and Z3 was free to teleport them to
 /// wherever the safety propositions were cheapest to satisfy. Nothing in
@@ -325,14 +325,14 @@ fn test_pedestrian_under_bicycle_has_constrained_kinematics() {
     }
 }
 
-// ─── Separation (SW-09, note from SW-03) ───
+// ─── Separation ───
 
 /// A pedestrian scenario must not resolve to zero separation.
 ///
 /// `examples/pedestrian_crossing.yaml` declares both `min_ttc` and
 /// `min_distance` as `ignore`, so nothing in the encoding forbids a collision;
 /// what forbids it is that the two actors now have kinematics that cannot put
-/// them in the same place. Recorded because SW-03 observed this same input
+/// them in the same place. Recorded because an earlier run observed this same input
 /// under a `MinimizeDistance` objective resolving to `min_distance = 0.00`
 /// while reporting `all_constraints_satisfied = false`.
 #[test]
@@ -360,7 +360,7 @@ fn test_pedestrian_scenarios_keep_a_nonzero_separation() {
     }
 }
 
-// ─── Braking to rest at the horizon (SW-40) ───
+// ─── Braking to rest at the horizon ───
 
 /// A declared braking manoeuvre whose ego is at rest at the last step.
 ///
@@ -399,7 +399,7 @@ min_distance: 1.5
 num_scenarios: 1
 ";
 
-/// SW-40: the SW-39 terminal-speed floor must not forbid a stop the spec asks for.
+/// The terminal-speed floor must not forbid a stop the spec asks for.
 ///
 /// `TERMINAL_SPEED_FRACTION` requires `vx[H] >= 0.5 * speed.min()` — 10 m/s
 /// here — of every vehicle, on the argument that an emergency stop is "a dip,
@@ -410,7 +410,7 @@ num_scenarios: 1
 /// the floor contradicts the declared dynamics rather than rejecting an
 /// implausible trajectory, and the whole spec was UNSAT.
 ///
-/// The SW-12 displacement floor is *not* what excluded it and is still checked
+/// The displacement floor is *not* what excluded it and is still checked
 /// here: the triangular profile covers 100 m against the 100 m that floor
 /// demands. Verified against the pre-fix encoder — with the terminal bound
 /// asserted unconditionally this spec is UNSAT, with only the displacement
@@ -435,13 +435,13 @@ fn test_declared_braking_manoeuvre_may_end_at_rest() {
     );
     assert!(
         travelled >= 0.5 * initial * scenario.duration - common::TOL,
-        "the SW-12 displacement floor still applies: {travelled} m covered, \
+        "the displacement floor still applies: {travelled} m covered, \
          {} m required",
         0.5 * initial * scenario.duration
     );
 }
 
-// ─── Crossing direction and walking mode (F26, T5) ───
+// ─── Crossing direction and walking mode ───
 
 /// `pedestrian_crossing.yaml` with its pedestrian's `behavior` replaced.
 fn pedestrian_crossing_with(
@@ -470,7 +470,7 @@ const HESITATE_SLOW_SPEED: f64 = 0.2;
 /// The crossing direction on the spec of `pedestrian_crossing.yaml`, and the
 /// walking mode that no example reaches.
 ///
-/// The ego drives on `road_fwd` in `+x`, thus its left is `+y` (D1 (a)).
+/// The ego drives on `road_fwd` in `+x`, thus its left is `+y`.
 ///
 /// - `left_to_right`: from the ego left to the ego right. The pedestrian starts
 ///   on the kerb at `+y`, so `vy <= 0` at every step and it ends past the

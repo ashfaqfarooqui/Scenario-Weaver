@@ -1,4 +1,4 @@
-//! Validate the artifacts we actually ship (SW-05).
+//! Validate the artifacts we actually ship.
 //!
 //! Before this file, `.xosc` and `.xodr` output was never parsed, let alone
 //! schema-validated — `tests/export_coverage_test.rs` only ran substring
@@ -684,9 +684,9 @@ fn straight_road_lane_ids_follow_opendrive() {
 /// end of the road a downstream simulator loaded it onto. The road's `s`
 /// range (`geometry.x` .. `geometry.x + length`) must also cover the
 /// *nearest* `x` any actor reaches, so a backward-direction actor with
-/// `x < 0` does not land at a negative, out-of-range `s` (M12).
+/// `x < 0` does not land at a negative, out-of-range `s`.
 ///
-/// Fixed by SW-16: `compute_road_geometry` now takes
+/// Fixed: `compute_road_geometry` now takes
 /// `max(spec_length, trajectory_extent * margin)` for the length, and pulls
 /// the geometry's start `x` back to cover the most negative observed `x`.
 fn check_xodr_road_length_covers_trajectories(
@@ -727,12 +727,12 @@ fn check_xodr_road_length_covers_trajectories(
 /// * lane_width`. This now includes the `LaneType::Sidewalk` strips
 /// `xodr_exporter::build_lane_section` adds on both sides.
 ///
-/// Before SW-16, `OnSidewalk` was an unbounded half-plane and the `.xodr`
+/// Before the fix, `OnSidewalk` was an unbounded half-plane and the `.xodr`
 /// modelled no sidewalk at all, so a crossing pedestrian could park
-/// arbitrarily far off the described surface (E3, up to 10.7 m measured on
+/// arbitrarily far off the described surface (up to 10.7 m measured on
 /// `pedestrian_wide_road`). The exported sidewalk width is now derived from
 /// the actual trajectory excursion (`xodr_exporter::sidewalk_widths`, the
-/// same trajectory-driven pattern M12 uses for road length — see that
+/// same trajectory-driven pattern the road-length test uses — see that
 /// function's doc comment for why a fixed width from the encoder's `OnSidewalk`
 /// bound alone is not sufficient), so this check — which still exists to
 /// catch e.g. a *vehicle* actor drifting off the drivable surface, since a
@@ -927,7 +927,7 @@ fn every_example_exports_valid_artifacts() {
 }
 
 // ---------------------------------------------------------------------------
-// JSON: the physical side of the second actor (SWA-01, D1 (a))
+// JSON: the physical side of the second actor
 // ---------------------------------------------------------------------------
 
 /// The side of the second actor relative to the ego, from the world positions of the exported

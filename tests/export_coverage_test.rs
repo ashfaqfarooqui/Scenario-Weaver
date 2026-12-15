@@ -18,13 +18,13 @@ fn generate_from_file(file: &str) -> Scenario {
 }
 
 // ===========================================================================
-// SW-17 E4/D4: .ol.json <-> .xosc join by actor name
+// .ol.json <-> .xosc join by actor name
 // ===========================================================================
 
-/// The whole point of D4 (Route A): the `.ol.json` for a scenario must be
+/// The whole point of the join: the `.ol.json` for a scenario must be
 /// joinable to its sibling `.xosc` by actor name. This reads the *real*
 /// exported `.xosc` back through `openscenario_rs::parse_from_str` (not a
-/// string/regex check — the SW-15/SW-18 lesson is that a comment claiming
+/// string/regex check — the lesson is that a comment claiming
 /// two artifacts agree is not a substitute for a test that reads both) and
 /// compares its `<ScenarioObject name="...">` set against the `.ol.json`
 /// `objects[*].name` set, for a 3-actor scenario (`head_on_near_miss.yaml`:
@@ -57,7 +57,7 @@ fn test_openlabel_objects_join_xosc_entities_by_name() {
     let ol_json: serde_json::Value = serde_json::from_str(&ol_json_str).unwrap();
     let objects = ol_json["openlabel"]["objects"]
         .as_object()
-        .expect("openlabel.objects must be present (SW-17 E4)");
+        .expect("openlabel.objects must be present");
     let mut ol_names: Vec<String> = objects
         .values()
         .map(|o| o["name"].as_str().unwrap().to_string())
@@ -78,7 +78,7 @@ fn test_openlabel_objects_join_xosc_entities_by_name() {
     // And the frames actually carry per-timestep data, not just object stubs.
     let frames = ol_json["openlabel"]["frames"]
         .as_object()
-        .expect("openlabel.frames must be present (SW-17 E4)");
+        .expect("openlabel.frames must be present");
     assert!(!frames.is_empty(), "frames must not be empty");
     let frame0 = frames.get("0").expect("frame 0 must exist");
     assert_eq!(

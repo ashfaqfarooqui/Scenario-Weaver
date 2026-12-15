@@ -1,4 +1,4 @@
-//! Invariant sweep over valid `ScenarioSpec`s (SW-07, item 4).
+//! Invariant sweep over valid `ScenarioSpec`s.
 //!
 //! Perturbs `examples/cut_in_left.yaml` (a cartesian cut-in with a lane
 //! change) along one numeric axis at a time — lane width, ego speed, NPC
@@ -6,9 +6,9 @@
 //! and asserts all scenario invariants. It asserted only
 //! [`common::Invariant::Envelope`] and
 //! [`common::Invariant::ExtractionAgreement`] while the other four were on
-//! a list of known-broken invariants; that list emptied with SW-22, so
+//! a list of known-broken invariants; that list emptied, so
 //! `Kinematics`, `Containment` and `ForwardProgress` became
-//! live here too, and SW-27 fixed the exact-vs-`f64` same-lane divergence
+//! live here too, and a later fix removed the exact-vs-`f64` same-lane divergence
 //! that had kept `ConstraintModes` filtered on the `LaneWidth(3.2)` axis —
 //! see the test below.
 //!
@@ -44,13 +44,13 @@
 //!    would eventually sample a value in one of these bands and stall the
 //!    suite — not flakiness (Z3 is deterministic here), a genuine
 //!    input-sensitive solver-performance cliff. That is a solver finding
-//!    worth its own issue (see the SW-07 report's "Out of scope, found
+//!    worth its own issue (see the report of the change that wrote this test, "Out of scope, found
 //!    anyway"), not something to paper over with `prop_assume` inside a test
 //!    that is supposed to prove the generator's cases actually solve.
 //!
 //! The fix applied here: every axis has a short list of **concrete,
 //! individually-timed values**, and the test runs **all of them, every time**
-//! (a deterministic loop, SWT-07), rather than a continuous range, so no run
+//! (a deterministic loop), rather than a continuous range, so no run
 //! can touch a value from an unvetted region of the input space. The
 //! population is a finite table of 33 values, so a random draw from it
 //! (the earlier `proptest!`, 30 draws with replacement) skipped some rows in
@@ -87,7 +87,7 @@ enum Axis {
     EgoSpeedMin(f64),
     /// Base NPC speed range is `[16, 20]`; this perturbs the lower bound,
     /// keeping the 4 m/s span. The NPC `speed_limits` move with it, so the
-    /// limits stay equal to the start range (D5).
+    /// limits stay equal to the start range.
     NpcSpeedMin(f64),
     /// Base NPC position range is `[20, 80]` (i.e. a 20 m longitudinal gap
     /// ahead of ego's `[0, 55]`); this perturbs that gap, keeping the 60 m
@@ -170,11 +170,11 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
 /// It used to assert only [`common::Invariant::Envelope`] and
 /// [`common::Invariant::ExtractionAgreement`], because the other four were on
 /// a list of known-broken invariants and failed by
-/// construction. SW-22 emptied that list, so `Kinematics`, `Containment` and
+/// construction. That list is now empty, so `Kinematics`, `Containment` and
 /// `ForwardProgress` became live here.
 ///
 /// [`common::Invariant::ConstraintModes`] was the last one filtered, on the
-/// `LaneWidth(3.2)` axis, and **SW-27 retired that filter** — this test is
+/// `LaneWidth(3.2)` axis, and **a later fix retired that filter** — this test is
 /// that fix's ratchet, so the filter must not come back. The defect it held
 /// back: at `lane_width = 3.2` the two lane centres are 1.6 and 4.8, so
 /// adjacent-lane actors sit at `|Δpy| = lane_width` *exactly*, the boundary
@@ -184,8 +184,8 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
 /// in `f64`, where the subtraction lands on 3.1999999999999997, got `true`,
 /// and reported the untouched gap as a breach — `min_distance: 2.02 m`
 /// against an enforced 5.0 m, `all_constraints_satisfied: false`, measured
-/// at `93f2ab2` (and 1.82 m at `894409b`, before SW-22's conflict
-/// requirement, so it predated SW-22).
+/// at `93f2ab2` (and 1.82 m at `894409b`, before the conflict
+/// requirement, so it predated that fix).
 ///
 /// Both sides now compare against `encoder_utils::lane_overlap_threshold`,
 /// one constant, with the boundary excluded: two actors exactly one lane

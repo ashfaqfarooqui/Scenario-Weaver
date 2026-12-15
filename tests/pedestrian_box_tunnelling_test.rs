@@ -1,4 +1,4 @@
-//! SW-44 — the pedestrian safety box is sampled, so the ego could tunnel
+//! The pedestrian safety box is sampled, so the ego could tunnel
 //! through it between two steps.
 //!
 //! `RectangularDistanceGT` asserts `|dx| >= min_distance/2 OR |dy| >=
@@ -71,7 +71,7 @@ fn generate(mode: &str, min_distance: &str) -> scenario_weaver::scenario::model:
 /// (the far kerb is 3.75 m from the ego's lane centre) but only just, so the
 /// cheapest way through used to be the longitudinal jump.
 ///
-/// At the pre-SW-44 tree this fails at the step where `dx` goes
+/// Before the between-steps guard, this fails at the step where `dx` goes
 /// `-2.500 → +3.750` with `|dy|` = 3.105 then 3.500 — under the 3.333 m
 /// threshold at the first of the two, so the ego crossed the pedestrian's
 /// longitudinal position from inside the lateral half-box. Both sampled steps
@@ -149,7 +149,7 @@ fn test_the_ego_cannot_pass_the_pedestrian_through_the_safety_box() {
 /// ego's lane centre, so no lateral clearance exists anywhere on this road and
 /// every crossing of the pedestrian's `px` is a tunnelling event.
 ///
-/// At the pre-SW-44 tree this fails: `safety_violations` is empty.
+/// Before the between-steps guard, this fails: `safety_violations` is empty.
 #[test]
 fn test_a_tunnelling_trajectory_is_reported_by_the_validator() {
     let scenario = generate("ignore", "6.0");
@@ -171,7 +171,7 @@ fn test_a_tunnelling_trajectory_is_reported_by_the_validator() {
 
 /// The `Violate` half of the pedestrian constraint-mode invariant
 /// (`tests/common/invariants.rs::check_pedestrian_constraint_modes`, rewritten
-/// under SW-44 to read the propositions `pedestrian_crossing.rs` actually
+/// to read the propositions `pedestrian_crossing.rs` actually
 /// lowers rather than a same-lane longitudinal scalar that means nothing for a
 /// perpendicular crossing).
 ///

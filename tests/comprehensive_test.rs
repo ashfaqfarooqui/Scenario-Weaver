@@ -58,7 +58,7 @@ num_scenarios: 1
     assert!(scenario.actors.len() >= 2, "Need at least ego + npc");
 
     let npc = scenario.get_actor("npc").expect("npc actor");
-    // On `road_fwd` the right of the ego is -y, the lower lane index (D1 (a)).
+    // On `road_fwd` the right of the ego is -y, the lower lane index.
     // The NPC starts in lane 0 and changes left into the ego lane 1.
     assert_eq!(npc.states[0].lane(), 0, "NPC should start in lane 0");
     let reached_lane_1 = npc.states.iter().any(|s| s.lane() == 1);
@@ -79,7 +79,7 @@ fn test_overtake_left_scenario() {
 
     let npc = scenario.get_actor("npc").expect("npc actor");
     // The manoeuvre is two lane changes: out into lane 2, then back into lane 1. A pass on
-    // the left on `road_fwd` goes to +y, the higher lane index (D1 (a)).
+    // the left on `road_fwd` goes to +y, the higher lane index.
     let visited_lane_2 = npc.states.iter().any(|s| s.lane() == 2);
     assert!(
         visited_lane_2,

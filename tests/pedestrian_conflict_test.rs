@@ -1,4 +1,4 @@
-//! SW-43 — an `enforce`d pedestrian `min_ttc` must be a bound the crossing can
+//! An `enforce`d pedestrian `min_ttc` must be a bound the crossing can
 //! actually fail.
 //!
 //! `PedestrianTTCGT` lowers to the guarded implication
@@ -13,7 +13,7 @@
 //! the antecedent's *truth* and the bound's *bite* rather than the suite being
 //! green.
 //!
-//! Both fail at the pre-SW-43 tree: the first because the pedestrian steps off
+//! Both fail before the fix: the first because the pedestrian steps off
 //! the road while the ego approaches, the second because the evasion made an
 //! otherwise impossible bound satisfiable.
 
@@ -59,7 +59,7 @@ num_scenarios: 1
 /// (`encode_pedestrian_ttc_guard`), re-derived here from the shipped
 /// trajectory rather than read back out of the encoding.
 ///
-/// At the pre-SW-43 tree this fails: the pedestrian starts at the lane centre
+/// Before the fix, this fails: the pedestrian starts at the lane centre
 /// (`py[0]` is pinned there), leaves the road while the ego is still ~22 m
 /// away, waits out the whole approach on the kerb, and crosses over the last
 /// third of the horizon with the ego already past it — so the enforced 2 s
@@ -68,7 +68,7 @@ num_scenarios: 1
 fn test_enforced_pedestrian_ttc_makes_the_crossing_a_conflict() {
     // Generated directly rather than through `common::generate_yaml_with_spec`
     // so the per-step conflict assertion below is what fires, not the shared
-    // invariant set — which at the pre-SW-43 tree fails first, on the same
+    // invariant set — which before the fix fails first, on the same
     // trajectory, with `min_ttc: declared Enforce against threshold 2s,
     // measured 0.129s`. The full invariant set still runs, at the end.
     let spec = scenario_weaver::dsl::parser::parse_yaml(ENFORCED_TTC)
@@ -133,7 +133,7 @@ fn test_enforced_pedestrian_ttc_makes_the_crossing_a_conflict() {
 /// walking cap, and the crossing goal (`F(OnSidewalk(left))`) forbids
 /// retreating to the near kerb instead. No model exists.
 ///
-/// This is the inverted-property half: at the pre-SW-43 tree this spec is
+/// This is the inverted-property half: before the fix this spec is
 /// **satisfiable**, because the pedestrian is free to stand on the kerb until
 /// the ego has driven past and cross behind it — which is precisely the
 /// evasion that made the bound unfailable. A test that only checked the

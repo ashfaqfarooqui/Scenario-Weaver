@@ -1,4 +1,4 @@
-//! The `merge_conflict` scenario type (SWP-34, D22 (A)): two paths that merge on a
+//! The `merge_conflict` scenario type: two paths that merge on a
 //! `t_junction` road. Before the merge point, the zone order and the PET on the overlap of
 //! the two lanes. After the merge point, `min_distance` and the optional `min_ttc` on the
 //! shared frame.
@@ -201,7 +201,7 @@ fn each_enforced_bound_stops_the_optimizer() {
 }
 
 /// With `min_ttc`, the ego closes on the NPC after the merge point, thus the TTC is measured
-/// and an `enforce`d `min_ttc` is not vacuous. The roles are data (D20 (a)): with
+/// and an `enforce`d `min_ttc` is not vacuous. The roles are data: with
 /// `first: ego`, the ego passes the merge point first, and the NPC closes on it.
 #[test]
 fn the_second_actor_closes_on_the_first_after_the_merge_point() {

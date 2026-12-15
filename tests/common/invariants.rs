@@ -15,7 +15,7 @@
 //! physical source of slack, and a tolerance wide enough to absorb a modelling
 //! error is a tolerance that hides one. **Never widen this to make something
 //! pass** — if a check fails, either the invariant is wrong or the code is, and
-//! the failing case belongs behind `#[ignore = "SW-NN"]` until the owning issue
+//! the failing case belongs behind `#[ignore = "<reason>"]` until the owning issue
 //! lands.
 //!
 //! # Envelope bounds come from the spec
@@ -75,7 +75,7 @@ pub enum Invariant {
     ExtractionAgreement,
     /// A `pedestrian_crossing` pedestrian's shipped trajectory actually
     /// reaches the sidewalk opposite its declared crossing direction
-    /// (SW-42) — the goal `generate_ltl` asserts as `on_opposite_sidewalk.
+    /// — the goal `generate_ltl` asserts as `on_opposite_sidewalk.
     /// eventually()`, confirmed here independently of the encoder rather
     /// than trusted from it.
     Liveness,
@@ -191,14 +191,14 @@ fn spec_actor<'a>(spec: &'a ScenarioSpec, traj: &ActorTrajectory) -> Option<&'a 
 ///
 /// The check reads the path frame ([`FrenetState`]), not world `x` and `y`. On
 /// a curve the map from `s` to `(x, y)` is not linear, so an exact trajectory
-/// does not satisfy a world-axis check (FINDINGS.md F9 of the junction
-/// campaign: 2.08e-4 m at 5 m/s on a 10 m arc). [`Invariant::PathFrame`] ties
+/// does not satisfy a world-axis check (2.08e-4 m at 5 m/s on a 10 m arc, found in an audit of the
+/// junction work). [`Invariant::PathFrame`] ties
 /// the world fields to the path frame. A state with no path frame is reported
 /// there, and this check skips its step.
 ///
 /// The position form asserted here is the exact constant-acceleration update
 /// `p + v·dt + ½·a·dt²`, not the forward-Euler `p + v·dt` the encoder currently
-/// writes (finding H1). Forward Euler is not a discretisation choice here: the
+/// writes. Forward Euler is not a discretisation choice here: the
 /// velocity update keeps the full `a·dt` term, so `p` and `v` are integrated
 /// under two different assumptions and the trajectory in the JSON is not the
 /// trajectory the velocities describe. At `dt = 0.5, a = 3` the gap is 0.375 m
@@ -449,12 +449,12 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// value, the mode is inert (`docs/yaml-reference.md`) and this check skips
 /// the field.
 ///
-/// The top-level `max_acceleration` and `max_deceleration` are report-only
-/// (D5). No scenario type lowers them and the YAML mapping takes no mode for
-/// them (SWT-25), so this check does not judge `ax`. See
+/// The top-level `max_acceleration` and `max_deceleration` are report-only.
+/// No scenario type lowers them and the YAML mapping takes no mode for
+/// them, so this check does not judge `ax`. See
 /// `constraint_modes_test::test_report_only_acceleration_bounds_are_not_judged`.
 ///
-/// `Violate` is one `F(∨ breach)` for the scene (SWT-26), and this check
+/// `Violate` is one `F(∨ breach)` for the scene, and this check
 /// requires one breach in the scene, which is what the docs promise.
 /// `constraint_modes_test::test_violate_of_a_speed_bound_needs_one_actor_to_break_it`
 /// shows the case.
@@ -464,7 +464,7 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// scalar for them.
 ///
 /// On the straight road, one scenario type overrides the default lowering.
-/// `pedestrian_crossing` calls `push_speed_bounds` (SWT-26), and it lowers
+/// `pedestrian_crossing` calls `push_speed_bounds`, and it lowers
 /// `min_distance` and `min_ttc` as different atoms; see [`check_pedestrian_constraint_modes`]. It lowers
 /// `min_lateral_distance` with the same guarded atom as the other types, so
 /// the table row applies to it too.
@@ -476,13 +476,13 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
 /// `min_distance == 5.0` against a threshold of exactly 5.0 and calls it a
 /// violation.
 ///
-/// A metric of `None` (SW-04: never evaluated) is a breach under both `Enforce`
+/// A metric of `None` (never evaluated) is a breach under both `Enforce`
 /// and `Violate`: a constraint the validator never evaluates is neither
 /// enforced nor violated, whatever the YAML says.
 fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     check_per_step_constraint_modes(scenario, spec, out);
 
-    // SW-44. A `pedestrian_crossing` spec is checked against the constraints it
+    // A `pedestrian_crossing` spec is checked against the constraints it
     // was actually given, which are not the two scalars below.
     //
     // For a pair with a pedestrian, `validation.min_distance` is the clearance
@@ -494,7 +494,7 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     // points, and `compute_validation_metrics` measures that box. Thus a
     // comparison of the scalar with `min_distance` does not tell if the box held.
     //
-    // Until SWA-15 the two scalars were a `same_lane`-gated *longitudinal*
+    // Before the fix the two scalars were a `same_lane`-gated *longitudinal*
     // reading for each pair, also for a pedestrian pair. Applying the scalar
     // check here was therefore a false positive waiting for
     // the right model: an ego stopped 5.3 m to the side of a pedestrian on the
@@ -503,7 +503,7 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     // `enforce` breach. Every `enforce`d pedestrian spec fails the scalar check
     // — measured at `76dd7e8`, before any of this wave's edits — and
     // `test_declared_braking_manoeuvre_may_end_at_rest` passed only because Z3
-    // happened to return a model with a large longitudinal gap; adding SW-44's
+    // happened to return a model with a large longitudinal gap; adding the
     // between-steps guard, which that model satisfies, was enough to move Z3 to
     // a different and equally valid one.
     //
@@ -511,7 +511,7 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
     // re-deriving the box here: the thresholds are
     // `min_distance / PEDESTRIAN_BOX_{LONGITUDINAL,LATERAL}_DIVISOR`, and those
     // divisors are `pub(crate)` precisely so there is one copy of each number
-    // (SW-34). Copying them into the test suite to re-derive the box would
+    // Copying them into the test suite to re-derive the box would
     // recreate the divergence they were hoisted to prevent. It is a stronger
     // check than the one it replaces, not a weaker one: the scalar never looked
     // at the box, the lateral axis, the TTC guard or the between-steps guard,
@@ -521,9 +521,9 @@ fn check_constraint_modes(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Ve
         return;
     }
 
-    // A junction spec has `pet` and `zone_order` (SWJ-42). The validator measures no gap and
+    // A junction spec has `pet` and `zone_order`. The validator measures no gap and
     // no TTC for a pair whose paths cross. Only `merge_conflict` gives `min_distance` and
-    // `min_ttc` on a junction: its pair has a gap and a TTC after the merge point (D22 (A)).
+    // `min_ttc` on a junction: its pair has a gap and a TTC after the merge point.
     if matches!(spec.road, Some(RoadSpec::TJunction(_))) {
         check_junction_constraint_modes(scenario, spec, out);
     }
@@ -654,7 +654,7 @@ type PathValues = (f64, f64, f64);
 ///   is at or past its merge point. Then `s1` becomes `s1 + p2 - p1`, with `p1` and `p2` the
 ///   merge points of the two paths. This is the frame of the path of `s2`;
 /// - each other pair of paths: `None`. On the T-junction such a pair is `Crossing` or has no
-///   relation, and the validator gives it no pair check either (SWJ-54). No junction scenario
+///   relation, and the validator gives it no pair check either. No junction scenario
 ///   type accepts the pair bounds that read this map.
 fn on_one_frame(scenario: &Scenario, s1: &State, s2: &State) -> Option<[PathValues; 2]> {
     let (f1, f2) = (s1.frenet.as_ref()?, s2.frenet.as_ref()?);
@@ -699,7 +699,7 @@ fn path_acceleration(state: &State) -> f64 {
 /// re-derives from the trajectories, step by step.
 ///
 /// `min_lateral_distance` has the same longitudinal guard for every scenario
-/// type (SWT-45), so this check applies to a `pedestrian_crossing` spec too.
+/// type, so this check applies to a `pedestrian_crossing` spec too.
 fn check_per_step_constraint_modes(
     scenario: &Scenario,
     spec: &ScenarioSpec,
@@ -718,7 +718,7 @@ fn check_per_step_constraint_modes(
         let [(x1, _, y1), (x2, _, y2)] = on_one_frame(scenario, s1, s2)?;
         Some(((x1 - x2).abs(), (y1 - y2).abs()))
     };
-    // With no pair on one frame (each pair crosses, SWJ-54), the encoder asserts no pair
+    // With no pair on one frame (each pair crosses), the encoder asserts no pair
     // bound and the validator measures none. Then the two pair fields have nothing to judge.
     let actors = &scenario.actors;
     let has_pair_on_one_frame = actors.iter().enumerate().any(|(i, a1)| {
@@ -923,13 +923,13 @@ fn check_junction_constraint_modes(
 /// distance box (`min_distance`).
 pub const PEDESTRIAN_BOX_BREACH: &str = "Pedestrian distance-box violation";
 /// The start of the `metrics.rs` message for a pass through the pedestrian
-/// distance box between two steps (`min_distance`, SW-44).
+/// distance box between two steps (`min_distance`).
 pub const PEDESTRIAN_TUNNELLING_BREACH: &str = "Pedestrian box tunnelling";
 /// The start of the `metrics.rs` message for a breach of the guarded
 /// pedestrian TTC (`min_ttc`).
 pub const PEDESTRIAN_TTC_BREACH: &str = "Pedestrian TTC violation";
 /// The start of the `metrics.rs` message for a breach of the guarded lateral
-/// distance (`min_lateral_distance`, SW-51).
+/// distance (`min_lateral_distance`).
 pub const PEDESTRIAN_LATERAL_BREACH: &str = "Lateral distance violation";
 /// Every message [`check_pedestrian_constraint_modes`] reads.
 pub const PEDESTRIAN_BREACH_MESSAGES: [&str; 4] = [
@@ -945,10 +945,10 @@ pub const PEDESTRIAN_BREACH_MESSAGES: [&str; 4] = [
 /// `Enforce` means `compute_validation_metrics` reported no violation of the
 /// field's own proposition; `Violate` means it reported at least one. The
 /// strings are the ones `metrics.rs`'s `pedestrian_pair` branch emits — the
-/// distance box, its SW-44 between-steps guard, the guarded pedestrian TTC, and
+/// distance box, its between-steps guard, the guarded pedestrian TTC, and
 /// the guarded lateral distance. They are [`PEDESTRIAN_BREACH_MESSAGES`].
 ///
-/// The expected value comes from the validator's own text (F5). If
+/// The expected value comes from the validator's own text. If
 /// `metrics.rs` renames a message, every `Enforce` check here passes with no
 /// check. `constraint_modes_test::test_each_pedestrian_breach_message_appears_on_a_known_breach`
 /// guards that: each message in the list must appear on a known breach.
@@ -1026,16 +1026,16 @@ fn check_pedestrian_constraint_modes(
 /// `d ∈ [-(i+1)·w, -i·w]`. On `road_fwd` `d = y`, on `road_bwd` `d = -y`, and
 /// [`Invariant::PathFrame`] checks that. Below, `py` means `d` on `road_fwd`.
 ///
-/// The lane-centre form `|py − lane·w − w/2| ≤ w/2` is the relation finding H2
-/// proposes: `lane` must follow where the actor is. A `lane` pinned on a
+/// The lane-centre form `|py − lane·w − w/2| ≤ w/2` is the relation an audit
+/// proposed: `lane` must follow where the actor is. A `lane` pinned on a
 /// schedule while `py` is pinned only at the endpoints of a lane change would
 /// leave an actor physically in the ego's lane while `lane` still reads the
-/// old one for one to three seconds (SW-10 fixed this). Every
+/// old one for one to three seconds (since fixed). Every
 /// consumer keyed on `lane` — the TTC proposition's same-lane test,
 /// `same_lane_gap`, `compute_validation_metrics` — then treats the two
 /// actors as separated during exactly the window a cut-in scenario is about.
 ///
-/// # Pedestrians (SW-23)
+/// # Pedestrians
 ///
 /// A pedestrian legitimately leaves `[0, road_top]`: that is what
 /// `CrossingRoad`/`OnSidewalk` mean, and `src/solver/encoder.rs`'s
@@ -1177,7 +1177,7 @@ fn check_junction_containment(
 /// A scenario in which every vehicle is parked for most of the horizon is not
 /// the scenario the YAML describes, however satisfiable it is.
 ///
-/// `cut_in_left` once produced exactly that (SW-12 fixed it): both vehicles at
+/// `cut_in_left` once produced exactly that (since fixed): both vehicles at
 /// `vx = 0` for seven seconds, and it reported `all_constraints_satisfied: true`, because a
 /// stationary pair trivially satisfies every distance and TTC threshold.
 ///
@@ -1300,13 +1300,13 @@ fn check_extraction_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mu
                 // The library's own `f64` twin of
                 // `encoder_utils::encode_same_lane_constraint`, which is what
                 // both the encoder's propositions and
-                // `compute_validation_metrics` use since SW-10:
+                // `compute_validation_metrics` use:
                 //     lane1 == lane2  OR  |py1 - py2| < lane_overlap_threshold
                 // The discrete half alone misses an actor that is physically
                 // straddling the lane line mid-manoeuvre, and misses
                 // opposite-direction actors entirely (their lanes never match).
                 //
-                // Called rather than re-typed (SW-27): this check exists to
+                // Called rather than re-typed: this check exists to
                 // catch the extractor disagreeing with the encoder, so writing
                 // out a third copy of the predicate here would make it a test
                 // of whether three hand-copies of one formula still match.
@@ -1550,8 +1550,8 @@ pub const RIGHT_TURN: &str = "right_turn";
 /// [`STRAIGHT_SB`] with [`SOUTH_LEFT`]. The merging pairs are [`LEFT_TURN`] with
 /// [`STRAIGHT_NB`] and [`RIGHT_TURN`] with [`STRAIGHT_SB`]: their zone is the overlap of the
 /// two lanes before the merge point, and it ends at the merge point ([`merge_point`]).
-/// The derivation of the merging zones is FINDINGS.md F-SWP33-1 of the campaign
-/// `scenario-weaver-paths`.
+/// The derivation of the merging zones is in the notes of the
+/// paths work.
 ///
 /// The derivation is in
 /// `src/road/mod.rs::t_junction_left_turn_crosses_the_south_bound_path_in_closed_form_zones`.
@@ -1738,7 +1738,7 @@ fn check_pet_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<V
 }
 
 // ---------------------------------------------------------------------------
-// 7. Pedestrian crossing liveness (SW-42)
+// 7. Pedestrian crossing liveness
 // ---------------------------------------------------------------------------
 
 /// A `pedestrian_crossing` pedestrian must actually reach the sidewalk
@@ -1771,7 +1771,7 @@ fn check_pet_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<V
 /// one time step, with the region boundaries of the encoder
 /// (`src/ltl/encode.rs`, `Proposition::OnSidewalk`).
 ///
-/// The `direction` names the sides as the ego sees them (D1 (a)). The ego of
+/// The `direction` names the sides as the ego sees them. The ego of
 /// a `pedestrian_crossing` drives on `road_fwd` in `+x`, thus its left is
 /// `+y` (ASAM OpenDRIVE, §8.3: `t` is positive to the left). The far side is:
 ///

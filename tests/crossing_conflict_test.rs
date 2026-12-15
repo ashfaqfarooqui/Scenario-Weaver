@@ -1,4 +1,4 @@
-//! The `crossing_conflict` scenario type (SWJ-26, SWP-31): zone exclusion, zone order and PET
+//! The `crossing_conflict` scenario type: zone exclusion, zone order and PET
 //! on a `t_junction` road. The YAML gives the path of each actor and the roles
 //! `behavior.first` and `behavior.second`.
 //!
@@ -105,9 +105,9 @@ fn order_and_pet(scenario: &Scenario, [first, second]: [&str; 2]) -> (i64, i64, 
 }
 
 /// The actor `behavior.first` is out of its zone before the actor `behavior.second` is in its
-/// zone, and the PET in steps is at least the PET minimum, in each coordinate system (D18).
-/// With `pet.max`, the PET is at most `floor(max / time_step)` steps. The roles are data
-/// (D20 (a)): with `first: ego`, the ego passes first on the same two paths.
+/// zone, and the PET in steps is at least the PET minimum, in each coordinate system.
+/// With `pet.max`, the PET is at most `floor(max / time_step)` steps. The roles are data:
+/// with `first: ego`, the ego passes first on the same two paths.
 #[test]
 fn the_first_actor_clears_the_zone_a_pet_before_the_second_enters() {
     let bicycle = "coordinate_system: bicycle\nbicycle_config:\n  default_wheelbase: 2.7\n  \
@@ -223,7 +223,7 @@ fn a_junction_state_off_its_band_fails_containment() {
 
 /// The pair of a `crossing_conflict` run crosses, thus it has no shared frame. The encoder
 /// asserts no pair bound on it, and the validator measures none. Thus the invariants judge
-/// no `max_relative_velocity` on it (SWJ-54). `crossing_conflict` rejects the key, so the
+/// no `max_relative_velocity` on it. `crossing_conflict` rejects the key, so the
 /// test sets it on the spec after the generation. A bound of 0 m/s with the mode `enforce`
 /// is broken at each step by a reading that compares the speeds on the two paths: the ego
 /// starts at 3 to 5 m/s and the NPC at 6 to 9 m/s.

@@ -1,10 +1,10 @@
 //! Shared XSD/structural validation helpers for generated `.xosc` / `.xodr`
-//! artifacts (SW-07 dedup).
+//! artifacts.
 //!
 //! Before this module existed, `assert_valid_xosc`, `assert_valid_xodr`,
 //! `xsd_path` and `XSD_LOCK` were pasted near-verbatim into
 //! `tests/artifact_validation_test.rs`, `tests/export_coverage_test.rs` and
-//! `tests/bicycle_export_test.rs` — SW-05 could not fold them in at the time
+//! `tests/bicycle_export_test.rs` — an earlier change could not fold them in at the time
 //! because it was not allowed to touch `tests/common/`. This is that fold.
 //!
 //! ## Why the schema is vendored
@@ -91,7 +91,7 @@ fn error_messages(errors: &[libxml::error::StructuredError]) -> Vec<String> {
 /// Assert `xosc` passes XSD validation and round-trips through
 /// `openscenario_rs::parse_from_str` with entity count matching
 /// `scenario.actors` — replaces the substring checks that did not actually
-/// verify the XML was valid OpenSCENARIO (SW-05 / `FINDINGS.md` T3).
+/// verify the XML was valid OpenSCENARIO.
 pub fn assert_valid_xosc(xosc: &str, scenario: &Scenario, label: &str) {
     validate_against_xsd(xosc, label)
         .unwrap_or_else(|e| panic!("{label}: xosc failed XSD validation: {e}"));

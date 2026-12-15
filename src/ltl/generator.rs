@@ -61,7 +61,7 @@ mod tests {
     };
 
     #[test]
-    fn test_generate_cut_in_left() {
+    fn test_generate_cut_in_from_right() {
         let spec = cut_in_from_right_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
 
@@ -73,7 +73,7 @@ mod tests {
     }
 
     #[test]
-    fn test_cut_in_left_formula_structure() {
+    fn test_cut_in_from_right_formula_structure() {
         let spec = cut_in_from_right_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
 
@@ -84,7 +84,7 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_cut_in_right() {
+    fn test_generate_cut_in_from_left() {
         let spec = cut_in_from_left_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
 

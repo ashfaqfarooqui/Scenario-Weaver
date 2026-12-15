@@ -35,7 +35,7 @@ code, the script prints the esmini stderr and exits with code 2.
 compares with FILE in place of the exported `scenario.json`. Use them to show that the
 check can fail: change an `s` value of the XOSC, or a heading of the JSON, by hand.
 esmini 3.8.1 reads the heading of a vertex. A heading in the XOSC that jumps to 0 gives
-a jump in the esmini log (F10 of the audit of `eeadb5b`).
+a jump in the esmini log (seen in an audit of the exporter).
 
 The esmini options are from `esmini --help` of v3.8.1 (`esmini-demo/docs/commands.txt`).
 The CSV columns are from the header row that esmini writes (`CSV_Logger::Open` in
