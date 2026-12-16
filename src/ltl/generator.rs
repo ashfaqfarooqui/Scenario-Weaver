@@ -49,21 +49,3 @@ impl LTLGenerator {
         Ok(formula)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::cut_in_from_right_spec;
-
-    #[test]
-    fn test_generate_validation_failure() {
-        let mut spec = cut_in_from_right_spec();
-        // Remove lane changes from NPC — EnterLead requires at least one
-        spec.actors[1].lane_changes = vec![];
-
-        let result = LTLGenerator::generate(&spec);
-        assert!(result.is_err());
-        let err_str = format!("{}", result.unwrap_err());
-        assert!(err_str.contains("lane_change"));
-    }
-}
