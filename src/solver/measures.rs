@@ -762,11 +762,12 @@ actors:
         for (name, ego, npc, gap, relative, ttc) in rows {
             let cfg = Config::new();
             z3::with_z3_config(&cfg, || {
-                let spec = crate::test_support::two_actor_same_lane_spec();
+                // The npc starts in lane 2, a backward lane, so its path is `road_bwd`. The
+                // lane variables are pinned below, as the path values are.
+                let mut spec = crate::test_support::two_actor_same_lane_spec();
+                spec.road = Some(crate::test_support::road(vec![1, 1, -1]));
+                spec.actors[1].lane = 2;
                 let mut encoder = GenericEncoder::with_backend(spec, SolverBackend::new());
-                encoder
-                    .actor_paths
-                    .insert("npc".to_string(), STRAIGHT_BWD.to_string());
                 encoder.create_variables();
                 let length = encoder
                     .road_graph()

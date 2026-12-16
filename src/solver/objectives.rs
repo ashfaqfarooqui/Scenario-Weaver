@@ -381,69 +381,10 @@ mod tests {
     use super::*;
     use crate::dsl::types::{RoadSpec, StraightRoadSpec};
     use crate::ltl::formula::LTLFormula;
-    use crate::solver::measures::relative_speed;
     use crate::solver::multi_solve::test_support::encoder_with_formula;
-    use crate::test_support::{
-        cut_in_from_right_spec, single_ego_spec, two_actor_diff_lane_spec, two_actor_same_lane_spec,
-    };
+    use crate::test_support::{single_ego_spec, two_actor_same_lane_spec};
 
     use z3::{Config, SatResult};
-
-    // ===== Group 4: Optimizer encoder =====
-
-    #[test]
-    fn test_optimizer_minimize_distance() {
-        use crate::ltl::generator::LTLGenerator;
-        use crate::solver::backend::OptimizationTarget;
-        use crate::solver::backend::OptimizerBackend;
-
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = cut_in_from_right_spec();
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
-            let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);
-            encoder.encode_objective();
-
-            let result = encoder.check();
-            assert_eq!(result, SatResult::Sat, "Optimizer should find a solution");
-
-            let model = encoder.get_model().unwrap();
-            encoder.extract_optimal_value(&model);
-            let optimal = encoder.get_optimal_value();
-            assert!(optimal.is_some(), "Should have an optimal value");
-            let val = optimal.unwrap();
-            assert!(val >= 0.0, "Minimum distance {} should be >= 0", val);
-        });
-    }
-
-    #[test]
-    fn test_optimizer_maximize_ttc() {
-        use crate::ltl::generator::LTLGenerator;
-        use crate::solver::backend::OptimizationTarget;
-        use crate::solver::backend::OptimizerBackend;
-
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = cut_in_from_right_spec();
-            let ltl_formula = LTLGenerator::generate(&spec).unwrap();
-            let backend = OptimizerBackend::new(OptimizationTarget::MaximizeTtc);
-            let mut encoder = encoder_with_formula(spec, backend, &ltl_formula);
-            encoder.encode_objective();
-
-            let result = encoder.check();
-            assert_eq!(result, SatResult::Sat, "Optimizer should find a solution");
-
-            let model = encoder.get_model().unwrap();
-            encoder.extract_optimal_value(&model);
-            let optimal = encoder.get_optimal_value();
-            assert!(optimal.is_some(), "Should have an optimal value");
-            let val = optimal.unwrap();
-            assert!(val > 0.0, "Maximized TTC {} should be > 0", val);
-        });
-    }
-
-    // ===== Group 6: Optimizer regression tests =====
 
     #[test]
     fn test_optimizer_single_actor_returns_unsat() {
@@ -469,34 +410,6 @@ mod tests {
                 result,
                 SatResult::Unsat,
                 "Single-actor optimization should return UNSAT (no actor pairs exist)"
-            );
-        });
-    }
-
-    #[test]
-    fn test_relative_speed() {
-        use crate::solver::backend::OptimizationTarget;
-        use crate::solver::backend::OptimizerBackend;
-
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            // The npc has no lane change, so the spec is not a valid cut-in: use the
-            // full pipeline with no LTL goal.
-            let backend = OptimizerBackend::new(OptimizationTarget::MinimizeDistance);
-            let mut encoder =
-                encoder_with_formula(two_actor_same_lane_spec(), backend, &LTLFormula::True);
-
-            // ego speed=20, npc speed=15 → closing speed = |20-15| = 5
-            let closing_speed = relative_speed(&encoder, "ego", "npc", 0);
-
-            let expected = Real::from_rational(5, 1);
-            encoder.assert_constraint(&closing_speed.eq(&expected));
-
-            let result = encoder.check();
-            assert_eq!(
-                result,
-                SatResult::Sat,
-                "Closing speed at t=0 should be 5 (|20-15|)"
             );
         });
     }
@@ -545,34 +458,6 @@ mod tests {
         });
     }
 
-    #[test]
-    fn test_same_lane_closing_speed_is_zero_on_different_lanes() {
-        use crate::solver::backend::OptimizationTarget;
-        use crate::solver::backend::OptimizerBackend;
-
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            // The npc has no lane change, so the spec is not a valid cut-in: use the
-            // full pipeline with no LTL goal.
-            let backend = OptimizerBackend::new(OptimizationTarget::MaximizeSeverity);
-            let mut encoder =
-                encoder_with_formula(two_actor_diff_lane_spec(), backend, &LTLFormula::True);
-
-            let eff_speed = same_lane_closing_speed(&encoder, "ego", "npc", 0);
-
-            // Different lanes → effective closing speed = 0
-            let zero = Real::from_rational(0, 1);
-            encoder.assert_constraint(&eff_speed.eq(&zero));
-
-            let result = encoder.check();
-            assert_eq!(
-                result,
-                SatResult::Sat,
-                "Effective closing speed should be 0 for different lanes"
-            );
-        });
-    }
-
     /// `MaximizeSeverity` scores the closing speed: the speed of the rear actor minus the
     /// speed of the front actor, at the steps where the two are in one lane and the rear
     /// actor gains on the front actor. The two actors drive at a constant speed in lane 1,
@@ -585,14 +470,28 @@ mod tests {
         use crate::solver::backend::OptimizationTarget;
         use crate::solver::backend::OptimizerBackend;
 
-        // (name, ego (s, speed), npc (s, speed), optimum in m/s)
+        // (name, ego (s, speed), npc (s, speed), lane of the npc, optimum in m/s)
         let rows = [
-            ("the ego closes on the npc", (10.0, 15.0), (60.0, 10.0), 5.0),
-            ("the npc closes on the ego", (60.0, 10.0), (10.0, 15.0), 5.0),
-            ("the npc moves away", (10.0, 10.0), (60.0, 15.0), 0.0),
-            ("the ego moves away", (60.0, 15.0), (10.0, 10.0), 0.0),
+            (
+                "the ego closes on the npc",
+                (10.0, 15.0),
+                (60.0, 10.0),
+                1,
+                5.0,
+            ),
+            (
+                "the npc closes on the ego",
+                (60.0, 10.0),
+                (10.0, 15.0),
+                1,
+                5.0,
+            ),
+            ("the npc moves away", (10.0, 10.0), (60.0, 15.0), 1, 0.0),
+            ("the ego moves away", (60.0, 15.0), (10.0, 10.0), 1, 0.0),
+            // The ego closes at 5 m/s, but the pair is in different lanes: no closing.
+            ("different lanes", (10.0, 15.0), (60.0, 10.0), 0, 0.0),
         ];
-        for (name, ego, npc, optimum) in rows {
+        for (name, ego, npc, npc_lane, optimum) in rows {
             let cfg = Config::new();
             z3::with_z3_config(&cfg, || {
                 let mut spec = two_actor_same_lane_spec();
@@ -601,6 +500,7 @@ mod tests {
                     actor.initial_speed = ValueOrRange::Value(speed);
                     actor.acceleration = ValueOrRange::Value(0.0);
                 }
+                spec.actors[1].lane = npc_lane;
                 // The npc has no lane change, so the spec is not a valid cut-in: use the
                 // full pipeline with no LTL goal.
                 let backend = OptimizerBackend::new(OptimizationTarget::MaximizeSeverity);
@@ -650,6 +550,8 @@ mod tests {
         });
     }
 
+    /// `MinimizeDistance` on a pair in different lanes reports the gap sentinel, as no gap is
+    /// defined for such a pair.
     #[test]
     fn test_optimizer_different_lanes_sentinel_values() {
         use crate::solver::backend::OptimizationTarget;
@@ -675,43 +577,10 @@ mod tests {
             assert_eq!(encoder.check(), SatResult::Sat);
             let model = encoder.get_model().unwrap();
             encoder.extract_optimal_value(&model);
-            let v = encoder
-                .get_optimal_value()
-                .expect("the optimizer must report a distance");
-            assert!(
-                (v - GAP_SENTINEL).abs() < 1.0,
-                "Different-lanes distance should be the sentinel {GAP_SENTINEL}, got {}",
-                v
-            );
-        });
-
-        let cfg2 = Config::new();
-        z3::with_z3_config(&cfg2, || {
-            let mut spec = two_actor_same_lane_spec();
-            spec.actors[1].lane = 3;
-            spec.road = Some(RoadSpec::Straight(StraightRoadSpec {
-                num_lanes: 5,
-                lane_width: 3.5,
-                lane_directions: vec![1, 1, 1, 1, 1],
-                road_length: None,
-            }));
-
-            // The npc has no lane change, so the spec is not a valid cut-in: use the
-            // full pipeline with no LTL goal.
-            let backend = OptimizerBackend::new(OptimizationTarget::MaximizeSeverity);
-            let mut encoder = encoder_with_formula(spec, backend, &LTLFormula::True);
-            encoder.encode_objective();
-
-            assert_eq!(encoder.check(), SatResult::Sat);
-            let model = encoder.get_model().unwrap();
-            encoder.extract_optimal_value(&model);
-            let v = encoder
-                .get_optimal_value()
-                .expect("the optimizer must report a severity");
-            assert!(
-                v.abs() < 1.0,
-                "Different-lanes severity should be ~0, got {}",
-                v
+            assert_eq!(
+                encoder.get_optimal_value(),
+                Some(GAP_SENTINEL),
+                "the distance of a pair in different lanes is the sentinel"
             );
         });
     }

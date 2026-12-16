@@ -110,7 +110,7 @@ pub struct GenericEncoder<B: Z3Backend> {
     pub(crate) lane_graph: LaneGraph,
 
     /// The path in `lane_graph` of each actor, from [`actor_paths`]
-    pub(crate) actor_paths: BTreeMap<String, PathId>,
+    actor_paths: BTreeMap<String, PathId>,
 
     /// Number of time steps in the scenario
     pub(crate) horizon: usize,

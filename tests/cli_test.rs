@@ -187,6 +187,11 @@ fn optimize_flag_sets_the_optimization_target() {
         "{}",
         json["optimization"]
     );
+    assert!(
+        json["optimization"]["optimal_value"].is_number(),
+        "{}",
+        json["optimization"]
+    );
 }
 
 #[test]

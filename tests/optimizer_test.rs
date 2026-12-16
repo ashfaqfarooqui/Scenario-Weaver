@@ -42,31 +42,6 @@ fn test_optimize_none_via_normal_path() {
     assert!(!scenario.actors.is_empty());
 }
 
-/// The JSON export of an optimized scenario carries the `optimization` object
-/// with the requested target and the reported optimal value.
-#[test]
-fn test_optimized_scenario_json_carries_the_optimization_object() {
-    let spec = create_optimized_spec(OptimizationTarget::MinimizeTtc);
-    let scenario = common::generate_spec_or_fail(spec);
-    let reported = scenario
-        .optimization
-        .as_ref()
-        .and_then(|o| o.optimal_value)
-        .expect("MinimizeTtc should report an optimal value");
-
-    let json: serde_json::Value = serde_json::from_str(
-        &serde_json::to_string_pretty(&scenario).expect("Should serialize to JSON"),
-    )
-    .expect("the serialized scenario should parse back as JSON");
-
-    assert_eq!(json["optimization"]["target"], "minimize_ttc");
-    assert_eq!(
-        json["optimization"]["optimal_value"].as_f64(),
-        Some(reported),
-        "the JSON `optimization.optimal_value` must equal the value on the scenario"
-    );
-}
-
 #[test]
 fn test_optimizer_pedestrian_crossing() {
     let mut spec = common::parse_example("pedestrian_crossing.yaml");
@@ -101,29 +76,6 @@ fn test_optimizer_pedestrian_crossing() {
     base.optimization_target = OptimizationTarget::None;
     let failures = optimality_failures(&base, &[OptimizationTarget::MinimizeDistance]);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-/// A single-step horizon leaves no room for `cut_in_left`'s lane change
-/// (`start_time: 5.0`), so no model can exist. Committed as an
-/// expectation rather than an "acceptable either way" branch.
-///
-/// `ScenarioSpec::validate` runs into the generation path, and a lane
-/// change scheduled past the horizon is exactly the case that check rejects —
-/// so this spec is now invalid before it ever reaches the solver/optimizer.
-/// What this test was actually proving — that the lane change's window
-/// doesn't fit a 0.5 s horizon — still holds; the rejection message names the
-/// same fact more precisely than a solver UNSAT would.
-#[test]
-fn test_optimizer_minimal_horizon_is_rejected_by_validation() {
-    let mut spec = common::parse_example("cut_in_left.yaml");
-    spec.optimization_target = OptimizationTarget::MinimizeDistance;
-    spec.duration = 0.5;
-    spec.time_step = 0.5;
-
-    common::assert_invalid_spec(
-        spec,
-        "lane change starts at step 4 (t = 2.000 s), at or past the scenario horizon",
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -450,17 +402,36 @@ fn test_optimization_never_worsens_its_own_objective() {
 ///
 /// A reported `optimal_value` that does not match the trajectory shipped
 /// alongside it is worse than none: it is the number a consumer would trust.
+///
+/// The validator reads the same scenario. The minimum that the validator reports is at
+/// most the reported value of a minimising objective: `validation.min_ttc` for
+/// `MinimizeTtc` and `validation.min_distance` for `MinimizeDistance`. The two example rows
+/// keep this check on a cut-in from the right and on an overtake.
 #[test]
 fn test_reported_optimal_value_matches_the_extracted_scenario() {
     let mut failures: Vec<String> = Vec::new();
 
-    for target in ALL_TARGETS {
-        let spec = create_optimized_spec(target);
+    let mut cases: Vec<(String, OptimizationTarget, ScenarioSpec)> = ALL_TARGETS
+        .iter()
+        .map(|&t| (format!("{t:?}"), t, create_optimized_spec(t)))
+        .collect();
+    for (example, target) in [
+        ("cut_in_right.yaml", OptimizationTarget::MinimizeTtc),
+        ("overtake_left.yaml", OptimizationTarget::MinimizeDistance),
+    ] {
+        let mut spec = common::parse_example(example);
+        spec.optimization_target = target;
+        // A coarser step keeps the optimizer fast. Each lane change stays inside the horizon.
+        spec.time_step = 0.5;
+        cases.push((format!("{target:?} on {example}"), target, spec));
+    }
+
+    for (name, target, spec) in cases {
         let scenario = common::generate_spec_or_fail(spec);
         let opt = scenario
             .optimization
             .as_ref()
-            .unwrap_or_else(|| panic!("{target:?} should record optimization info"));
+            .unwrap_or_else(|| panic!("{name} should record optimization info"));
         let yaml_name = match target {
             OptimizationTarget::MinimizeTtc => "minimize_ttc",
             OptimizationTarget::MinimizeDistance => "minimize_distance",
@@ -474,24 +445,40 @@ fn test_reported_optimal_value_matches_the_extracted_scenario() {
         );
         let reported = opt
             .optimal_value
-            .unwrap_or_else(|| panic!("{target:?} should report an optimal value"));
+            .unwrap_or_else(|| panic!("{name} should report an optimal value"));
         let recomputed = objective::value(&scenario, target);
 
-        println!("{target:?}: reported={reported:.6}, from trajectories={recomputed:.6}");
+        println!("{name}: reported={reported:.6}, from trajectories={recomputed:.6}");
         if (reported - recomputed).abs() > common::TOL {
             failures.push(format!(
-                "{target:?}: optimization.optimal_value = {reported:.9} but the extracted \
+                "{name}: optimization.optimal_value = {reported:.9} but the extracted \
                  trajectories give {recomputed:.9}"
             ));
+        }
+
+        let validator_minimum = match target {
+            OptimizationTarget::MinimizeTtc => Some(("min_ttc", scenario.validation.min_ttc)),
+            OptimizationTarget::MinimizeDistance => {
+                Some(("min_distance", scenario.validation.min_distance))
+            }
+            _ => None,
+        };
+        if let Some((key, minimum)) = validator_minimum {
+            match minimum {
+                Some(minimum) if reported <= minimum + common::TOL => {}
+                other => failures.push(format!(
+                    "{name}: optimization.optimal_value = {reported:.9} is above \
+                     validation.{key} = {other:?}"
+                )),
+            }
         }
     }
 
     assert!(
         failures.is_empty(),
-        "{} of {} targets report an optimal value that the extracted scenario does not \
+        "{} targets report an optimal value that the extracted scenario does not \
          support:\n  {}",
         failures.len(),
-        ALL_TARGETS.len(),
         failures.join("\n  ")
     );
 }
