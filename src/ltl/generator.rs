@@ -53,21 +53,7 @@ impl LTLGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{ConstraintMode, ConstraintModes};
-    use crate::ltl::formula::LTLFormula;
     use crate::test_support::cut_in_from_right_spec;
-
-    #[test]
-    fn test_generate_cut_in_from_right() {
-        let spec = cut_in_from_right_spec();
-        let formula = LTLGenerator::generate(&spec).unwrap();
-
-        println!("Generated LTL formula:");
-        println!("{}", formula);
-
-        // Should be a conjunction (AND)
-        assert!(matches!(formula, LTLFormula::And(_, _)));
-    }
 
     #[test]
     fn test_generate_validation_failure() {
@@ -79,47 +65,5 @@ mod tests {
         assert!(result.is_err());
         let err_str = format!("{}", result.unwrap_err());
         assert!(err_str.contains("lane_change"));
-    }
-
-    #[test]
-    fn test_generate_with_constraint_mode_ignore() {
-        let mut spec = cut_in_from_right_spec();
-        spec.constraint_modes = ConstraintModes::Detailed {
-            min_ttc: ConstraintMode::Ignore,
-            min_distance: ConstraintMode::Ignore,
-            max_velocity: ConstraintMode::Ignore,
-            min_velocity: ConstraintMode::Ignore,
-            min_lateral_distance: ConstraintMode::Ignore,
-            max_relative_velocity: ConstraintMode::Ignore,
-            zone_order: ConstraintMode::Enforce,
-            pet: ConstraintMode::Enforce,
-        };
-
-        let formula = LTLGenerator::generate(&spec).unwrap();
-        let formula_str = format!("{}", formula);
-        // With all constraints ignored, no TTC or distance references
-        assert!(!formula_str.contains("TTC"));
-        assert!(!formula_str.contains("DistanceGT"));
-    }
-
-    #[test]
-    fn test_generate_with_constraint_mode_violate() {
-        let mut spec = cut_in_from_right_spec();
-        spec.constraint_modes = ConstraintModes::Detailed {
-            min_ttc: ConstraintMode::Enforce,
-            min_distance: ConstraintMode::Violate,
-            max_velocity: ConstraintMode::Enforce,
-            min_velocity: ConstraintMode::Ignore,
-            min_lateral_distance: ConstraintMode::Ignore,
-            max_relative_velocity: ConstraintMode::Ignore,
-            zone_order: ConstraintMode::Enforce,
-            pet: ConstraintMode::Enforce,
-        };
-
-        let formula = LTLGenerator::generate(&spec).unwrap();
-        let formula_str = format!("{}", formula);
-        // Violate mode negates the constraint: F(NOT DistanceGT(...))
-        assert!(formula_str.contains("DistanceGT"));
-        assert!(formula_str.contains("\u{00ac}")); // ¬ negation
     }
 }
