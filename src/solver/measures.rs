@@ -25,7 +25,7 @@ use z3::ast::{Bool, Real};
 use crate::road::{Interval, PairRelation};
 use crate::solver::encoder::TTC_CLOSING_SPEED_EPSILON;
 use crate::solver::encoder::{pair_frame, same_lane_guard, EncoderAccessor};
-use crate::solver::encoder_utils::real_from_f64;
+use crate::solver::encoder_utils::{rational_from_f64, real_from_f64};
 
 // ---------------------------------------------------------------------------
 // Frame
@@ -497,10 +497,22 @@ pub(crate) fn pet_steps(
     })
 }
 
+/// The zone test `lo <= s <= hi` of the Z3 form, in `f64`. Z3 sees an edge as
+/// `real_from_f64(edge)`, which `rational_from_f64` rounds to 12 decimals. This test uses the
+/// edges as Z3 sees them. An `s` that is on the Z3 edge is in the zone, also if the `f64` edge
+/// is a little further out.
+pub(crate) fn in_zone_f64(s: f64, zone: Interval) -> bool {
+    let edge = |value: f64| {
+        let (num, den) = rational_from_f64(value);
+        num as f64 / den as f64
+    };
+    edge(zone.lo) <= s && s <= edge(zone.hi)
+}
+
 /// The `f64` form of the PET of a pair whose paths cross or merge, in whole steps.
 ///
 /// `s_a` and `s_b` give `s` of each actor at each step. `zone_a` and `zone_b` are the zones
-/// of the two paths. An actor is in its zone at a step if `zone.lo <= s <= zone.hi`. Let
+/// of the two paths. An actor is in its zone at a step if [`in_zone_f64`]. Let
 /// `first_x` and `last_x` be the first and the last step of the actor `x` in its zone. Then
 /// the PET is `max(first_b - last_a - 1, first_a - last_b - 1)`. If `a` passes first, this
 /// is the first step of `b` in its zone minus the first step of `a` out of its zone after it
@@ -515,7 +527,7 @@ pub(crate) fn pet_steps_f64(
     let steps_in = |s: &[f64], zone: Interval| -> Vec<i64> {
         (0_i64..)
             .zip(s)
-            .filter(|(_, &s)| zone.lo <= s && s <= zone.hi)
+            .filter(|(_, &s)| in_zone_f64(s, zone))
             .map(|(t, _)| t)
             .collect()
     };
@@ -623,6 +635,33 @@ actors:
     acceleration: [-3.0, 2.0]
 "#;
 
+    /// A `merge_conflict` spec of the same size: the ego turns right, the npc drives
+    /// straight, and the paths merge on the south arm. The ego zone starts at
+    /// 50 + 3.75 * asin(2 / 5.5) = 51.39563200235122, which Z3 holds as 51.395632002351.
+    const MERGE: &str = r#"
+scenario_type: merge_conflict
+time_step: 0.25
+duration: 2.0
+num_scenarios: 1
+road:
+  t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
+pet: { min: 0.5 }
+behavior: { first: npc, second: ego }
+actors:
+  - id: ego
+    role: ego
+    path: right_turn
+    distance_to_zone: 10.0
+    initial_speed: [3.0, 5.0]
+    acceleration: [-3.0, 2.0]
+  - id: npc
+    role: npc
+    path: straight_sb
+    distance_to_zone: 10.0
+    initial_speed: [6.0, 9.0]
+    acceleration: [-3.0, 2.0]
+"#;
+
     /// `s` at one step, from a code: `b` before the zone, `l` on its start, `m` in it, `h` on
     /// its end, `a` after it.
     fn s_at(code: char, zone: Interval) -> f64 {
@@ -642,60 +681,88 @@ actors:
     /// actor in its zone minus the first step of the first actor out of its zone).
     #[test]
     fn pet_z3_and_f64_forms_agree_at_the_zone_ends() {
-        // (name, codes of npc, codes of ego, PET in steps)
-        let rows: [(&str, &str, &str, Option<i64>); 6] = [
-            ("npc first, ends exact", "lmhaaaaaa", "bbbbblmha", Some(2)),
+        // (name, spec, codes of npc, codes of ego, PET in steps)
+        let rows: [(&str, &str, &str, &str, Option<i64>); 7] = [
+            (
+                "npc first, ends exact",
+                JUNCTION,
+                "lmhaaaaaa",
+                "bbbbblmha",
+                Some(2),
+            ),
+            (
+                "merge, ego zone start rounds down",
+                MERGE,
+                "lmhaaaaaa",
+                "bbbbblmha",
+                Some(2),
+            ),
             (
                 "npc first, ego next step",
+                JUNCTION,
                 "bmhaaaaaa",
                 "bbblmhaaa",
                 Some(0),
             ),
-            ("ego first", "bbbbbblmh", "lmhaaaaaa", Some(3)),
+            ("ego first", JUNCTION, "bbbbbblmh", "lmhaaaaaa", Some(3)),
             (
                 "both in the zone at step 2",
+                JUNCTION,
                 "bmmmaaaaa",
                 "bbmmaaaaa",
                 Some(-2),
             ),
             (
                 "ego leaves and comes back",
+                JUNCTION,
                 "bbbmaaaaa",
                 "mbbbbbbhb",
                 Some(-4),
             ),
-            ("ego never in its zone", "lmhaaaaaa", "bbbbbbbbb", None),
+            (
+                "ego never in its zone",
+                JUNCTION,
+                "lmhaaaaaa",
+                "bbbbbbbbb",
+                None,
+            ),
         ];
-        for (name, npc, ego, expected) in rows {
+        for (name, yaml, npc, ego, expected) in rows {
             let cfg = Config::new();
             z3::with_z3_config(&cfg, || {
-                let spec = crate::dsl::parser::parse_yaml(JUNCTION).expect("the spec parses");
+                let spec = crate::dsl::parser::parse_yaml(yaml).expect("the spec parses");
                 let mut encoder = GenericEncoder::with_backend(spec, SolverBackend::new());
                 encoder.create_variables();
                 let horizon = encoder.horizon();
-                let Some(PairRelation::Crossing { zone_a, zone_b }) = encoder
+                let (zone_a, zone_b) = encoder
                     .road_graph()
-                    .relation(encoder.actor_path("npc"), encoder.actor_path("ego"))
-                    .cloned()
-                else {
-                    panic!("{name}: the paths of npc and ego must cross");
-                };
-                let mut s = |actor: &str, codes: &str, zone: Interval| -> Vec<f64> {
+                    .conflict_zones(encoder.actor_path("npc"), encoder.actor_path("ego"))
+                    .unwrap_or_else(|| panic!("{name}: the paths of npc and ego conflict"));
+                let mut pin = |actor: &str, codes: &str, zone: Interval| {
                     assert_eq!(codes.len(), horizon + 1, "{name}: one code for each step");
-                    let values: Vec<f64> = codes.chars().map(|c| s_at(c, zone)).collect();
-                    for (t, value) in values.iter().enumerate() {
-                        let pin = encoder.get_s(actor, t).eq(real_from_f64(*value));
-                        encoder.assert_constraint(&pin);
+                    for (t, c) in codes.chars().enumerate() {
+                        let pinned = encoder.get_s(actor, t).eq(real_from_f64(s_at(c, zone)));
+                        encoder.assert_constraint(&pinned);
                     }
-                    values
                 };
-                let s_npc = s("npc", npc, zone_a.s);
-                let s_ego = s("ego", ego, zone_b.s);
+                pin("npc", npc, zone_a.s);
+                pin("ego", ego, zone_b.s);
+
+                // The `f64` form reads `s` as the solver model gives it, as the validator
+                // reads the trajectory. Z3 holds a pinned edge rounded to 12 decimals.
+                assert_eq!(encoder.check(), SatResult::Sat, "{name}: the pins are SAT");
+                let model = encoder.get_model().expect("a model");
+                let from_model = |actor: &str| -> Vec<f64> {
+                    (0..=horizon)
+                        .map(|t| extract_real(&model, &encoder.get_s(actor, t)).expect("s"))
+                        .collect()
+                };
+                let (s_npc, s_ego) = (from_model("npc"), from_model("ego"));
 
                 let f64_form = pet_steps_f64(&s_npc, zone_a.s, &s_ego, zone_b.s);
                 assert_eq!(f64_form, expected, "{name}: f64 form");
 
-                let pet = pet_steps(&encoder, "npc", "ego", horizon).expect("a Crossing pair");
+                let pet = pet_steps(&encoder, "npc", "ego", horizon).expect("a conflict pair");
                 encoder.assert_constraint(&pet.guard);
                 match expected {
                     None => assert_eq!(encoder.check(), SatResult::Unsat, "{name}: Z3 guard"),

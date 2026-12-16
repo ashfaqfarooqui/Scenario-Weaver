@@ -17,7 +17,7 @@ use crate::solver::encoder::{
 };
 use crate::solver::encoder_utils::same_lane_f64;
 use crate::solver::measures::{
-    gap_f64, on_one_frame_f64, pet_steps_f64, relative_speed_f64, speed_f64, ttc_f64,
+    gap_f64, in_zone_f64, on_one_frame_f64, pet_steps_f64, relative_speed_f64, speed_f64, ttc_f64,
 };
 
 impl<B: Z3Backend + 'static> GenericEncoder<B> {
@@ -719,8 +719,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         let [zone_a, zone_b] = zones;
         let (s_a, s_b) = (s(traj_a), s(traj_b));
         let steps = pet_steps_f64(&s_a, zone_a, &s_b, zone_b);
-        let first_in =
-            |s: &[f64], zone: Interval| s.iter().position(|&s| zone.lo <= s && s <= zone.hi);
+        let first_in = |s: &[f64], zone: Interval| s.iter().position(|&s| in_zone_f64(s, zone));
         let entries = first_in(&s_a, zone_a).zip(first_in(&s_b, zone_b));
         let first = entries.and_then(|(a, b)| match a.cmp(&b) {
             std::cmp::Ordering::Less => Some(traj_a.id.clone()),
