@@ -177,3 +177,23 @@ fn a_scenario_wide_window_reproduces_the_unguarded_impossibility() {
          unguarded one, which a perpendicular crossing cannot satisfy at 2.0 m",
     );
 }
+
+/// The harness window follows `rules.pedestrian_box_divisors[0]`, as the encoder does.
+///
+/// The expected number is worked out by hand: with no `min_ttc`, the window is the box
+/// term `min_distance / divisor = 6.0 / 1.5 = 4.0` m. The default divisor 2.0 gives
+/// 3.0 m, so a harness that divides by a fixed 2.0 checks the wrong region.
+#[test]
+fn the_harness_window_follows_the_box_divisor() {
+    let mut spec = common::parse_example("pedestrian_wide_road.yaml");
+    spec.min_ttc = None;
+    spec.min_distance = Some(6.0);
+    spec.rules.pedestrian_box_divisors = [1.5, 1.0];
+
+    let window = common::invariants::lateral_relevance_window(&spec);
+
+    assert!(
+        (window - 4.0).abs() < 1e-12,
+        "the window must be 6.0 / 1.5 = 4.0 m, got {window}"
+    );
+}

@@ -1049,8 +1049,8 @@ fn check_per_step_constraint_modes(
 }
 
 /// The longitudinal window `W` of the guarded `min_lateral_distance` bound:
-/// `max(min_ttc · ego top speed, min_distance / 2)`. The top speed is
-/// `speed_limits.max()` when the ego sets `speed_limits`, else
+/// `max(min_ttc · ego top speed, min_distance / rules.pedestrian_box_divisors[0])`.
+/// The top speed is `speed_limits.max()` when the ego sets `speed_limits`, else
 /// `initial_speed.max()`.
 ///
 /// `src/scenarios/mod.rs::lateral_relevance_window` gives the same number to
@@ -1064,7 +1064,8 @@ pub fn lateral_relevance_window(spec: &ScenarioSpec) -> f64 {
         .map_or_else(|| ego.initial_speed.max(), |limits| limits.max());
     // A junction spec of a type other than `merge_conflict` has neither key, and the
     // window is 0 there.
-    (spec.min_ttc.unwrap_or(0.0) * top_speed).max(spec.min_distance.unwrap_or(0.0) / 2.0)
+    let box_threshold_x = spec.min_distance.unwrap_or(0.0) / spec.rules.pedestrian_box_divisors[0];
+    (spec.min_ttc.unwrap_or(0.0) * top_speed).max(box_threshold_x)
 }
 
 /// Apply the decision rule of [`check_constraint_modes`] to one field.
