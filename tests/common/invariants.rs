@@ -1081,27 +1081,6 @@ fn check_junction_constraint_modes(
     judge(scenario, out, "zone_order", mode, bound, measured);
 }
 
-/// The start of the `metrics.rs` message for a breach of the pedestrian
-/// distance box (`min_distance`).
-pub const PEDESTRIAN_BOX_BREACH: &str = "Pedestrian distance-box violation";
-/// The start of the `metrics.rs` message for a pass through the pedestrian
-/// distance box between two steps (`min_distance`).
-pub const PEDESTRIAN_TUNNELLING_BREACH: &str = "Pedestrian box tunnelling";
-/// The start of the `metrics.rs` message for a breach of the guarded
-/// pedestrian TTC (`min_ttc`).
-pub const PEDESTRIAN_TTC_BREACH: &str = "Pedestrian TTC violation";
-/// The start of the `metrics.rs` message for a breach of the guarded lateral
-/// distance (`min_lateral_distance`).
-pub const PEDESTRIAN_LATERAL_BREACH: &str = "Lateral distance violation";
-/// The four messages above. [`check_pedestrian_constraint_modes`] does not read
-/// them: it reads the [`ViolationKind`]. `constraint_modes_test` reads them.
-pub const PEDESTRIAN_BREACH_MESSAGES: [&str; 4] = [
-    PEDESTRIAN_BOX_BREACH,
-    PEDESTRIAN_TUNNELLING_BREACH,
-    PEDESTRIAN_TTC_BREACH,
-    PEDESTRIAN_LATERAL_BREACH,
-];
-
 /// [`check_constraint_modes`] for `pedestrian_crossing`, against the
 /// propositions that scenario type actually lowers.
 ///

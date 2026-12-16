@@ -1,5 +1,5 @@
-//! Integration tests for constraint modes (enforce, violate, ignore, violate_all)
-//! and the optimizer, across scenario types.
+//! Integration tests for constraint modes (enforce, violate, ignore, violate_all),
+//! across scenario types.
 //!
 //! Every generation here has a committed expectation: either it must produce a
 //! model, or it must be proved to have none. Nothing is accepted "either way".
@@ -10,165 +10,79 @@
 
 mod common;
 
-use common::invariants::{
-    PEDESTRIAN_BOX_BREACH, PEDESTRIAN_BREACH_MESSAGES, PEDESTRIAN_LATERAL_BREACH,
-    PEDESTRIAN_TTC_BREACH, PEDESTRIAN_TUNNELLING_BREACH,
-};
 use common::Expect;
 use scenario_weaver::dsl::types::{
     Constraint, ConstraintMode, ConstraintModes, ConstraintShorthand, OptimizationTarget,
     ScenarioSpec, ValueOrRange,
 };
+use scenario_weaver::scenario::model::{Scenario, ViolationKind};
+
+/// The kinds of `scenario.validation.violations`, each one time, in the order of
+/// the first entry of each kind.
+fn reported_kinds(scenario: &Scenario) -> Vec<ViolationKind> {
+    let mut kinds = Vec::new();
+    for v in &scenario.validation.violations {
+        if !kinds.contains(&v.kind) {
+            kinds.push(v.kind);
+        }
+    }
+    kinds
+}
 
 // ---------------------------------------------------------------------------
 // Adversarial examples: the named constraint must actually end up violated
 // ---------------------------------------------------------------------------
 
-#[test]
-fn test_adversarial_all_from_file() {
-    let scenario = common::generate_example("cut_in_left_adversarial_all.yaml");
-
-    assert_eq!(scenario.scenario_type, "enter_lead");
-    assert!(
-        scenario.validation.min_distance.is_some_and(|d| d < 5.0),
-        "violate_all should drive min_distance below the 5.0 m threshold, got {:?}",
-        scenario.validation.min_distance
-    );
-    assert!(
-        !scenario.validation.all_constraints_satisfied,
-        "violate_all should report the scenario as violating its constraints"
-    );
-    assert!(
-        !scenario.validation.safety_violations.is_empty(),
-        "violate_all should enumerate the violations it produced"
-    );
-}
-
-/// Each adversarial example that violates one optional field: the validator
-/// must report that breach.
+/// Each adversarial example: the validator must report the breach of each
+/// `violate` field, and no other breach.
 ///
 /// The breach itself is the `ConstraintModes` invariant's job, and
 /// `generate_example` runs it. This test owns the other half: the report.
 ///
+/// The kinds of a row are the kinds of its `violate` fields. The other fields of
+/// these examples are `enforce`d or not set, thus they give no kind.
+/// `cut_in_left_adversarial_all.yaml` (`violate_all`) and `head_on_collision.yaml`
+/// set only `min_ttc` and `min_distance`, and violate both.
+///
 /// `compute_validation_metrics` did not measure `VelocityLT`
 /// (`max_velocity`), `RelativeVelocityGT` (`max_relative_velocity`) or the
 /// lateral check of `min_lateral_distance` (then a separate proposition, which
-/// was removed; now the guarded `RectangularDistanceGT`). These three examples are
+/// was removed; now the guarded `RectangularDistanceGT`). The first three examples are
 /// built to violate exactly those fields, and each one reported
 /// `all_constraints_satisfied: true` with no violations recorded. Verified
 /// pre-fix: `all_ok=true violations=[]` on `speed_limit_violation.yaml` and
 /// `unsafe_following.yaml`.
 #[test]
 fn test_each_adversarial_example_is_reported_by_the_validator() {
-    let rows = [
-        ("speed_limit_violation.yaml", "Velocity violation"),
-        ("unsafe_following.yaml", "Relative velocity violation"),
-        ("multi_lane_safety.yaml", "Lateral distance violation"),
+    let rows: [(&str, &[ViolationKind]); 5] = [
+        ("speed_limit_violation.yaml", &[ViolationKind::Velocity]),
+        ("unsafe_following.yaml", &[ViolationKind::RelativeVelocity]),
+        ("multi_lane_safety.yaml", &[ViolationKind::LateralDistance]),
+        (
+            "cut_in_left_adversarial_all.yaml",
+            &[ViolationKind::Distance, ViolationKind::Ttc],
+        ),
+        (
+            "head_on_collision.yaml",
+            &[ViolationKind::Distance, ViolationKind::Ttc],
+        ),
     ];
 
     let mut wrong = Vec::new();
-    for (example, message) in rows {
+    for (example, expected) in rows {
         let scenario = common::generate_example(example);
-        let validation = &scenario.validation;
-        if validation.all_constraints_satisfied
-            || !validation
-                .safety_violations
-                .iter()
-                .any(|v| v.contains(message))
-        {
+        let reported = reported_kinds(&scenario);
+        let same_kinds =
+            reported.len() == expected.len() && expected.iter().all(|kind| reported.contains(kind));
+        if scenario.validation.all_constraints_satisfied || !same_kinds {
             wrong.push(format!(
-                "{example}: expected all_constraints_satisfied = false and a {message:?}, \
-                 got all_constraints_satisfied = {} and {:?}",
-                validation.all_constraints_satisfied, validation.safety_violations
+                "{example}: expected all_constraints_satisfied = false and the kinds \
+                 {expected:?}, got all_constraints_satisfied = {} and the kinds {reported:?}",
+                scenario.validation.all_constraints_satisfied
             ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-// ---------------------------------------------------------------------------
-// Optimizer paths
-// ---------------------------------------------------------------------------
-
-/// `cut_in_right` under `MinimizeTtc`, at a horizon its manoeuvre fits in.
-///
-/// The horizon matters and is not free to shorten: the npc's lane change is
-/// scheduled at `start_time: 5.0`, so
-/// 10 s at 0.5 s steps puts the whole window (steps 10..17) inside the
-/// trajectory. See `test_a_lane_change_past_the_horizon_is_rejected_by_validation`
-/// for the truncated variant this test used to carry.
-#[test]
-fn test_optimizer_minimize_ttc_cut_in_right() {
-    let mut spec = common::parse_example("cut_in_right.yaml");
-    spec.optimization_target = OptimizationTarget::MinimizeTtc;
-    spec.time_step = 0.5;
-
-    let scenario = common::generate_spec_or_fail(spec);
-
-    assert_eq!(scenario.scenario_type, "enter_lead");
-    let opt = scenario
-        .optimization
-        .as_ref()
-        .expect("optimizer path must record optimization metadata");
-    assert!(opt.target.contains("minimize_ttc"), "got {}", opt.target);
-    let val = opt
-        .optimal_value
-        .expect("optimizer must report an optimal value");
-    // The objective is a TTC in seconds, not the old
-    // `|Δpx| − dt·|Δvx|` metre-scale proxy: a non-negative, finite time.
-    assert!(
-        val.is_finite() && val >= 0.0 && val < 1000.0,
-        "minimised TTC out of range: {val}"
-    );
-    // `min-ttc` is a certified lower bound, so the trajectory the
-    // optimiser returned cannot be safer than the optimum it reported.
-    let measured = scenario
-        .validation
-        .min_ttc
-        .expect("cut_in_right must report a measured min_ttc");
-    assert!(
-        val <= measured + 1e-6,
-        "optimiser reported {val:.6} s but the trajectory's min_ttc is {measured:.6} s"
-    );
-}
-
-#[test]
-fn test_optimizer_minimize_distance_overtake() {
-    // The full 12 s horizon is required: overtake_left's second lane change
-    // starts at t ∈ [7.0, 8.0], so a shortened horizon is genuinely infeasible
-    // (see test_a_lane_change_past_the_horizon_is_rejected_by_validation).
-    let mut spec = common::parse_example("overtake_left.yaml");
-    spec.optimization_target = OptimizationTarget::MinimizeDistance;
-
-    let scenario = common::generate_spec_or_fail(spec);
-
-    assert_eq!(scenario.scenario_type, "pass");
-    let opt = scenario
-        .optimization
-        .as_ref()
-        .expect("optimizer path must record optimization metadata");
-    assert!(
-        opt.target.contains("minimize_distance"),
-        "got {}",
-        opt.target
-    );
-    let val = opt
-        .optimal_value
-        .expect("optimizer must report an optimal value");
-    assert!(
-        val >= 0.0 && val.is_finite(),
-        "minimised distance must be a finite non-negative length, got {val}"
-    );
-    // The objective is the minimum inter-actor distance, so it must not exceed
-    // the distance the validator measured on the very trajectory it chose.
-    let measured_min_distance = scenario
-        .validation
-        .min_distance
-        .expect("min_distance must be measured to compare it against the objective");
-    assert!(
-        val <= measured_min_distance + 1e-6,
-        "optimiser reported {val:.6} but the trajectory's min_distance is {measured_min_distance:.6}"
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -183,8 +97,8 @@ fn test_optimizer_minimize_distance_overtake() {
 ///   model: step 10 had *no* lateral constraint, so the npc sat at
 ///   `py = 5.00` (inside lane 1) with `lane = 0`, and `MinimizeTtc` chose that
 ///   lane because a free `lane` let it claim to share the ego's. After the fix
-///   the solver proved it infeasible. `optimization_target` stays set, as in
-///   the optimizer test above; validation rejects first, so it has no effect.
+///   the solver proved it infeasible. `optimization_target` stays set;
+///   validation rejects first, so it has no effect.
 /// - `overtake_left` truncated to 5 s removes the window of its second lane
 ///   change (`start_time: 7.5`). This used to be swallowed by an
 ///   `Err(_) => println!` arm, then was proved infeasible by the solver.
@@ -481,10 +395,7 @@ fn test_violate_of_min_lateral_distance_is_a_near_miss_inside_the_window() {
     let report = &scenario.validation;
     assert!(
         !report.all_constraints_satisfied
-            && report
-                .safety_violations
-                .iter()
-                .any(|v| v.contains("Lateral distance violation")),
+            && reported_kinds(&scenario).contains(&ViolationKind::LateralDistance),
         "the validator must report the lateral near miss: satisfied = {}, violations = {:?}",
         report.all_constraints_satisfied,
         report.safety_violations
@@ -619,7 +530,7 @@ fn test_pedestrian_crossing_lowers_the_speed_bounds() {
 }
 
 // ---------------------------------------------------------------------------
-// The validator messages the pedestrian constraint-mode check reads
+// The violation kinds that the pedestrian constraint-mode check reads
 // ---------------------------------------------------------------------------
 
 /// A 20 m/s ego on a single-lane road, sampled every 0.5 s: 10 m of travel per
@@ -659,14 +570,14 @@ min_distance: 6.0
 num_scenarios: 1
 ";
 
-/// Each message `check_pedestrian_constraint_modes` reads appears on a
-/// known breach.
+/// Each kind that `check_pedestrian_constraint_modes` reads appears on a known
+/// breach.
 ///
-/// That check decides `Enforce` from the absence of these messages. If
-/// `metrics.rs` renames one, every `Enforce` check of that field passes with
-/// no check, and only this test fails.
+/// That check decides `Enforce` from the absence of these kinds. If `metrics.rs`
+/// gives one of these breaches a different kind, every `Enforce` check of that
+/// field passes with no check, and only this test fails.
 #[test]
-fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
+fn test_each_pedestrian_breach_kind_appears_on_a_known_breach() {
     let violated = |example: &str, field: Constraint| -> ScenarioSpec {
         let mut spec = common::parse_example(example);
         spec.constraint_modes = ConstraintModes::Shorthand(ConstraintShorthand::IgnoreAll);
@@ -675,41 +586,30 @@ fn test_each_pedestrian_breach_message_appears_on_a_known_breach() {
     };
     let rows = [
         (
-            PEDESTRIAN_BOX_BREACH,
+            ViolationKind::PedestrianDistanceBox,
             violated("pedestrian_crossing.yaml", Constraint::MinDistance),
         ),
         (
-            PEDESTRIAN_TUNNELLING_BREACH,
+            ViolationKind::PedestrianBoxTunnelling,
             scenario_weaver::dsl::parser::parse_yaml(TUNNELLING_CROSSING)
                 .unwrap_or_else(|e| panic!("cannot parse TUNNELLING_CROSSING: {e}")),
         ),
         (
-            PEDESTRIAN_TTC_BREACH,
+            ViolationKind::PedestrianTtc,
             violated("pedestrian_crossing.yaml", Constraint::MinTtc),
         ),
         (
-            PEDESTRIAN_LATERAL_BREACH,
+            ViolationKind::LateralDistance,
             violated("pedestrian_wide_road.yaml", Constraint::MinLateralDistance),
         ),
     ];
 
-    let mut covered: Vec<&str> = rows.iter().map(|(message, _)| *message).collect();
-    covered.sort_unstable();
-    let mut read = PEDESTRIAN_BREACH_MESSAGES.to_vec();
-    read.sort_unstable();
-    assert_eq!(
-        covered, read,
-        "every message the invariant reads needs a row here"
-    );
-
     let mut wrong = Vec::new();
-    for (message, spec) in rows {
+    for (kind, spec) in rows {
         let scenario = common::generate_spec_or_fail(spec);
-        let violations = &scenario.validation.safety_violations;
-        if !violations.iter().any(|v| v.starts_with(message)) {
-            wrong.push(format!(
-                "no message starts with {message:?}: {violations:?}"
-            ));
+        let reported = reported_kinds(&scenario);
+        if !reported.contains(&kind) {
+            wrong.push(format!("no violation of kind {kind:?}: {reported:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

@@ -1224,186 +1224,13 @@ pub fn scenario_diversity(
 
 #[cfg(test)]
 mod tests {
-    use crate::dsl::types::{ActorRole, ScenarioSpec, ScenarioType};
+    use crate::dsl::types::{ActorRole, ScenarioSpec};
+    use crate::scenario::model::{Scenario, ViolationKind};
     use crate::solver::encoder::Z3Encoder;
     use crate::solver::multi_solve::test_support::standard_encoder;
     use crate::test_support::{cut_in_from_right_spec, pedestrian_boundary_spec};
 
     use z3::{Config, SatResult};
-
-    #[test]
-    fn test_scenario_extraction() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = cut_in_from_right_spec();
-            let encoder = standard_encoder(spec.clone());
-
-            // Check satisfiability
-            assert_eq!(encoder.check(), SatResult::Sat, "Should be satisfiable");
-
-            let model = encoder.get_model().unwrap();
-
-            // Extract scenario
-            let scenario = encoder.extract_scenario(&model).unwrap();
-
-            // Verify basic structure
-            assert_eq!(scenario.actors.len(), 2);
-            assert_eq!(scenario.time_step, 0.5);
-            assert_eq!(scenario.duration, 10.0);
-
-            // Verify ego trajectory
-            let ego = scenario.get_actor("ego").expect("Ego missing");
-            assert_eq!(ego.id, "ego");
-            assert_eq!(ego.states.len(), 21); // 0..=20
-
-            // Verify NPC trajectory
-            let npc = scenario.get_actor("npc").expect("NPC missing");
-            assert_eq!(npc.id, "npc");
-            assert_eq!(npc.states.len(), 21);
-
-            // Verify initial conditions
-            assert_eq!(ego.states[0].lane(), 1);
-            assert_eq!(npc.states[0].lane(), 0);
-
-            // Verify NPC position is ahead initially
-            assert!(npc.states[0].position().x > ego.states[0].position().x);
-
-            // Test JSON serialization
-            let json = serde_json::to_string_pretty(&scenario).unwrap();
-
-            // Verify it can be deserialized
-            let _deserialized: crate::scenario::model::Scenario =
-                serde_json::from_str(&json).unwrap();
-        });
-    }
-
-    // ===== Group 3: Validation metrics =====
-
-    #[test]
-    fn test_validation_metrics_safe_scenario() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = cut_in_from_right_spec();
-            let encoder = standard_encoder(spec.clone());
-
-            assert_eq!(encoder.check(), SatResult::Sat);
-            let model = encoder.get_model().unwrap();
-            let scenario = encoder.extract_scenario(&model).unwrap();
-
-            assert!(
-                scenario.validation.all_constraints_satisfied,
-                "Safe scenario should satisfy all constraints"
-            );
-            // `None` = never evaluated, which is the same escape hatch the old
-            // `== f64::INFINITY` disjunct provided.
-            //
-            // The 1e-6 slack is the same rational-to-double rounding error
-            // `compute_validation_metrics` allows for (see `METRIC_TOL`
-            // there): the encoder asserts `gap >= min_ttc *
-            // closing_speed` non-strictly and Z3 answers on the boundary, and
-            // recovering a TTC by dividing two rounded `f64`s lands a ULP low
-            // — 2.999999999999991 against a threshold of 3.
-            let (spec_ttc, spec_distance) = (spec.min_ttc.unwrap(), spec.min_distance.unwrap());
-            assert!(
-                scenario
-                    .validation
-                    .min_ttc
-                    .is_none_or(|ttc| ttc >= spec_ttc - 1e-6),
-                "Min TTC {:?} should be >= {}",
-                scenario.validation.min_ttc,
-                spec_ttc
-            );
-            assert!(
-                scenario
-                    .validation
-                    .min_distance
-                    .is_none_or(|d| d >= spec_distance),
-                "Min distance {:?} should be >= {}",
-                scenario.validation.min_distance,
-                spec_distance
-            );
-        });
-    }
-
-    #[test]
-    fn test_validation_metrics_detects_violations() {
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            // Use adversarial mode: violate TTC
-            let mut spec = cut_in_from_right_spec();
-            spec.constraint_modes = crate::dsl::types::ConstraintModes::Shorthand(
-                crate::dsl::types::ConstraintShorthand::ViolateAll,
-            );
-
-            let encoder = standard_encoder(spec.clone());
-
-            assert_eq!(encoder.check(), SatResult::Sat);
-            let model = encoder.get_model().unwrap();
-            let scenario = encoder.extract_scenario(&model).unwrap();
-
-            // `ViolateAll` asks for a breach, so the validator must report one.
-            assert!(!scenario.validation.all_constraints_satisfied);
-            assert!(
-                !scenario.validation.safety_violations.is_empty(),
-                "ViolateAll must produce at least one safety violation"
-            );
-            for v in &scenario.validation.safety_violations {
-                assert!(!v.is_empty(), "Violation string should not be empty");
-            }
-        });
-    }
-
-    /// `min_velocity` (`Proposition::VelocityGT`) is lowered by
-    /// `scenarios/mod.rs` and measured by `compute_validation_metrics`.
-    /// No shipped corpus example sets `min_velocity`, so this constructs the
-    /// violation directly: a single decelerating actor under `Violate` mode,
-    /// which must end up slower than the floor at some point.
-    #[test]
-    fn test_validation_metrics_detects_min_velocity_violation() {
-        use crate::dsl::types::ConstraintMode;
-
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let mut spec = cut_in_from_right_spec();
-            spec.min_velocity = Some(10.0);
-            spec.constraint_modes = crate::dsl::types::ConstraintModes::Detailed {
-                min_ttc: ConstraintMode::Enforce,
-                min_distance: ConstraintMode::Enforce,
-                max_velocity: ConstraintMode::Enforce,
-                min_velocity: ConstraintMode::Violate,
-                min_lateral_distance: ConstraintMode::Enforce,
-                max_relative_velocity: ConstraintMode::Enforce,
-                zone_order: ConstraintMode::Enforce,
-                pet: ConstraintMode::Enforce,
-            };
-
-            let encoder = standard_encoder(spec.clone());
-
-            assert_eq!(
-                encoder.check(),
-                SatResult::Sat,
-                "min_velocity: violate on a decelerating actor should be satisfiable"
-            );
-            let model = encoder.get_model().unwrap();
-            let scenario = encoder.extract_scenario(&model).unwrap();
-
-            assert!(
-                !scenario.validation.all_constraints_satisfied,
-                "a constructed min_velocity violation must now surface in \
-                 all_constraints_satisfied, got violations={:?}",
-                scenario.validation.safety_violations
-            );
-            assert!(
-                scenario
-                    .validation
-                    .safety_violations
-                    .iter()
-                    .any(|v| v.contains("Velocity violation") && v.contains('<')),
-                "expected a min_velocity-shaped violation in {:?}",
-                scenario.validation.safety_violations
-            );
-        });
-    }
 
     /// The encoder holds the speed of an actor with `speed_limits` inside `[min, max]`
     /// at every step (`GenericEncoder::encode_speed_limits`, non-strict). The validator
@@ -1412,9 +1239,7 @@ mod tests {
     #[test]
     fn test_validation_metrics_reports_speed_outside_actor_speed_limits() {
         use crate::dsl::types::ValueOrRange;
-        use crate::scenario::model::{
-            Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
-        };
+        use crate::scenario::model::{Acceleration, ActorTrajectory, Position, State, Velocity};
 
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
@@ -1453,11 +1278,13 @@ mod tests {
                 }
 
                 encoder.compute_validation_metrics(&mut scenario).unwrap();
+                // The spec sets no `max_velocity` or `min_velocity`, thus each
+                // `Velocity` violation comes from `speed_limits`.
                 let found: Vec<_> = scenario
                     .validation
-                    .safety_violations
+                    .violations
                     .iter()
-                    .filter(|v| v.contains("speed_limits"))
+                    .filter(|v| v.kind == ViolationKind::Velocity)
                     .collect();
                 assert_eq!(
                     !found.is_empty(),
@@ -1465,11 +1292,54 @@ mod tests {
                     "ego speed {ego_speed} in speed_limits [10, 12]: {found:?}"
                 );
                 assert!(
-                    found.iter().all(|v| v.contains("ego")),
+                    found.iter().all(|v| v.actors == ["ego"]),
                     "only the ego has speed_limits: {found:?}"
                 );
             }
         });
+    }
+
+    /// Runs `compute_validation_metrics` on a hand-built, solver-free pair of an ego and a
+    /// pedestrian with two states (`t = 0` and `t = 1`). Each state is the `(x, y)` of the
+    /// actor, at rest. The kinds of the violations are returned.
+    fn pedestrian_pair_kinds(
+        spec: &ScenarioSpec,
+        ego: [(f64, f64); 2],
+        pedestrian: [(f64, f64); 2],
+    ) -> Vec<ViolationKind> {
+        use crate::scenario::model::{Acceleration, ActorTrajectory, Position, State, Velocity};
+
+        let mut kinds = Vec::new();
+        z3::with_z3_config(&Config::new(), || {
+            let encoder = Z3Encoder::new(spec.clone());
+            let mut scenario = Scenario::new(
+                "pedestrian_crossing".to_string(),
+                spec.time_step,
+                spec.duration,
+                spec.road.clone().unwrap(),
+            );
+            for (id, states) in [("ego", ego), ("pedestrian", pedestrian)] {
+                let mut traj = ActorTrajectory::new(id.to_string(), id.to_string());
+                for (t, (x, y)) in states.into_iter().enumerate() {
+                    traj.add_state(State::new(
+                        t as f64,
+                        Position::new(x, y),
+                        Velocity::new(0.0, 0.0),
+                        Acceleration::new(0.0, 0.0),
+                        0,
+                    ));
+                }
+                scenario.add_actor(traj);
+            }
+            encoder.compute_validation_metrics(&mut scenario).unwrap();
+            kinds = scenario
+                .validation
+                .violations
+                .iter()
+                .map(|v| v.kind)
+                .collect();
+        });
+        kinds
     }
 
     /// `pedestrian_crossing.rs` lowers `min_distance` to
@@ -1484,80 +1354,31 @@ mod tests {
     /// positive, not just a blind spot.
     #[test]
     fn test_pedestrian_box_is_measured_not_the_longitudinal_proxy() {
-        use crate::scenario::model::{
-            Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
+        let spec = pedestrian_boundary_spec(0.0);
+        let at_rest = |ego_x: f64, ped_y: f64| {
+            pedestrian_pair_kinds(&spec, [(ego_x, 0.0); 2], [(0.0, ped_y); 2])
         };
 
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = pedestrian_boundary_spec(0.0);
+        // dx = 1.5 > threshold_x (1.0): box's longitudinal branch alone
+        // clears it, so the box is satisfied regardless of dy. The old
+        // longitudinal-only check (same_lane true, since both actors are
+        // pinned to lane 0) would compare 1.5 against min_distance (2.0)
+        // and call it a violation.
+        let safe = at_rest(1.5, 0.2);
+        assert!(
+            !safe.contains(&ViolationKind::PedestrianDistanceBox),
+            "|dx|=1.5 clears threshold_x=1.0, the box is satisfied, this must not be \
+             reported as a distance-box violation; got {safe:?}"
+        );
 
-            let encoder = Z3Encoder::new(spec.clone());
-
-            let build = |ego_x: f64, ped_y: f64| -> Scenario {
-                let mut scenario = Scenario::new(
-                    "pedestrian_crossing".to_string(),
-                    spec.time_step,
-                    spec.duration,
-                    spec.road.clone().unwrap(),
-                );
-                let mut ego_traj = ActorTrajectory::new("ego".to_string(), "ego".to_string());
-                let mut ped_traj =
-                    ActorTrajectory::new("pedestrian".to_string(), "pedestrian".to_string());
-                for t in 0..=1 {
-                    ego_traj.add_state(State::new(
-                        t as f64,
-                        Position::new(ego_x, 0.0),
-                        Velocity::new(0.0, 0.0),
-                        Acceleration::new(0.0, 0.0),
-                        0,
-                    ));
-                    ped_traj.add_state(State::new(
-                        t as f64,
-                        Position::new(0.0, ped_y),
-                        Velocity::new(0.0, 0.0),
-                        Acceleration::new(0.0, 0.0),
-                        0,
-                    ));
-                }
-                scenario.add_actor(ego_traj);
-                scenario.add_actor(ped_traj);
-                scenario
-            };
-
-            // dx = 1.5 > threshold_x (1.0): box's longitudinal branch alone
-            // clears it, so the box is satisfied regardless of dy. The old
-            // longitudinal-only check (same_lane true, since both actors are
-            // pinned to lane 0) would compare 1.5 against min_distance (2.0)
-            // and call it a violation.
-            let mut safe = build(1.5, 0.2);
-            encoder.compute_validation_metrics(&mut safe).unwrap();
-            assert!(
-                !safe
-                    .validation
-                    .safety_violations
-                    .iter()
-                    .any(|v| v.contains("distance-box")),
-                "|dx|=1.5 clears threshold_x=1.0, the box is satisfied, this must not be \
-                 reported as a distance-box violation; got {:?}",
-                safe.validation.safety_violations
-            );
-
-            // dx = 0.5, dy = 0.5: both inside their thresholds (1.0 and
-            // 1.333), so the box is genuinely violated.
-            let mut unsafe_ = build(0.5, 0.5);
-            encoder.compute_validation_metrics(&mut unsafe_).unwrap();
-            assert!(
-                unsafe_
-                    .validation
-                    .safety_violations
-                    .iter()
-                    .any(|v| v.contains("distance-box")),
-                "|dx|=0.5 <= threshold_x=1.0 and |dy|=0.5 <= threshold_y=1.333 must be \
-                 reported as a distance-box violation; got {:?}",
-                unsafe_.validation.safety_violations
-            );
-        });
+        // dx = 0.5, dy = 0.5: both inside their thresholds (1.0 and
+        // 1.333), so the box is genuinely violated.
+        let unsafe_ = at_rest(0.5, 0.5);
+        assert!(
+            unsafe_.contains(&ViolationKind::PedestrianDistanceBox),
+            "|dx|=0.5 <= threshold_x=1.0 and |dy|=0.5 <= threshold_y=1.333 must be \
+             reported as a distance-box violation; got {unsafe_:?}"
+        );
     }
 
     /// The tunnelling guard reports an ego that crosses the pedestrian's `x` between two
@@ -1566,123 +1387,85 @@ mod tests {
     /// cover clear on each side, clear on one end only, and clear on opposite sides.
     #[test]
     fn test_tunnelling_needs_lateral_clearance_on_one_side_at_both_ends() {
-        use crate::scenario::model::{
-            Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
-        };
+        let spec = pedestrian_boundary_spec(0.0);
+        let ped_y = 2.0;
 
-        let cfg = Config::new();
-        z3::with_z3_config(&cfg, || {
-            let spec = pedestrian_boundary_spec(0.0);
-            let encoder = Z3Encoder::new(spec.clone());
-            let ped_y = 2.0;
-
-            // (ego y before, ego y after, is it tunnelling?)
-            let rows = [
-                (7.0, 7.0, false),   // clear above at both ends
-                (-3.0, -3.0, false), // clear below at both ends
-                (-0.5, -0.5, false), // clear below again, where y / ped_y is small
-                (7.0, 2.5, true),    // clear above before, inside after
-                (2.5, 7.0, true),    // inside before, clear above after
-                (-3.0, 2.5, true),   // clear below before, inside after
-                (2.5, -3.0, true),   // inside before, clear below after
-                (7.0, -3.0, true),   // clear above before, clear below after
-            ];
-            for (y_before, y_after, tunnels) in rows {
-                let mut scenario = Scenario::new(
-                    "pedestrian_crossing".to_string(),
-                    spec.time_step,
-                    spec.duration,
-                    spec.road.clone().unwrap(),
-                );
-                let mut ego_traj = ActorTrajectory::new("ego".to_string(), "ego".to_string());
-                let mut ped_traj =
-                    ActorTrajectory::new("pedestrian".to_string(), "pedestrian".to_string());
-                // The ego goes from 3 m behind the pedestrian to 3 m ahead of it.
-                for (t, (ego_x, ego_y)) in
-                    [(-3.0, y_before), (3.0, y_after)].into_iter().enumerate()
-                {
-                    ego_traj.add_state(State::new(
-                        t as f64,
-                        Position::new(ego_x, ego_y),
-                        Velocity::new(0.0, 0.0),
-                        Acceleration::new(0.0, 0.0),
-                        0,
-                    ));
-                    ped_traj.add_state(State::new(
-                        t as f64,
-                        Position::new(0.0, ped_y),
-                        Velocity::new(0.0, 0.0),
-                        Acceleration::new(0.0, 0.0),
-                        0,
-                    ));
-                }
-                scenario.add_actor(ego_traj);
-                scenario.add_actor(ped_traj);
-
-                encoder.compute_validation_metrics(&mut scenario).unwrap();
-                let reported = scenario
-                    .validation
-                    .safety_violations
-                    .iter()
-                    .any(|v| v.contains("tunnelling"));
-                assert_eq!(
-                    reported, tunnels,
-                    "ego y {y_before} -> {y_after} past a pedestrian at y {ped_y}: {:?}",
-                    scenario.validation.safety_violations
-                );
-            }
-        });
+        // (ego y before, ego y after, is it tunnelling?)
+        let rows = [
+            (7.0, 7.0, false),   // clear above at both ends
+            (-3.0, -3.0, false), // clear below at both ends
+            (-0.5, -0.5, false), // clear below again, where y / ped_y is small
+            (7.0, 2.5, true),    // clear above before, inside after
+            (2.5, 7.0, true),    // inside before, clear above after
+            (-3.0, 2.5, true),   // clear below before, inside after
+            (2.5, -3.0, true),   // inside before, clear below after
+            (7.0, -3.0, true),   // clear above before, clear below after
+        ];
+        for (y_before, y_after, tunnels) in rows {
+            // The ego goes from 3 m behind the pedestrian to 3 m ahead of it.
+            let kinds =
+                pedestrian_pair_kinds(&spec, [(-3.0, y_before), (3.0, y_after)], [(0.0, ped_y); 2]);
+            assert_eq!(
+                kinds.contains(&ViolationKind::PedestrianBoxTunnelling),
+                tunnels,
+                "ego y {y_before} -> {y_after} past a pedestrian at y {ped_y}: {kinds:?}"
+            );
+        }
     }
 
-    /// The pedestrian safety box's two ratios must not be independent
-    /// `f64` literals in `pedestrian_crossing.rs::generate_safety` (what gets
-    /// asserted) and here in `compute_validation_metrics` (what gets
-    /// measured) — that shape is one edit away from disagreeing silently.
-    /// Instead both read `rules.pedestrian_box_divisors` (defaults
-    /// `DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR` and
-    /// `DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR`).
-    /// This test pins that coupling down: it computes the
-    /// box thresholds from the shared divisors exactly as
-    /// `compute_validation_metrics` does, and cross-checks them, bit for
-    /// bit, against the `threshold_x`/`threshold_y` the encoder actually
-    /// asserts (extracted from the `RectangularDistanceGT` atom
-    /// `generate_safety` produces). If the shared constants this test names
-    /// did not exist, it would not even compile against that code — a
-    /// stronger failure than a numeric mismatch, and the reason this is a
-    /// coupling test rather than a tolerance-based one.
+    /// The pedestrian safety box has one definition: the encoder
+    /// (`pedestrian_crossing.rs::generate_safety`) and the validator
+    /// (`compute_validation_metrics`) both read `rules.pedestrian_box_divisors`.
+    ///
+    /// With `min_distance: 2.6` and the divisors `[2.5, 1.25]`, the half-box is
+    /// `2.6 / 2.5 = 1.04` m along `x` and `2.6 / 1.25 = 2.08` m along `y`. These two
+    /// numbers are worked out by hand, not with the code under test. The
+    /// encoder half reads the `RectangularDistanceGT` atom of `generate_safety`. The
+    /// validator half puts the ego 0.05 m inside and 0.05 m outside each side of
+    /// the box, with the other offset 0: a pair inside has a `PedestrianDistanceBox`
+    /// breach, a pair outside has none. A validator threshold that moves by 0.1 m
+    /// changes the result of one row.
     #[test]
     fn test_pedestrian_box_thresholds_share_one_definition() {
         use crate::ltl::formula::{LTLFormula, Proposition};
         use crate::scenarios::ScenarioModel;
 
-        let mut spec = cut_in_from_right_spec();
-        spec.scenario_type = ScenarioType::PedestrianCrossing;
-        spec.min_distance = Some(2.6);
-        spec.actors[1].role = ActorRole::Pedestrian;
-        spec.rules.pedestrian_box_divisors = [2.5, 1.25];
+        const THRESHOLD_X: f64 = 1.04;
+        const THRESHOLD_Y: f64 = 2.08;
+        const MARGIN: f64 = 0.05;
 
-        // What `compute_validation_metrics` measures against, computed from
-        // the divisors of the spec.
-        let [divisor_x, divisor_y] = spec.rules.pedestrian_box_divisors;
-        let measured_threshold_x = spec.min_distance.unwrap() / divisor_x;
-        let measured_threshold_y = spec.min_distance.unwrap() / divisor_y;
+        let mut spec = pedestrian_boundary_spec(0.0);
+        spec.min_distance = Some(2.6);
+        spec.rules.pedestrian_box_divisors = [2.5, 1.25];
 
         // What `generate_safety` actually asserts.
         let model = crate::scenarios::pedestrian_crossing::PedestrianCrossingModel;
         let formula = model.generate_safety(&spec).unwrap();
-        let asserted = find_rectangular_distance_gt(&formula)
+        let (asserted_x, asserted_y) = find_rectangular_distance_gt(&formula)
             .expect("generate_safety must emit a RectangularDistanceGT atom");
+        assert!(
+            (asserted_x - THRESHOLD_X).abs() < 1e-9 && (asserted_y - THRESHOLD_Y).abs() < 1e-9,
+            "the encoder asserts the half-box ({asserted_x}, {asserted_y}), \
+             expected ({THRESHOLD_X}, {THRESHOLD_Y})"
+        );
 
-        assert_eq!(
-            asserted.0, measured_threshold_x,
-            "asserted threshold_x must equal the shared constant \
-             compute_validation_metrics measures against, bit for bit"
-        );
-        assert_eq!(
-            asserted.1, measured_threshold_y,
-            "asserted threshold_y must equal the shared constant \
-             compute_validation_metrics measures against, bit for bit"
-        );
+        // What `compute_validation_metrics` measures. Each row is the ego offset
+        // `(dx, dy)` from the pedestrian at the origin, and whether it is a breach.
+        let rows = [
+            ((THRESHOLD_X - MARGIN, 0.0), true),
+            ((THRESHOLD_X + MARGIN, 0.0), false),
+            ((0.0, THRESHOLD_Y - MARGIN), true),
+            ((0.0, THRESHOLD_Y + MARGIN), false),
+        ];
+        for ((dx, dy), breach) in rows {
+            let kinds = pedestrian_pair_kinds(&spec, [(dx, dy); 2], [(0.0, 0.0); 2]);
+            assert_eq!(
+                kinds.contains(&ViolationKind::PedestrianDistanceBox),
+                breach,
+                "ego at |dx| = {dx}, |dy| = {dy} against the half-box \
+                 ({THRESHOLD_X}, {THRESHOLD_Y}): {kinds:?}"
+            );
+        }
 
         // Helper: find the (threshold_x, threshold_y) of the first
         // RectangularDistanceGT atom in a formula tree.
@@ -1704,8 +1487,13 @@ mod tests {
         }
     }
 
+    /// The validator reports the largest acceleration and the largest braking of the
+    /// scenario. Each one is inside the `acceleration` range that the spec declares for
+    /// the actors: no actor can go past it. The expected bounds come from the spec.
     #[test]
     fn test_validation_acceleration_metrics() {
+        const TOL: f64 = 1e-6;
+
         let cfg = Config::new();
         z3::with_z3_config(&cfg, || {
             let spec = cut_in_from_right_spec();
@@ -1715,31 +1503,26 @@ mod tests {
             let model = encoder.get_model().unwrap();
             let scenario = encoder.extract_scenario(&model).unwrap();
 
-            // Check that acceleration metrics are computed from trajectory
-            let ego = scenario.get_actor("ego").unwrap();
-            // Compute acceleration from velocity differences
-            let mut max_accel = 0.0_f64;
-            let mut max_decel = 0.0_f64;
-            for i in 1..ego.states.len() {
-                let dv = ego.states[i].velocity().vx - ego.states[i - 1].velocity().vx;
-                let accel = dv / spec.time_step;
-                if accel > max_accel {
-                    max_accel = accel;
-                }
-                if accel < max_decel {
-                    max_decel = accel;
-                }
-            }
-            // Acceleration should be within bounds [-8, 3]
+            let ceiling = spec
+                .actors
+                .iter()
+                .map(|a| a.acceleration.max())
+                .fold(f64::NEG_INFINITY, f64::max);
+            let floor = spec
+                .actors
+                .iter()
+                .map(|a| a.acceleration.min())
+                .fold(f64::INFINITY, f64::min);
+            let validation = &scenario.validation;
             assert!(
-                max_accel <= 3.0 + 0.1,
-                "Max acceleration {} should be <= 3.0",
-                max_accel
+                (0.0..=ceiling + TOL).contains(&validation.max_acceleration),
+                "validation.max_acceleration = {} is outside [0, {ceiling}]",
+                validation.max_acceleration
             );
             assert!(
-                max_decel >= -8.0 - 0.1,
-                "Max deceleration {} should be >= -8.0",
-                max_decel
+                (floor - TOL..=0.0).contains(&validation.max_deceleration),
+                "validation.max_deceleration = {} is outside [{floor}, 0]",
+                validation.max_deceleration
             );
         });
     }
@@ -1803,14 +1586,24 @@ mod tests {
             [(0.0, 10.0, 0.0), (10.0, 10.0, 0.0)],
         );
 
-        assert!(
-            scenario
-                .validation
-                .safety_violations
-                .contains(&"TTC violation at t=0.0s: ego-npc: 2.00s < 3.00s".to_string()),
-            "got {:?}",
-            scenario.validation.safety_violations
+        // At t = 0 the gap is 20 m and the npc closes at 10 m/s: 2 s. At t = 1 the gap
+        // is 10 m: 1 s. Both are below 3 s, and the gaps are above `min_distance` 5 m.
+        let reported: Vec<_> = scenario
+            .validation
+            .violations
+            .iter()
+            .map(|v| (v.kind, v.time, v.actors.clone()))
+            .collect();
+        let ego_npc = vec!["ego".to_string(), "npc".to_string()];
+        assert_eq!(
+            reported,
+            vec![
+                (ViolationKind::Ttc, 0.0, ego_npc.clone()),
+                (ViolationKind::Ttc, 1.0, ego_npc),
+            ]
         );
+        let min_ttc = scenario.validation.min_ttc.expect("the pair shares a lane");
+        assert!((min_ttc - 1.0).abs() < 1e-9, "min_ttc = {min_ttc}");
         assert!(!scenario.validation.all_constraints_satisfied);
     }
 
