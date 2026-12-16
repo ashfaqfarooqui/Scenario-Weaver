@@ -115,16 +115,6 @@ pub(crate) fn cut_in_from_right_spec() -> ScenarioSpec {
     }
 }
 
-/// Ego in lane 0; the npc starts in lane 1 and changes right into lane 0. Two-lane road, both
-/// lanes forward. Lane 1 is on the left of lane 0, thus this is a cut-in from the left (see [`cut_in_from_right_spec`]).
-pub(crate) fn cut_in_from_left_spec() -> ScenarioSpec {
-    let mut spec = cut_in_from_right_spec();
-    spec.actors[0].lane = 0;
-    spec.actors[1].lane = 1;
-    spec.actors[1].lane_changes[0].direction = LaneChangeDirection::Right;
-    spec
-}
-
 /// The roles of a `pass` spec.
 fn pass_roles(passer: &str, passed: &str) -> ScenarioBehavior {
     ScenarioBehavior {
