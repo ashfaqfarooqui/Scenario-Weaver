@@ -308,8 +308,9 @@ on a zone.
   bands before the merge point (`LaneGraph::pre_merge_zones`). After both actors pass the merge
   point, they share the frame `PairFrame::Merge`. There the model adds `G DistanceGT`. If the YAML
   has `min_ttc`, it adds `G Ttcgt` and `G ((Past_first ∧ Past_second) → Approaching(second, first))`.
-  Without the `Approaching` conjunct, an `enforce`d `min_ttc` has no effect (see `cut_in_conflict`
-  in `src/scenarios/mod.rs`).
+  If the spec has `min_ttc` and `constraint_modes.min_ttc` is not `ignore`, the solver forces
+  `second` to close on `first` after the merge point. Without this, an `enforce`d bound on the TTC
+  has no effect (see `cut_in_conflict` in `src/scenarios/mod.rs`).
 - **Curve speed cap.** Both encoders cap the speed of a vehicle on an arc of a turn. The
   model does not state this cap. See
   [z3_constraints.md](z3_constraints.md#13-curve-speed-cap).

@@ -311,7 +311,7 @@ Five things differ from the straight road:
 - **The speed on the arc.** The solver caps the speed of a vehicle on the arc of a turn.
   The ego starts slow in the example, so it can brake to the cap before the arc. Give each actor
   a `speed_limits` floor, so that no actor stops in the junction.
-- **The outputs.** You get all six files. The OpenLABEL file has no tags. To compare the `.xosc` with the solver trajectory in esmini, run
+- **The outputs.** You get all six files. The OpenLABEL file has the tag `IntersectionTJunction` and the turn of each path. To compare the `.xosc` with the solver trajectory in esmini, run
   `python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml`
   ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)).
 

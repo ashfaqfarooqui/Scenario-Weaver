@@ -36,13 +36,13 @@ YAML, or a YAML spelling on the command line, is a parse error rather than a sil
 |-----------|------------|---------------|
 | `min-distance` | `minimize_distance` | Closest same-lane physical approach |
 | `min-ttc` | `minimize_ttc` | Worst near-miss the constraints allow |
-| `max-severity` | `maximize_severity` | Highest same-lane relative speed – the most severe interaction |
+| `max-severity` | `maximize_severity` | Highest same-lane closing speed – the most severe interaction |
 | `max-ttc` | `maximize_ttc` | Safest scenario by time-to-collision |
 
 Omitting `--optimize` and `optimization_target` alike (the default, `none`) uses the plain
 solver path with no objective at all.
 
-`max-severity` **maximizes**: it drives the highest same-lane relative speed up, because a
+`max-severity` **maximizes**: it drives the highest same-lane closing speed up. The closing speed is the speed of the rear actor minus the speed of the front actor, at the steps where the rear actor gains on the front actor. A pair that moves apart scores 0. It does this because a
 severe interaction is a high relative-impact-speed one, and finding the worst interaction is
 exactly what an adversarial generator is for. If what you want instead is the safest scenario,
 use `max-ttc`, not `max-severity` – the two names describe opposite objectives despite both
