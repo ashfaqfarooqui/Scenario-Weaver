@@ -112,7 +112,7 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
     /// | `InLane` | every scenario type (lane bookkeeping) | — | not a spec field, no metric to check |
     /// | `Ahead` | `enter_lead.rs`, `exit_lead.rs`, `longitudinal.rs`, `pass.rs` | — | structural ordering, not a spec field |
     /// | `Approaching` | `scenarios/mod.rs::cut_in_conflict` | — | structural antecedent for `Ttcgt`'s reachability; its effect shows up in the TTC measurement below |
-    /// | `OnSidewalk` / `CrossingRoad` | `pedestrian_crossing.rs::generate_ltl` | — | LTL goals, not spec thresholds |
+    /// | `CrossingRoad` | `pedestrian_crossing.rs::generate_ltl` | — | LTL goals, not spec thresholds |
     /// | `PedestrianTTCGuard` | `pedestrian_crossing.rs::generate_safety`, `Enforce` only | — | structural antecedent for `PedestrianTTCGT`'s reachability, the pedestrian twin of `Approaching`; it is *the same formula* as that proposition's own guard (one lowering, `encode_pedestrian_ttc_guard`), so its effect shows up in the pedestrian TTC check below rather than in a metric of its own |
     /// | **`DistanceGT`** | `scenarios/mod.rs::generate_default_safety` | `min_distance` block below, `same_lane`-gated `\|dx\|`, non-strict boundary | **agrees** — same guard predicate ([`encode_same_lane_constraint`](crate::solver::encoder_utils::encode_same_lane_constraint)/[`same_lane_f64`]), same boundary |
     /// | **`Ttcgt`** | `scenarios/mod.rs::generate_default_safety` | `min_ttc` block below, `same_lane` + closing-speed gated, same `TTC_CLOSING_SPEED_EPSILON` | **agrees** |

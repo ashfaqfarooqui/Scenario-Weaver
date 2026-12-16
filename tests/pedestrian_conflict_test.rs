@@ -130,7 +130,7 @@ fn test_enforced_pedestrian_ttc_makes_the_crossing_a_conflict() {
 /// exactly `ped_px - ego_px >= 24 m` and the window in which the pedestrian may
 /// be on the road at all closes at `t = (ped_px - 24)/12 <= 3 s`. Crossing
 /// 10.5 m of road from the lane-0 centre takes at least 4.4 s at the 2 m/s
-/// walking cap, and the crossing goal (`F(OnSidewalk(left))`) forbids
+/// walking cap, and the settle band on the far kerb forbids
 /// retreating to the near kerb instead. No model exists.
 ///
 /// This is the inverted-property half: before the fix this spec is

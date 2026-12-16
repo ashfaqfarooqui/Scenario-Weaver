@@ -95,7 +95,7 @@ fn pedestrian_crossing_speed_band(actor: &ActorSpec, rules: &RulesSpec) -> (f64,
 /// - `ay[0]`: left UNCONSTRAINED
 ///
 /// The `initial_speed:` field belongs on `d_dot`, not `s_dot`, because a `pedestrian_crossing`
-/// is defined entirely by predicates on `d` (`CrossingRoad`, `OnSidewalk`):
+/// is defined entirely by predicates on `d` (`CrossingRoad` and the settle band):
 /// the crossing motion is lateral. Pinning it to `s_dot` (the old behaviour) let
 /// the authored speed decay to a standstill while the crossing ran at the raw
 /// walk cap, and left `s_dot` free to sign-flip — a pedestrian walking backwards
@@ -318,10 +318,10 @@ pub fn encode_pedestrian_bounds_step<B: Z3Backend>(
 /// (`road_width` is a per-spec constant the caller computes once from
 /// `lane_width * num_lanes`), so this stays in QF_LRA.
 ///
-/// This closes a gap `src/solver/encoder.rs` cannot close on its own:
-/// `OnSidewalk` only appears inside `eventually(...)`, so it pins `d` into
-/// the `SIDEWALK_WIDTH` strip at one instant and leaves it unconstrained at
-/// every other. Reuses the same `SIDEWALK_WIDTH` the `.xodr` exporter's
+/// The crossing goal `F(CrossingRoad)` constrains `d` at one instant only, and the settle
+/// band (`pedestrian_crossing.rs`) constrains it at the last steps only. This function bounds
+/// `d` into the `SIDEWALK_WIDTH` strip at every step. It reuses the same `SIDEWALK_WIDTH` the
+/// `.xodr` exporter's
 /// `sidewalk_widths` floors against, rather than a second copy of the
 /// constant.
 pub fn encode_pedestrian_lateral_containment<B: Z3Backend>(

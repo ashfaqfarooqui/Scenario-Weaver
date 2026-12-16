@@ -104,8 +104,8 @@ fn test_pedestrian_crossing_speed_is_the_lateral_crossing_speed() {
 /// A pedestrian who crosses the road must *arrive at the far kerb and
 /// stay there*, not graze it for one step and drift back into the road.
 ///
-/// Before the fix the crossing goal was `F(OnSidewalk(far))`, which pins the
-/// far kerb at one step and leaves `py` free everywhere else: the shipped
+/// Before the fix the far kerb was asked for at one step only, which leaves `py` free
+/// everywhere else. The settle band of `add_z3_constraints` now owns the final position. The shipped
 /// `pedestrian_crossing` reached `py ≈ 7.0` for a single step and walked back to
 /// `py ≈ 4.78` — a standstill in the *middle* of a `[0, 7]` road. This asserts
 /// the pedestrian ends past the far-kerb centre (`road_width + SIDEWALK/2`) and

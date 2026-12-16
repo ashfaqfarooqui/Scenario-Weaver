@@ -13,11 +13,11 @@ use crate::solver::encoder_utils::real_from_f64;
 /// How many steps at the end of the horizon the pedestrian must be
 /// *settled* on the far kerb for (the final step plus a short tail before it).
 ///
-/// The crossing goal `F(OnSidewalk(far))` only pins the far kerb at *some* step
-/// and leaves it free everywhere else, so the pedestrian reached the far kerb
-/// for a single step and walked back into the road (ending mid-road). Requiring
-/// the last few steps to lie on the far kerb — past the kerb centre, not merely
-/// a millimetre onto the sidewalk — makes "arrives and stays" a hard bound.
+/// A goal that asks for the far kerb at only *some* step leaves `d` free at every other
+/// step, so the pedestrian can reach the far kerb for a single step and walk back into the
+/// road (ending mid-road). Requiring the last few steps to lie on the far kerb — past the
+/// kerb centre, not merely a millimetre onto the sidewalk — makes "arrives and stays" a hard
+/// bound. This settle band owns the final position of the pedestrian.
 ///
 /// A fixed suffix is deliberate: it is a per-step containment Z3 *propagates*,
 /// not the `F(G(...))` / `∃k.∀t≥k` shape that makes Z3 *search* over where the
@@ -464,14 +464,11 @@ impl ScenarioModel for PedestrianCrossingModel {
 
         // Settle on the far kerb and stay there.
         //
-        // `generate_ltl` asks only `F(OnSidewalk(far))`, which pins the far
-        // kerb at one step and leaves `d` free at every other; combined with a
-        // pedestrian that can now only move forward across the road,
-        // the loosest witness reaches the far kerb for a single step at the very
-        // end — and `OnSidewalk` is satisfied by `d = road_width + ε`, a
-        // millimetre onto the sidewalk. This adds, alongside (not instead of)
-        // the liveness goal, a hard requirement that the last `SETTLE_TAIL_STEPS`
-        // steps lie *past the kerb centre* on the far sidewalk:
+        // `generate_ltl` asks only `F(CrossingRoad)`. It does not name the far kerb: this
+        // band owns the final position. Without a band, the loosest witness reaches the far
+        // kerb for a single step at the very end, a millimetre onto the sidewalk. The band
+        // is a hard requirement that the last `SETTLE_TAIL_STEPS` steps lie *past the kerb
+        // centre* on the far sidewalk, inside the sidewalk strip:
         //
         // In the frame of the ego path (`road_fwd`), `d > 0` is the left of the ego:
         //   right_to_left  → far = kerb on the ego left (d > road_width): road_width + SIDEWALK/2 <= d <= road_width + SIDEWALK

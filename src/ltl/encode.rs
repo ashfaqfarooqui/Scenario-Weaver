@@ -153,8 +153,8 @@ pub(crate) fn encode_ltl_bounded(
 /// — so there is exactly one copy of the three comparisons here rather than a
 /// second set in a different file that could drift out of sync.
 ///
-/// `road_width` is `lane_width * num_lanes`, the same formula `OnSidewalk`,
-/// `CrossingRoad` and `compute_validation_metrics` all use.
+/// `road_width` is `lane_width * num_lanes`, the same formula `CrossingRoad`
+/// and `compute_validation_metrics` use.
 fn encode_pedestrian_ttc_guard(
     accessor: &dyn EncoderAccessor,
     ego: &str,
@@ -277,29 +277,6 @@ fn encode_proposition(
         // this atom.
         Proposition::Approaching { follower, leader } => {
             measures::encode_approaching(accessor, follower, leader, time)
-        }
-
-        // OnSidewalk(actor, side): road_width < d <= road_width + SIDEWALK_WIDTH (left) or
-        // -SIDEWALK_WIDTH <= d < 0 (right), the physical sides on `road_fwd`.
-        //
-        // An unbounded half-plane (`d < 0` / `d > road_width`) would let
-        // Z3 park a pedestrian arbitrarily far off the road — up to 10.7 m measured on
-        // pedestrian_wide_road. Bounded instead to a strip
-        // matching the `LaneType::Sidewalk` the xodr exporter emits.
-        Proposition::OnSidewalk { actor, side } => {
-            let d = accessor.get_d(actor, time);
-            let zero = Real::from_rational(0_i64, 1_i64);
-
-            let road_width = accessor.road_graph().cross_section_width(STRAIGHT_FWD);
-            let road_width_real = real_from_f64(road_width);
-            let sidewalk_outer_real = real_from_f64(-spec.rules.sidewalk_width);
-            let road_sidewalk_outer_real = real_from_f64(road_width + spec.rules.sidewalk_width);
-
-            if side == "left" {
-                z3::ast::Bool::and(&[&d.gt(&road_width_real), &d.le(&road_sidewalk_outer_real)])
-            } else {
-                z3::ast::Bool::and(&[&d.lt(&zero), &d.ge(&sidewalk_outer_real)])
-            }
         }
 
         // CrossingRoad(actor): 0 <= d <= road_width
@@ -507,11 +484,11 @@ mod strictness_coverage_impl {
             Proposition::InLane { .. } | Proposition::Ahead { .. } => NotApplicable,
 
             // Region-membership predicates used only inside `eventually()` goals
-            // in `pedestrian_crossing.rs` (reach the sidewalk / cross the road),
+            // in `pedestrian_crossing.rs` (cross the road),
             // never through `generate_default_safety`'s Enforce/Violate
             // machinery, and never independently re-measured by
             // `compute_validation_metrics`.
-            Proposition::OnSidewalk { .. } | Proposition::CrossingRoad { .. } => Unmeasured,
+            Proposition::CrossingRoad { .. } => Unmeasured,
 
             // The lane-free guard half of a directed conflict. Its own
             // boundary (closing speed exactly at `TTC_CLOSING_SPEED_EPSILON`) is
@@ -1467,13 +1444,6 @@ mod tests {
                     ttc: 1.0,
                 },
                 Measured,
-            ),
-            (
-                Proposition::OnSidewalk {
-                    actor: s("a"),
-                    side: s("left"),
-                },
-                Unmeasured,
             ),
             (Proposition::CrossingRoad { actor: s("a") }, Unmeasured),
             (

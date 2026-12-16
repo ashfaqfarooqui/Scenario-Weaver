@@ -41,7 +41,6 @@ impl Needs {
 fn pair_atom(prop: &Proposition) -> Option<(&'static str, &str, &str, Needs)> {
     match prop {
         Proposition::InLane { .. }
-        | Proposition::OnSidewalk { .. }
         | Proposition::CrossingRoad { .. }
         | Proposition::VelocityGT { .. }
         | Proposition::VelocityLT { .. } => None,

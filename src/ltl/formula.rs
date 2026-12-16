@@ -74,9 +74,6 @@ pub enum Proposition {
         ttc: f64,
     },
 
-    /// Pedestrian is on a specific side of the road ("left" or "right"): "left" is the kerb at `d > road_width` on `road_fwd`
-    OnSidewalk { actor: String, side: String },
-
     /// Pedestrian is actively crossing the road
     CrossingRoad { actor: String },
 

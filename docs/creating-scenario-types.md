@@ -133,7 +133,6 @@ behavioral requirement beyond kinematics returns `Ok(LTLFormula::True)`.
 | `Approaching { follower, leader }` | follower is behind leader and gaining (the antecedent that makes an `enforce`d TTC non-vacuous, see below) |
 | `RelativeVelocityGT { actor1, actor2, velocity }` | speed difference exceeds the threshold |
 | `VelocityGT` / `VelocityLT { actor, velocity }` | longitudinal speed above/below a threshold |
-| `OnSidewalk { actor, side }` | pedestrian is off the road, on the named side |
 | `CrossingRoad { actor }` | pedestrian is actively crossing |
 | `RectangularDistanceGT { actor1, actor2, threshold_x, threshold_y }` | `\|dx\| ≥ threshold_x ∨ \|dy\| ≥ threshold_y` (the pedestrian safety box, and `min_lateral_distance` with `threshold_x = W`) |
 | `PedestrianTTCGT { ego, pedestrian, ttc }` | perpendicular-crossing TTC exceeds the threshold |
@@ -176,7 +175,7 @@ actors pass the merge point.
 These atoms are pair atoms: `Ahead`, `DistanceGT`, `Ttcgt`, `Approaching`,
 `RectangularDistanceGT` and `RelativeVelocityGT` need a shared frame (`Parallel`, `Merge` or `Opposing`).
 `PedestrianTTCGT` and `PedestrianTTCGuard` need `Parallel`, because they also read `d` on the
-road cross-section. The atoms on one actor (`InLane`, `OnSidewalk`, `CrossingRoad`, `VelocityGT`
+road cross-section. The atoms on one actor (`InLane`, `CrossingRoad`, `VelocityGT`
 and `VelocityLT`) need no relation.
 
 `LTLGenerator::generate` calls `check_pair_relations` (`src/ltl/pairs.rs`) on the finished formula,
