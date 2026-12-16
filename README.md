@@ -234,6 +234,7 @@ cargo doc --open
 ```
 
 Before you commit, run `SCENARIO_WEAVER_GATE=1 scripts/check.sh`. Before you release, run `SCENARIO_WEAVER_GATE=1 scripts/release-check.sh`.
+
 The second script runs `check.sh` first. Then it runs the docs build and the esmini replay. If esmini is missing, the replay prints one SKIP line. Then it runs `cargo publish --dry-run`, a RUSTSEC audit, an MSRV build and a coverage report.
 The `nix develop` shell (see `flake.nix`) has all the tools. Run each script in the foreground; each takes several minutes.
 
