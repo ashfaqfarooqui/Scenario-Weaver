@@ -214,6 +214,22 @@ impl<B: Z3Backend + 'static> GenericEncoder<B> {
         // fails is a spec with no ego, which validation already rejects.
         let lateral_window = lateral_relevance_window(&self.spec)?;
 
+        // Every check below reads the state of each actor at the steps `0..=horizon`. A
+        // trajectory of another length is an error here, not an index panic later. A shorter
+        // span would hide the steps that the other actor has no state for.
+        let expected_states = self.horizon + 1;
+        for traj in &scenario.actors {
+            if traj.states.len() != expected_states {
+                return Err(crate::error::ScenarioGenError::ExtractionFailed(format!(
+                    "Actor {} has {} states, but the horizon of {} steps needs {} states",
+                    traj.id,
+                    traj.states.len(),
+                    self.horizon,
+                    expected_states
+                )));
+            }
+        }
+
         // Compute pairwise metrics for all actor combinations
         for (i, actor1) in self.spec.actors.iter().enumerate() {
             for actor2 in self.spec.actors.iter().skip(i + 1) {
@@ -1535,6 +1551,15 @@ mod tests {
         ego: [(f64, f64, f64); 2],
         npc: [(f64, f64, f64); 2],
     ) -> crate::scenario::model::Scenario {
+        try_validate_hand_built(configure, &ego, &npc).unwrap()
+    }
+
+    /// `validate_hand_built` for any number of states, with the result of the validator.
+    fn try_validate_hand_built(
+        configure: fn(&mut ScenarioSpec),
+        ego: &[(f64, f64, f64)],
+        npc: &[(f64, f64, f64)],
+    ) -> crate::error::Result<crate::scenario::model::Scenario> {
         use crate::scenario::model::{
             Acceleration, ActorTrajectory, Position, Scenario, State, Velocity,
         };
@@ -1558,7 +1583,7 @@ mod tests {
             );
             for (id, states) in [("ego", ego), ("npc", npc)] {
                 let mut traj = ActorTrajectory::new(id.to_string(), id.to_string());
-                for (t, (x, vx, ax)) in states.into_iter().enumerate() {
+                for (t, &(x, vx, ax)) in states.iter().enumerate() {
                     traj.add_state(State::new(
                         t as f64,
                         Position::new(x, 5.25),
@@ -1569,10 +1594,30 @@ mod tests {
                 }
                 scenario.add_actor(traj);
             }
-            encoder.compute_validation_metrics(&mut scenario).unwrap();
-            result = Some(scenario);
+            result = Some(
+                encoder
+                    .compute_validation_metrics(&mut scenario)
+                    .map(|()| scenario),
+            );
         });
         result.unwrap()
+    }
+
+    /// The spec of `validate_hand_built` has 2 states for each actor. An actor with a different
+    /// number of states is an error that names the actor. It is not a panic of the index.
+    #[test]
+    fn test_validation_rejects_a_trajectory_of_the_wrong_length() {
+        for (ego_states, npc_states, named) in [(2, 1, "npc"), (1, 2, "ego"), (2, 3, "npc")] {
+            let states = |n: usize| vec![(0.0, 10.0, 0.0); n];
+            let result = try_validate_hand_built(|_| {}, &states(ego_states), &states(npc_states));
+            match result {
+                Err(crate::error::ScenarioGenError::ExtractionFailed(message)) => assert!(
+                    message.contains(named) && message.contains("needs 2 states"),
+                    "ego {ego_states}, npc {npc_states}: {message}"
+                ),
+                other => panic!("ego {ego_states}, npc {npc_states}: {other:?}"),
+            }
+        }
     }
 
     /// The ego is ahead (`actor1.x > actor2.x`) and the npc closes at 10 m/s over
