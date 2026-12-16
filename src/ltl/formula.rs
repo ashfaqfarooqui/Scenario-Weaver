@@ -140,7 +140,7 @@ pub enum Proposition {
     /// Exactly the state in which a *pedestrian* time-to-collision is defined:
     ///
     /// ```text
-    /// 0 <= py_ped <= road_width  ∧  px_ego < px_ped  ∧  vx_ego > 0
+    /// 0 <= py_ped <= road_width  ∧  px_ego < px_ped  ∧  vx_ego > TTC_CLOSING_SPEED_EPSILON
     /// ```
     ///
     /// This is `PedestrianTTCGT`'s own guard, lifted out so it can be named on

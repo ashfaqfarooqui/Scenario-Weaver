@@ -13,7 +13,7 @@ use z3::ast::{Int, Real};
 use crate::dsl::types::ScenarioSpec;
 use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
 use crate::road::{STRAIGHT_BWD, STRAIGHT_FWD};
-use crate::solver::encoder::{pair_frame, EncoderAccessor, PairFrame};
+use crate::solver::encoder::{pair_frame, EncoderAccessor, PairFrame, TTC_CLOSING_SPEED_EPSILON};
 use crate::solver::encoder_utils::real_from_f64;
 use crate::solver::measures;
 
@@ -142,7 +142,7 @@ pub(crate) fn encode_ltl_bounded(
 /// The state in which a pedestrian time-to-collision is defined:
 ///
 /// ```text
-/// 0 <= d_ped <= road_width  ∧  s_ego < s_ped  ∧  s_dot_ego > 0
+/// 0 <= d_ped <= road_width  ∧  s_ego < s_ped  ∧  s_dot_ego > TTC_CLOSING_SPEED_EPSILON
 /// ```
 ///
 /// One definition, two callers: `PedestrianTTCGT`'s antecedent and the
@@ -152,6 +152,9 @@ pub(crate) fn encode_ltl_bounded(
 /// one the TTC is conditioned on, forcing it would prove nothing about the TTC
 /// — so there is exactly one copy of the three comparisons here rather than a
 /// second set in a different file that could drift out of sync.
+///
+/// The speed floor is the one of the validator (`pedestrian_step_metrics`) and of
+/// `encode_approaching`: an ego that crawls at or below it has no pedestrian TTC.
 ///
 /// `road_width` is `lane_width * num_lanes`, the same formula `CrossingRoad`
 /// and `compute_validation_metrics` use.
@@ -181,7 +184,7 @@ fn encode_pedestrian_ttc_guard(
 
     // Ego behind the pedestrian's crossing point and still moving toward it.
     let ego_behind = ego_s.lt(ped_s);
-    let ego_moving_forward = ego_s_dot.gt(&zero);
+    let ego_moving_forward = ego_s_dot.gt(real_from_f64(TTC_CLOSING_SPEED_EPSILON));
 
     z3::ast::Bool::and(&[&ped_on_road, &ego_behind, &ego_moving_forward])
 }
@@ -1398,6 +1401,42 @@ mod tests {
                      (SAT when it must be UNSAT) — the encoder's comparison is strict where \
                      compute_validation_metrics tests it non-strictly",
                     case.name
+                );
+            }
+        });
+    }
+
+    /// The Z3 guard of the pedestrian TTC must hold only where the validator measures a
+    /// pedestrian TTC. The validator (`pedestrian_step_metrics`, `src/scenario/metrics.rs`)
+    /// gives a TTC only for `vx > 0.01 m/s` (`TTC_CLOSING_SPEED_EPSILON`). The ego is 10 m
+    /// behind a pedestrian on the road. At 0.005 m/s the validator gives no TTC. At 0.02 m/s
+    /// it gives 10 / 0.02 = 500 s. The expected values are these two validator outcomes,
+    /// written out here: `metrics` is a private module, so the test cannot call the validator.
+    #[test]
+    fn test_pedestrian_ttc_guard_agrees_with_validator_at_the_speed_floor() {
+        let cfg = Config::new();
+        z3::with_z3_config(&cfg, || {
+            // (ego vx, the validator measures a pedestrian TTC)
+            for (ego_vx, validator_measures_ttc) in [(0.005, false), (0.02, true)] {
+                let mut encoder = Z3Encoder::new(two_actor_same_lane_spec());
+                encoder.create_variables();
+                pin_actor(&mut encoder, "ego", 0, 0, 90.0, 0.0, ego_vx);
+                pin_actor(&mut encoder, "npc", 0, 0, 100.0, 3.5, 0.0);
+                let guard = encode_proposition(
+                    &encoder,
+                    &encoder.spec,
+                    &Proposition::PedestrianTTCGuard {
+                        ego: "ego".to_string(),
+                        pedestrian: "npc".to_string(),
+                    },
+                    0,
+                );
+                encoder.assert_constraint(&guard);
+                assert_eq!(
+                    encoder.check() == SatResult::Sat,
+                    validator_measures_ttc,
+                    "ego at {ego_vx} m/s: the guard holds exactly where the validator \
+                     measures a pedestrian TTC"
                 );
             }
         });

@@ -662,7 +662,8 @@ pub(crate) fn same_lane_guard(
 ///
 /// The measures of `src/solver/measures.rs` use it in each form: the `Ttcgt` atom, the
 /// `Approaching` atom, the optimizer conflicts and the `f64` TTC of the validator and the GIF
-/// overlay. The objective must define TTC over exactly the states
+/// overlay. The pedestrian TTC uses it too: the `PedestrianTTCGT` guard and
+/// `PedestrianTTCGuard` atom in Z3, and `pedestrian_step_metrics` in the validator. The objective must define TTC over exactly the states
 /// the validator then measures it on, or the tool optimises one quantity and reports
 /// another.
 pub(crate) const TTC_CLOSING_SPEED_EPSILON: f64 = 0.01;
