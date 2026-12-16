@@ -8,9 +8,9 @@
 //! through the pedestrian in between — and `compute_validation_metrics`, which
 //! sampled the same way, reported the result safe.
 //!
-//! Both halves are checked here, because a fix to either one alone leaves the
-//! other unable to see the case: the encoder must not produce such a
-//! trajectory, and the validator must flag one if it ever meets one.
+//! The encoder must not produce such a trajectory. The validator half, that it
+//! flags one when it meets one, is a row of
+//! `constraint_modes_test::test_each_pedestrian_breach_kind_appears_on_a_known_breach`.
 //!
 //! The specs are deliberately extreme — a single lane, a fast ego, a large
 //! `min_distance` — because that is what makes the lateral escape hatch
@@ -18,6 +18,8 @@
 //! the defect needs the extremes; they just make it reproducible in one solve.
 
 mod common;
+
+use scenario_weaver::scenario::model::ViolationKind;
 
 /// A 20 m/s ego on a single-lane road, sampled every 0.5 s: 10 m of travel per
 /// step against a `threshold_x` of 2.5 m.
@@ -59,11 +61,7 @@ fn generate(mode: &str, min_distance: &str) -> scenario_weaver::scenario::model:
         .replace("MIN_DISTANCE", min_distance);
     let spec = scenario_weaver::dsl::parser::parse_yaml(&yaml)
         .unwrap_or_else(|e| panic!("cannot parse scenario YAML: {e}"));
-    scenario_weaver::generate_single_scenario_from_spec(
-        spec,
-        &scenario_weaver::GenerateOptions::default(),
-    )
-    .unwrap_or_else(|e| panic!("expected a solvable scenario, solver returned: {e}"))
+    common::generate_spec_or_fail(spec)
 }
 
 /// The encoder half. With `min_distance: 5.0` enforced, `threshold_x` is 2.5 m
@@ -131,68 +129,10 @@ fn test_the_ego_cannot_pass_the_pedestrian_through_the_safety_box() {
     assert!(
         !scenario
             .validation
-            .safety_violations
+            .violations
             .iter()
-            .any(|v| v.contains("tunnelling")),
+            .any(|v| v.kind == ViolationKind::PedestrianBoxTunnelling),
         "the validator disagrees with the encoder: {:?}",
-        scenario.validation.safety_violations
-    );
-}
-
-/// The validator half, on a trajectory the encoder is *allowed* to produce.
-///
-/// `min_distance: ignore` asserts no box at all, so nothing stops the ego
-/// driving through the pedestrian — and it does. What used to be missing is
-/// that `compute_validation_metrics` sampled the box exactly the way the
-/// encoder asserts it, so it reported the result safe. With `min_distance:
-/// 6.0` the lateral half-box is 4.0 m and the far kerb is 3.75 m from the
-/// ego's lane centre, so no lateral clearance exists anywhere on this road and
-/// every crossing of the pedestrian's `px` is a tunnelling event.
-///
-/// Before the between-steps guard, this fails: `safety_violations` is empty.
-#[test]
-fn test_a_tunnelling_trajectory_is_reported_by_the_validator() {
-    let scenario = generate("ignore", "6.0");
-
-    let tunnelling: Vec<_> = scenario
-        .validation
-        .safety_violations
-        .iter()
-        .filter(|v| v.contains("tunnelling"))
-        .collect();
-
-    assert!(
-        !tunnelling.is_empty(),
-        "the ego passed the pedestrian with no lateral clearance available on this road, \
-         and the validator reported no tunnelling: {:?}",
-        scenario.validation.safety_violations
-    );
-}
-
-/// The `Violate` half of the pedestrian constraint-mode invariant
-/// (`tests/common/invariants.rs::check_pedestrian_constraint_modes`, rewritten
-/// to read the propositions `pedestrian_crossing.rs` actually
-/// lowers rather than a same-lane longitudinal scalar that means nothing for a
-/// perpendicular crossing).
-///
-/// Nothing in the suite generated a `violate`d pedestrian scenario through the
-/// shared invariant set, so that arm had never been exercised. Here it is:
-/// `generate_or_fail` runs the whole invariant set, and the run fails unless
-/// `compute_validation_metrics` reports a real breach of the distance box.
-#[test]
-fn test_a_violated_pedestrian_min_distance_is_a_breach_the_validator_reports() {
-    let yaml = FAST_EGO
-        .replace("MODE", "violate")
-        .replace("MIN_DISTANCE", "2.0");
-    let scenario = common::generate_or_fail(&yaml);
-
-    assert!(
-        scenario
-            .validation
-            .safety_violations
-            .iter()
-            .any(|v| v.contains("Pedestrian distance-box violation")),
-        "expected a reported box breach, got {:?}",
         scenario.validation.safety_violations
     );
 }

@@ -496,9 +496,7 @@ fn a_spec_changed_after_the_parse_starts_at_its_distance_to_zone() {
         .expect("an NPC");
     npc.distance_to_zone = Some(ValueOrRange::Value(12.0));
 
-    let scenario =
-        scenario_weaver::generate_single_scenario_from_spec(spec, &GenerateOptions::default())
-            .expect("a scenario");
+    let scenario = common::generate_spec_or_fail(spec);
     let state = &scenario.get_actor("npc").expect("an NPC").states[0];
     let start = state.frenet.as_ref().expect("a path frame").s;
     let (zone_start, _) = junction_zone(&JUNCTION, STRAIGHT_SB, LEFT_TURN).expect("a zone");

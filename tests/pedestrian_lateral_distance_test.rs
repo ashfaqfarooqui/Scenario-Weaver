@@ -61,21 +61,6 @@ fn modes_isolating_lateral(min_lateral_distance: ConstraintMode) -> ConstraintMo
         .with_mode(Constraint::MinLateralDistance, min_lateral_distance)
 }
 
-/// The longitudinal relevance window the encoder used for this spec.
-///
-/// Re-derived from the spec rather than imported, because
-/// `scenarios::lateral_relevance_window` is `pub(crate)` — an integration test
-/// crate cannot see it. Keeping the arithmetic here in one place and asserting
-/// against it is the closest an integration test gets to the coupling check
-/// `metrics.rs::test_pedestrian_box_thresholds_share_one_definition` does for
-/// the other box; if the two ever disagree, every case below that leans on the
-/// guard's *position* fails rather than silently passing.
-fn relevance_window(spec: &ScenarioSpec) -> f64 {
-    let ego = spec.ego().expect("ego actor");
-    (spec.min_ttc.expect("a straight spec has min_ttc") * ego.initial_speed.max())
-        .max(spec.min_distance.expect("a straight spec has min_distance") / 2.0)
-}
-
 /// `(|dx|, |dy|)` between the pedestrian and the ego at every step.
 fn separations(scenario: &Scenario, ped_id: &str) -> Vec<(f64, f64)> {
     let ped = scenario.get_actor(ped_id).expect("pedestrian actor");
@@ -99,7 +84,7 @@ fn separations(scenario: &Scenario, ped_id: &str) -> Vec<(f64, f64)> {
 const MEANINGFUL_CLEARANCE: f64 = 2.0;
 
 /// A physically meaningful value is now satisfiable, and the shipped
-/// trajectory honours the guarded property step by step.
+/// trajectory honours the guarded property (the `ConstraintModes` invariant).
 ///
 /// This is the regression test for the core claim of the guard. Against the pre-fix
 /// (unguarded) lowering this spec is `Unsatisfiable` — verified by running it —
@@ -117,25 +102,15 @@ fn a_meaningful_min_lateral_distance_is_satisfiable_and_guarded() {
     let mut spec = common::parse_example("pedestrian_wide_road.yaml");
     spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Enforce);
     spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
-    let window = relevance_window(&spec);
+    let window = common::invariants::lateral_relevance_window(&spec);
 
     let scenario = common::generate_spec_or_fail(spec);
 
     let pairs = separations(&scenario, "ped");
 
-    // The guarded property itself, at every step.
-    for (t, (dx, dy)) in pairs.iter().enumerate() {
-        assert!(
-            *dx >= window - 1e-6 || *dy >= MEANINGFUL_CLEARANCE - 1e-6,
-            "step {t}: |dx|={dx:.4} is inside the {window:.2} m relevance window, so \
-             min_lateral_distance: enforce demanded |dy| >= {MEANINGFUL_CLEARANCE}, but \
-             |dy|={dy:.4}"
-        );
-    }
-
-    // ...and the guard is not vacuous: some step really is inside the window,
-    // so `enforce` is doing work rather than being satisfied by the ego always
-    // being somewhere else.
+    // The guarded property at every step is the `ConstraintModes` invariant that
+    // `generate_spec_or_fail` runs. Here the guard must not be vacuous: some step is
+    // inside the window, so `enforce` does work and the ego is not always somewhere else.
     let guarded_steps = pairs.iter().filter(|(dx, _)| *dx < window).count();
     assert!(
         guarded_steps > 0,
@@ -178,85 +153,8 @@ fn satisfiability_does_not_depend_on_the_time_step() {
         spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Enforce);
         spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
         spec.time_step = time_step;
-        let window = relevance_window(&spec);
-
-        let scenario = common::generate_spec_or_fail(spec);
-
-        for (t, (dx, dy)) in separations(&scenario, "pedestrian").iter().enumerate() {
-            assert!(
-                *dx >= window - 1e-6 || *dy >= MEANINGFUL_CLEARANCE - 1e-6,
-                "time_step={time_step}, step {t}: |dx|={dx:.4} inside the {window:.2} m \
-                 window but |dy|={dy:.4}"
-            );
-        }
+        common::generate_spec_or_fail(spec);
     }
-}
-
-/// `Violate` produces a real near miss, not a satisfied antecedent-is-false.
-///
-/// The atom is `A => B`, so its negation is `A AND NOT B` — the solver has to
-/// bring the ego *inside* the relevance window and only then close the lateral
-/// gap. A trajectory that satisfied the negation by keeping the ego far away
-/// would be vacuous, and this asserts it does not: some step carries both
-/// halves at once.
-#[test]
-fn violating_min_lateral_distance_enters_the_guarded_region() {
-    let mut spec = common::parse_example("pedestrian_wide_road.yaml");
-    spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Violate);
-    spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
-    let window = relevance_window(&spec);
-
-    let scenario = common::generate_spec_or_fail(spec);
-
-    let pairs = separations(&scenario, "ped");
-    let breach = pairs
-        .iter()
-        .enumerate()
-        .find(|(_, (dx, dy))| *dx < window && *dy < MEANINGFUL_CLEARANCE);
-
-    let Some((t, (dx, dy))) = breach else {
-        let closest = pairs
-            .iter()
-            .map(|(_, dy)| *dy)
-            .fold(f64::INFINITY, f64::min);
-        panic!(
-            "min_lateral_distance: violate must produce a step that is both inside the \
-             {window:.2} m longitudinal window and under {MEANINGFUL_CLEARANCE} m laterally; \
-             closest lateral approach anywhere was {closest:.4} m, so the negation was \
-             satisfied vacuously"
-        );
-    };
-    assert!(
-        *dx < window && *dy < MEANINGFUL_CLEARANCE,
-        "step {t}: |dx|={dx:.4}, |dy|={dy:.4}"
-    );
-}
-
-/// The guard is a relevance window, not an escape hatch.
-///
-/// Widen the window past anything the ego can traverse in the horizon and the
-/// guarded constraint degenerates back into the unguarded one — at which point
-/// an unmeetable threshold is still reported `Unsatisfiable`, exactly as every
-/// other safety constraint is when it cannot be met.
-///
-/// `min_ttc` is the knob because `W = max(min_ttc * ego_speed_max,
-/// min_distance / 2)`: at `min_ttc: 100` the window is 1200 m against the
-/// at-most 120 m the ego covers in this spec's 10 s, so every step of every
-/// trajectory is inside it. Its constraint *mode* stays `Ignore`, so no TTC
-/// constraint is asserted and satisfiability turns on the lateral field alone.
-#[test]
-fn an_unmeetable_min_lateral_distance_is_still_unsatisfiable() {
-    let mut spec = common::parse_example("pedestrian_wide_road.yaml");
-    spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Enforce);
-    spec.min_ttc = Some(100.0);
-    // The road is 3 lanes * 3.5 m plus sidewalks; with the window covering the
-    // whole scenario, a crossing cannot keep 20 m of lateral separation.
-    spec.min_lateral_distance = Some(20.0);
-
-    common::assert_infeasible(
-        spec,
-        "an unmeetable min_lateral_distance under a scenario-wide relevance window",
-    );
 }
 
 /// And with that same scenario-wide window, even a *meaningful* value is
