@@ -23,8 +23,8 @@ use crate::solver::encoders::bicycle::BicycleEncoder;
 use crate::solver::encoders::cartesian::CartesianEncoder;
 /// Width, in metres, of the sidewalk strip on either side of the drivable road surface.
 ///
-/// `OnSidewalk` (below) bounds the pedestrian half-plane to this strip rather than leaving
-/// it unbounded, and `src/scenario/xodr_exporter.rs` emits a matching `LaneType::Sidewalk`
+/// The settle band of the pedestrian crossing and `encode_pedestrian_lateral_containment` use this strip,
+/// and `src/scenario/xodr_exporter.rs` emits a matching `LaneType::Sidewalk`
 /// of this width so the two agree. 2.0 m is a conventional urban sidewalk width and
 /// comfortably covers the corpus's measured excursions (pedestrian_running/pedestrian_crossing
 /// ~2.0 m; pedestrian_wide_road ~0.44 m).

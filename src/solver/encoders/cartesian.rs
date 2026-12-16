@@ -524,10 +524,9 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
                     );
 
                     // `d` bounded to the drivable surface plus the sidewalk
-                    // margin, at every step — not only where `OnSidewalk`
-                    // happens to pin one instant. Without this, Z3 is free to
-                    // place a pedestrian arbitrarily far past the sidewalk
-                    // strip everywhere `OnSidewalk` isn't literally asserted.
+                    // margin, at every step — not only in the settle band at
+                    // the end. Without this, Z3 is free to place a pedestrian
+                    // arbitrarily far past the sidewalk strip before it settles.
                     encode_pedestrian_lateral_containment(
                         &self.backend,
                         &self.positions_y[actor_id][t],

@@ -1276,7 +1276,7 @@ fn check_pedestrian_constraint_modes(
 /// # Pedestrians
 ///
 /// A pedestrian legitimately leaves `[0, road_top]`: that is what
-/// `CrossingRoad`/`OnSidewalk` mean, and `src/solver/encoder.rs`'s
+/// `CrossingRoad` and the settle band mean, and `src/solver/encoder.rs`'s
 /// `SIDEWALK_WIDTH` strip is the bound on how far. So a pedestrian's `py` is
 /// checked against `[-SIDEWALK_WIDTH, road_top + SIDEWALK_WIDTH]` instead —
 /// the same envelope `encode_pedestrian_lateral_containment`
@@ -2006,8 +2006,8 @@ fn check_pet_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<V
 /// scenario-type-specific — it reads the pedestrian's declared `direction`
 /// (via its spec entry, the same field `pedestrian_crossing.rs::generate_ltl`
 /// reads) and requires `py` to enter the sidewalk on the far side at at least
-/// one time step, with the region boundaries of the encoder
-/// (`src/ltl/encode.rs`, `Proposition::OnSidewalk`).
+/// one time step. The settle band of
+/// `src/scenarios/pedestrian_crossing.rs` pins this position at the end.
 ///
 /// The `direction` names the sides as the ego sees them. The ego of
 /// a `pedestrian_crossing` drives on `road_fwd` in `+x`, thus its left is
@@ -2019,7 +2019,7 @@ fn check_pet_agreement(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<V
 ///
 /// Only scoped to `ScenarioType::PedestrianCrossing`: it is the only scenario
 /// type whose `generate_ltl` asserts this goal at all, and the only one
-/// where `direction`/`OnSidewalk` are meaningful.
+/// where `direction` and the far side are meaningful.
 fn check_pedestrian_crossing_liveness(
     scenario: &Scenario,
     spec: &ScenarioSpec,

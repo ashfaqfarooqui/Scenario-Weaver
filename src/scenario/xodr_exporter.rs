@@ -465,11 +465,10 @@ fn road_geometry(scenario: &Scenario, road_length_per_second: f64) -> (f64, f64)
 /// `sidewalk_width` (`rules.sidewalk_width`).
 ///
 /// The right sidewalk covers `py < 0`; the left covers
-/// `py > num_lanes * lane_width`. `OnSidewalk`'s bound in
-/// `src/solver/encoder.rs` only pins the single instant an `eventually`
-/// proposition is satisfied — nothing stops the pedestrian from drifting
-/// further before or after that instant — so the exporter cannot assume the
-/// excursion stays within the sidewalk width and must measure it directly, the
+/// `py > num_lanes * lane_width`. The lateral containment bound
+/// (`encode_pedestrian_lateral_containment`) is a fixed margin around the
+/// road, and the settle band pins only the final position — so the exporter
+/// cannot assume the excursion stays within `rules.sidewalk_width` and must measure it directly, the
 /// same way `compute_road_geometry` measures the longitudinal extent (M12).
 fn sidewalk_widths(scenario: &Scenario, sidewalk_width: f64) -> (f64, f64) {
     const MARGIN: f64 = 0.5;
@@ -565,14 +564,13 @@ fn center_road_mark() -> RoadMark {
 /// with the scenario's `py = lane*lane_width + lane_width/2` mapping.
 ///
 /// A `LaneType::Sidewalk` strip is added just outside the driving lanes on
-/// both sides — the region `OnSidewalk` bounds its half-plane to in
-/// `src/solver/encoder.rs` — so a pedestrian standing there is on something
+/// both sides — the strip that the settle band of the pedestrian crossing and
+/// `encode_pedestrian_lateral_containment` use — so a pedestrian standing there is on something
 /// the `.xodr` actually describes. Its width is
 /// `max(rules.sidewalk_width, observed excursion + margin)` (see
-/// [`sidewalk_widths`]): `rules.sidewalk_width` bounds where `OnSidewalk` can
-/// become true, but that is a pointwise ("eventually") proposition, not an
-/// "always" one, so nothing stops a pedestrian from drifting further after
-/// satisfying it — the exporter widens the drawn sidewalk to cover whatever
+/// [`sidewalk_widths`]): `rules.sidewalk_width` bounds where the settle band
+/// puts the pedestrian, but the pedestrian can drift further before it
+/// settles — the exporter widens the drawn sidewalk to cover whatever
 /// the trajectory actually does, the same trajectory-driven pattern used for
 /// road length.
 fn build_lane_section(scenario: &Scenario, sidewalk_width: f64) -> Result<LaneSection> {
@@ -836,7 +834,7 @@ mod tests {
 
     /// The exported sidewalk widens to cover a pedestrian's actual
     /// lateral excursion, rather than assuming a fixed width is always
-    /// enough (the encoder's `OnSidewalk` bound only pins one instant, not
+    /// enough (the settle band pins only the final position, not
     /// the whole trajectory — see `sidewalk_widths`'s doc comment).
     #[test]
     fn test_sidewalk_widths_grow_to_cover_actual_excursion() {

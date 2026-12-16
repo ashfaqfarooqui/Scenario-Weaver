@@ -264,10 +264,9 @@ keeps every other heading, including straight-across-the-road, within `v`.
 `v_max_ped` is `rules.pedestrian_walk_speed` (2.0 m/s by default) or
 `rules.pedestrian_run_speed` (5.0 m/s by default), selected from the `walking_mode`
 behavior field. The lateral containment bound uses `rules.sidewalk_width` (2.0 m by default)
-and is asserted unconditionally at every step, not only where an
-`OnSidewalk` proposition happens to pin one instant – otherwise a pedestrian
-is free to drift arbitrarily far past the sidewalk strip everywhere the LTL
-formula doesn't literally say otherwise.
+and is asserted unconditionally at every step, not only in the settle
+band at the end of the horizon – otherwise a pedestrian is free to drift
+arbitrarily far past the sidewalk strip before it settles.
 
 On top of the octagon, a crossing model holds at every step
 (`encode_pedestrian_bounds_step()`):
@@ -730,7 +729,6 @@ Source: `src/ltl/formula.rs` (the `Proposition` enum), `src/ltl/encode.rs`
 | `DistanceGT(a1,a2,dist)` | `same_lane ⟹ \|s1-s2\| ≥ dist` | LRA |
 | `TTCGT(a1,a2,ttc)` | guarded TTC bound, `ttc` a YAML constant | LRA |
 | `Approaching(follower,leader)` | `s_lead > s_follow ∧ (s_dot_follow - s_dot_lead) > ε` | LRA |
-| `OnSidewalk(a, side)` | `d` inside the sidewalk strip on the named side | LRA |
 | `CrossingRoad(a)` | `0 ≤ d[a][t] ≤ road_width` | LRA |
 | `RectangularDistanceGT(a1,a2,tx,ty)` | `\|Δs\| ≥ tx ∨ \|Δd\| ≥ ty`; the pedestrian `min_distance` box, and `min_lateral_distance` for every pair with `tx = W` (see `docs/yaml-reference.md`) | LRA |
 | `PedestrianTTCGT(ego,ped,ttc)` | guarded TTC bound for perpendicular crossing | LRA |

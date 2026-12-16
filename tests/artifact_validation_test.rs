@@ -741,14 +741,14 @@ fn check_xodr_road_length_covers_trajectories(
 /// * lane_width`. This now includes the `LaneType::Sidewalk` strips
 /// `xodr_exporter::build_lane_section` adds on both sides.
 ///
-/// Before the fix, `OnSidewalk` was an unbounded half-plane and the `.xodr`
+/// Before the fix, the pedestrian bound was an unbounded half-plane and the `.xodr`
 /// modelled no sidewalk at all, so a crossing pedestrian could park
 /// arbitrarily far off the described surface (up to 10.7 m measured on
 /// `pedestrian_wide_road`). The exported sidewalk width is now derived from
 /// the actual trajectory excursion (`xodr_exporter::sidewalk_widths`, the
 /// same trajectory-driven pattern the road-length test uses — see that
-/// function's doc comment for why a fixed width from the encoder's `OnSidewalk`
-/// bound alone is not sufficient), so this check — which still exists to
+/// function's doc comment for why a fixed width from the encoder's
+/// sidewalk bound alone is not sufficient), so this check — which still exists to
 /// catch e.g. a *vehicle* actor drifting off the drivable surface, since a
 /// vehicle's lane coupling should never let it reach the sidewalk at all —
 /// passes unweakened.
