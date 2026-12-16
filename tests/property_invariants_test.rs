@@ -193,7 +193,7 @@ fn apply_axis(axis: Axis) -> ScenarioSpec {
 ///
 /// The corpus-wide ratchet is unaffected and stays at full strength:
 /// `examples_smoke_test::test_every_example_meets_its_expectation_and_every_invariant`
-/// reports zero breaches of any invariant across all 22 examples.
+/// reports zero breaches of any invariant across every example in `examples/`.
 #[test]
 fn scenario_invariants_hold_over_every_vetted_cut_in_left_perturbation() {
     let axes = all_axes();

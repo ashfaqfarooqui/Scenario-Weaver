@@ -39,7 +39,9 @@
 use scenario_weaver::dsl::types::{
     ActorRole, ActorSpec, ConstraintMode, RoadSpec, ScenarioSpec, ScenarioType, TJunctionSpec,
 };
-use scenario_weaver::scenario::model::{ActorTrajectory, FrenetState, Scenario, State};
+use scenario_weaver::scenario::model::{
+    ActorTrajectory, FrenetState, Scenario, State, ViolationKind,
+};
 use scenario_weaver::{path_state_to_world, same_lane_f64};
 
 /// Numeric tolerance for every comparison in this module.
@@ -61,7 +63,8 @@ pub enum Invariant {
     /// state mapped through the geometry of the path.
     PathFrame,
     /// The bounds that have no constraint mode: the pedestrian speed and
-    /// acceleration ceilings, and `max_lateral_acceleration`.
+    /// acceleration ceilings, `max_lateral_acceleration`, the start ranges
+    /// `position` (or `distance_to_zone`) and `initial_speed`, and `speed_limits`.
     Envelope,
     /// For each of the six constraint-mode fields: `Enforce ⟹` the bound
     /// holds at every step, `Violate ⟹` it fails strictly at one step at least,
@@ -348,7 +351,8 @@ fn pedestrian_max_speed(actor: &ActorSpec, spec: &ScenarioSpec) -> f64 {
 /// Every bound here is read from the spec (or from the pedestrian constants the
 /// encoder itself uses). None of them has a constraint mode, so each holds
 /// unconditionally. `max_velocity` and `min_velocity` have a mode;
-/// [`check_constraint_modes`] owns them.
+/// [`check_constraint_modes`] owns them. The start ranges are in
+/// [`check_start_ranges`], and `speed_limits` is in [`check_speed_limits`].
 fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
     for traj in &scenario.actors {
         let Some(actor) = spec_actor(spec, traj) else {
@@ -416,6 +420,164 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
                     ),
                 );
             }
+        }
+    }
+    check_start_ranges(scenario, spec, out);
+    check_speed_limits(scenario, spec, out);
+}
+
+/// Push an [`Invariant::Envelope`] breach if `got` is not in `[lo, hi]` at [`TOL`].
+fn envelope_range(out: &mut Vec<Violation>, at: &str, what: &str, got: f64, (lo, hi): (f64, f64)) {
+    if got < lo - TOL || got > hi + TOL {
+        push(
+            out,
+            Invariant::Envelope,
+            format!("{at}: {what} = {got:.9} is outside [{lo}, {hi}]"),
+        );
+    }
+}
+
+/// The speed of a vehicle along its direction of travel.
+///
+/// On the straight road it is the world `vx` with the sign of the start lane
+/// (`spec.get_lane_direction`): `+1` on a forward lane, `-1` on a backward lane. This
+/// is the reading of `pass_test::test_pass_speed_limits_hold_at_every_step`. On the
+/// T-junction no world axis is along a curved path, so the reading is `s_dot` of the
+/// path frame: the path points in the direction of travel. [`Invariant::PathFrame`]
+/// ties `s_dot` to the world velocity. `None` for a junction state with no path frame;
+/// [`check_path_frame`] reports it.
+fn along_track_speed(spec: &ScenarioSpec, actor: &ActorSpec, st: &State) -> Option<f64> {
+    if matches!(spec.road, Some(RoadSpec::TJunction(_))) {
+        return st.frenet.as_ref().map(|f| f.s_dot);
+    }
+    Some(f64::from(spec.get_lane_direction(actor.lane)) * st.velocity().vx)
+}
+
+/// The `s` range on its path at which a junction actor starts: the start of its
+/// conflict zone minus `distance_to_zone`. `None` for an actor with no
+/// `distance_to_zone`, or with no zone in [`junction_zone`].
+///
+/// The zone of an actor is the zone of its path against the path of the other actor
+/// of the pair `behavior.first`, `behavior.second` (`actor_zones` of
+/// `crossing_conflict.rs` and `merge_conflict.rs`). The paths are read from the path
+/// frame of the first states.
+fn junction_start_range(
+    scenario: &Scenario,
+    spec: &ScenarioSpec,
+    junction: &TJunctionSpec,
+    actor: &ActorSpec,
+    path: &str,
+) -> Option<(f64, f64)> {
+    let distance = actor.distance_to_zone.as_ref()?;
+    let (first, second) = (
+        spec.behavior.first.as_ref()?,
+        spec.behavior.second.as_ref()?,
+    );
+    let other = if &actor.id == first { second } else { first };
+    let other_path = &scenario
+        .get_actor(other)?
+        .states
+        .first()?
+        .frenet
+        .as_ref()?
+        .path;
+    let (zone_start, _) = junction_zone(junction, path, other_path)?;
+    Some((zone_start - distance.max(), zone_start - distance.min()))
+}
+
+/// The first state of each actor is inside the start ranges of the spec: the
+/// position in `position` (or `distance_to_zone`), and the speed in
+/// `initial_speed`. A fixed value is a range of width 0.
+///
+/// The ranges come from the spec, and the state values that they bound come from
+/// the encoder:
+///
+/// | Actor | Spec key | Encoder line | Value checked here |
+/// |---|---|---|---|
+/// | vehicle, straight road | `position` | `encode_actor_initial_state` (`src/solver/encoders/cartesian.rs`, `bicycle.rs`) on `s[0]`, from `position_on_path` (`src/solver/encoder_utils.rs`) | world `x` |
+/// | vehicle, T-junction | `distance_to_zone` | the same, on `s[0]`; `place_at_zone_distance` (`src/dsl/parser.rs`) gives `position` | `s`, against [`junction_zone`] |
+/// | vehicle | `initial_speed` | `encode_actor_initial_state` on `s_dot[0]` (`velocities_x`, the bicycle `speed_v`) | [`along_track_speed`] |
+/// | pedestrian | `position` | `encode_pedestrian_initial_state` (`src/solver/encoders/pedestrian.rs`) on `s[0]` | world `x` |
+/// | pedestrian | `initial_speed` | the same, on `d_dot[0]`, capped by the walk or run speed and signed by `behavior.direction` | `d_dot` |
+///
+/// The YAML `position` is the world `x` on the straight road, on each path
+/// (`position_on_path`): on `road_bwd` the encoder bounds `s = length - x`. This
+/// check reads `x`, so it does not copy that map. On the T-junction the position is
+/// `s` on the path, and the expected range comes from the closed form of
+/// [`junction_zone`], not from the zone of the crate. A junction actor with no zone in
+/// [`junction_zone`] has no position check here; [`check_pet_agreement`] fails for that
+/// pair.
+fn check_start_ranges(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
+    let junction = match &spec.road {
+        Some(RoadSpec::TJunction(junction)) => Some(junction),
+        _ => None,
+    };
+    for traj in &scenario.actors {
+        let Some(actor) = spec_actor(spec, traj) else {
+            continue;
+        };
+        let Some(first) = traj.states.first() else {
+            continue;
+        };
+        let Some(frenet) = &first.frenet else {
+            continue;
+        };
+        let at = format!("{} at t={:.2}s", traj.id, first.time);
+
+        if let Some(junction) = junction {
+            if let Some(range) = junction_start_range(scenario, spec, junction, actor, &frenet.path)
+            {
+                let what = "s (from distance_to_zone)";
+                envelope_range(out, &at, what, frenet.s, range);
+            }
+        } else {
+            let range = (actor.position.min(), actor.position.max());
+            let x = first.position().x;
+            envelope_range(out, &at, "x (from position)", x, range);
+        }
+
+        let (lo, hi) = (actor.initial_speed.min(), actor.initial_speed.max());
+        if actor.role == ActorRole::Pedestrian {
+            let vmax = pedestrian_max_speed(actor, spec);
+            let (lo, hi) = (lo.min(vmax), hi.min(vmax));
+            let toward_larger_d =
+                actor.behavior.get("direction").and_then(|v| v.as_str()) != Some("left_to_right");
+            let range = if toward_larger_d {
+                (lo, hi)
+            } else {
+                (-hi, -lo)
+            };
+            let what = "d_dot (from initial_speed)";
+            envelope_range(out, &at, what, frenet.d_dot, range);
+        } else if let Some(speed) = along_track_speed(spec, actor, first) {
+            let what = "speed (from initial_speed)";
+            envelope_range(out, &at, what, speed, (lo, hi));
+        }
+    }
+}
+
+/// Each vehicle that sets `speed_limits: [min, max]` keeps its speed along its
+/// direction of travel ([`along_track_speed`]) in that range at every step.
+///
+/// `encode_speed_limits` (`src/solver/encoder.rs`) asserts `min <= s_dot[t] <= max`
+/// for each step `t` of each actor with the key. It has no [`ConstraintMode`], so the
+/// bound holds unconditionally. The range comes from the spec. A pedestrian has no
+/// `speed_limits`: `ScenarioSpec::validate` rejects the key on one.
+fn check_speed_limits(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
+    for traj in &scenario.actors {
+        let Some(actor) = spec_actor(spec, traj) else {
+            continue;
+        };
+        let Some(limits) = &actor.speed_limits else {
+            continue;
+        };
+        let range = (limits.min(), limits.max());
+        for st in &traj.states {
+            let Some(speed) = along_track_speed(spec, actor, st) else {
+                continue;
+            };
+            let at = format!("{} at t={:.2}s", traj.id, st.time);
+            envelope_range(out, &at, "speed (from speed_limits)", speed, range);
         }
     }
 }
@@ -931,7 +1093,8 @@ pub const PEDESTRIAN_TTC_BREACH: &str = "Pedestrian TTC violation";
 /// The start of the `metrics.rs` message for a breach of the guarded lateral
 /// distance (`min_lateral_distance`).
 pub const PEDESTRIAN_LATERAL_BREACH: &str = "Lateral distance violation";
-/// Every message [`check_pedestrian_constraint_modes`] reads.
+/// The four messages above. [`check_pedestrian_constraint_modes`] does not read
+/// them: it reads the [`ViolationKind`]. `constraint_modes_test` reads them.
 pub const PEDESTRIAN_BREACH_MESSAGES: [&str; 4] = [
     PEDESTRIAN_BOX_BREACH,
     PEDESTRIAN_TUNNELLING_BREACH,
@@ -944,25 +1107,30 @@ pub const PEDESTRIAN_BREACH_MESSAGES: [&str; 4] = [
 ///
 /// `Enforce` means `compute_validation_metrics` reported no violation of the
 /// field's own proposition; `Violate` means it reported at least one. The
-/// strings are the ones `metrics.rs`'s `pedestrian_pair` branch emits — the
-/// distance box, its between-steps guard, the guarded pedestrian TTC, and
-/// the guarded lateral distance. They are [`PEDESTRIAN_BREACH_MESSAGES`].
+/// check reads the [`ViolationKind`] of each entry of `validation.violations`
+/// that the `pedestrian_pair` branch of `metrics.rs` gives:
 ///
-/// The expected value comes from the validator's own text. If
-/// `metrics.rs` renames a message, every `Enforce` check here passes with no
-/// check. `constraint_modes_test::test_each_pedestrian_breach_message_appears_on_a_known_breach`
-/// guards that: each message in the list must appear on a known breach.
+/// | Field | Kinds |
+/// |---|---|
+/// | `min_distance` | `PedestrianDistanceBox` (the distance box), `PedestrianBoxTunnelling` (its between-steps guard) |
+/// | `min_ttc` | `PedestrianTtc` (the guarded pedestrian TTC) |
+/// | `min_lateral_distance` | `LateralDistance` (the guarded lateral distance) |
+///
+/// The kind is data, not text, so a new message text in `metrics.rs` does not
+/// make this check blind.
 fn check_pedestrian_constraint_modes(
     scenario: &Scenario,
     spec: &ScenarioSpec,
     out: &mut Vec<Violation>,
 ) {
     let violations = &scenario.validation.safety_violations;
-    let matching = |needles: &[&str]| -> Vec<String> {
-        violations
+    let matching = |kinds: &[ViolationKind]| -> Vec<String> {
+        scenario
+            .validation
+            .violations
             .iter()
-            .filter(|v| needles.iter().any(|n| v.contains(n)))
-            .cloned()
+            .filter(|v| kinds.contains(&v.kind))
+            .map(|v| v.message.clone())
             .collect()
     };
 
@@ -970,19 +1138,22 @@ fn check_pedestrian_constraint_modes(
         (
             "min_distance",
             spec.constraint_modes.min_distance(),
-            matching(&[PEDESTRIAN_BOX_BREACH, PEDESTRIAN_TUNNELLING_BREACH]),
+            matching(&[
+                ViolationKind::PedestrianDistanceBox,
+                ViolationKind::PedestrianBoxTunnelling,
+            ]),
         ),
         (
             "min_ttc",
             spec.constraint_modes.min_ttc(),
-            matching(&[PEDESTRIAN_TTC_BREACH]),
+            matching(&[ViolationKind::PedestrianTtc]),
         ),
     ];
     if spec.min_lateral_distance.is_some() {
         fields.push((
             "min_lateral_distance",
             spec.constraint_modes.min_lateral_distance(),
-            matching(&[PEDESTRIAN_LATERAL_BREACH]),
+            matching(&[ViolationKind::LateralDistance]),
         ));
     }
 

@@ -12,7 +12,7 @@
 mod common;
 
 use common::{check_scenario_invariants, Invariant};
-use scenario_weaver::dsl::types::ScenarioSpec;
+use scenario_weaver::dsl::types::{ScenarioSpec, ValueOrRange};
 use scenario_weaver::scenario::model::Scenario;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -233,20 +233,27 @@ type Perturbation = fn(&mut Scenario, &mut ScenarioSpec);
 /// `cut_in_left` scenario per row, and require that the set of invariants that
 /// fire is exactly the row's set.
 ///
+/// Three rows more change the spec, not the scenario. Each moves one declared
+/// range (`position`, `initial_speed`, `speed_limits` of the NPC) away from the
+/// trajectory, so the start-range check or the speed-limit check of `Envelope`
+/// fires alone.
+///
 /// Each perturbation is chosen so that it touches no input of the other
 /// checkers. A row that changes a world field changes the same field of the
 /// path frame too, so that `PathFrame` does not fire. One row cannot be
 /// isolated. A stationary vehicle has `vx = 0` and
 /// `ax = 0`, so its positions and accelerations change, and
 /// `scenario.validation` was measured on the moving trajectories. Thus
-/// `ForwardProgress` always comes with `ExtractionAgreement`; the row says so.
+/// `ForwardProgress` always comes with `ExtractionAgreement`. A speed of 0 is
+/// also outside the declared speed ranges, thus `Envelope` fires too; the row
+/// says so.
 #[test]
 fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
     // `generate_example_with_spec` asserts every invariant on the base, so
     // the base is clean and any breach below comes from the perturbation.
     let (base, base_spec) = common::generate_example_with_spec("cut_in_left.yaml");
 
-    let rows: [(&str, &[Invariant], Perturbation); 7] = [
+    let rows: [(&str, &[Invariant], Perturbation); 10] = [
         (
             // The last state's `d_dot` is the target of the last velocity
             // step; no other checker reads a vehicle's `vy` or `d_dot`.
@@ -312,9 +319,15 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
         ),
         (
             // Every vehicle stays at its initial `px` with `vx = ax = 0`,
-            // and the same in `s`, which is kinematically consistent.
+            // and the same in `s`, which is kinematically consistent. A speed
+            // of 0 is also outside `initial_speed` and the `speed_limits` of the
+            // NPC, so `Envelope` fires too.
             "every vehicle: px = s = px[0], vx = s_dot = 0, ax = s_ddot = 0",
-            &[Invariant::ForwardProgress, Invariant::ExtractionAgreement],
+            &[
+                Invariant::Envelope,
+                Invariant::ForwardProgress,
+                Invariant::ExtractionAgreement,
+            ],
             |s, _| {
                 for actor in &mut s.actors {
                     let px0 = actor.states[0].cartesian.position.x;
@@ -338,8 +351,51 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
                 s.validation.all_constraints_satisfied = !s.validation.all_constraints_satisfied;
             },
         ),
+        (
+            // The first `x` of the NPC is 1 m below the declared start range.
+            // Only the start-range check reads `position`.
+            "spec: npc position = [x[0] + 1, x[0] + 2]",
+            &[Invariant::Envelope],
+            |s, spec| {
+                let x0 = s.get_actor("npc").unwrap().states[0].position().x;
+                let npc = spec.actors.iter_mut().find(|a| a.id == "npc").unwrap();
+                npc.position = ValueOrRange::Range([x0 + 1.0, x0 + 2.0]);
+            },
+        ),
+        (
+            // The first speed of the NPC is 1 m/s below the declared start range.
+            // Only the start-range check reads the `initial_speed` of an NPC.
+            "spec: npc initial_speed = [vx[0] + 1, vx[0] + 2]",
+            &[Invariant::Envelope],
+            |s, spec| {
+                let v0 = s.get_actor("npc").unwrap().states[0].velocity().vx;
+                let npc = spec.actors.iter_mut().find(|a| a.id == "npc").unwrap();
+                npc.initial_speed = ValueOrRange::Range([v0 + 1.0, v0 + 2.0]);
+            },
+        ),
+        (
+            // The floor is 0.5 m/s above the lowest speed of the NPC, so the
+            // step with that speed is outside the range. Only the speed-limit
+            // check reads the `speed_limits` of an NPC.
+            "spec: npc speed_limits = [min vx + 0.5, max vx + 0.5]",
+            &[Invariant::Envelope],
+            |s, spec| {
+                let vx = s
+                    .get_actor("npc")
+                    .unwrap()
+                    .states
+                    .iter()
+                    .map(|st| st.velocity().vx);
+                let (lo, hi) = vx.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+                    (lo.min(v), hi.max(v))
+                });
+                let npc = spec.actors.iter_mut().find(|a| a.id == "npc").unwrap();
+                npc.speed_limits = Some(ValueOrRange::Range([lo + 0.5, hi + 0.5]));
+            },
+        ),
     ];
 
+    let count = rows.len();
     let mut wrong: Vec<String> = Vec::new();
     for (what, expected, perturb) in rows {
         let (mut scenario, mut spec) = (base.clone(), base_spec.clone());
@@ -358,8 +414,9 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
 
     assert!(
         wrong.is_empty(),
-        "{} of 7 perturbations did not fire exactly their invariant:\n  {}",
+        "{} of {} perturbations did not fire exactly their invariant:\n  {}",
         wrong.len(),
+        count,
         wrong.join("\n  ")
     );
 }
@@ -379,12 +436,12 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
 /// Five, not two: cells only start colliding once the batch is large enough to fill
 /// them, so a smaller `N` never reaches the ladder.
 ///
-/// Sharded because of the nextest budget, not for taste: the full sweep is ~110 s of
-/// solving in a debug build, over `.config/nextest.toml`'s 120 s `terminate-after`.
-/// Four shards by position in the (directory-derived, so still not hand-maintained)
-/// example list put the two most expensive specs in different shards and bring the
-/// slowest one to ~42 s. `cut_in_left_optimize_min_ttc` alone is 40 s of that, so no
-/// finer split helps.
+/// Sharded because of the nextest budget, not for taste: the full sweep is ~117 s of
+/// solving in a debug build, at the 120 s kill time of the default budget in
+/// `.config/nextest.toml`. Four shards by position in the (directory-derived, so still
+/// not hand-maintained) example list put the two most expensive specs in different
+/// shards. Measured on 2026-12-16: shard 0 takes 52 s alone and about 70 s in the
+/// parallel full run, thus `.config/nextest.toml` gives the shards a kill time of 240 s.
 fn assert_full_batch_over_shard(shard: usize, shards: usize) {
     let mut shortfalls: Vec<String> = Vec::new();
 

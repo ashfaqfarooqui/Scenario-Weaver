@@ -1,4 +1,4 @@
-# nextest configuration (SW-07).
+# nextest configuration.
 #
 # The reason this exists: a solver regression can turn a 0.05s test into an
 # unbounded hang, and without a per-test timeout that is indistinguishable from
@@ -6,10 +6,15 @@
 #
 # `terminate-after` is a MULTIPLE of `period`, not a duration:
 # period 30s x 4 = killed at 120s.
+#
+# We measured the times below on 2026-12-16 with a debug build. The full
+# `cargo nextest run` took 70 to 71 s for 440 tests (two runs).
 
 [profile.default]
-# Warn at 30s, kill at 120s. In the parallel full run the slowest tests take about
-# 30 s (the two `cli_test` tests and the property sweep, all overridden below).
+# Warn at 30s, kill at 120s. In the parallel full run, the slowest tests that
+# use this budget are `examples_smoke_test::test_every_example_meets_its_expectation_and_every_invariant`
+# (32 s) and `artifact_validation_test::every_example_exports_valid_artifacts` (34 to 35 s).
+# Both are below half of the kill time.
 slow-timeout = { period = "30s", terminate-after = 4 }
 
 # Report every failure in one run rather than stopping at the first, matching
@@ -17,21 +22,25 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 fail-fast = false
 
 # `scenario_invariants_hold_over_every_vetted_cut_in_left_perturbation` runs one full Z3
-# solve for each of the 33 vetted values of `cut_in_left` (SWT-07 replaced the random
-# draw of 30 with a loop over all 33). Measured at b064584 + 125a97f: 35.8 s alone
-# (31.0 s for the old 30-case version), and 30.5 s in the parallel full run.
-# A budget of 60 s x 4 kills it at 240 s, more than six times the measured time.
-# It no longer needs `threads-required`: the old 187.8 s figure came before SWT-12 and
-# SWT-22 were measured again, and the test no longer runs alone.
+# solve for each of the 33 vetted values of `cut_in_left`. Measured: 13.8 s alone and
+# 23 to 25 s in the parallel full run. A budget of 60 s x 4 kills it at 240 s.
 [[profile.default.overrides]]
 filter = 'test(scenario_invariants_hold_over_every_vetted_cut_in_left_perturbation)'
 slow-timeout = { period = "60s", terminate-after = 4 }
 
-# Two CLI tests run the binary for several solves. Alone they take about 4 s
-# (`optimize_flag_sets_the_optimization_target`) and 19 s
-# (`seed_controls_a_multi_scenario_batch`). In the parallel full run they took 30.0 s
-# and 27.2 s, because other Z3 solves share the CPUs. A budget of 45 s x 4 kills them
-# at 180 s and stops the 30 s warning for normal load.
+# Two CLI tests run the binary for several solves. Measured alone: 23.3 s
+# (`optimize_flag_sets_the_optimization_target`) and 19.4 s
+# (`seed_controls_a_multi_scenario_batch`). In the parallel full run: 39 to 40 s and 34 to 35 s,
+# because other Z3 solves share the CPUs. A budget of 45 s x 4 kills them at 180 s and
+# stops the 30 s warning for normal load.
 [[profile.default.overrides]]
 filter = 'test(optimize_flag_sets_the_optimization_target) | test(seed_controls_a_multi_scenario_batch)'
 slow-timeout = { period = "45s", terminate-after = 4 }
+
+# The four shards of `-n 5` over the corpus (`examples_smoke_test`). Measured alone:
+# 52.4 s, 14.9 s, 11.4 s and 38.7 s. In the parallel full run shard 0 took 68.2 s and 68.5 s, and an
+# earlier run measured 72.6 s. That is above half of the default kill time of 120 s.
+# Thus the budget is 60 s x 4: a warning at 60 s and a kill at 240 s.
+[[profile.default.overrides]]
+filter = 'test(test_five_scenarios_are_returned_for_every_solvable_example_shard_)'
+slow-timeout = { period = "60s", terminate-after = 4 }
