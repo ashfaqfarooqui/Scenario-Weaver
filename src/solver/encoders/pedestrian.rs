@@ -18,7 +18,7 @@
 use z3::ast::{Int, Real};
 use z3::Model;
 
-use crate::dsl::types::{ActorSpec, RulesSpec};
+use crate::dsl::types::{ActorSpec, CrossingDirection, RulesSpec, WalkingMode};
 use crate::error::Result;
 use crate::road::Path;
 use crate::scenario::model::{
@@ -30,13 +30,10 @@ use crate::solver::encoder_utils::{extract_int, extract_real, real_from_f64};
 
 /// The pedestrian's speed cap, selected by `behavior.walking_mode`.
 fn pedestrian_max_speed(actor: &ActorSpec, rules: &RulesSpec) -> f64 {
-    actor
-        .behavior
-        .get("walking_mode")
-        .map_or(rules.pedestrian_walk_speed, |mode| match mode.as_str() {
-            Some("run") => rules.pedestrian_run_speed,
-            _ => rules.pedestrian_walk_speed,
-        })
+    match actor.behavior.walking_mode {
+        Some(WalkingMode::Run) => rules.pedestrian_run_speed,
+        Some(WalkingMode::Walk | WalkingMode::Hesitate) | None => rules.pedestrian_walk_speed,
+    }
 }
 
 /// The actor's acceleration range, clamped to the pedestrian physics limits.
@@ -62,7 +59,7 @@ fn pedestrian_accel_range(actor: &ActorSpec, rules: &RulesSpec) -> (f64, f64) {
 ///
 /// Without the key, the pedestrian crosses toward the larger `d`, as for `right_to_left`.
 pub(crate) fn pedestrian_crosses_toward_larger_d(actor: &ActorSpec) -> bool {
-    actor.behavior.get("direction").and_then(|v| v.as_str()) != Some("left_to_right")
+    actor.behavior.direction != Some(CrossingDirection::LeftToRight)
 }
 
 /// The authored crossing speed, capped by the walking/running limit. This is
@@ -406,10 +403,9 @@ pub fn extract_pedestrian_trajectory(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dsl::types::{ActorRole, ActorSpec, ValueOrRange};
+    use crate::dsl::types::{ActorBehavior, ActorRole, ActorSpec, ValueOrRange};
     use crate::solver::backend::SolverBackend;
     use crate::solver::encoder_utils::extract_real;
-    use std::collections::HashMap;
     use z3::{Config, SatResult};
 
     /// Helper: the one path of the straight road of the `cut_in_left` test spec
@@ -432,7 +428,7 @@ mod tests {
             acceleration: ValueOrRange::Range([-0.5, 0.5]),
             speed_limits: None,
             path: None,
-            behavior: HashMap::new(),
+            behavior: ActorBehavior::default(),
             lane_changes: vec![],
             bicycle_params: None,
             dimensions: None,
@@ -441,11 +437,10 @@ mod tests {
 
     /// Helper: create a running pedestrian spec
     fn make_running_pedestrian(id: &str, lane: usize, position: ValueOrRange) -> ActorSpec {
-        let mut behavior = HashMap::new();
-        behavior.insert(
-            "walking_mode".to_string(),
-            serde_json::Value::String("run".to_string()),
-        );
+        let behavior = ActorBehavior {
+            walking_mode: Some(WalkingMode::Run),
+            ..ActorBehavior::default()
+        };
         ActorSpec {
             id: id.to_string(),
             distance_to_zone: None,
@@ -608,10 +603,7 @@ mod tests {
         z3::with_z3_config(&cfg, || {
             let backend = SolverBackend::new();
             let mut actor = make_pedestrian("ped1", 0, ValueOrRange::Value(10.0));
-            actor.behavior.insert(
-                "direction".to_string(),
-                serde_json::Value::String("left_to_right".to_string()),
-            );
+            actor.behavior.direction = Some(CrossingDirection::LeftToRight);
             // Two 3.5 m lanes: the road spans py in [0, 7]. The ego drives on
             // `road_fwd` in +x, thus its left is +y, and the kerb on
             // its left has the centre road_width + SIDEWALK_WIDTH/2 = 7 + 1 = 8.0.

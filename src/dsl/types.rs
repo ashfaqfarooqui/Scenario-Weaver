@@ -215,19 +215,8 @@ pub(crate) const DEFAULT_PEDESTRIAN_BOX_LONGITUDINAL_DIVISOR: f64 = 2.0;
 /// Default lateral divisor of the pedestrian safety box. See the longitudinal divisor.
 pub(crate) const DEFAULT_PEDESTRIAN_BOX_LATERAL_DIVISOR: f64 = 1.5;
 
-/// The only `ActorSpec.behavior` keys anything in the crate reads.
-///
-/// `behavior` is an untyped `HashMap<String, serde_json::Value>` — there is no
-/// per-scenario-type schema to validate against — so this whitelist is the
-/// "at minimum" option: reject any key that is not one of these, so a
-/// typo (`walking_moad` for `walking_mode`) is a parse-time error rather than
-/// a silently-defaulted behavior. Grep the crate before adding to this list.
-/// Every key here is also range-checked in `ScenarioSpec::validate`, so a
-/// well-spelled key with a nonsense value is rejected too.
-pub const ALLOWED_BEHAVIOR_KEYS: &[&str] = &["direction", "walking_mode"];
-
 /// The message for an actor that still sets the removed key `behavior.speed_retention`.
-/// It replaces the generic unknown-key message for this one key.
+/// It replaces the unknown-key message of serde for this one key.
 const REMOVED_SPEED_RETENTION: &str =
     "behavior.speed_retention was removed; use the actor key speed_limits: [min, max]";
 
@@ -1582,8 +1571,9 @@ pub struct ActorSpec {
     /// `lane_directions` +1, and `road_bwd` for -1. On a `t_junction` road the scenario type
     /// gives the path, and the key must name that path.
     pub path: Option<crate::road::PathId>,
-    /// Scenario-specific behavior parameters
-    pub behavior: std::collections::HashMap<String, serde_json::Value>,
+    /// The behavior keys of the actor, from the YAML key `behavior`. Only a pedestrian can
+    /// set them.
+    pub behavior: ActorBehavior,
     /// Lane change configurations (multiple sequential lane changes supported)
     /// Empty vec means no lane changes. Presence in vec implies enabled.
     pub lane_changes: Vec<LaneChangeConfig>,
@@ -1617,7 +1607,7 @@ struct ActorSpecInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     path: Option<crate::road::PathId>,
     #[serde(default)]
-    behavior: std::collections::HashMap<String, serde_json::Value>,
+    behavior: ActorBehavior,
     #[serde(default)]
     lane_changes: Vec<LaneChangeConfig>,
     #[serde(default)]
@@ -1723,7 +1713,7 @@ impl ActorSpec {
             acceleration,
             speed_limits: None,
             path: None,
-            behavior: std::collections::HashMap::new(),
+            behavior: ActorBehavior::default(),
             lane_changes: Vec::new(),
             bicycle_params: None,
             dimensions: None,
@@ -1734,6 +1724,115 @@ impl ActorSpec {
     pub fn resolved_dimensions(&self) -> ActorDimensions {
         self.dimensions
             .unwrap_or_else(|| ActorDimensions::default_for(self.role))
+    }
+}
+
+/// The walking mode of a pedestrian, from the YAML key `behavior.walking_mode`. The mode sets
+/// the speed limit of the pedestrian. Without the key, the pedestrian walks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum WalkingMode {
+    /// YAML `walk`. The speed limit is `rules.pedestrian_walk_speed`.
+    Walk,
+    /// YAML `run`. The speed limit is `rules.pedestrian_run_speed`.
+    Run,
+    /// YAML `hesitate`. The speed limit is the walk limit, and the pedestrian nearly stops at
+    /// one step in the middle of the scenario.
+    Hesitate,
+}
+
+/// The crossing direction of a pedestrian, from the YAML key `behavior.direction`. The two
+/// sides are the sides of the ego on its path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum CrossingDirection {
+    /// YAML `left_to_right`: from the left of the ego to its right.
+    LeftToRight,
+    /// YAML `right_to_left`: from the right of the ego to its left.
+    RightToLeft,
+}
+
+/// The behavior keys of one actor, from the YAML key `behavior` of the actor. Only a
+/// pedestrian can set them. Each key is optional.
+///
+/// A YAML key that is not a field of this type is a parse error. Make a new value with
+/// `Default`, then set the fields.
+///
+/// # Example
+/// ```
+/// use scenario_weaver::dsl::types::{ActorBehavior, CrossingDirection, WalkingMode};
+///
+/// let mut behavior = ActorBehavior::default();
+/// behavior.walking_mode = Some(WalkingMode::Run);
+/// behavior.direction = Some(CrossingDirection::LeftToRight);
+/// assert_eq!(behavior.direction, Some(CrossingDirection::LeftToRight));
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ActorBehavior {
+    /// The walking mode, from `behavior.walking_mode`. `None` means walk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub walking_mode: Option<WalkingMode>,
+    /// The crossing direction, from `behavior.direction`. The scenario type
+    /// `pedestrian_crossing` requires it. Without it, the pedestrian starts on the right of
+    /// the ego, as for [`CrossingDirection::RightToLeft`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<CrossingDirection>,
+}
+
+/// The YAML keys of [`ActorBehavior`].
+const ACTOR_BEHAVIOR_KEYS: &[&str] = &["walking_mode", "direction"];
+
+/// A hand-written reader, so that the removed key `speed_retention` gives an error that names
+/// its replacement, and the unknown-key error lists only `ACTOR_BEHAVIOR_KEYS`.
+impl<'de> Deserialize<'de> for ActorBehavior {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct ActorBehaviorVisitor;
+
+        impl<'de> Visitor<'de> for ActorBehaviorVisitor {
+            type Value = ActorBehavior;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(
+                    f,
+                    "a mapping with the keys {}",
+                    ACTOR_BEHAVIOR_KEYS.join(", ")
+                )
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut behavior = ActorBehavior::default();
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "walking_mode" => {
+                            if behavior.walking_mode.replace(map.next_value()?).is_some() {
+                                return Err(de::Error::duplicate_field("walking_mode"));
+                            }
+                        }
+                        "direction" => {
+                            if behavior.direction.replace(map.next_value()?).is_some() {
+                                return Err(de::Error::duplicate_field("direction"));
+                            }
+                        }
+                        "speed_retention" => {
+                            return Err(de::Error::custom(REMOVED_SPEED_RETENTION));
+                        }
+                        other => return Err(de::Error::unknown_field(other, ACTOR_BEHAVIOR_KEYS)),
+                    }
+                }
+                Ok(behavior)
+            }
+        }
+
+        deserializer.deserialize_map(ActorBehaviorVisitor)
     }
 }
 
@@ -2141,11 +2240,8 @@ impl ValueOrRange {
     }
 }
 
-/// The values of `behavior.walking_mode` that the pedestrian encoder reads.
-const WALKING_MODES: &[&str] = &["walk", "run", "hesitate"];
-
-/// Reject a key that the role of the actor does not read, and a `walking_mode` that is not one of
-/// [`WALKING_MODES`]. Without this check the solver drops the key and gives no warning.
+/// Reject a key that the role of the actor does not read. Without this check the solver drops
+/// the key and gives no warning.
 fn validate_actor_keys_for_role(actor: &ActorSpec) -> Result<(), String> {
     let id = &actor.id;
     if actor.role == ActorRole::Pedestrian {
@@ -2160,17 +2256,14 @@ fn validate_actor_keys_for_role(actor: &ActorSpec) -> Result<(), String> {
                  bicycle model"
             ));
         }
-        if let Some(mode) = actor.behavior.get("walking_mode") {
-            if !mode.as_str().is_some_and(|m| WALKING_MODES.contains(&m)) {
-                return Err(format!(
-                    "Actor {id}: behavior.walking_mode {mode} is not valid. Allowed values: {}",
-                    WALKING_MODES.join(", ")
-                ));
-            }
-        }
     } else {
-        for key in ["walking_mode", "direction"] {
-            if actor.behavior.contains_key(key) {
+        let behavior = &actor.behavior;
+        let keys = [
+            ("walking_mode", behavior.walking_mode.is_some()),
+            ("direction", behavior.direction.is_some()),
+        ];
+        for (key, set) in keys {
+            if set {
                 return Err(format!(
                     "Actor {id}: behavior.{key} applies to a pedestrian only: the solver does \
                      not read it for a vehicle"
@@ -2778,33 +2871,6 @@ impl ScenarioSpec {
                     "Actor {} lane {} exceeds num_lanes {}",
                     actor.id, actor.lane, num_lanes
                 ));
-            }
-            // `behavior` is an untyped `HashMap<String, Value>`
-            // with no schema, so `walking_moad: run` (typo of `walking_mode`)
-            // used to deserialize successfully and the reader
-            // (`solver/encoders/pedestrian.rs`, `pedestrian_crossing.rs`)
-            // fell back to its `"walk"` default, silently producing a walking
-            // pedestrian for a scenario that asked for a runner. There is no
-            // typed schema per scenario type, so this is the "at minimum"
-            // option: reject any key that nothing in the
-            // crate reads. `cut_in_time` was in this set
-            // (grep confirms it: zero non-test readers; the actual cut-in
-            // timing is `ActorSpec::lane_changes`) and has been dropped from
-            // the two test fixtures that still had it, matching every shipped
-            // example already having moved off it (see the "replaces
-            // behavior.cut_in_time" comments in cut_in_left.yaml /
-            // cut_in_right.yaml).
-            for key in actor.behavior.keys() {
-                if key == "speed_retention" {
-                    return Err(format!("Actor {}: {REMOVED_SPEED_RETENTION}", actor.id));
-                }
-                if !ALLOWED_BEHAVIOR_KEYS.contains(&key.as_str()) {
-                    return Err(format!(
-                        "Actor {}: unknown behavior key '{key}'. Allowed keys: {}",
-                        actor.id,
-                        ALLOWED_BEHAVIOR_KEYS.join(", ")
-                    ));
-                }
             }
             if let Some(limits) = &actor.speed_limits {
                 validate_speed_limits(actor, limits)?;
@@ -3520,6 +3586,31 @@ actors:
         }
     }
 
+    /// A `behavior` key or value that `ActorBehavior` does not know is a YAML error that names
+    /// it. The removed key `speed_retention` gives an error that names its replacement
+    /// `speed_limits`. The role check of a known key is in `tests/api_error_paths_test.rs`.
+    #[test]
+    fn test_actor_behavior_rejects_an_unknown_key_or_value() {
+        let base = include_str!("../../examples/pedestrian_crossing.yaml");
+        let walk = "      walking_mode: walk ";
+        let rows = [
+            ("misspelt key", "      walking_moad: walk ", "walking_moad"),
+            ("unknown walking mode", "      walking_mode: fly ", "fly"),
+            ("removed key", "      speed_retention: 0.5 ", "speed_limits"),
+        ];
+        for (case, line, needle) in rows {
+            let yaml = base.replacen(walk, line, 1);
+            assert_ne!(yaml, base, "{case}: the row must change the YAML");
+            let err = crate::dsl::parse_yaml(&yaml).expect_err(case);
+            let msg = err.to_string();
+            assert!(
+                matches!(err, crate::error::ScenarioGenError::YamlParse(_)),
+                "{case}: expected a YAML error, got: {msg}"
+            );
+            assert!(msg.contains(needle), "{case}: {msg:?} lacks {needle:?}");
+        }
+    }
+
     /// A `path:` key that agrees with the start lane is accepted, on a forward and on
     /// a backward lane. The rejection rows are in
     /// `test_validate_rejects_each_broken_spec_with_its_own_message`.
@@ -3931,24 +4022,6 @@ actors:
                 |s| s.actors[1].path = Some("road_sideways".to_string()),
                 "Actor npc: unknown path `road_sideways` on a `straight` road. The known \
                  paths are: road_bwd, road_fwd",
-            ),
-            (
-                "unknown behavior key",
-                |s| {
-                    s.actors[1]
-                        .behavior
-                        .insert("walking_moad".to_string(), serde_json::json!("run"));
-                },
-                "unknown behavior key 'walking_moad'",
-            ),
-            (
-                "removed behavior.speed_retention",
-                |s| {
-                    s.actors[1]
-                        .behavior
-                        .insert("speed_retention".to_string(), serde_json::json!(1.0));
-                },
-                "Actor npc: behavior.speed_retention was removed; use the actor key speed_limits",
             ),
             (
                 "speed_limits on a pedestrian",

@@ -4,7 +4,7 @@
 //! The pedestrian starts at an initial lateral position and moves to cross the road.
 //! No complex sidewalk or timing constraints - just basic crossing behavior.
 
-use crate::dsl::types::ScenarioSpec;
+use crate::dsl::types::{ScenarioSpec, WalkingMode};
 use crate::error::{Result, ScenarioGenError};
 use crate::ltl::formula::{LTLFormula, Proposition};
 use crate::scenarios::ScenarioModel;
@@ -52,25 +52,11 @@ impl ScenarioModel for PedestrianCrossingModel {
             )));
         }
 
-        // Validate direction field exists and is valid
-        let direction = pedestrian
-            .behavior
-            .get("direction")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| {
-                ScenarioGenError::InvalidSpec(
-                    "Pedestrian missing 'direction' in behavior".to_string(),
-                )
-            })?;
-
-        match direction {
-            "left_to_right" | "right_to_left" => {}
-            _ => {
-                return Err(ScenarioGenError::InvalidSpec(format!(
-                    "Invalid direction '{}': must be 'left_to_right' or 'right_to_left'",
-                    direction
-                )))
-            }
+        // The crossing direction is required. Its type holds only the two valid values.
+        if pedestrian.behavior.direction.is_none() {
+            return Err(ScenarioGenError::InvalidSpec(
+                "Pedestrian missing 'direction' in behavior".to_string(),
+            ));
         }
 
         // The `direction` names the sides as the ego sees them, and the pedestrian crosses the
@@ -262,27 +248,12 @@ impl ScenarioModel for PedestrianCrossingModel {
             })?;
         let ped_id = &pedestrian.id;
 
-        // Determine crossing direction from behavior field
-        let direction = pedestrian
-            .behavior
-            .get("direction")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| {
-                ScenarioGenError::InvalidSpec(
-                    "Pedestrian missing 'direction' in behavior".to_string(),
-                )
-            })?;
-
-        // `validate` rejects a missing or unknown `direction`. This lookup keeps the same
-        // message for a caller that skips `validate`.
-        match direction {
-            "left_to_right" | "right_to_left" => {}
-            _ => {
-                return Err(ScenarioGenError::InvalidSpec(format!(
-                    "Invalid direction '{}': must be 'left_to_right' or 'right_to_left'",
-                    direction
-                )))
-            }
+        // `validate` rejects a missing `direction`. This check keeps the same message for a
+        // caller that skips `validate`.
+        if pedestrian.behavior.direction.is_none() {
+            return Err(ScenarioGenError::InvalidSpec(
+                "Pedestrian missing 'direction' in behavior".to_string(),
+            ));
         }
 
         // The pedestrian is on the road at some step. This goal is the only owner of that
@@ -423,42 +394,40 @@ impl ScenarioModel for PedestrianCrossingModel {
 
         // Check if pedestrian has "hesitate" walking mode
 
-        if let Some(walking_mode) = pedestrian.behavior.get("walking_mode") {
-            if walking_mode == "hesitate" {
-                let pedestrian_id = &pedestrian.id;
+        if pedestrian.behavior.walking_mode == Some(WalkingMode::Hesitate) {
+            let pedestrian_id = &pedestrian.id;
 
-                // For hesitate mode: Force pedestrian to slow down significantly
-                // at some point during the middle of the scenario (e.g., 40%-60% through)
-                let start_hesitate = (horizon as f64 * 0.4) as usize;
-                let end_hesitate = (horizon as f64 * 0.6) as usize;
+            // For hesitate mode: Force pedestrian to slow down significantly
+            // at some point during the middle of the scenario (e.g., 40%-60% through)
+            let start_hesitate = (horizon as f64 * 0.4) as usize;
+            let end_hesitate = (horizon as f64 * 0.6) as usize;
 
-                // At least one time step in this range should have very low speed
-                // Create a disjunction: at least one time step has speed < 0.2 m/s
-                // Linear box constraint to avoid NRA (quadratic) overhead
-                let slow_threshold = 0.2; // m/s
-                let threshold_real = real_from_f64(slow_threshold);
-                let neg_threshold_real = real_from_f64(-slow_threshold);
+            // At least one time step in this range should have very low speed
+            // Create a disjunction: at least one time step has speed < 0.2 m/s
+            // Linear box constraint to avoid NRA (quadratic) overhead
+            let slow_threshold = 0.2; // m/s
+            let threshold_real = real_from_f64(slow_threshold);
+            let neg_threshold_real = real_from_f64(-slow_threshold);
 
-                let mut slow_constraints = vec![];
-                for t in start_hesitate..end_hesitate {
-                    let s_dot_t = encoder.get_s_dot(pedestrian_id, t);
-                    let d_dot_t = encoder.get_d_dot(pedestrian_id, t);
-                    // |s_dot| < threshold AND |d_dot| < threshold
-                    let s_dot_lt = s_dot_t.lt(&threshold_real);
-                    let s_dot_gt = s_dot_t.gt(&neg_threshold_real);
-                    let d_dot_lt = d_dot_t.lt(&threshold_real);
-                    let d_dot_gt = d_dot_t.gt(&neg_threshold_real);
-                    slow_constraints.push(z3::ast::Bool::and(&[
-                        &s_dot_lt, &s_dot_gt, &d_dot_lt, &d_dot_gt,
-                    ]));
-                }
+            let mut slow_constraints = vec![];
+            for t in start_hesitate..end_hesitate {
+                let s_dot_t = encoder.get_s_dot(pedestrian_id, t);
+                let d_dot_t = encoder.get_d_dot(pedestrian_id, t);
+                // |s_dot| < threshold AND |d_dot| < threshold
+                let s_dot_lt = s_dot_t.lt(&threshold_real);
+                let s_dot_gt = s_dot_t.gt(&neg_threshold_real);
+                let d_dot_lt = d_dot_t.lt(&threshold_real);
+                let d_dot_gt = d_dot_t.gt(&neg_threshold_real);
+                slow_constraints.push(z3::ast::Bool::and(&[
+                    &s_dot_lt, &s_dot_gt, &d_dot_lt, &d_dot_gt,
+                ]));
+            }
 
-                // At least one of these must be true (OR them together)
-                if !slow_constraints.is_empty() {
-                    let slow_constraint_refs: Vec<_> = slow_constraints.iter().collect();
-                    let hesitate_constraint = z3::ast::Bool::or(&slow_constraint_refs);
-                    backend.assert(&hesitate_constraint);
-                }
+            // At least one of these must be true (OR them together)
+            if !slow_constraints.is_empty() {
+                let slow_constraint_refs: Vec<_> = slow_constraints.iter().collect();
+                let hesitate_constraint = z3::ast::Bool::or(&slow_constraint_refs);
+                backend.assert(&hesitate_constraint);
             }
         }
 
@@ -544,28 +513,8 @@ mod tests {
             ),
             (
                 "no direction",
-                &|s| {
-                    s.actors[1].behavior.remove("direction");
-                },
+                &|s| s.actors[1].behavior.direction = None,
                 "Pedestrian missing 'direction' in behavior",
-            ),
-            (
-                "direction is not a string",
-                &|s| {
-                    s.actors[1]
-                        .behavior
-                        .insert("direction".to_string(), serde_json::json!(3));
-                },
-                "Pedestrian missing 'direction' in behavior",
-            ),
-            (
-                "unknown direction",
-                &|s| {
-                    s.actors[1]
-                        .behavior
-                        .insert("direction".to_string(), serde_json::json!("diagonal"));
-                },
-                "Invalid direction 'diagonal'",
             ),
             (
                 // The ego starts in the backward lane 0, thus it drives on `road_bwd`.
@@ -591,37 +540,17 @@ mod tests {
         }
     }
 
-    /// `generate_ltl` repeats the `direction` lookup, so it has its own two
-    /// rejections.
+    /// `generate_ltl` repeats the `direction` check, so it has its own rejection.
     #[test]
-    fn test_pedestrian_generate_ltl_direction_rejections() {
-        let rows = [
-            (None, "Pedestrian missing 'direction' in behavior"),
-            (Some("diagonal"), "Invalid direction 'diagonal'"),
-        ];
-        for (direction, needle) in rows {
-            let mut spec = create_test_spec();
-            match direction {
-                Some(d) => {
-                    spec.actors[1]
-                        .behavior
-                        .insert("direction".to_string(), serde_json::json!(d));
-                }
-                None => {
-                    spec.actors[1].behavior.remove("direction");
-                }
-            }
-            match PedestrianCrossingModel.generate_ltl(&spec) {
-                Err(ScenarioGenError::InvalidSpec(msg)) => {
-                    assert!(
-                        msg.contains(needle),
-                        "{direction:?}: message {msg:?} lacks {needle:?}"
-                    )
-                }
-                other => panic!(
-                    "{direction:?}: expected InvalidSpec containing {needle:?}, got {other:?}"
-                ),
-            }
+    fn test_pedestrian_generate_ltl_rejects_a_missing_direction() {
+        let mut spec = create_test_spec();
+        spec.actors[1].behavior.direction = None;
+        match PedestrianCrossingModel.generate_ltl(&spec) {
+            Err(ScenarioGenError::InvalidSpec(msg)) => assert!(
+                msg.contains("Pedestrian missing 'direction' in behavior"),
+                "{msg:?}"
+            ),
+            other => panic!("expected InvalidSpec, got {other:?}"),
         }
     }
 

@@ -37,7 +37,8 @@
 //! only the bounds that have no mode.
 
 use scenario_weaver::dsl::types::{
-    ActorRole, ActorSpec, ConstraintMode, RoadSpec, ScenarioSpec, ScenarioType, TJunctionSpec,
+    ActorRole, ActorSpec, ConstraintMode, CrossingDirection, RoadSpec, ScenarioSpec, ScenarioType,
+    TJunctionSpec, WalkingMode,
 };
 use scenario_weaver::scenario::model::{
     ActorTrajectory, FrenetState, Scenario, State, ViolationKind,
@@ -338,15 +339,10 @@ fn check_path_frame(scenario: &Scenario, out: &mut Vec<Violation>) {
 /// A pedestrian's speed ceiling, read from the same `walking_mode` behaviour key
 /// the encoder reads (`src/solver/encoders/pedestrian.rs`).
 fn pedestrian_max_speed(actor: &ActorSpec, spec: &ScenarioSpec) -> f64 {
-    actor
-        .behavior
-        .get("walking_mode")
-        .map_or(spec.rules.pedestrian_walk_speed, |mode| {
-            match mode.as_str() {
-                Some("run") => spec.rules.pedestrian_run_speed,
-                _ => spec.rules.pedestrian_walk_speed,
-            }
-        })
+    match actor.behavior.walking_mode {
+        Some(WalkingMode::Run) => spec.rules.pedestrian_run_speed,
+        _ => spec.rules.pedestrian_walk_speed,
+    }
 }
 
 /// Every bound here is read from the spec (or from the pedestrian constants the
@@ -543,8 +539,7 @@ fn check_start_ranges(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vi
         if actor.role == ActorRole::Pedestrian {
             let vmax = pedestrian_max_speed(actor, spec);
             let (lo, hi) = (lo.min(vmax), hi.min(vmax));
-            let toward_larger_d =
-                actor.behavior.get("direction").and_then(|v| v.as_str()) != Some("left_to_right");
+            let toward_larger_d = actor.behavior.direction != Some(CrossingDirection::LeftToRight);
             let range = if toward_larger_d {
                 (lo, hi)
             } else {
@@ -2041,13 +2036,13 @@ fn check_pedestrian_crossing_liveness(
         if actor.role != ActorRole::Pedestrian {
             continue;
         }
-        let Some(direction) = actor.behavior.get("direction").and_then(|v| v.as_str()) else {
+        let Some(direction) = actor.behavior.direction else {
             continue;
         };
         // The far side, as the ego on `road_fwd` sees it.
         let far_side_is_ego_right = match direction {
-            "left_to_right" => true,
-            "right_to_left" => false,
+            CrossingDirection::LeftToRight => true,
+            CrossingDirection::RightToLeft => false,
             _ => continue,
         };
 

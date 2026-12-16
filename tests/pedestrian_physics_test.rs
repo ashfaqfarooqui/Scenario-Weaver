@@ -21,7 +21,8 @@
 mod common;
 
 use scenario_weaver::dsl::types::{
-    ActorRole, BicycleConfig, CoordinateSystem, PEDESTRIAN_RUN_MAX_SPEED, PEDESTRIAN_WALK_MAX_SPEED,
+    ActorRole, BicycleConfig, CoordinateSystem, WalkingMode, PEDESTRIAN_RUN_MAX_SPEED,
+    PEDESTRIAN_WALK_MAX_SPEED,
 };
 use scenario_weaver::scenario::model::Scenario;
 
@@ -474,9 +475,7 @@ fn test_hesitate_walking_mode_pauses_inside_the_window() {
         .iter_mut()
         .find(|a| a.role == ActorRole::Pedestrian)
         .expect("pedestrian in spec");
-    ped_spec
-        .behavior
-        .insert("walking_mode".to_string(), serde_json::json!("hesitate"));
+    ped_spec.behavior.walking_mode = Some(WalkingMode::Hesitate);
     let road_width = spec.get_lane_width() * spec.get_num_lanes() as f64;
     let scenario = common::generate_spec_or_fail(spec);
     let ped = scenario.get_actor("pedestrian").expect("pedestrian actor");

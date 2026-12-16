@@ -348,12 +348,11 @@ the actor gives the direction of travel; remove `direction`, or set `path:`".
 
 ### Behavior keys
 
-The `behavior` map is untyped, so it is validated against a small allowlist
-rather than a per-scenario-type schema. Only two keys are accepted; any other
-key is a parse error, which turns a typo such as `walking_moad` into an
-immediate failure rather than a silently-defaulted behavior. Each accepted key
-is range-checked too, so a well-spelled key holding a nonsense value is also an
-error rather than a silent default.
+The `behavior` map of an actor has two keys. Each key is optional. In Rust, the map is the
+type `ActorBehavior`, with the enums `WalkingMode` and `CrossingDirection`.
+A key that is not in the table below is a parse error that names the key. Thus a typo such as
+`walking_moad` stops the parse, and the solver does not use a default.
+A value that is not in the table is also a parse error.
 
 | Key | Values | Meaning |
 |---|---|---|
@@ -361,11 +360,10 @@ error rather than a silent default.
 | `direction` | `left_to_right`, `right_to_left` | Pedestrian crossing direction. `left_to_right` moves the pedestrian from the left of the ego (`d > 0`) to the right of the ego (`d < 0`) in the frame of the path of the ego. `right_to_left` moves it the other way. The ego must be on `road_fwd`. |
 
 Both keys apply to a pedestrian only. A vehicle that sets `walking_mode` or `direction` is an error.
-A `walking_mode` other than `walk`, `run` or `hesitate` is an error.
 A pedestrian that sets `lane_changes` or `bicycle_params` is also an error. For vehicles, the
 behavioral pattern comes from `scenario_type` and `lane_changes`, not from the `behavior` map of the actor.
 The top-level `behavior` key is a different key: see [Roles of the scenario type `pass`](#roles-of-the-scenario-type-pass).
-The key `behavior.speed_retention` no longer exists. If a spec sets it, validation
+The key `behavior.speed_retention` no longer exists. If a spec sets it, the parse
 fails with a message that names the replacement: the actor key `speed_limits`.
 
 #### `speed_limits`

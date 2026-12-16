@@ -6,11 +6,10 @@
 //! or `ActorSpec` is added here and nowhere else.
 
 use crate::dsl::types::{
-    ActorRole, ActorSpec, ConstraintModes, CoordinateSystem, LaneChangeConfig, LaneChangeDirection,
-    OptimizationTarget, RoadSpec, RulesSpec, ScenarioBehavior, ScenarioSpec, ScenarioType,
-    StraightRoadSpec, ValueOrRange,
+    ActorBehavior, ActorRole, ActorSpec, ConstraintModes, CoordinateSystem, CrossingDirection,
+    LaneChangeConfig, LaneChangeDirection, OptimizationTarget, RoadSpec, RulesSpec,
+    ScenarioBehavior, ScenarioSpec, ScenarioType, StraightRoadSpec, ValueOrRange,
 };
-use std::collections::HashMap;
 
 /// An actor with acceleration `[-8, 3]`, direction `+1`, and no behavior,
 /// lane change or bicycle parameters.
@@ -31,7 +30,7 @@ pub(crate) fn actor(
         acceleration: ValueOrRange::Range([-8.0, 3.0]),
         speed_limits: None,
         path: None,
-        behavior: HashMap::new(),
+        behavior: ActorBehavior::default(),
         lane_changes: vec![],
         bicycle_params: None,
         dimensions: None,
@@ -223,7 +222,10 @@ pub(crate) fn pedestrian_crossing_spec() -> ScenarioSpec {
     };
     let pedestrian = ActorSpec {
         acceleration: ValueOrRange::Range([-1.0, 1.0]),
-        behavior: HashMap::from([("direction".to_string(), serde_json::json!("right_to_left"))]),
+        behavior: ActorBehavior {
+            direction: Some(CrossingDirection::RightToLeft),
+            ..ActorBehavior::default()
+        },
         ..actor(
             "pedestrian",
             ActorRole::Pedestrian,
@@ -247,7 +249,7 @@ pub(crate) fn pedestrian_boundary_spec(ped_position: f64) -> ScenarioSpec {
     spec.time_step = 1.0;
     spec.duration = 1.0;
     spec.road = Some(road(vec![1]));
-    spec.actors[1].behavior = HashMap::new();
+    spec.actors[1].behavior = ActorBehavior::default();
     spec.actors[1].position = ValueOrRange::Value(ped_position);
     spec.actors[1].initial_speed = ValueOrRange::Value(1.0);
     spec

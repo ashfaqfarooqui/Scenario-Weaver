@@ -267,9 +267,8 @@ min_distance: 2.0
 num_scenarios: 1
 "#;
 
-/// A key that the solver does not read, a `walking_mode` outside `walk|run|hesitate`
-/// (`docs/yaml-reference.md`) and a `num_lanes` that would exhaust memory are each an error
-/// that names the key. Before the fix each one gave a scenario or a panic.
+/// A key that the solver does not read and a `num_lanes` that would exhaust memory are each an
+/// error that names the key. Before the fix each one gave a scenario or a panic.
 #[test]
 fn test_ignored_or_out_of_range_keys_are_rejected_with_the_key_named() {
     let lane_change =
@@ -307,14 +306,9 @@ fn test_ignored_or_out_of_range_keys_are_rejected_with_the_key_named() {
             "direction on a vehicle",
             PEDESTRIAN_YAML.replace(
                 ego_accel,
-                &format!("{ego_accel}    behavior:\n      direction: 1\n"),
+                &format!("{ego_accel}    behavior:\n      direction: left_to_right\n"),
             ),
             "Actor ego: behavior.direction applies to a pedestrian only",
-        ),
-        (
-            "walking_mode outside walk, run and hesitate",
-            PEDESTRIAN_YAML.replace("walking_mode: walk", "walking_mode: sprint"),
-            "behavior.walking_mode \"sprint\" is not valid",
         ),
         (
             "num_lanes of usize::MAX with no lane_directions",

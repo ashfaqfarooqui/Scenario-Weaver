@@ -52,6 +52,10 @@ The changes below are changes since 0.1.0.
   option. The feature `test-support` is for the tests of this crate and is not API. The flag
   `--pin-check` and the items `pin_check`, `same_lane_f64`, `SIDEWALK_WIDTH` and
   `path_state_to_world` exist only with `test-support`.
+- **`ActorSpec::behavior` is a typed `ActorBehavior`.** Before, it was a map of
+  `serde_json` values. The new public types are `ActorBehavior`, `WalkingMode` and
+  `CrossingDirection`. The YAML does not change. The constant `ALLOWED_BEHAVIOR_KEYS` no longer
+  exists. An unknown key or value in `behavior` is now a parse error.
 - **`lane_index_to_xodr_id` is not public.**
 - **`export_scenario_to_xodr` takes the spec.** Its signature is
   `export_scenario_to_xodr(scenario, spec)`. The speed limit of the road is

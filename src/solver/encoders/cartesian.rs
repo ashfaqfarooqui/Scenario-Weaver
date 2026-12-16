@@ -937,7 +937,7 @@ impl<B: Z3Backend> CoordinateEncoder<B> for CartesianEncoder<B> {
 mod tests {
     use super::*;
     use crate::dsl::types::{
-        ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, ValueOrRange,
+        ActorBehavior, ActorRole, ActorSpec, LaneChangeConfig, LaneChangeDirection, ValueOrRange,
     };
     use crate::solver::backend::SolverBackend;
     use crate::solver::coordinate_encoder::CoordinateEncoder;
@@ -1082,7 +1082,7 @@ mod tests {
                 acceleration: ValueOrRange::Range([-2.0, 2.0]),
                 speed_limits: None,
                 path: None,
-                behavior: HashMap::new(),
+                behavior: ActorBehavior::default(),
                 lane_changes: vec![],
                 bicycle_params: None,
                 dimensions: None,
@@ -1134,7 +1134,7 @@ mod tests {
                 acceleration: ValueOrRange::Range([-2.0, 2.0]),
                 speed_limits: None,
                 path: None,
-                behavior: HashMap::new(),
+                behavior: ActorBehavior::default(),
                 lane_changes: vec![LaneChangeConfig {
                     direction: LaneChangeDirection::Left,
                     start_time: 1.0,
@@ -1203,7 +1203,7 @@ mod tests {
                 acceleration: ValueOrRange::Range([0.0, 0.0]),
                 speed_limits: None,
                 path: None,
-                behavior: HashMap::new(),
+                behavior: ActorBehavior::default(),
                 lane_changes: vec![],
                 bicycle_params: None,
                 dimensions: None,
@@ -1285,7 +1285,7 @@ mod tests {
             acceleration: ValueOrRange::Range([-1.0, 1.0]),
             speed_limits: None,
             path: None,
-            behavior: HashMap::new(),
+            behavior: ActorBehavior::default(),
             lane_changes: vec![],
             bicycle_params: None,
             dimensions: None,
