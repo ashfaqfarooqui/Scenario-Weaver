@@ -15,6 +15,42 @@ use common::{check_scenario_invariants, Invariant};
 use scenario_weaver::dsl::types::{ActorRole, ScenarioSpec, ValueOrRange};
 use scenario_weaver::scenario::model::Scenario;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::mpsc;
+use std::time::Duration;
+
+/// Time that one example may take to solve once. Measured on 2026-12-16 in a debug build,
+/// in the parallel run of this test binary (9 tests): the slowest healthy example is
+/// `cut_in_left_optimize_min_ttc.yaml` at 4.7 s. 30 s is about 6 times that. A solver that
+/// no longer ends (the speed-limit mutation takes 153 s on
+/// `crossing_left_turn_after_straight_min_pet.yaml`) is then reported by name before the
+/// 120 s kill time of `.config/nextest.toml` hides the message.
+const EXAMPLE_BUDGET: Duration = Duration::from_secs(30);
+
+/// Time that one `-n 5` batch may take. Measured in the same run: the slowest healthy
+/// example is `cut_in_left_optimize_min_ttc.yaml` at 43.6 s. 120 s is about 2.7 times that,
+/// and half of the 240 s kill time of the shard tests.
+const BATCH_BUDGET: Duration = Duration::from_secs(120);
+
+/// Run `work` in a thread and wait at most `budget` for its result. `None` means that the
+/// budget ran out. The thread cannot be stopped; it ends with the test process.
+fn solve_within<T: Send + 'static>(
+    budget: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        // The receiver is gone after a timeout, so a late send is allowed to fail.
+        let _ = tx.send(work());
+    });
+    match rx.recv_timeout(budget) {
+        Ok(value) => Some(value),
+        Err(mpsc::RecvTimeoutError::Timeout) => None,
+        // The thread panicked and dropped the sender: show its panic, not a timeout.
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            panic!("the solver thread panicked, see its message above")
+        }
+    }
+}
 
 /// The expectation table must describe exactly the files on disk — no extras,
 /// no omissions.
@@ -62,7 +98,22 @@ fn test_every_example_meets_its_expectation_and_every_invariant() {
 
     for &(name, expect) in common::EXAMPLE_EXPECTATIONS {
         let spec = common::parse_example(name);
-        let scenario = match common::check_expectation(name, spec.clone(), expect) {
+        let checked = {
+            let spec = spec.clone();
+            solve_within(EXAMPLE_BUDGET, move || {
+                common::check_expectation(name, spec, expect)
+            })
+        };
+        let Some(checked) = checked else {
+            // A solver that no longer ends would hit the nextest kill time and hide this
+            // message. Stop at the first miss and report what was found so far.
+            expectation_failures.push(format!(
+                "{name}: no result within {EXAMPLE_BUDGET:?}; the solve was stopped, \
+                 the remaining examples were not run"
+            ));
+            break;
+        };
+        let scenario = match checked {
             Ok(Some(scenario)) => scenario,
             Ok(None) => continue,
             Err(msg) => {
@@ -490,18 +541,27 @@ fn assert_full_batch_over_shard(shard: usize, shards: usize) {
         .map(|(_, e)| e)
     {
         let started = std::time::Instant::now();
-        let scenarios = scenario_weaver::generate_multiple_scenarios_from_spec(
-            spec.clone(),
-            5,
-            &scenario_weaver::GenerateOptions::default(),
-            None::<
-                fn(
-                    usize,
-                    &scenario_weaver::scenario::model::Scenario,
-                ) -> scenario_weaver::error::Result<()>,
-            >,
-        );
+        let scenarios = solve_within(BATCH_BUDGET, move || {
+            scenario_weaver::generate_multiple_scenarios_from_spec(
+                spec,
+                5,
+                &scenario_weaver::GenerateOptions::default(),
+                None::<
+                    fn(
+                        usize,
+                        &scenario_weaver::scenario::model::Scenario,
+                    ) -> scenario_weaver::error::Result<()>,
+                >,
+            )
+        });
         println!("{name}: -n 5 in {:?}", started.elapsed());
+        let Some(scenarios) = scenarios else {
+            shortfalls.push(format!(
+                "{name}: no result within {BATCH_BUDGET:?}; the solve was stopped, \
+                 the remaining examples of this shard were not run"
+            ));
+            break;
+        };
 
         match scenarios {
             Ok(s) if s.len() == 5 => {}
