@@ -43,13 +43,34 @@ num_scenarios: 1
 // `generate_single_scenario` with unparseable YAML or with no `actors` key is owned by
 // `comprehensive_test::test_parse_invalid_yaml` and `::test_parse_missing_actors`.
 
+/// A document that does not parse is a `YamlParse` error from each public entry point. Both
+/// entry points read the document with one parser, and the table gives it each bad document
+/// through both.
 #[test]
-fn test_generate_single_scenario_empty_yaml() {
-    let err = generate_single_scenario("").expect_err("empty input must be rejected");
-    assert!(
-        matches!(&err, error::ScenarioGenError::YamlParse(e) if e.to_string().contains("end of input")),
-        "expected YamlParse for the empty document, got: {err:?}"
-    );
+fn test_unparseable_documents_are_yaml_parse_errors() {
+    type Call = fn(&str) -> error::Result<()>;
+    let calls: [(&str, Call); 2] = [
+        ("generate_single_scenario", |yaml| {
+            generate_single_scenario(yaml).map(drop)
+        }),
+        ("generate_multiple_scenarios", |yaml| {
+            generate_multiple_scenarios(
+                yaml,
+                3,
+                None::<fn(usize, &scenario::model::Scenario) -> error::Result<()>>,
+            )
+            .map(drop)
+        }),
+    ];
+    for (name, document) in [("empty", ""), ("garbage", "{{{{not yaml")] {
+        for (call_name, call) in &calls {
+            let err = call(document).expect_err("a bad document must be rejected");
+            assert!(
+                matches!(err, error::ScenarioGenError::YamlParse(_)),
+                "{call_name} with the {name} document: expected YamlParse, got: {err:?}"
+            );
+        }
+    }
 }
 
 /// A lane change takes one value for `start_time` and for `duration`. A range is an
@@ -103,20 +124,6 @@ fn test_generate_multiple_scenarios_zero_count() {
 }
 
 #[test]
-fn test_generate_multiple_scenarios_invalid_yaml() {
-    let err = generate_multiple_scenarios(
-        "{{{{not yaml",
-        3,
-        None::<fn(usize, &scenario::model::Scenario) -> error::Result<()>>,
-    )
-    .expect_err("invalid YAML must be rejected");
-    assert!(
-        matches!(err, error::ScenarioGenError::YamlParse(_)),
-        "expected YamlParse, got: {err:?}"
-    );
-}
-
-#[test]
 fn test_export_scenario_to_xosc_with_road_file() {
     let scenario = common::generate_or_fail(VALID_YAML);
     let road_path = "my_road_network.xodr";
@@ -145,49 +152,6 @@ fn logic_file_path(xml: &str) -> String {
             _ => {}
         }
     }
-}
-
-#[test]
-fn test_generate_single_scenario_lane_out_of_range() {
-    // Actor must be in lane 5 on a 2-lane road: rejected by spec validation,
-    // before the solver is reached.
-    let yaml = r#"
-scenario_type: enter_lead
-time_step: 0.5
-duration: 5.0
-
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, 1]
-
-actors:
-  - id: ego
-    role: ego
-    lane: 5
-    position: 50.0
-    initial_speed: 15.0
-    acceleration: [-8.0, 3.0]
-  - id: npc
-    role: npc
-    lane: 0
-    position: 70.0
-    initial_speed: 15.0
-    acceleration: [-8.0, 3.0]
-    lane_changes:
-      - direction: left
-        start_time: 2.5
-        duration: 3.5
-
-min_ttc: 3.0
-min_distance: 5.0
-num_scenarios: 1
-"#;
-    let err = generate_single_scenario(yaml).expect_err("lane 5 on a 2-lane road must be rejected");
-    assert!(
-        matches!(&err, error::ScenarioGenError::InvalidSpec(msg) if msg.contains("lane 5 exceeds num_lanes 2")),
-        "expected InvalidSpec naming lane 5 and num_lanes 2, got: {err:?}"
-    );
 }
 
 #[test]

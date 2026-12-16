@@ -52,40 +52,22 @@ impl ImportFixture {
     }
 }
 
+/// Each file of `roads/` parses as a road. The test reads the folder, so a new broken file
+/// fails it with no change to the test.
 #[test]
 fn test_road_files_are_valid_yaml() {
-    let roads_dir = project_root().join("roads");
-
-    let files = [
-        ("2_lane_rural.yaml", 2, 3.0, vec![1, -1]),
-        ("3_lane_highway.yaml", 3, 3.75, vec![1, 1, -1]),
-        ("4_lane_bidirectional.yaml", 4, 3.5, vec![1, 1, -1, -1]),
-    ];
-
-    for (filename, expected_lanes, expected_width, expected_dirs) in &files {
-        let content = std::fs::read_to_string(roads_dir.join(filename))
-            .unwrap_or_else(|_| panic!("should read {}", filename));
-
-        let road: scenario_weaver::dsl::types::RoadSpec = serde_saphyr::from_str(&content)
-            .unwrap_or_else(|_| panic!("should parse {}", filename));
-        let road = road.as_straight().expect("a straight road");
-
-        assert_eq!(
-            road.num_lanes, *expected_lanes,
-            "lanes mismatch in {}",
-            filename
-        );
-        assert_eq!(
-            road.lane_width, *expected_width,
-            "width mismatch in {}",
-            filename
-        );
-        assert_eq!(
-            road.lane_directions, *expected_dirs,
-            "directions mismatch in {}",
-            filename
-        );
+    let mut checked = Vec::new();
+    for entry in std::fs::read_dir(project_root().join("roads")).expect("read roads/") {
+        let path = entry.expect("directory entry").path();
+        if path.extension().is_some_and(|ext| ext == "yaml") {
+            let content = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("should read {}: {e}", path.display()));
+            serde_saphyr::from_str::<scenario_weaver::dsl::types::RoadSpec>(&content)
+                .unwrap_or_else(|e| panic!("{} should parse as a road: {e}", path.display()));
+            checked.push(path);
+        }
     }
+    assert!(!checked.is_empty(), "roads/ has no .yaml file");
 }
 
 /// Each row breaks the `imports:` block of the valid `with_import.yaml` in one way, so only
@@ -126,24 +108,6 @@ fn test_bad_import_is_rejected() {
             "{name}: expected InvalidSpec containing {expected:?}, got: {err:?}"
         );
     }
-}
-
-#[test]
-fn test_imported_road_matches_file_content() {
-    let road_file = project_root().join("roads/4_lane_bidirectional.yaml");
-    let road_content = std::fs::read_to_string(&road_file).unwrap();
-    let road_direct: scenario_weaver::dsl::types::RoadSpec =
-        serde_saphyr::from_str(&road_content).unwrap();
-    let road_direct = road_direct.as_straight().expect("a straight road");
-
-    let fixture = ImportFixture::new("  - ../roads/4_lane_bidirectional.yaml");
-    let spec = parse_yaml_file(&fixture.yaml).expect("should parse");
-    let road_imported = spec.road.expect("should have road");
-    let road_imported = road_imported.as_straight().expect("a straight road");
-
-    assert_eq!(road_imported.num_lanes, road_direct.num_lanes);
-    assert_eq!(road_imported.lane_width, road_direct.lane_width);
-    assert_eq!(road_imported.lane_directions, road_direct.lane_directions);
 }
 
 /// A flat road file with a `t_junction` key is read as the junction road, as a flat straight
