@@ -254,7 +254,7 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
     // the base is clean and any breach below comes from the perturbation.
     let (base, base_spec) = common::generate_example_with_spec("cut_in_left.yaml");
 
-    let rows: [(&str, &[Invariant], Perturbation); 11] = [
+    let rows: [(&str, &[Invariant], Perturbation); 12] = [
         (
             // The last state's `d_dot` is the target of the last velocity
             // step; no other checker reads a vehicle's `vy` or `d_dot`.
@@ -392,6 +392,28 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
                 });
                 let npc = spec.actors.iter_mut().find(|a| a.id == "npc").unwrap();
                 npc.speed_limits = Some(ValueOrRange::Range([lo + 0.5, hi + 0.5]));
+            },
+        ),
+        (
+            // The range is 0.5 m/s² above the lowest `s_ddot` of the NPC, so the step
+            // with that value is outside it. The range of the ego stays as it is, thus
+            // the widest range of the scene, which the global `validation` values are
+            // read against, does not change. Only the per-actor acceleration check
+            // reads the `acceleration` of an NPC.
+            "spec: npc acceleration = [min s_ddot + 0.5, max s_ddot + 0.5]",
+            &[Invariant::Envelope],
+            |s, spec| {
+                let s_ddot = s
+                    .get_actor("npc")
+                    .unwrap()
+                    .states
+                    .iter()
+                    .map(|st| st.frenet.as_ref().unwrap().s_ddot);
+                let (lo, hi) = s_ddot.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), a| {
+                    (lo.min(a), hi.max(a))
+                });
+                let npc = spec.actors.iter_mut().find(|a| a.id == "npc").unwrap();
+                npc.acceleration = ValueOrRange::Range([lo + 0.5, hi + 0.5]);
             },
         ),
         (

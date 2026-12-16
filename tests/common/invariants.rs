@@ -426,6 +426,7 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
     check_start_ranges(scenario, spec, out);
     check_start_order(scenario, spec, out);
     check_speed_limits(scenario, spec, out);
+    check_actor_acceleration(scenario, spec, out);
 }
 
 /// Push an [`Invariant::Envelope`] breach if `got` is not in `[lo, hi]` at [`TOL`].
@@ -616,6 +617,54 @@ fn check_speed_limits(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vi
             };
             let at = format!("{} at t={:.2}s", traj.id, st.time);
             envelope_range(out, &at, "speed (from speed_limits)", speed, range);
+        }
+    }
+}
+
+/// The acceleration of each actor is inside the `acceleration` range of the actor at
+/// every step, `t = 0` to the horizon.
+///
+/// The range comes from the spec. The state values that it bounds come from the
+/// encoder:
+///
+/// | Actor | Encoder line | Value checked here |
+/// |---|---|---|
+/// | vehicle, `cartesian` | `encode_kinematics` (`src/solver/encoders/cartesian.rs:488-489`, `:538-539`), for each `t` in `0..=horizon`; `encode_actor_initial_state` (`:266-277`) adds the same bound at `t = 0` | `s_ddot` |
+/// | vehicle, `bicycle` | `encode_acceleration_constraints` (`src/solver/encoders/bicycle.rs:1246-1258`), for each `t` in `0..=horizon`; `encode_actor_initial_state` (`:317-329`) adds the same bound at `t = 0` | `s_ddot` |
+/// | vehicle, T-junction | the same two encoders (`src/solver/encoder.rs:139-146`), on the path of the actor | `s_ddot` |
+/// | pedestrian, both encoders | `encode_pedestrian_bounds_step` (`src/solver/encoders/pedestrian.rs:237-245`, called at `cartesian.rs:516` and `bicycle.rs:963`) on both axes, with the range clamped to `±rules.pedestrian_acceleration` (`pedestrian_accel_range`, `pedestrian.rs:43-48`) | `s_ddot` and `d_ddot` |
+///
+/// For a vehicle, `s_ddot` is the acceleration along the path, in the direction of
+/// travel: braking is negative on each lane. The lateral `d_ddot` of a vehicle has
+/// the bound `max_lateral_acceleration`, not `acceleration`; [`check_envelope`]
+/// checks it. A state with no path frame is reported by [`check_path_frame`], and
+/// this check skips it.
+///
+/// No kind of actor is skipped. The global `max_acceleration` and
+/// `max_deceleration` of `validation` are the widest values of the scene. They do
+/// not show an actor that breaks a range narrower than the widest range.
+fn check_actor_acceleration(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
+    for traj in &scenario.actors {
+        let Some(actor) = spec_actor(spec, traj) else {
+            continue;
+        };
+        let (lo, hi) = (actor.acceleration.min(), actor.acceleration.max());
+        let is_ped = actor.role == ActorRole::Pedestrian;
+        let range = if is_ped {
+            let ped = spec.rules.pedestrian_acceleration;
+            (lo.max(-ped), hi.min(ped))
+        } else {
+            (lo, hi)
+        };
+        for st in &traj.states {
+            let Some(f) = &st.frenet else {
+                continue;
+            };
+            let at = format!("{} at t={:.2}s", traj.id, st.time);
+            envelope_range(out, &at, "s_ddot (from acceleration)", f.s_ddot, range);
+            if is_ped {
+                envelope_range(out, &at, "d_ddot (from acceleration)", f.d_ddot, range);
+            }
         }
     }
 }
