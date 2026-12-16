@@ -342,15 +342,14 @@ fn junction_svg_metrics_line_shows_pet_not_ttc() {
 /// has no zone element and no legend row.
 #[test]
 fn junction_svg_draws_the_conflict_zone_of_each_crossing_path() {
-    let yaml = std::fs::read_to_string("examples/crossing_left_turn_after_straight.yaml")
-        .expect("the example");
-    let svg = export_scenario_to_svg(&scenario_weaver::generate_single_scenario(&yaml).unwrap())
-        .expect("junction SVG");
+    let svg = export_scenario_to_svg(&common::generate_example(
+        "crossing_left_turn_after_straight.yaml",
+    ))
+    .expect("junction SVG");
     assert_eq!(svg.matches("id=\"conflict_zone_").count(), 2);
     assert!(svg.contains("Conflict zone"));
 
-    let yaml = std::fs::read_to_string("examples/cut_in_left.yaml").expect("the example");
-    let svg = export_scenario_to_svg(&scenario_weaver::generate_single_scenario(&yaml).unwrap())
+    let svg = export_scenario_to_svg(&common::generate_example("cut_in_left.yaml"))
         .expect("straight SVG");
     assert!(!svg.contains("conflict_zone"));
     assert!(!svg.contains("Conflict zone"));
@@ -462,8 +461,7 @@ fn roads_of_trajectories(xosc: &str) -> Vec<(String, Vec<String>)> {
 /// straight `lane_position` writes road `0` for every vertex and fails this test.
 #[test]
 fn junction_xosc_names_the_roads_of_each_path_in_order() {
-    let scenario =
-        scenario_weaver::generate_single_scenario(CROSSING_CONFLICT_YAML).expect("the spec solves");
+    let scenario = common::generate_or_fail(CROSSING_CONFLICT_YAML);
     let xosc = export_scenario_to_xosc(&scenario).expect("junction XOSC");
     common::artifacts::assert_valid_xosc(&xosc, &scenario, "crossing_conflict");
     assert_eq!(
@@ -485,8 +483,7 @@ fn svg_legend_does_not_cover_a_trajectory_point() {
         "crossing_left_turn_after_straight_pet_violate",
         "cut_in_left",
     ] {
-        let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
-        let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
+        let scenario = common::generate_example(&format!("{name}.yaml"));
         let svg = export_scenario_to_svg(&scenario).expect("SVG");
 
         let legend = svg.split("id=\"legend\"").nth(1).expect("the legend group");
@@ -545,8 +542,7 @@ fn svg_legend_does_not_cover_a_trajectory_point() {
 /// rectangle of the NPC. The intermediate rectangles are in the group `trail_<actor id>`.
 #[test]
 fn svg_draws_the_npc_between_the_first_and_the_last_step() {
-    let yaml = std::fs::read_to_string("examples/cut_in_left.yaml").expect("the example");
-    let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
+    let scenario = common::generate_example("cut_in_left.yaml");
     let svg = export_scenario_to_svg(&scenario).expect("SVG");
 
     let trail = svg
@@ -574,8 +570,7 @@ fn svg_end_labels_do_not_overlap() {
         "cut_in_left",
         "crossing_left_turn_after_straight_pet_violate",
     ] {
-        let yaml = std::fs::read_to_string(format!("examples/{name}.yaml")).expect("the example");
-        let scenario = scenario_weaver::generate_single_scenario(&yaml).expect("the example");
+        let scenario = common::generate_example(&format!("{name}.yaml"));
         let svg = export_scenario_to_svg(&scenario).expect("SVG");
 
         let mut boxes: Vec<(String, f64, f64, f64, f64)> = Vec::new();
