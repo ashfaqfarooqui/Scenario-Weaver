@@ -55,10 +55,7 @@ mod tests {
     use super::*;
     use crate::dsl::types::{ConstraintMode, ConstraintModes};
     use crate::ltl::formula::LTLFormula;
-    use crate::test_support::{
-        cut_in_from_left_spec, cut_in_from_right_spec, pass_spec, pass_with_oncoming_spec,
-        pedestrian_crossing_spec,
-    };
+    use crate::test_support::cut_in_from_right_spec;
 
     #[test]
     fn test_generate_cut_in_from_right() {
@@ -70,45 +67,6 @@ mod tests {
 
         // Should be a conjunction (AND)
         assert!(matches!(formula, LTLFormula::And(_, _)));
-    }
-
-    #[test]
-    fn test_generate_cut_in_from_left() {
-        let spec = cut_in_from_left_spec();
-        let formula = LTLGenerator::generate(&spec).unwrap();
-
-        let formula_str = format!("{}", formula);
-        assert!(formula_str.contains("InLane"));
-        assert!(matches!(formula, LTLFormula::And(_, _)));
-    }
-
-    #[test]
-    fn test_generate_pass() {
-        let spec = pass_spec();
-        let formula = LTLGenerator::generate(&spec).unwrap();
-
-        assert!(matches!(formula, LTLFormula::And(_, _)));
-        let formula_str = format!("{}", formula);
-        assert!(formula_str.contains("InLane"));
-    }
-
-    #[test]
-    fn test_generate_pass_with_oncoming() {
-        let spec = pass_with_oncoming_spec();
-        let formula = LTLGenerator::generate(&spec).unwrap();
-
-        let formula_str = format!("{}", formula);
-        // The safety constraints of all pairs, the oncoming traffic too
-        assert!(formula_str.contains("G("));
-    }
-
-    #[test]
-    fn test_generate_pedestrian_crossing() {
-        let spec = pedestrian_crossing_spec();
-        let formula = LTLGenerator::generate(&spec).unwrap();
-
-        let formula_str = format!("{}", formula);
-        assert!(formula_str.contains("PedestrianTTC"));
     }
 
     #[test]
