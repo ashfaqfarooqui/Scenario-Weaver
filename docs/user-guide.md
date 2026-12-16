@@ -126,9 +126,10 @@ Options:
   -v, --verbose            Enable debug-level logging
       --adversarial        Override all constraint modes to violate
       --optimize <TARGET>  Find an optimal scenario instead of any satisfying one:
-                            min-ttc, min-distance, max-severity, max-ttc
+                            min-ttc, min-distance, max-severity, max-ttc, min-pet
       --seed <SEED>        Seed for multi-scenario diversity (`-n` > 1). Defaults to a
                             fixed constant.
+      --timeout <SECONDS>  Time limit of each Z3 check. Default: no limit.
   -h, --help                Print help
   -V, --version              Print version
 ```
@@ -160,6 +161,13 @@ configuration file or environment variable behind any of these flags.
   environment variable `SOURCE_DATE_EPOCH`
   ([specification](https://reproducible-builds.org/specs/source-date-epoch/)). A different seed
   gives a different, equally valid batch. If you omit the seed, the default is a fixed constant.
+  A seed with a run that gives one scenario is an error.
+- `--timeout <SECONDS>` sets the time limit of each Z3 check, for example `60` or `0.5`. A check
+  that reaches the limit gives the error "Z3 solver returned UNKNOWN". A batch keeps the
+  scenarios that it made before the limit. The CLI then prints "Generated k of n scenarios" and
+  exits with 0.
+- `--optimize min-pet` minimizes the post-encroachment time of the pairs whose paths cross or
+  merge. It needs such a pair, for example on a `t_junction` road.
 
 ---
 
@@ -174,7 +182,7 @@ format (exact contents, JSON shape, and known limitations) lives in
 [output-formats.md](output-formats.md).
 
 If the road is not a straight road (for example a `t_junction`), a run writes all six files.
-The OpenLABEL file of a junction has no tags.
+The OpenLABEL file of a junction has the tags `IntersectionTJunction` and the turn of each path.
 
 ---
 

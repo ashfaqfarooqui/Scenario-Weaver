@@ -1,6 +1,6 @@
 [package]
 name = "scenario-weaver"
-version = "0.1.0"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.90"
 description = "Generates driving-scenario trajectories from YAML specs with LTL and the Z3 SMT solver, and exports JSON, OpenSCENARIO, OpenDRIVE, SVG, GIF and OpenLABEL"
@@ -15,6 +15,7 @@ include = [
     "/Cargo.toml",
     "/Cargo.lock",
     "/README.md",
+    "/CHANGELOG.md",
     "/LICENSE",
     "/assets/**",
     "/examples/**",

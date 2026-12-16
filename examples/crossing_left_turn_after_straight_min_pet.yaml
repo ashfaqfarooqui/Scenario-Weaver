@@ -15,9 +15,12 @@
 # Road: t_junction preset, lane width 3.5 m, corner 2.0 m, arms of 50 m
 # Duration: 12.0 s at 0.25 s time steps
 #
-# PET: from 0.5 s to 1.5 s (from 2 to 6 whole steps), Enforce.
+# PET: from 0.75 s to 1.5 s (from 3 to 6 whole steps), Enforce.
 #   The optimizer minimizes the PET of the pair (ego, npc). The result is the
-#   lower bound of the range: 2 steps, 0.5 s.
+#   lower bound of the range: 3 steps, 0.75 s.
+#   The conflict zone and the PET use the reference point of each actor, not its
+#   body. With a lower bound of 0.5 s (2 steps), the two bodies overlap at
+#   t = 2.75 s. At 0.75 s, the bodies of the two actors do not touch at any step.
 #
 # Run:
 #   cargo run --release -- -i examples/crossing_left_turn_after_straight_min_pet.yaml -o output/
@@ -31,7 +34,7 @@ duration: 12.0
 road:
   t_junction: { lane_width: 3.5, corner: 2.0, arm_length: 50.0 }
 
-pet: { min: 0.5, max: 1.5 }
+pet: { min: 0.75, max: 1.5 }
 
 behavior: { first: npc, second: ego }
 

@@ -294,6 +294,12 @@ The scenario types `crossing_conflict` and `merge_conflict` require `pet`. Every
 `constraint_modes.pet` governs the minimum. The output has the PET in
 [`validation.pet`](output-formats.md#json-json).
 
+A conflict zone and the PET use the reference point of each actor, not its body. A PET floor
+does not guarantee that two bodies do not touch. For example, with the floor `min: 0.5` the
+example `crossing_left_turn_after_straight_min_pet` had a body overlap at t = 2.75 s and still
+reported `all_constraints_satisfied: true`. The example now has the floor `min: 0.75`. Check
+a PET result with the `dimensions` of the actors before you use it as a near-miss.
+
 ## `ActorSpec`
 
 One entry in the top-level `actors` list. Every actor's position and speed can
@@ -612,8 +618,9 @@ first.
 - The spec must not have `min_lateral_distance` or `max_relative_velocity`.
 - The PET is the time gap on the overlap of the two lane bands before the merge point. The solver
   measures the gap and the TTC on the shared frame after both actors pass the merge point.
-- If the spec has `min_ttc`, the solver forces `second` to close on `first` after the merge
-  point. Without this, the bound on the TTC has no effect.
+- If the spec has `min_ttc` and `constraint_modes.min_ttc` is not `ignore`, the solver forces
+  `second` to close on `first` after the merge point. Without this, an `enforce`d bound on the
+  TTC has no effect.
 
 The two examples of `merge_conflict` are `examples/merge_left_turn_obj_from_right.yaml` and
 `examples/merge_right_turn_obj_from_left.yaml`.
@@ -708,7 +715,7 @@ optimizing solver.
 | `none` | No optimization (default). Any satisfying scenario. |
 | `minimize_ttc` | The worst near-miss the constraints allow: the smallest same-lane time-to-collision. |
 | `minimize_distance` | The closest approach: the smallest same-lane longitudinal gap. |
-| `maximize_severity` | The most severe interaction: the highest same-lane relative speed. |
+| `maximize_severity` | The most severe interaction: the highest same-lane closing speed. The closing speed is the speed of the rear actor minus the speed of the front actor, at the steps where the rear actor gains on the front actor. A pair that moves apart scores 0. |
 | `maximize_ttc` | The safest scenario: the largest same-lane time-to-collision. |
 
 Note the spelling. The YAML field uses **snake_case** (`minimize_ttc`,

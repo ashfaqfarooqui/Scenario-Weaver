@@ -81,9 +81,10 @@ Options:
   -n, --num <NUM>             Number of scenarios to generate (overrides YAML)
   -v, --verbose               Enable verbose logging
       --adversarial           Override all constraint modes to violate
-      --optimize <TARGET>     Optimization target: min-ttc | min-distance | max-severity | max-ttc
+      --optimize <TARGET>     Optimization target: min-ttc | min-distance | max-severity | max-ttc | min-pet
       --seed <SEED>           Seed for multi-scenario diversity (`-n` > 1); same seed reproduces
                                the same batch. Defaults to a fixed constant.
+      --timeout <SECONDS>     Time limit of each Z3 check. Default: no limit.
   -h, --help                  Print help
   -V, --version               Print version
 ```
@@ -153,8 +154,24 @@ python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yam
 - [`examples/crossing_pass_straight_oncoming_turning_left.yaml`](examples/crossing_pass_straight_oncoming_turning_left.yaml) is a `crossing_conflict` spec: the ego goes straight and an oncoming NPC turns left.
 - [`examples/merge_left_turn_obj_from_right.yaml`](examples/merge_left_turn_obj_from_right.yaml) and [`examples/merge_right_turn_obj_from_left.yaml`](examples/merge_right_turn_obj_from_left.yaml) are `merge_conflict` specs. The CRUISE row of the left-turn merge is `left_turn_with_obj_from_right_passing_straight`.
 - [`scripts/esmini_compare.py`](scripts/esmini_compare.py) runs the exported `.xosc` in esmini. It compares each pose of esmini with the solver trajectory.
-- A junction scenario writes all six files. The OpenLABEL file of a junction has no tags.
+- A junction scenario writes all six files. The OpenLABEL file of a junction has the tags `IntersectionTJunction` and the turn of each path.
 - The YAML keys are in [docs/yaml-reference.md](docs/yaml-reference.md#t_junction). The exports are in [docs/output-formats.md](docs/output-formats.md#t-junction-roads).
+
+## Use as a library
+
+The crate has a library, `scenario_weaver`. The default feature `cli` builds the binary and
+turns on `clap` and `tracing-subscriber`. To use the library without them, write:
+
+```toml
+scenario-weaver = { version = "0.4", default-features = false }
+```
+
+`openscenario-rs` depends on `clap` with no option. Thus `clap` stays in the dependency tree
+also without `cli`. The feature `test-support` is for the tests of this crate. It is not API.
+
+To set the seed or the time limit of the solver, parse the spec, then call
+`generate_single_scenario_from_spec(spec, &GenerateOptions::default().with_seed(7))`.
+See [docs/output-formats.md](docs/output-formats.md#parsing-a-spec-without-re-reading-yaml).
 
 ## Output Formats
 
@@ -175,6 +192,26 @@ scripts/sdb_package.sh output sdb_upload       # writes sdb_upload/<example>[_<n
 scripts/sdb_package.sh --with-extras           # also adds the JSON, SVG and GIF in extras/
 for z in sdb_upload/*.zip; do sdb-cli upload --zip "$z"; done
 ```
+
+## Known limitations
+
+- **Conflict zones and PET use one point of each actor.** A conflict zone and the PET use the
+  reference point of each actor, not its body. A PET floor does not guarantee that two bodies do
+  not touch. For example, the example `crossing_left_turn_after_straight_min_pet` had the floor
+  `min: 0.5`. The two bodies overlapped at t = 2.75 s, and the run still reported
+  `All Constraints Satisfied: true`. The example now has the floor `min: 0.75`, with no overlap.
+- **A pedestrian check does not read the vehicle body.** The `min_distance` check of
+  `pedestrian_crossing` compares the reference points with `threshold_x` and `threshold_y`.
+  On `pedestrian_running` at t = 2.0 s the bodies overlap, but `|dx|` is 2.4 m and
+  `threshold_x` is 1.0 m. Thus with `min_distance: enforce`, a result can have touching bodies
+  and `all_constraints_satisfied: true`.
+- **Distance is centre-to-centre for two vehicles.** `validation.min_distance` of a pair of two
+  vehicles is not the distance between the bumpers. For a pair with a pedestrian, it is the
+  clearance of the two bodies.
+- **esmini filters the trajectory.** A replay of an exported `.xosc` with the default
+  `--traj_filter 0.1` can be off by about 0.5 m for a slow actor. Replay with `--traj_filter 0`.
+- **Z3 4.13.3 or later is necessary.** The crate links to the Z3 library of your system. It does
+  not build a Z3 of its own. See *Requirements*.
 
 ## Development
 

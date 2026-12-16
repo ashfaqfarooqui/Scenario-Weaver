@@ -8,7 +8,7 @@ finishes – none of them re-derives its own data, so the JSON, the `.xosc`, and
 disagree about what actually happened in a scenario. If you only need one format, generating all
 six still costs nothing extra: the solve dominates the runtime, not the export.
 
-A `t_junction` road gives all six formats. The OpenLABEL file has no tags. See
+A `t_junction` road gives all six formats. The OpenLABEL file has the junction tags. See
 [T-junction roads](#t-junction-roads).
 
 For how a scenario spec turns into that `Scenario` value in the first place, see
@@ -143,6 +143,13 @@ solver produced, with nothing lost to a lossy export step.
 - **`validation`**: `min_ttc` and `min_distance` are `Option<f64>`. If the metric was not
   evaluated (no pair of actors was ever in a comparable configuration), the key is absent from the
   JSON. This is a different case from "very safe". Do not read a missing key as a safe result.
+  - For a pair with a pedestrian, `min_distance` is the clearance of the two bodies. The
+    clearance is the smallest distance between the rectangles of the `dimensions` of the two
+    actors, along their headings, and 0 if the bodies touch.
+  - For a pair with a pedestrian, `min_ttc` is the time until the vehicle gets to the `x` of
+    the pedestrian. It has a value only while the pedestrian is on the road and the vehicle is
+    behind it and moves forward. This is the TTC that `min_ttc` limits for
+    `pedestrian_crossing`, not a time until the two bodies touch.
   `all_constraints_satisfied` and `safety_violations` (with timestamps) matter most for
   adversarial runs, where some violation is expected and the JSON shows when it happened.
   `max_acceleration` (m/s²), `max_deceleration` (m/s², a negative value) and
@@ -196,10 +203,18 @@ A runnable OpenSCENARIO 1.3 file (the revision is declared explicitly via
   `export_to_xosc_with_road_file`, which is what `main.rs` calls) so the two files load together
   in a simulator.
 
-Two limitations are worth knowing before you feed a `.xosc` into strict tooling. First, the
-bounding box of each entity is the `dimensions` of the actor (see the [JSON section](#json-json)).
-The solver does not read it. Second, `min_distance` in the validation block is centre-to-centre,
-not bumper-to-bumper. A reported minimum distance of 5m does not mean 5m of physical clearance.
+Three limitations are worth knowing before you feed a `.xosc` into strict tooling.
+
+- The bounding box of each entity is the `dimensions` of the actor (see the
+  [JSON section](#json-json)). The solver does not read it.
+- For a pair of two vehicles, `min_distance` in the validation block is centre-to-centre, not
+  bumper-to-bumper. A reported minimum distance of 5m does not mean 5m of physical clearance.
+  For a pair with a pedestrian, it is the clearance of the two bodies. The `min_distance`
+  check of `pedestrian_crossing` reads the centre of each actor. Thus a clearance of 0 can
+  occur with no violation.
+- esmini filters a trajectory with `--traj_filter` (default 0.1 m). A replay of an exported
+  `.xosc` with the default filter can be off by about 0.5 m for a slow actor. Replay with
+  `--traj_filter 0`.
 
 **Programmatic export:** the export snippets use `parse_yaml_file`, so `imports:` work. See [Parsing a spec](#parsing-a-spec-without-re-reading-yaml).
 
@@ -423,8 +438,11 @@ JSON, `.xosc`, `.xodr` and SVG. The examples are
   both axes. The overlay shows the smallest PET of the scenario. It shows no TTC and no distance
   on a junction.
 - **OpenLABEL.** The file has `metadata`, `ontologies`, `objects` and `frames` as on a straight
-  road. It has no tags, because the tags (lane count, travel direction) describe a straight
-  road. The CLI writes all six files for a junction.
+  road. Its tags are `IntersectionTJunction` and the turn of each path that an actor uses.
+  A turn is `MotionTurnLeft` or `MotionTurnRight`, from a heading change of more than 45
+  degrees. It has no lane-count or travel-direction tag, because those tags describe a straight
+  road. The CLI
+  writes all six files for a junction.
 
 To check the exports, run `python3 scripts/esmini_compare.py examples/crossing_left_turn_after_straight.yaml`
 ([`scripts/esmini_compare.py`](../scripts/esmini_compare.py)). The script runs the tool, runs
@@ -450,6 +468,28 @@ let scenario = generate_single_scenario_from_spec(spec, &GenerateOptions::defaul
 # Ok(())
 # }
 ```
+
+To set the seed or the time limit of the solver, pass a `GenerateOptions` value. It has the
+fields `seed` and `timeout`, and the methods `with_seed` and `with_timeout`:
+
+```rust,no_run
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use scenario_weaver::{generate_single_scenario_from_spec, GenerateOptions};
+use scenario_weaver::dsl::parser::parse_yaml_file;
+use std::{path::Path, time::Duration};
+
+let spec = parse_yaml_file(Path::new("scenario.yaml"))?;
+let options = GenerateOptions::default()
+    .with_seed(7)
+    .with_timeout(Some(Duration::from_secs(60)));
+let scenario = generate_single_scenario_from_spec(spec, &options)?;
+# Ok(())
+# }
+```
+
+The limit is for each Z3 check. A check that reaches it gives `ScenarioGenError::SolverUnknown`.
+The options of one call do not change another call. `generate_single_scenario` and
+`generate_multiple_scenarios` take a YAML string and use `GenerateOptions::default()`.
 
 `parse_yaml_file` resolves `imports:` and is the function that the CLI uses. `parse_yaml` and
 `generate_single_scenario` take a YAML string and do not resolve `imports:`. A spec with an
