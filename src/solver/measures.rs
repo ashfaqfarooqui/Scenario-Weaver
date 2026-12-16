@@ -497,16 +497,19 @@ pub(crate) fn pet_steps(
     })
 }
 
-/// The zone test `lo <= s <= hi` of the Z3 form, in `f64`. Z3 sees an edge as
-/// `real_from_f64(edge)`, which `rational_from_f64` rounds to 12 decimals. This test uses the
-/// edges as Z3 sees them. An `s` that is on the Z3 edge is in the zone, also if the `f64` edge
-/// is a little further out.
+/// An edge as Z3 sees it, in `f64`. Z3 sees `edge` as `real_from_f64(edge)`, which
+/// `rational_from_f64` rounds to 12 decimals. A test of an `f64` against an edge of the Z3
+/// form uses this value, so that the two forms judge a state on the same side of the edge.
+pub(crate) fn z3_edge(edge: f64) -> f64 {
+    let (num, den) = rational_from_f64(edge);
+    num as f64 / den as f64
+}
+
+/// The zone test `lo <= s <= hi` of the Z3 form, in `f64`. It uses the edges as Z3 sees them
+/// ([`z3_edge`]). An `s` that is on the Z3 edge is in the zone, also if the `f64` edge is a
+/// little further out.
 pub(crate) fn in_zone_f64(s: f64, zone: Interval) -> bool {
-    let edge = |value: f64| {
-        let (num, den) = rational_from_f64(value);
-        num as f64 / den as f64
-    };
-    edge(zone.lo) <= s && s <= edge(zone.hi)
+    z3_edge(zone.lo) <= s && s <= z3_edge(zone.hi)
 }
 
 /// The `f64` form of the PET of a pair whose paths cross or merge, in whole steps.

@@ -18,6 +18,7 @@ use crate::solver::encoder::{
 use crate::solver::encoder_utils::same_lane_f64;
 use crate::solver::measures::{
     gap_f64, in_zone_f64, on_one_frame_f64, pet_steps_f64, relative_speed_f64, speed_f64, ttc_f64,
+    z3_edge,
 };
 
 impl<B: Z3Backend + 'static> GenericEncoder<B> {
@@ -868,7 +869,8 @@ fn pedestrian_step_metrics(
 
     let ttc = road.as_straight().and_then(|straight| {
         let road_width = straight.lane_width * straight.num_lanes as f64;
-        let ped_on_road = ped_state.position().y >= 0.0 && ped_state.position().y <= road_width;
+        let ped_on_road =
+            ped_state.position().y >= 0.0 && ped_state.position().y <= z3_edge(road_width);
         let other_behind = other_state.position().x < ped_state.position().x;
         let other_vx = other_state.velocity().vx;
         (ped_on_road && other_behind && other_vx > TTC_CLOSING_SPEED_EPSILON)
@@ -946,7 +948,8 @@ fn body_clearance(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> f64 {
 /// in `PairFrame::Merge`. Then the values are on one frame ([`on_one_frame_f64`]): the
 /// distance is [`gap_f64`] and the TTC is [`ttc_f64`] of `s` and `s_dot`. "Same lane" is
 /// [`same_lane_f64`] of the lanes and of `d` on that frame. Both values are `None` before the
-/// merge point, in two lanes, or for a relation that is not `Merge`.
+/// merge point, in two lanes, or for a relation that is not `Merge`. The merge points are
+/// the edges as Z3 sees them ([`z3_edge`]).
 fn merge_step_metrics(
     relation: &PairRelation,
     state1: &crate::scenario::model::State,
@@ -961,7 +964,7 @@ fn merge_step_metrics(
         return none;
     };
     let (a, b) = (path_values(state1), path_values(state2));
-    if a.0 < *point_a || b.0 < *point_b {
+    if a.0 < z3_edge(*point_a) || b.0 < z3_edge(*point_b) {
         return none;
     }
     let ((s1, s_dot1, d1), (s2, s_dot2, d2)) = on_one_frame_f64(relation, a, b);
@@ -1810,5 +1813,103 @@ mod tests {
                 PairStepMetrics { distance, ttc }
             );
         }
+    }
+
+    /// Z3 holds an edge as `real_from_f64(edge)`, rounded to 12 decimals. The validator must
+    /// judge a state on the same side of the edge as Z3 does. Each row pins a value in a
+    /// Z3 solver, asks Z3 whether the state is past the edge, and then gives the validator
+    /// the value that the model reads. Merge points of the corpus T-junction: 61.388273369263004
+    /// (Z3 holds 61.388273369263, below it) and 55.89048622548086 (Z3 holds 55.890486225481,
+    /// above it). Road width: 3.3 m * 3 lanes is 9.899999999999999 in `f64`, and Z3 holds 9.9.
+    #[test]
+    fn test_merge_point_and_road_edge_tests_agree_with_the_z3_edge() {
+        use super::{merge_step_metrics, pedestrian_step_metrics};
+        use crate::dsl::types::{RoadSpec, StraightRoadSpec};
+        use crate::road::PairRelation;
+        use crate::scenario::model::{Acceleration, ActorTrajectory, Position, State, Velocity};
+        use crate::solver::encoder_utils::{extract_real, real_from_f64};
+        use z3::ast::Real;
+        use z3::Solver;
+
+        // The value of `value_num / value_den` as the model of a Z3 solver reads it, and
+        // whether Z3 holds it at or past `edge`.
+        let z3_reads = |value_num: i64, value_den: i64, edge: f64, at_most: bool| {
+            let x = Real::new_const("x");
+            let solver = Solver::new();
+            solver.assert(x.eq(Real::from_rational(value_num, value_den)));
+            let edge = real_from_f64(edge);
+            solver.assert(if at_most { x.le(&edge) } else { x.ge(&edge) });
+            let past = solver.check() == z3::SatResult::Sat;
+            let solver2 = Solver::new();
+            solver2.assert(x.eq(Real::from_rational(value_num, value_den)));
+            assert_eq!(solver2.check(), z3::SatResult::Sat);
+            let model = solver2.get_model().expect("a model");
+            (extract_real(&model, &x).expect("a value"), past)
+        };
+        let state = |x: f64, y: f64, vx: f64| {
+            State::new(
+                0.0,
+                Position::new(x, y),
+                Velocity::new(vx, 0.0),
+                Acceleration::new(0.0, 0.0),
+                0,
+            )
+        };
+
+        let cfg = Config::new();
+        z3::with_z3_config(&cfg, || {
+            // Merge: (name, point_a, s of actor a as a rational). Actor b is well past its point.
+            let merge_rows = [
+                // Z3 holds the point at 61.388273369263; the state is on that value.
+                (
+                    "merge point rounds down",
+                    61.388273369263004,
+                    61_388_273_369_263,
+                    1_000_000_000_000,
+                ),
+                // Z3 holds the point at 55.890486225481; the state is a little below it.
+                (
+                    "merge point rounds up",
+                    55.89048622548086,
+                    558_904_862_254_809,
+                    10_000_000_000_000,
+                ),
+            ];
+            for (name, point_a, num, den) in merge_rows {
+                let relation = PairRelation::Merge {
+                    point_a,
+                    point_b: 10.0,
+                };
+                let (s_a, z3_after) = z3_reads(num, den, point_a, false);
+                let step = merge_step_metrics(
+                    &relation,
+                    &state(s_a, 1.75, 10.0),
+                    &state(20.0, 1.75, 5.0),
+                    3.5,
+                );
+                assert_eq!(step.distance.is_some(), z3_after, "{name}: s = {s_a}");
+            }
+
+            // Road edge: the pedestrian is at y = 9.9, as Z3 holds the width of the road.
+            let road = RoadSpec::Straight(StraightRoadSpec {
+                num_lanes: 3,
+                lane_width: 3.3,
+                lane_directions: vec![1, 1, 1],
+                road_length: None,
+            });
+            let (y, z3_on_road) = z3_reads(99, 10, 3.3 * 3.0, true);
+            let trajectory = |id: &str, x: f64, y: f64, vx: f64| {
+                let mut traj = ActorTrajectory::new(id.to_string(), id.to_string());
+                traj.add_state(state(x, y, vx));
+                traj
+            };
+            let step = pedestrian_step_metrics(
+                &trajectory("ped", 20.0, y, 0.0),
+                &trajectory("car", 10.0, 1.65, 10.0),
+                0,
+                &road,
+            );
+            assert_eq!(step.ttc.is_some(), z3_on_road, "pedestrian at y = {y}");
+        });
     }
 }
