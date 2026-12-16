@@ -582,6 +582,13 @@ num_scenarios: 1
 /// not there. Thus the row enforces the distance box and sets `min_ttc` to
 /// 0.5 s. With no `violate` formula, the solver then gives a smallest
 /// pedestrian TTC of about 1 s on this spec, which is not a breach.
+///
+/// The first lateral row is met by chance: a crossing pedestrian passes the
+/// ego's lateral position, and the solver puts the ego within the window
+/// without the `violate` formula. The second lateral row starts the ego at
+/// 0 m and the pedestrian at 90 m. Without the `violate` formula the solver
+/// leaves the ego more than 18 m away, and the `ConstraintModes` invariant
+/// finds no near miss.
 #[test]
 fn test_each_pedestrian_breach_kind_appears_on_a_known_breach() {
     let violated = |example: &str, field: Constraint| -> ScenarioSpec {
@@ -598,6 +605,13 @@ fn test_each_pedestrian_breach_kind_appears_on_a_known_breach() {
             ConstraintMode::Enforce,
         );
         spec.min_ttc = Some(0.5);
+        spec
+    };
+    let lateral_violated_with_the_pedestrian_far_ahead = || -> ScenarioSpec {
+        let mut spec = violated("pedestrian_wide_road.yaml", Constraint::MinLateralDistance);
+        for (actor, px) in spec.actors.iter_mut().zip([0.0, 90.0]) {
+            actor.position = ValueOrRange::Value(px);
+        }
         spec
     };
     let rows = [
@@ -617,6 +631,10 @@ fn test_each_pedestrian_breach_kind_appears_on_a_known_breach() {
         (
             ViolationKind::LateralDistance,
             violated("pedestrian_wide_road.yaml", Constraint::MinLateralDistance),
+        ),
+        (
+            ViolationKind::LateralDistance,
+            lateral_violated_with_the_pedestrian_far_ahead(),
         ),
     ];
 
