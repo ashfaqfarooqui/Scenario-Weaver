@@ -260,6 +260,50 @@ fn test_running_pedestrian_is_not_capped_by_the_vehicle_lateral_speed() {
     );
 }
 
+/// On a coarse step the pedestrian can hop over a narrow road: two 1 m lanes, a 2 s step and a
+/// running speed of at least 2.9 m/s. Starting at the road edge, one step moves `d` from the
+/// near kerb to the far kerb (about 5.8 m), over the whole road `[0, 2]`, so no state is on
+/// the road. `F(CrossingRoad)` is the only goal that asks for a state on the road, so the
+/// solver must find no model. A model here is a pedestrian that crosses the road in no time.
+#[test]
+fn test_pedestrian_cannot_hop_over_a_narrow_road_on_a_coarse_step() {
+    let spec = scenario_weaver::dsl::parser::parse_yaml(
+        r#"
+scenario_type: pedestrian_crossing
+time_step: 2.0
+duration: 8.0
+road:
+  num_lanes: 2
+  lane_width: 1.0
+  lane_directions: [1, 1]
+actors:
+  - id: ego
+    role: ego
+    lane: 0
+    position: [0.0, 5.0]
+    initial_speed: [5.0, 6.0]
+    acceleration: [-5.0, 2.0]
+  - id: pedestrian
+    role: pedestrian
+    lane: 0
+    position: [30.0, 60.0]
+    initial_speed: [2.9, 3.0]
+    acceleration: [-2.0, 2.0]
+    behavior:
+      walking_mode: run
+      direction: right_to_left
+constraint_modes:
+  min_ttc: ignore
+  min_distance: ignore
+min_ttc: 2.0
+min_distance: 2.0
+num_scenarios: 1
+"#,
+    )
+    .expect("spec parses");
+    common::assert_infeasible(spec, "the pedestrian never stands on the road at a step");
+}
+
 // ─── Ego vehicle ───
 
 #[test]

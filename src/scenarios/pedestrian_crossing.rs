@@ -6,7 +6,7 @@
 
 use crate::dsl::types::ScenarioSpec;
 use crate::error::{Result, ScenarioGenError};
-use crate::ltl::formula::{LTLFormula, LaneRef, Proposition};
+use crate::ltl::formula::{LTLFormula, Proposition};
 use crate::scenarios::ScenarioModel;
 use crate::solver::encoder_utils::real_from_f64;
 
@@ -252,15 +252,6 @@ impl ScenarioModel for PedestrianCrossingModel {
     fn generate_ltl(&self, spec: &ScenarioSpec) -> Result<LTLFormula> {
         use crate::dsl::types::ActorRole;
 
-        let ego = spec.ego().map_err(ScenarioGenError::InvalidSpec)?;
-        let ego_id = ego.id.as_str();
-
-        // Ego stays in its lane
-        let ego_in_lane = LTLFormula::Atom(Proposition::InLane {
-            actor: ego_id.to_string(),
-            lane: LaneRef::Index(ego.lane),
-        });
-
         // Get pedestrian
         let npcs = spec.npcs();
         let pedestrian = npcs
@@ -282,44 +273,31 @@ impl ScenarioModel for PedestrianCrossingModel {
                 )
             })?;
 
-        // The far kerb. `Proposition::OnSidewalk` names a kerb by the sign of `d` on
-        // `road_fwd`: its "left" is the kerb at `d > road_width`, and its "right" the kerb at
-        // `d < 0` (`ltl::encode`). The ego drives on `road_fwd` (`validate`), thus the
-        // sides are the sides of the ego.
-        let opposite_side = match direction {
-            // From the ego left to the ego right: the far kerb is at `d < 0`.
-            "left_to_right" => "right",
-            // From the ego right to the ego left: the far kerb is at `d > road_width`.
-            "right_to_left" => "left",
+        // `validate` rejects a missing or unknown `direction`. This lookup keeps the same
+        // message for a caller that skips `validate`.
+        match direction {
+            "left_to_right" | "right_to_left" => {}
             _ => {
                 return Err(ScenarioGenError::InvalidSpec(format!(
                     "Invalid direction '{}': must be 'left_to_right' or 'right_to_left'",
                     direction
                 )))
             }
-        };
+        }
 
-        // Multi-stage crossing using sequential implications
-        // Stage 1: Eventually starts crossing (enters road)
-        let crossing_road = LTLFormula::Atom(Proposition::CrossingRoad {
+        // The pedestrian is on the road at some step. This goal is the only owner of that
+        // fact: on a coarse `time_step` and a narrow road, the pedestrian can hop from one
+        // kerb to the other and never be on the road. The settle band (`add_z3_constraints`)
+        // does not prevent the hop.
+        //
+        // Two goals are not here, because other code already holds them on every legal spec.
+        // The ego starts in its lane: the initial-state assertion of the encoders
+        // (`cartesian.rs`, `bicycle.rs`) holds that. The pedestrian ends on the far kerb: the
+        // settle band holds that.
+        Ok(LTLFormula::Atom(Proposition::CrossingRoad {
             actor: ped_id.clone(),
-        });
-
-        // Stage 2: Eventually reaches opposite sidewalk
-        let on_opposite_sidewalk = LTLFormula::Atom(Proposition::OnSidewalk {
-            actor: ped_id.clone(),
-            side: opposite_side.to_string(),
-        });
-
-        // Combine: Eventually cross road AND eventually reach opposite side
-        // This allows: start on initial → move to road → move to opposite
-        let enters_road = crossing_road.clone().eventually();
-        let reaches_opposite = on_opposite_sidewalk.eventually();
-
-        let full_crossing = enters_road.and(reaches_opposite);
-
-        // Combine ego constraint with pedestrian crossing behavior
-        Ok(ego_in_lane.and(full_crossing))
+        })
+        .eventually())
     }
 
     fn add_z3_constraints(
