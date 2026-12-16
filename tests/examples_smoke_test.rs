@@ -12,7 +12,7 @@
 mod common;
 
 use common::{check_scenario_invariants, Invariant};
-use scenario_weaver::dsl::types::{ScenarioSpec, ValueOrRange};
+use scenario_weaver::dsl::types::{ActorRole, ScenarioSpec, ValueOrRange};
 use scenario_weaver::scenario::model::Scenario;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -233,10 +233,11 @@ type Perturbation = fn(&mut Scenario, &mut ScenarioSpec);
 /// `cut_in_left` scenario per row, and require that the set of invariants that
 /// fire is exactly the row's set.
 ///
-/// Three rows more change the spec, not the scenario. Each moves one declared
+/// Four rows more change the spec, not the scenario. Three move one declared
 /// range (`position`, `initial_speed`, `speed_limits` of the NPC) away from the
 /// trajectory, so the start-range check or the speed-limit check of `Envelope`
-/// fires alone.
+/// fires alone. One swaps the roles of the two vehicles, so the start-order
+/// check of `Envelope` fires alone.
 ///
 /// Each perturbation is chosen so that it touches no input of the other
 /// checkers. A row that changes a world field changes the same field of the
@@ -253,7 +254,7 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
     // the base is clean and any breach below comes from the perturbation.
     let (base, base_spec) = common::generate_example_with_spec("cut_in_left.yaml");
 
-    let rows: [(&str, &[Invariant], Perturbation); 10] = [
+    let rows: [(&str, &[Invariant], Perturbation); 11] = [
         (
             // The last state's `d_dot` is the target of the last velocity
             // step; no other checker reads a vehicle's `vy` or `d_dot`.
@@ -391,6 +392,21 @@ fn test_each_invariant_check_fires_alone_on_its_own_perturbation() {
                 });
                 let npc = spec.actors.iter_mut().find(|a| a.id == "npc").unwrap();
                 npc.speed_limits = Some(ValueOrRange::Range([lo + 0.5, hi + 0.5]));
+            },
+        ),
+        (
+            // The spec names the NPC as the ego and the ego as the NPC, so the new NPC
+            // starts behind the new ego. No other check reads the roles of two vehicles
+            // on this spec.
+            "spec: roles of ego and npc swapped",
+            &[Invariant::Envelope],
+            |_, spec| {
+                for actor in &mut spec.actors {
+                    actor.role = match actor.role {
+                        ActorRole::Ego => ActorRole::Npc,
+                        _ => ActorRole::Ego,
+                    };
+                }
             },
         ),
     ];

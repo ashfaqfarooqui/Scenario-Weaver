@@ -12,7 +12,7 @@
 //! 2. Round-trips every `.xosc` through `openscenario_rs::parse_from_str`
 //!    and checks entity count, actor names and trajectory vertex count
 //!    survive, and each actor has the right entity type (`Pedestrian` or
-//!    `Vehicle`).
+//!    `Vehicle`). The `<FileHeader>` description names the `scenario_id`.
 //! 3. Structurally walks every `.xodr`: geometry continuity, road length
 //!    vs. the sum of its geometries, lane-section `s` monotonicity, and
 //!    that every lane section has a `<center>`.
@@ -211,7 +211,8 @@ fn xosc_trajectory_vertices(
 }
 
 /// The `.xosc` round-trips through `openscenario_rs::parse_from_str` with
-/// entity count, actor names, and every trajectory vertex preserved.
+/// entity count, actor names, and every trajectory vertex preserved. The
+/// `<FileHeader>` description names the `scenario_id` of the scenario.
 ///
 /// This catches errors that XSD validation alone misses: XSD checks "is this
 /// a legal document", not "does it say the same thing the `Scenario` we
@@ -231,6 +232,19 @@ fn check_xosc_round_trip(
 ) {
     let doc = openscenario_rs::parse_from_str(xosc)
         .unwrap_or_else(|e| panic!("{name}: xosc did not round-trip through parse_from_str: {e}"));
+
+    // The `scenario_id` of the JSON joins the JSON to its `.xosc`. The `.xosc` writes it in
+    // the `description` of `<FileHeader>`.
+    let description = doc
+        .file_header
+        .description
+        .as_literal()
+        .map_or("", String::as_str);
+    assert!(
+        !scenario.scenario_id.is_empty() && description.contains(&scenario.scenario_id),
+        "{name}: the FileHeader description {description:?} does not name the scenario_id {:?}",
+        scenario.scenario_id
+    );
 
     let entities = doc
         .entities

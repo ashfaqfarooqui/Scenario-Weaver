@@ -335,47 +335,20 @@ fn test_ignored_or_out_of_range_keys_are_rejected_with_the_key_named() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Two actors 2 m apart cannot reach 500 m of separation in 5 s. The solver must prove that no
-/// model exists, not just fail to find one.
+/// The spec is `VALID_YAML`, which solves, with `min_distance: 500.0`. The solver must prove
+/// that no model exists, not just fail to find one.
+///
+/// The NPC must reach the lane of the ego by 5 s, and then the gap must be 500 m or more. The
+/// gap starts at 20 m and both actors start at 15 m/s. In 5 s the NPC (at most 3 m/s²) drives
+/// at most 15·5 + 3·5²/2 = 112.5 m, and the ego (at least -8 m/s²) drives at least
+/// 15·5 - 8·5²/2 = -25 m. Thus the gap is at most 20 + 112.5 + 25 = 157.5 m. Only the
+/// `min_distance` bound makes the spec infeasible.
 #[test]
 fn test_conflicting_constraints_have_no_model() {
-    // Ego and NPC very close, but require huge min_distance — should be UNSAT
-    let yaml = r"
-scenario_type: enter_lead
-time_step: 0.5
-duration: 5.0
-
-road:
-  num_lanes: 2
-  lane_width: 3.5
-  lane_directions: [1, 1]
-
-actors:
-  - id: ego
-    role: ego
-    lane: 1
-    position: 50.0
-    initial_speed: 15.0
-    acceleration: [-1.0, 1.0]
-  - id: npc
-    role: npc
-    lane: 0
-    position: 52.0
-    initial_speed: 15.0
-    acceleration: [-1.0, 1.0]
-    lane_changes:
-      - direction: left
-        start_time: 0.5
-        duration: 1.5
-
-min_ttc: 100.0
-min_distance: 500.0
-num_scenarios: 1
-";
-
-    let spec = scenario_weaver::dsl::parser::parse_yaml(yaml).expect("spec should parse");
+    let yaml = VALID_YAML.replace("min_distance: 5.0", "min_distance: 500.0");
+    let spec = scenario_weaver::dsl::parser::parse_yaml(&yaml).expect("spec should parse");
     common::assert_infeasible(
         spec,
-        "min_distance: 500.0 is unreachable from a 2 m initial gap within 5 s",
+        "min_distance: 500.0 is unreachable from a 20 m initial gap within 5 s",
     );
 }

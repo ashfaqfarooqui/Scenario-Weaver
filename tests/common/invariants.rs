@@ -64,7 +64,8 @@ pub enum Invariant {
     PathFrame,
     /// The bounds that have no constraint mode: the pedestrian speed and
     /// acceleration ceilings, `max_lateral_acceleration`, the start ranges
-    /// `position` (or `distance_to_zone`) and `initial_speed`, and `speed_limits`.
+    /// `position` (or `distance_to_zone`) and `initial_speed`, the start order of
+    /// `enter_lead` (the NPC ahead of the ego), and `speed_limits`.
     Envelope,
     /// For each of the six constraint-mode fields: `Enforce ⟹` the bound
     /// holds at every step, `Violate ⟹` it fails strictly at one step at least,
@@ -423,6 +424,7 @@ fn check_envelope(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violat
         }
     }
     check_start_ranges(scenario, spec, out);
+    check_start_order(scenario, spec, out);
     check_speed_limits(scenario, spec, out);
 }
 
@@ -553,6 +555,42 @@ fn check_start_ranges(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Vi
             let what = "speed (from initial_speed)";
             envelope_range(out, &at, what, speed, (lo, hi));
         }
+    }
+}
+
+/// In `enter_lead` the NPC starts ahead of the ego: its `s` on the shared path is larger
+/// than the `s` of the ego at the first step.
+///
+/// `src/scenarios/enter_lead.rs` puts `Ahead { actor1: npc, actor2: ego }` in the start
+/// formula, with the ego and the first NPC of the spec. The two actors are on one path, so
+/// `s` points in the direction of travel of both. A pair on two paths has no shared `s`
+/// here, and this check skips it. The atom is strict. The check allows [`TOL`] of rounding, as
+/// [`envelope_range`] does.
+fn check_start_order(scenario: &Scenario, spec: &ScenarioSpec, out: &mut Vec<Violation>) {
+    if spec.scenario_type != ScenarioType::EnterLead {
+        return;
+    }
+    let (Ok(ego), Some(npc)) = (spec.ego(), spec.npcs().first().copied()) else {
+        return;
+    };
+    let first_frenet = |id: &str| {
+        scenario
+            .get_actor(id)
+            .and_then(|traj| traj.states.first())
+            .and_then(|st| st.frenet.as_ref())
+    };
+    let (Some(ego_start), Some(npc_start)) = (first_frenet(&ego.id), first_frenet(&npc.id)) else {
+        return;
+    };
+    if ego_start.path == npc_start.path && npc_start.s < ego_start.s - TOL {
+        push(
+            out,
+            Invariant::Envelope,
+            format!(
+                "{} at t=0: s = {:.9} is not ahead of {} at s = {:.9} on `{}`",
+                npc.id, npc_start.s, ego.id, ego_start.s, ego_start.path
+            ),
+        );
     }
 }
 
