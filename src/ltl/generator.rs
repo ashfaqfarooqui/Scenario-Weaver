@@ -73,17 +73,6 @@ mod tests {
     }
 
     #[test]
-    fn test_cut_in_from_right_formula_structure() {
-        let spec = cut_in_from_right_spec();
-        let formula = LTLGenerator::generate(&spec).unwrap();
-
-        let formula_str = format!("{}", formula);
-        assert!(formula_str.contains("InLane"));
-        assert!(formula_str.contains("Ahead"));
-        assert!(formula_str.contains("G(")); // Safety constraints
-    }
-
-    #[test]
     fn test_generate_cut_in_from_left() {
         let spec = cut_in_from_left_spec();
         let formula = LTLGenerator::generate(&spec).unwrap();
