@@ -31,7 +31,7 @@ use crate::solver::encoders::cartesian::CartesianEncoder;
 // Not API: `pub` and hidden only for the test oracle. Users:
 // `tests/common/invariants.rs` (`check_containment`, `check_pedestrian_crossing_liveness`)
 // and `tests/pedestrian_physics_test.rs` (`test_pedestrian_arrives_and_settles_on_the_far_kerb`,
-// `test_crossing_direction_and_walking_mode_are_honoured`).
+// `test_hesitate_walking_mode_pauses_inside_the_window`).
 #[doc(hidden)]
 pub const SIDEWALK_WIDTH: f64 = 2.0;
 

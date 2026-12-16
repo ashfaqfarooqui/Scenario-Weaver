@@ -50,7 +50,7 @@
 mod common;
 
 use scenario_weaver::dsl::types::{
-    Constraint, ConstraintMode, ConstraintModes, ConstraintShorthand, ScenarioSpec,
+    Constraint, ConstraintMode, ConstraintModes, ConstraintShorthand,
 };
 use scenario_weaver::scenario::model::Scenario;
 
@@ -153,7 +153,7 @@ fn satisfiability_does_not_depend_on_the_time_step() {
         spec.constraint_modes = modes_isolating_lateral(ConstraintMode::Enforce);
         spec.min_lateral_distance = Some(MEANINGFUL_CLEARANCE);
         spec.time_step = time_step;
-        common::generate_spec_or_fail(spec);
+        let _ = common::generate_spec_or_fail(spec);
     }
 }
 

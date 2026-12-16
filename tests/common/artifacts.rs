@@ -1,11 +1,9 @@
 //! Shared XSD/structural validation helpers for generated `.xosc` / `.xodr`
 //! artifacts.
 //!
-//! Before this module existed, `assert_valid_xosc`, `assert_valid_xodr`,
-//! `xsd_path` and `XSD_LOCK` were pasted near-verbatim into
-//! `tests/artifact_validation_test.rs`, `tests/export_coverage_test.rs` and
-//! `tests/bicycle_export_test.rs` — an earlier change could not fold them in at the time
-//! because it was not allowed to touch `tests/common/`. This is that fold.
+//! The helpers `assert_valid_xosc`, `assert_valid_xodr`, `xsd_path` and `XSD_LOCK`
+//! live here, so that `tests/artifact_validation_test.rs` and
+//! `tests/export_coverage_test.rs` share one copy.
 //!
 //! ## Why the schema is vendored
 //!

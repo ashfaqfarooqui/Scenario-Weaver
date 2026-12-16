@@ -444,7 +444,7 @@ fn envelope_range(out: &mut Vec<Violation>, at: &str, what: &str, got: f64, (lo,
 ///
 /// On the straight road it is the world `vx` with the sign of the start lane
 /// (`spec.get_lane_direction`): `+1` on a forward lane, `-1` on a backward lane. This
-/// is the reading of `pass_test::test_pass_speed_limits_hold_at_every_step`. On the
+/// is the reading that [`check_speed_limits`] uses. On the
 /// T-junction no world axis is along a curved path, so the reading is `s_dot` of the
 /// path frame: the path points in the direction of travel. [`Invariant::PathFrame`]
 /// ties `s_dot` to the world velocity. `None` for a junction state with no path frame;
