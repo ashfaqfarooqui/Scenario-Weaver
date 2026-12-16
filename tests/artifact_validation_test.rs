@@ -942,10 +942,11 @@ fn every_example_exports_valid_artifacts() {
 #[test]
 fn second_actor_is_on_the_side_that_the_example_names() {
     // (example, second actor, side at the first step, side at the last step)
-    let rows: [(&str, &str, i8, i8); 7] = [
+    let rows: [(&str, &str, i8, i8); 8] = [
         ("cut_in_left.yaml", "npc", 1, 0),
         ("cut_in_right.yaml", "npc", -1, 0),
         ("cut_in_right_bicycle.yaml", "npc", -1, 0),
+        ("bicycle_lane_change.yaml", "npc", -1, 0),
         ("exit_lead_left.yaml", "lead", 0, 1),
         ("exit_lead_right.yaml", "lead", 0, -1),
         ("pedestrian_crossing.yaml", "pedestrian", -1, 1),

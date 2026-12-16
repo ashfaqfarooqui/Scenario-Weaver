@@ -40,12 +40,9 @@ min_distance: 5.0
 num_scenarios: 1
 "#;
 
-// `generate_single_scenario` with unparseable YAML or with no `actors` key is owned by
-// `comprehensive_test::test_parse_invalid_yaml` and `::test_parse_missing_actors`.
-
 /// A document that does not parse is a `YamlParse` error from each public entry point. Both
 /// entry points read the document with one parser, and the table gives it each bad document
-/// through both.
+/// through both. When a row names a key, the error text must name that key.
 #[test]
 fn test_unparseable_documents_are_yaml_parse_errors() {
     type Call = fn(&str) -> error::Result<()>;
@@ -62,12 +59,21 @@ fn test_unparseable_documents_are_yaml_parse_errors() {
             .map(drop)
         }),
     ];
-    for (name, document) in [("empty", ""), ("garbage", "{{{{not yaml")] {
+    let no_actors = "scenario_type: enter_lead\ntime_step: 0.5\nduration: 5.0\n\
+                     road:\n  num_lanes: 2\n  lane_width: 3.5\n  lane_directions: [1, 1]\n\
+                     num_scenarios: 1\n";
+    for (name, document, key) in [
+        ("empty", "", None),
+        ("garbage", "{{{{not yaml", None),
+        ("no actors", no_actors, Some("actors")),
+    ] {
         for (call_name, call) in &calls {
             let err = call(document).expect_err("a bad document must be rejected");
             assert!(
-                matches!(err, error::ScenarioGenError::YamlParse(_)),
-                "{call_name} with the {name} document: expected YamlParse, got: {err:?}"
+                matches!(&err, error::ScenarioGenError::YamlParse(e)
+                    if key.is_none_or(|k| e.to_string().contains(k))),
+                "{call_name} with the {name} document: expected YamlParse naming {key:?}, \
+                 got: {err:?}"
             );
         }
     }
@@ -327,4 +333,49 @@ fn test_ignored_or_out_of_range_keys_are_rejected_with_the_key_named() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Two actors 2 m apart cannot reach 500 m of separation in 5 s. The solver must prove that no
+/// model exists, not just fail to find one.
+#[test]
+fn test_conflicting_constraints_have_no_model() {
+    // Ego and NPC very close, but require huge min_distance — should be UNSAT
+    let yaml = r"
+scenario_type: enter_lead
+time_step: 0.5
+duration: 5.0
+
+road:
+  num_lanes: 2
+  lane_width: 3.5
+  lane_directions: [1, 1]
+
+actors:
+  - id: ego
+    role: ego
+    lane: 1
+    position: 50.0
+    initial_speed: 15.0
+    acceleration: [-1.0, 1.0]
+  - id: npc
+    role: npc
+    lane: 0
+    position: 52.0
+    initial_speed: 15.0
+    acceleration: [-1.0, 1.0]
+    lane_changes:
+      - direction: left
+        start_time: 0.5
+        duration: 1.5
+
+min_ttc: 100.0
+min_distance: 500.0
+num_scenarios: 1
+";
+
+    let spec = scenario_weaver::dsl::parser::parse_yaml(yaml).expect("spec should parse");
+    common::assert_infeasible(
+        spec,
+        "min_distance: 500.0 is unreachable from a 2 m initial gap within 5 s",
+    );
 }

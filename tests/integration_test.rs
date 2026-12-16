@@ -4,160 +4,26 @@
 
 mod common;
 
-use scenario_weaver::dsl::types::ActorRole;
-
 #[test]
-fn test_generate_single_scenario_integration() {
-    // Read example YAML
-    let yaml_content = common::load_example("cut_in_left.yaml");
+fn test_overtake_left_scenario() {
+    let scenario = common::generate_example("overtake_left.yaml");
 
-    // Generate scenario
-    let scenario = common::generate_or_fail(&yaml_content);
+    assert_eq!(scenario.scenario_type, "pass");
+    assert!(scenario.actors.len() >= 2);
 
-    // Verify basic structure
-    assert_eq!(scenario.scenario_type, "enter_lead");
-    assert_eq!(scenario.time_step, 0.1);
-    assert_eq!(scenario.duration, 10.0);
-    assert_eq!(scenario.actors.len(), 2);
-
-    // Verify ego actor
-    let ego = scenario.get_actor("ego").expect("Should have ego actor");
-    assert_eq!(ego.role, ActorRole::Ego);
-    assert_eq!(ego.states.len(), 101); // 0..=100 time steps (10s / 0.1s)
-
-    // Verify ego initial conditions (should be within ranges)
-    let ego_initial = &ego.states[0];
-    assert_eq!(ego_initial.lane(), 0);
+    let npc = scenario.get_actor("npc").expect("npc actor");
+    // The manoeuvre is two lane changes: out into lane 2, then back into lane 1. A pass on
+    // the left on `road_fwd` goes to +y, the higher lane index.
+    let visited_lane_2 = npc.states.iter().any(|s| s.lane() == 2);
     assert!(
-        ego_initial.position().x >= 0.0 && ego_initial.position().x <= 55.0,
-        "Ego position {} should be in range [0.0, 55.0]",
-        ego_initial.position().x
+        visited_lane_2,
+        "NPC should enter the passing lane 2 on the left of the ego during an overtake"
     );
+    let returned_lane_1 = npc.states.iter().rev().take(3).any(|s| s.lane() == 1);
     assert!(
-        ego_initial.velocity().vx >= 14.0 && ego_initial.velocity().vx <= 16.0,
-        "Ego speed {} should be in range [14.0, 16.0]",
-        ego_initial.velocity().vx
+        returned_lane_1,
+        "NPC should return to lane 1 after overtake"
     );
-
-    // Verify NPC actor
-    let npc = scenario.get_actor("npc").expect("Should have npc actor");
-    assert_eq!(npc.role, ActorRole::Npc);
-    assert_eq!(npc.states.len(), 101);
-
-    // Verify NPC initial conditions
-    let npc_initial = &npc.states[0];
-    assert_eq!(npc_initial.lane(), 1);
-    assert!(npc_initial.position().x >= 20.0 && npc_initial.position().x <= 80.0);
-    assert!(npc_initial.velocity().vx >= 16.0 && npc_initial.velocity().vx <= 20.0);
-
-    // Verify NPC is initially ahead of ego
-    assert!(npc_initial.position().x > ego_initial.position().x);
-
-    // Verify NPC eventually changes to lane 1
-    let mut found_lane_change = false;
-    for state in &npc.states {
-        if state.lane() == 0 {
-            found_lane_change = true;
-            break;
-        }
-    }
-    assert!(found_lane_change, "NPC should eventually change to lane 0");
-
-    // Both metrics must be measured on this spec, and satisfy the declared bounds
-    // (3.0 s, 5.0 m) up to the rational-to-double rounding of `common::TOL`.
-    assert!(
-        scenario
-            .validation
-            .min_ttc
-            .is_some_and(|ttc| ttc >= 3.0 - common::TOL),
-        "min_ttc should be a measured value >= 3.0, got: {:?}",
-        scenario.validation.min_ttc
-    );
-    assert!(
-        scenario
-            .validation
-            .min_distance
-            .is_some_and(|d| d >= 5.0 - common::TOL),
-        "min_distance should be a measured value >= 5.0, got: {:?}",
-        scenario.validation.min_distance
-    );
-
-    println!("Generated scenario:");
-    println!("  Scenario ID: {}", scenario.scenario_id);
-    println!("  Min TTC: {:?}", scenario.validation.min_ttc);
-    println!("  Min Distance: {:?}", scenario.validation.min_distance);
-    println!(
-        "  All constraints satisfied: {}",
-        scenario.validation.all_constraints_satisfied
-    );
-}
-
-#[test]
-fn test_generate_multiple_scenarios_integration() {
-    // Read example YAML
-    let yaml_content = common::load_example("cut_in_left.yaml");
-
-    // Generate 3 scenarios
-    let scenarios = common::generate_multiple_or_fail(&yaml_content, 3);
-
-    assert_eq!(scenarios.len(), 3, "num_scenarios: 3 must give 3 scenarios");
-    println!("Generated {} scenarios", scenarios.len());
-
-    // Verify each scenario
-    for (i, scenario) in scenarios.iter().enumerate() {
-        println!("\n--- Scenario {} ---", i);
-
-        // Basic structure
-        assert_eq!(scenario.scenario_type, "enter_lead");
-        assert_eq!(scenario.actors.len(), 2);
-
-        // Get actors
-        let ego = scenario.get_actor("ego").unwrap();
-        let npc = scenario.get_actor("npc").unwrap();
-
-        // Initial conditions
-        let ego_initial = &ego.states[0];
-        let npc_initial = &npc.states[0];
-
-        println!(
-            "  NPC initial: px={:.2}, vx={:.2}, lane={}",
-            npc_initial.position().x,
-            npc_initial.velocity().vx,
-            npc_initial.lane()
-        );
-
-        // Verify NPC eventually changes lanes
-        let mut found_lane_change = false;
-        for state in &npc.states {
-            if state.lane() == 0 {
-                found_lane_change = true;
-                break;
-            }
-        }
-        assert!(found_lane_change, "NPC should change to lane 0");
-
-        // Verify NPC is ahead initially
-        assert!(npc_initial.position().x > ego_initial.position().x);
-    }
-
-    // Verify scenarios are different
-    let npc0 = scenarios[0].get_actor("npc").unwrap();
-    let npc1 = scenarios[1].get_actor("npc").unwrap();
-
-    let px0 = npc0.states[0].position().x;
-    let vx0 = npc0.states[0].velocity().vx;
-    let px1 = npc1.states[0].position().x;
-    let vx1 = npc1.states[0].velocity().vx;
-
-    let different = (px0 - px1).abs() > 0.01 || (vx0 - vx1).abs() > 0.01;
-    assert!(
-        different,
-        "Scenarios should have different initial conditions"
-    );
-
-    println!("\nVerified scenarios are different:");
-    println!("  Scenario 0: px={:.2}, vx={:.2}", px0, vx0);
-    println!("  Scenario 1: px={:.2}, vx={:.2}", px1, vx1);
 }
 
 /// Compare two JSON values: equal structure, equal strings, bools and nulls, and numbers
@@ -221,57 +87,20 @@ fn test_scenario_json_serialization() {
     println!("JSON serialization test passed");
 }
 
+/// A batch of three scenarios from one spec spreads over the declared ranges. The measure is
+/// `scenario_diversity`: the minimum pairwise L-infinity distance of the trajectories, each
+/// dimension divided by the declared range of the spec.
+///
+/// The threshold is 0.25, not the measured 0.6667 (`cut_in_left.yaml`, n = 3, default seed).
+/// The strata of the sampler give about `1/N` of separation on each stratified dimension. A
+/// quarter of a range is a floor that the design cannot go below without a defect. It leaves
+/// room for the fallback ladder to drop a stratum on a spec whose cells cannot all be filled.
 #[test]
-fn test_xosc_export_multiple() {
-    // Generate multiple scenarios
+fn test_batch_spreads_over_the_declared_ranges() {
     let yaml_content = common::load_example("cut_in_left.yaml");
-
     let scenarios = common::generate_multiple_or_fail(&yaml_content, 3);
-
     assert_eq!(scenarios.len(), 3, "num_scenarios: 3 must give 3 scenarios");
 
-    // Export each scenario to XOSC
-    for (i, scenario) in scenarios.iter().enumerate() {
-        let xosc_xml =
-            scenario_weaver::export_scenario_to_xosc_with_road_file(scenario, "scenario.xodr")
-                .expect("Should export scenario to XOSC");
-
-        // Validate each XOSC output
-        assert!(
-            xosc_xml.contains("OpenSCENARIO"),
-            "Scenario {} XOSC should contain OpenSCENARIO element",
-            i
-        );
-        assert!(
-            xosc_xml.contains(&scenario.scenario_id),
-            "Scenario {} XOSC should contain its scenario ID",
-            i
-        );
-
-        println!("Scenario {} XOSC export: {} bytes", i, xosc_xml.len());
-    }
-
-    // Verify the scenarios actually differ.
-    //
-    // This used to be `assert_ne!(xosc0, xosc1, ...)` — a check that could never fail,
-    // since every `Scenario::new` embedded a random UUID (`scenario_id`) that
-    // gets exported straight into the XOSC, so two scenarios with byte-identical
-    // trajectories still produce different XML strings. The test now asserts on
-    // `scenario_diversity`'s min pairwise L∞ distance over the
-    // scenarios' own extracted trajectories (position/speed, normalized by the
-    // spec's declared ranges) — a metric that is genuinely 0.0 for identical
-    // trajectories, unlike the UUID-poisoned string comparison it replaces.
-    //
-    // An earlier run measured 0.0108 here and set the threshold to `> 0.0`, noting it should be
-    // raised once stratified sampling landed. Stratified sampling replaced "not a duplicate" with stratified
-    // sampling over the declared ranges, and this batch (`cut_in_left.yaml`, n = 3,
-    // default seed) now measures min pairwise L∞ = 0.6667, mean 0.9686.
-    //
-    // The threshold is 0.25, not 0.6667: the strata guarantee roughly `1/N` of
-    // normalized separation on each stratified dimension, so a quarter of a range is a
-    // floor the design cannot fall below without something being wrong, while leaving
-    // room for the fallback ladder to drop a stratum on a spec whose cells cannot all
-    // be filled. It is ~23x the old value, which is the point.
     let spec = common::parse_example_yaml("cut_in_left.yaml");
     let diversity = scenario_weaver::scenario::scenario_diversity(&spec, &scenarios);
 
@@ -281,11 +110,6 @@ fn test_xosc_export_multiple() {
     assert!(
         min_dist >= 0.25,
         "stratified sampling should spread this batch across a substantial fraction \
-         of its declared ranges, but min pairwise L∞ distance was {min_dist} \
-         (before stratified sampling it was 0.0108; at this HEAD it measures 0.6667)"
+         of its declared ranges, but min pairwise L-infinity distance was {min_dist}"
     );
-
-    println!("{diversity}");
-
-    println!("Multiple XOSC export test passed");
 }
