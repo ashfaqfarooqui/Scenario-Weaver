@@ -576,12 +576,28 @@ num_scenarios: 1
 /// That check decides `Enforce` from the absence of these kinds. If `metrics.rs`
 /// gives one of these breaches a different kind, every `Enforce` check of that
 /// field passes with no check, and only this test fails.
+///
+/// The TTC row also needs the `violate` formula of `min_ttc`. With every field
+/// ignored, the solver gives a pedestrian TTC breach also when that formula is
+/// not there. Thus the row enforces the distance box and sets `min_ttc` to
+/// 0.5 s. With no `violate` formula, the solver then gives a smallest
+/// pedestrian TTC of about 1 s on this spec, which is not a breach.
 #[test]
 fn test_each_pedestrian_breach_kind_appears_on_a_known_breach() {
     let violated = |example: &str, field: Constraint| -> ScenarioSpec {
         let mut spec = common::parse_example(example);
         spec.constraint_modes = ConstraintModes::Shorthand(ConstraintShorthand::IgnoreAll);
         set_mode(&mut spec.constraint_modes, field, ConstraintMode::Violate);
+        spec
+    };
+    let ttc_violated_inside_an_enforced_box = || -> ScenarioSpec {
+        let mut spec = violated("pedestrian_crossing.yaml", Constraint::MinTtc);
+        set_mode(
+            &mut spec.constraint_modes,
+            Constraint::MinDistance,
+            ConstraintMode::Enforce,
+        );
+        spec.min_ttc = Some(0.5);
         spec
     };
     let rows = [
@@ -596,7 +612,7 @@ fn test_each_pedestrian_breach_kind_appears_on_a_known_breach() {
         ),
         (
             ViolationKind::PedestrianTtc,
-            violated("pedestrian_crossing.yaml", Constraint::MinTtc),
+            ttc_violated_inside_an_enforced_box(),
         ),
         (
             ViolationKind::LateralDistance,

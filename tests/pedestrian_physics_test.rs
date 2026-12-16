@@ -156,6 +156,22 @@ fn test_pedestrian_arrives_and_settles_on_the_far_kerb() {
                 s.time
             );
         }
+
+        // Never backwards: at every step `vy` points toward the far kerb, `vy >= 0`
+        // for `right_to_left` and `vy <= 0` for `left_to_right`.
+        for s in &ped.states {
+            let toward_far = if toward_ego_left {
+                s.velocity().vy
+            } else {
+                -s.velocity().vy
+            };
+            assert!(
+                toward_far >= -common::TOL,
+                "{file}: vy={:.9} at t={:.2} points away from the far kerb",
+                s.velocity().vy,
+                s.time
+            );
+        }
     }
 }
 
